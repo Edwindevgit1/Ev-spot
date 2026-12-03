@@ -1,0 +1,83 @@
+import { SignUp } from "../../components/ui/sign-up";
+import { cn } from "../../lib/utils";
+import { Car, Store } from "lucide-react";
+import { useEffect, useState } from "react";
+import { notify } from "../../lib/notify";
+import { useLocation, useNavigate } from "react-router";
+import AuthLayout from "../../components/layouts/AuthLayout";
+import { APP_ROUTES } from "../../constants/appRoutes";
+import { AUTH_MESSAGES } from "../../constants/messages";
+import { useAppDispatch } from "../../hooks/reduxHooks";
+import { acknowledgeLogout, setCredentials } from "../../redux/authSlice";
+import { signUp } from "../../services/auth.service";
+import type { SignupData } from "../../types/auth.types";
+import { parseApiError, wasShown } from "../../utils/apiError";
+
+const ROLES = [
+  { v: "user", label: "Driver", hint: "Find and book chargers", Icon: Car },
+  { v: "owner", label: "Station owner", hint: "Needs admin approval", Icon: Store },
+] as const;
+
+export default function Signup() {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [role, setRole] = useState<SignupData["role"]>("user");
+  const [busy, setBusy] = useState(false);
+
+  // Arriving here ends the explicit-logout redirect (see authSlice.loggedOut).
+  useEffect(() => {
+    dispatch(acknowledgeLogout());
+  }, [dispatch]);
+
+  return (
+    <AuthLayout>
+      <SignUp
+        isLoading={busy}
+        requireTerms={false}
+        showPhone={role === "owner"}
+        onSocialSignUp={() => notify.info(AUTH_MESSAGES.GOOGLE_PENDING_SIGNUP)}
+        onSignInClick={() => navigate(APP_ROUTES.PUBLIC.LOGIN, { state: location.state })}
+        topSlot={
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-xs font-medium">I am a</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {ROLES.map(({ v, label, hint, Icon }) => (
+                <label
+                  key={v}
+                  className={cn(
+                    "relative flex min-h-14 cursor-pointer flex-col gap-0.5 rounded-xl border p-2.5 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-active",
+                    role === v ? "border-ink bg-surface-raised" : "border-input-line hover:bg-surface-hover",
+                  )}
+                >
+                  <input type="radio" name="role" value={v} checked={role === v} onChange={() => setRole(v)} className="sr-only" />
+                  <span className="flex items-center gap-2 text-sm font-medium">
+                    <Icon className="size-4" aria-hidden />
+                    {label}
+                  </span>
+                  <span className="text-xs text-ink-muted">{hint}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        }
+        onSubmit={async ({ name, email, password, phone }) => {
+          setBusy(true);
+          try {
+            const user = await signUp({ name, email, password, role, ...(role === "owner" ? { phone } : {}) });
+            notify.success("Account created. Welcome to EV Spot!");
+            // PublicRoute sees the user and sends owners to Profile, drivers home (or where they were headed).
+            dispatch(setCredentials({ user }));
+          } catch (e) {
+            const err = parseApiError(e, AUTH_MESSAGES.SIGNUP_FAILED);
+            // Field problems the card can point at (e.g. email taken) are shown as a toast with the field's text.
+            if (!wasShown(e)) notify.error((err.errors && Object.values(err.errors)[0]) || err.message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </AuthLayout>
+  );
+}

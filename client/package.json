@@ -1,0 +1,20 @@
+{
+  "name": "@evspot/client",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "web",
+    "admin"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@evspot/web",
+    "dev:admin": "turbo run dev --filter=@evspot/admin",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13"
+  },
+  "packageManager": "npm@11.4.2"
+}
