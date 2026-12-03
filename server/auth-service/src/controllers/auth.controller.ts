@@ -1,0 +1,71 @@
+import type { Request, Response } from "express";
+import { REFRESH_COOKIE } from "../constants/cookies.js";
+import { AUTH_MESSAGES } from "../constants/messages.js";
+import { StatusCode } from "../constants/statusCode.js";
+import type { IAuthResponseDTO, ILoginRequestDTO, ILoginServiceResult, IRegisterRequestDTO } from "../dtos/auth.dto.js";
+import { AppError } from "../errors/AppError.js";
+import type { IAuthService } from "../interfaces/service/auth/IAuthService.js";
+import { toUserResponseDTO } from "../mappers/user.mapper.js";
+import { clearAuthCookies, setAuthCookies } from "../utils/authCookies.js";
+import { catchAsync } from "../utils/catchAsync.js";
+import { ResponseHelper } from "../utils/ResponseHelper.js";
+
+/** HTTP only: reads the request, calls the service, sets cookies, shapes the response. No business rules. */
+export class AuthController {
+  constructor(private _authService: IAuthService) {}
+
+  register = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const result = await this._authService.register(req.body as IRegisterRequestDTO, this.meta(req));
+    this.respondWithSession(res, StatusCode.CREATED, AUTH_MESSAGES.REGISTER_SUCCESS, result);
+  });
+
+  login = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const result = await this._authService.login(req.body as ILoginRequestDTO, this.meta(req));
+    this.respondWithSession(res, StatusCode.OK, AUTH_MESSAGES.LOGIN_SUCCESS, result);
+  });
+
+  adminLogin = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const result = await this._authService.adminLogin(req.body as ILoginRequestDTO, this.meta(req));
+    this.respondWithSession(res, StatusCode.OK, AUTH_MESSAGES.LOGIN_SUCCESS, result);
+  });
+
+  refreshToken = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const token = req.cookies?.[REFRESH_COOKIE] as string | undefined;
+    try {
+      if (!token) throw new AppError(AUTH_MESSAGES.REFRESH_FAILED, StatusCode.UNAUTHORIZED, "UNAUTHENTICATED");
+      const result = await this._authService.refreshToken(token, this.meta(req));
+      this.respondWithSession(res, StatusCode.OK, AUTH_MESSAGES.TOKEN_REFRESHED, result);
+    } catch (e) {
+      // A refresh that fails leaves no usable cookies behind.
+      if (e instanceof AppError && e.statusCode === StatusCode.UNAUTHORIZED) clearAuthCookies(res);
+      throw e;
+    }
+  });
+
+  logout = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.logout(req.cookies?.[REFRESH_COOKIE] as string | undefined);
+    clearAuthCookies(res);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.LOGOUT_SUCCESS);
+  });
+
+  getMe = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const user = await this._authService.getMe(req.user!.userId);
+    ResponseHelper.success<IAuthResponseDTO>(res, StatusCode.OK, AUTH_MESSAGES.USER_FETCHED_SUCCESS, { user: toUserResponseDTO(user) });
+  });
+
+  getAdminMe = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const user = await this._authService.getAdminMe(req.user!.userId);
+    ResponseHelper.success<IAuthResponseDTO>(res, StatusCode.OK, AUTH_MESSAGES.USER_FETCHED_SUCCESS, { user: toUserResponseDTO(user) });
+  });
+
+  // ---- private ----
+  private meta(req: Request) {
+    return { userAgent: req.get("user-agent") };
+  }
+
+  /** Tokens go into httpOnly cookies. The JSON body carries only the user DTO. */
+  private respondWithSession(res: Response, status: number, message: string, result: ILoginServiceResult): void {
+    setAuthCookies(res, result.accessToken, result.refreshToken);
+    ResponseHelper.success<IAuthResponseDTO>(res, status, message, { user: toUserResponseDTO(result.user) });
+  }
+}

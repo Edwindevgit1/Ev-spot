@@ -1,0 +1,12 @@
+/** Stable machine-readable codes returned in `code`. The frontend may branch on these. */
+export const ERROR_CODES = {
+  VALIDATION: "VALIDATION",
+  EMAIL_TAKEN: "EMAIL_TAKEN",
+  INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+  UNAUTHENTICATED: "UNAUTHENTICATED",
+  FORBIDDEN: "FORBIDDEN",
+  RATE_LIMITED: "RATE_LIMITED",
+  NOT_FOUND: "NOT_FOUND",
+  BAD_JSON: "BAD_JSON",
+  INTERNAL: "INTERNAL",
+} as const;
