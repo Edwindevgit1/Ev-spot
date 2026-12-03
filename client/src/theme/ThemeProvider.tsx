@@ -1,11 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ThemeContext, type ThemeChoice } from './ThemeContext'
 
-export type ThemeChoice = 'light' | 'dark' | 'system'
-interface Ctx {
-  theme: ThemeChoice
-  setTheme: (t: ThemeChoice) => void
-}
-const ThemeContext = createContext<Ctx | null>(null)
 const KEY = 'evspot-theme'
 
 const read = (): ThemeChoice => {
@@ -40,12 +35,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
-}
-
-export function useTheme() {
-  const c = useContext(ThemeContext)
-  if (!c) throw new Error('useTheme must be used inside <ThemeProvider>')
-  return c
 }
 
 /**

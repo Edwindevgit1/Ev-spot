@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { useId } from 'react'
 import { cn } from '../lib/utils'
-import { useTheme, type ThemeChoice } from './ThemeProvider'
+import { useTheme, type ThemeChoice } from './ThemeContext'
 
 const OPTIONS: { value: ThemeChoice; label: string; Icon: typeof Sun }[] = [
   { value: 'light', label: 'Light theme', Icon: Sun },
