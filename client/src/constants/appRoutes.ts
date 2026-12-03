@@ -1,0 +1,16 @@
+/** Frontend paths. Use these for <Link>, navigate() and the route table. */
+export const APP_ROUTES = {
+  PUBLIC: {
+    HOME: "/",
+    LOGIN: "/login",
+    SIGNUP: "/signup",
+  },
+  USER: {
+    PROFILE: "/profile",
+  },
+  /** Admin area. Same app, its own sign-in page and layout. */
+  ADMIN: {
+    LOGIN: "/admin/login",
+    DASHBOARD: "/admin",
+  },
+} as const;

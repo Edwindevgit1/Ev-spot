@@ -11,9 +11,6 @@ build/
 # TypeScript cache
 *.tsbuildinfo
 
-# Turborepo cache
-.turbo/
-**/.turbo/
 
 # Environment variables
 .env
