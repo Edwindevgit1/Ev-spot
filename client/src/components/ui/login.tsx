@@ -30,7 +30,8 @@ export interface LoginProps {
   /** Form submission callback */
   onSubmit?: (data: LoginFormData) => void | Promise<void>;
   /** Callback when "Forgot password?" is clicked */
-  onForgotPassword?: () => void;
+  /** Called with whatever is in the email field, so the next page can start with it filled in. */
+  onForgotPassword?: (email: string) => void;
   /** Callback when secondary "Sign up" action is clicked */
   onSignUpClick?: () => void;
   /** Show the Google sign-in button */
@@ -89,7 +90,7 @@ export const Login: React.FC<LoginProps> = ({
   return (
     <div
       className={cn(
-        'w-full max-w-md mx-auto rounded-2xl border border-line bg-surface p-6 sm:p-8 shadow-elevated relative overflow-hidden transition-all duration-300',
+        'w-full max-w-md mx-auto rounded-2xl border border-line bg-surface p-4 shadow-elevated relative overflow-hidden transition-all duration-300',
         className
       )}
     >
@@ -100,13 +101,13 @@ export const Login: React.FC<LoginProps> = ({
       />
 
       {/* Header */}
-      <div className="flex flex-col items-center text-center mb-6 relative z-10">
-        {logo && <div className="mb-3.5">{logo}</div>}
+      <div className="flex flex-col items-center text-center mb-3 relative z-10">
+        {logo && <div className="mb-2.5 [@media(max-height:799px)]:hidden">{logo}</div>}
         <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">
           {title}
         </h2>
         {description && (
-          <p className="text-sm text-ink-secondary mt-1.5 leading-relaxed max-w-xs">
+          <p className="text-sm text-ink-secondary mt-1.5 leading-relaxed max-w-xs [@media(max-height:799px)]:hidden">
             {description}
           </p>
         )}
@@ -120,7 +121,7 @@ export const Login: React.FC<LoginProps> = ({
             animate={{ opacity: 1, y: 0, height: 'auto' }}
             exit={{ opacity: 0, y: -6, height: 0 }}
             transition={motionTransitions.springSnappy}
-            className="mb-5 overflow-hidden"
+            className="mb-3 overflow-hidden"
           >
             <div role="alert" className="p-3 rounded-lg bg-offline-bg border border-offline/40 text-sm text-offline flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -132,7 +133,7 @@ export const Login: React.FC<LoginProps> = ({
 
       {/* Social Login Options */}
       {showSocialLogins && (
-        <div className="space-y-3 mb-5">
+        <div className="space-y-3 mb-3">
           <div className="grid gap-2.5">
             <Button
               type="button"
@@ -149,9 +150,9 @@ export const Login: React.FC<LoginProps> = ({
             </Button>
           </div>
 
-          <div className="relative flex items-center justify-center my-4">
+          <div className="relative flex items-center justify-center my-2.5">
             <div className="border-t border-line w-full" />
-            <span className="bg-surface px-3 text-xs uppercase font-mono tracking-widest text-ink-muted absolute">
+            <span className="bg-surface px-3 eyebrow absolute">
               Or continue with
             </span>
           </div>
@@ -159,7 +160,7 @@ export const Login: React.FC<LoginProps> = ({
       )}
 
       {/* Main Login Form */}
-      <Form onSubmit={handleSubmit} className="space-y-4">
+      <Form onSubmit={handleSubmit} className="space-y-2.5">
         {/* Email Field */}
         <FormItem>
           <FormLabel htmlFor={`${uid}-email`} required>Email</FormLabel>
@@ -190,7 +191,7 @@ export const Login: React.FC<LoginProps> = ({
             {onForgotPassword && (
               <button
                 type="button"
-                onClick={onForgotPassword}
+                onClick={() => onForgotPassword(email)}
                 className="inline-flex min-h-11 items-center text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer"
               >
                 Forgot password?
@@ -235,11 +236,11 @@ export const Login: React.FC<LoginProps> = ({
 
       {/* Secondary Action */}
       {onSignUpClick && (
-        <div className="mt-6 text-center pt-4 border-t border-line">
+        <div className="mt-3 text-center pt-1.5 border-t border-line">
           <button
             type="button"
             onClick={onSignUpClick}
-            className="inline-flex min-h-11 items-center px-2 text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer"
+            className="inline-flex min-h-9 items-center px-2 text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer"
           >
             {signUpText}
           </button>

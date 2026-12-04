@@ -7,7 +7,9 @@ import Home from "../pages/Home";
 import NotFound from "../pages/NotFound";
 import Profile from "../pages/Profile";
 import AdminLogin from "../pages/auth/AdminLogin";
+import ForgotPassword from "../pages/auth/ForgotPassword";
 import Login from "../pages/auth/Login";
+import ResetPassword from "../pages/auth/ResetPassword";
 import Signup from "../pages/auth/Signup";
 import VerifyEmail from "../pages/auth/VerifyEmail";
 import AdminPublicRoute from "./AdminPublicRoute";
@@ -25,6 +27,8 @@ export default function AppRoutes() {
           <Route path={APP_ROUTES.PUBLIC.LOGIN} element={<Login />} />
           <Route path={APP_ROUTES.PUBLIC.SIGNUP} element={<Signup />} />
           <Route path={APP_ROUTES.PUBLIC.VERIFY_EMAIL} element={<VerifyEmail />} />
+          <Route path={APP_ROUTES.PUBLIC.FORGOT_PASSWORD} element={<ForgotPassword />} />
+          <Route path={APP_ROUTES.PUBLIC.RESET_PASSWORD} element={<ResetPassword />} />
         </Route>
 
         <Route element={<MainLayout />}>

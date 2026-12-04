@@ -49,7 +49,7 @@ export default function Signup() {
   });
 
   return (
-    <AuthLayout>
+    <AuthLayout label="Create your account">
       <SignUp
         isLoading={busy}
         requireTerms={false}
@@ -58,13 +58,13 @@ export default function Signup() {
         onSignInClick={() => navigate(APP_ROUTES.PUBLIC.LOGIN, { state: location.state })}
         topSlot={
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-xs font-medium">I am a</legend>
+            <legend className="eyebrow mb-1">I am a</legend>
             <div className="grid grid-cols-2 gap-2">
               {ROLES.map(({ v, label, hint, Icon }) => (
                 <label
                   key={v}
                   className={cn(
-                    "relative flex min-h-14 cursor-pointer flex-col gap-0.5 rounded-xl border p-2.5 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-active",
+                    "relative flex min-h-12 cursor-pointer flex-col gap-0 rounded-xl border p-2 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-active",
                     role === v ? "border-ink bg-surface-raised" : "border-input-line hover:bg-surface-hover",
                   )}
                 >

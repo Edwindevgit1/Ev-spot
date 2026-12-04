@@ -44,6 +44,22 @@ export const googleSignUp = async (accessToken: string, role: "user" | "owner" =
   return response.data.data!;
 };
 
+/** Emails a reset code. The answer is the same whether or not the account exists. */
+export const forgotPassword = async (email: string): Promise<void> => {
+  await api.post(API_ROUTES.AUTH.FORGOT_PASSWORD, { email });
+};
+
+/** Checks the reset code. Returns a one-time token that allows exactly one password change. */
+export const verifyResetCode = async (email: string, code: string): Promise<string> => {
+  const response = await api.post<ApiEnvelope<{ resetToken: string }>>(API_ROUTES.AUTH.VERIFY_RESET_CODE, { email, code });
+  return response.data.data!.resetToken;
+};
+
+/** Saves the new password. The server also signs the account out everywhere. */
+export const resetPassword = async (email: string, resetToken: string, password: string): Promise<void> => {
+  await api.post(API_ROUTES.AUTH.RESET_PASSWORD, { email, resetToken, password });
+};
+
 export const logOut = async (): Promise<void> => {
   await api.post(API_ROUTES.AUTH.LOGOUT);
 };
@@ -52,4 +68,19 @@ export const logOut = async (): Promise<void> => {
 export const getMe = async (): Promise<AuthUser> => {
   const response = await api.get<ApiEnvelope<AuthResponseData>>(API_ROUTES.AUTH.ME);
   return response.data.data!.user;
+};
+
+/** Emails a code to the signed-in user's own address, so they can set a first password. */
+export const requestSetPasswordCode = async (): Promise<void> => {
+  await api.post(API_ROUTES.AUTH.SET_PASSWORD_CODE);
+};
+
+/** Checks the emailed code and saves the password. The session stays signed in. */
+export const setPassword = async (code: string, password: string): Promise<void> => {
+  await api.post(API_ROUTES.AUTH.SET_PASSWORD, { code, password });
+};
+
+/** Changes a password the account already has. Needs the current one. The session stays signed in. */
+export const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
+  await api.post(API_ROUTES.AUTH.CHANGE_PASSWORD, { currentPassword, newPassword });
 };

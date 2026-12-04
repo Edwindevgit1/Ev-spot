@@ -47,7 +47,7 @@ export const FormLabel = forwardRef<HTMLLabelElement, FormLabelProps>(
     <label
       ref={ref}
       className={cn(
-        'block text-xs font-medium text-ink select-none tracking-tight',
+        'block text-[0.6875rem] font-bold uppercase tracking-[0.15em] text-ink-muted select-none',
         className
       )}
       {...props}
@@ -160,9 +160,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           type={computedType}
           disabled={disabled}
           className={cn(
-            'w-full h-11 sm:h-10 px-3.5 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-lg border transition-all duration-150',
+            'w-full h-12 px-3.5 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-xl border transition-colors duration-300',
             'border-input-line hover:border-ink-muted',
-            'focus:bg-surface focus:border-ink focus:outline-none focus-ring',
+            'focus:bg-surface focus:border-primary focus:outline-none focus-ring',
             leftIcon && 'pl-9',
             (rightIcon || (isPassword && showPasswordToggle)) && 'pr-9',
             error && 'border-offline focus:border-offline',
@@ -214,9 +214,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         ref={ref}
         disabled={disabled}
         className={cn(
-          'w-full min-h-[96px] p-3 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-lg border transition-all duration-150 resize-y',
+          'w-full min-h-[96px] p-3 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-xl border transition-colors duration-300 resize-y',
           'border-input-line hover:border-ink-muted',
-          'focus:bg-surface focus:border-ink focus:outline-none focus-ring leading-relaxed',
+          'focus:bg-surface focus:border-primary focus:outline-none focus-ring leading-relaxed',
           error && 'border-offline focus:border-offline',
           disabled && 'opacity-30 cursor-not-allowed bg-surface-raised',
           className
@@ -251,9 +251,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           ref={ref}
           disabled={disabled}
           className={cn(
-            'w-full h-11 sm:h-10 pl-3.5 pr-8 text-sm text-ink bg-surface rounded-lg border appearance-none transition-all duration-150 cursor-pointer',
+            'w-full h-12 pl-3.5 pr-8 text-sm text-ink bg-surface rounded-xl border appearance-none transition-colors duration-300 cursor-pointer',
             'border-input-line hover:border-ink-muted',
-            'focus:bg-surface focus:border-ink focus:outline-none focus-ring',
+            'focus:bg-surface focus:border-primary focus:outline-none focus-ring',
             error && 'border-offline focus:border-offline',
             disabled && 'opacity-30 cursor-not-allowed bg-surface-raised',
             className
@@ -334,7 +334,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             className={cn(
               'w-4 h-4 rounded-[4px] border flex items-center justify-center transition-all duration-150 cursor-pointer focus-ring',
               currentChecked
-                ? 'bg-ink border-ink text-bg'
+                ? 'bg-primary border-primary text-on-primary'
                 : 'bg-surface border-input-line hover:border-ink-muted',
               disabled && 'cursor-not-allowed'
             )}
@@ -486,7 +486,7 @@ export const RadioGroupItem: React.FC<RadioGroupItemProps> = ({
           {checked && (
             <motion.div
               layoutId={`radio-dot-${name}`}
-              className="w-2 h-2 rounded-full bg-ink"
+              className="w-2 h-2 rounded-full bg-primary"
               transition={motionTransitions.springSnappy}
             />
           )}
@@ -575,7 +575,7 @@ export const Switch: React.FC<SwitchProps> = ({
         className={cn(
           'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 focus-ring',
           current
-            ? 'bg-ink border-ink'
+            ? 'bg-primary border-primary'
             : 'bg-surface border-input-line',
           disabled && 'cursor-not-allowed'
         )}
@@ -585,7 +585,7 @@ export const Switch: React.FC<SwitchProps> = ({
           transition={motionTransitions.springSnappy}
           className={cn(
             'pointer-events-none block h-4 w-4 my-auto top-0 bottom-0 rounded-full shadow-xs',
-            current ? 'bg-bg' : 'bg-ink-muted'
+            current ? 'bg-on-primary' : 'bg-ink-muted'
           )}
         />
       </button>

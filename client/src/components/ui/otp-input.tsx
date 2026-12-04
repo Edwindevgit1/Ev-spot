@@ -91,7 +91,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ length = 6, value, onChange,
             focusBox(Math.min(digits.length, length - 1));
           }}
           className={cn(
-            'h-14 w-11 rounded-xl border bg-surface text-center font-mono text-xl font-semibold text-ink shadow-xs outline-none transition-colors sm:h-14 sm:w-12',
+            'h-14 w-11 rounded-xl border bg-surface text-center font-sans text-xl font-semibold tabular-nums text-ink shadow-xs outline-none transition-colors sm:h-14 sm:w-12',
             'focus:border-ink focus:outline-2 focus:outline-offset-2 focus:outline-active',
             'disabled:cursor-not-allowed disabled:opacity-60',
             invalid ? 'border-offline' : 'border-input-line',

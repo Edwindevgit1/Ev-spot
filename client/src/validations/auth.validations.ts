@@ -60,3 +60,18 @@ export const signUpFormSchema = ({ showPhone, requireConfirmPassword, requireTer
 export const verifyCodeSchema = z.object({
   code: z.string({ error: FIELD_MESSAGES.CODE_INVALID }).trim().regex(/^\d{6}$/, FIELD_MESSAGES.CODE_INVALID),
 });
+
+/** The "enter your email" step of a password reset. */
+export const forgotPasswordSchema = z.object({ email });
+
+/** The new password and its confirmation. The password rules match sign-up and the server. */
+export const resetPasswordFormSchema = z
+  .object({
+    password,
+    confirmPassword: z.string({ error: FIELD_MESSAGES.CONFIRM_REQUIRED }).min(1, FIELD_MESSAGES.CONFIRM_REQUIRED),
+  })
+  .superRefine((v, ctx) => {
+    if (v.confirmPassword && v.confirmPassword !== v.password) {
+      ctx.addIssue({ code: "custom", path: ["confirmPassword"], message: FIELD_MESSAGES.PASSWORD_MISMATCH });
+    }
+  });

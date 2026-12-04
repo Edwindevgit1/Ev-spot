@@ -3,7 +3,19 @@ import { authController, authMiddleware } from "../../../shared/config/dependenc
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
-import { googleLoginSchema, googleSignUpSchema, loginSchema, registerSchema, resendCodeSchema, verifyEmailSchema } from "../validations/auth.validations.js";
+import {
+  forgotPasswordSchema,
+  googleLoginSchema,
+  googleSignUpSchema,
+  loginSchema,
+  registerSchema,
+  resendCodeSchema,
+  resetPasswordSchema,
+  setPasswordSchema,
+  changePasswordSchema,
+  verifyEmailSchema,
+  verifyResetCodeSchema,
+} from "../validations/auth.validations.js";
 
 const router = Router();
 
@@ -25,6 +37,18 @@ router.post(ROUTES.AUTH.GOOGLE, rateLimiter(20, 15 * 60_000), validateRequest(go
 
 // Google sign-up. Creates a pending sign-up and emails a code, like email sign-up.
 router.post(ROUTES.AUTH.GOOGLE_SIGNUP, rateLimiter(10, 60 * 60_000), validateRequest(googleSignUpSchema), authController.googleSignUp);
+
+// Password reset: request a code, verify it (returns a one-time token), then set the new password.
+router.post(ROUTES.AUTH.FORGOT_PASSWORD, rateLimiter(10, 15 * 60_000), validateRequest(forgotPasswordSchema), authController.forgotPassword);
+router.post(ROUTES.AUTH.VERIFY_RESET_CODE, rateLimiter(20, 15 * 60_000), validateRequest(verifyResetCodeSchema), authController.verifyResetCode);
+router.post(ROUTES.AUTH.RESET_PASSWORD, rateLimiter(10, 15 * 60_000), validateRequest(resetPasswordSchema), authController.resetPassword);
+
+// Signed in: emailed code, then a new password. Covers a first password (Google) and a forgotten current one.
+router.post(ROUTES.AUTH.SET_PASSWORD_CODE, authMiddleware.authenticate, rateLimiter(5, 15 * 60_000), authController.requestSetPassword);
+router.post(ROUTES.AUTH.SET_PASSWORD, authMiddleware.authenticate, rateLimiter(10, 15 * 60_000), validateRequest(setPasswordSchema), authController.setPassword);
+
+// Guessing the current password is capped per IP.
+router.post(ROUTES.AUTH.CHANGE_PASSWORD, authMiddleware.authenticate, rateLimiter(5, 15 * 60_000), validateRequest(changePasswordSchema), authController.changePassword);
 
 router.post(ROUTES.AUTH.REFRESH_TOKEN, authController.refreshToken);
 

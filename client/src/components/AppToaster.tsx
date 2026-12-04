@@ -15,7 +15,7 @@ export default function AppToaster() {
           background: "var(--surface)",
           color: "var(--text-primary)",
           border: "1px solid var(--border-ui)",
-          borderRadius: "0.75rem",
+          borderRadius: "calc(var(--radius) * 1.6)",
           boxShadow: "var(--shadow-elevated)",
           fontSize: "0.875rem",
           padding: "12px 14px",

@@ -19,7 +19,7 @@ export default function AdminLogin() {
   }, [dispatch]);
 
   return (
-    <AuthLayout>
+    <AuthLayout label="Admin portal">
       <Login
         title="Admin sign in"
         description="Restricted to EV Spot administrators"

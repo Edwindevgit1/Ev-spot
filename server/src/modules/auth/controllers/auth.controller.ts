@@ -6,9 +6,15 @@ import type {
   IAuthResponseDTO,
   ILoginRequestDTO,
   ILoginServiceResult,
+  IForgotPasswordRequestDTO,
   IRegisterRequestDTO,
   IRegisterResponseDTO,
   IResendCodeRequestDTO,
+  IResetPasswordRequestDTO,
+  ISetPasswordRequestDTO,
+  IChangePasswordRequestDTO,
+  IResetTokenResponseDTO,
+  IVerifyResetCodeRequestDTO,
   IVerifyEmailRequestDTO,
 } from "../dtos/auth.dto.js";
 import type { IGoogleLoginRequestDTO, IGoogleSignUpRequestDTO } from "../dtos/google.dto.js";
@@ -70,6 +76,36 @@ export class AuthController {
   googleSignUp = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const result = await this._authService.googleSignUp(req.body as IGoogleSignUpRequestDTO);
     ResponseHelper.success<IRegisterResponseDTO>(res, StatusCode.CREATED, AUTH_MESSAGES.REGISTER_SUCCESS, result);
+  });
+
+  forgotPassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.requestPasswordReset(req.body as IForgotPasswordRequestDTO);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.PASSWORD_RESET_CODE_SENT);
+  });
+
+  verifyResetCode = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const result = await this._authService.verifyResetCode(req.body as IVerifyResetCodeRequestDTO);
+    ResponseHelper.success<IResetTokenResponseDTO>(res, StatusCode.OK, AUTH_MESSAGES.RESET_CODE_VERIFIED, result);
+  });
+
+  resetPassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.resetPassword(req.body as IResetPasswordRequestDTO);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.PASSWORD_RESET_SUCCESS);
+  });
+
+  requestSetPassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.requestSetPassword(req.user!.userId);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.SET_PASSWORD_CODE_SENT);
+  });
+
+  setPassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.setPassword(req.user!.userId, req.body as ISetPasswordRequestDTO);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.PASSWORD_SET);
+  });
+
+  changePassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.changePassword(req.user!.userId, req.body as IChangePasswordRequestDTO);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.PASSWORD_CHANGED);
   });
 
   logout = catchAsync(async (req: Request, res: Response): Promise<void> => {

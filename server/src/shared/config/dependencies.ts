@@ -9,6 +9,7 @@ import { AuthMiddleware } from "../middlewares/auth.middleware.js";
 import { SessionRepository } from "../../modules/auth/repositories/session/session.repository.js";
 import { UserRepository } from "../../modules/auth/repositories/user/user.repository.js";
 import { PendingSignupRepository } from "../../modules/auth/repositories/pending-signup/pendingSignup.repository.js";
+import { PasswordResetRepository } from "../../modules/auth/repositories/password-reset/passwordReset.repository.js";
 import { AuthService } from "../../modules/auth/services/auth/auth.service.js";
 import { BcryptPasswordHasher } from "../../modules/auth/services/auth/bcryptPasswordHasher.js";
 import { TokenService } from "../../modules/auth/services/auth/token.service.js";
@@ -25,6 +26,7 @@ export const mailer: IMailer & Partial<MemoryMailer> = env.isTest ? new MemoryMa
 
 const userRepository = new UserRepository();
 const pendingSignupRepository = new PendingSignupRepository();
+const passwordResetRepository = new PasswordResetRepository();
 const sessionRepository = new SessionRepository();
 const tokenService = new TokenService(jwtConfig);
 const passwordHasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
@@ -32,7 +34,7 @@ const otpService = new OtpService(jwtConfig.accessSecret);
 
 const googleVerifier = new GoogleVerifier(env.GOOGLE_CLIENT_ID);
 
-const authService = new AuthService(userRepository, pendingSignupRepository, sessionRepository, tokenService, passwordHasher, otpService, mailer, googleVerifier, jwtConfig.refreshExpiresInDays);
+const authService = new AuthService(userRepository, pendingSignupRepository, passwordResetRepository, sessionRepository, tokenService, passwordHasher, otpService, mailer, googleVerifier, jwtConfig.refreshExpiresInDays);
 
 export const authController = new AuthController(authService);
 export const authMiddleware = new AuthMiddleware(tokenService);

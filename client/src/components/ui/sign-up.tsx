@@ -141,7 +141,7 @@ export const SignUp: React.FC<SignUpProps> = ({
   return (
     <div
       className={cn(
-        'w-full max-w-md mx-auto rounded-2xl border border-line bg-surface p-5 sm:p-6 shadow-elevated relative overflow-hidden transition-all duration-300',
+        'w-full max-w-md mx-auto rounded-2xl border border-line bg-surface p-4 shadow-elevated relative overflow-hidden transition-all duration-300',
         className
       )}
     >
@@ -152,7 +152,7 @@ export const SignUp: React.FC<SignUpProps> = ({
       />
 
       {/* Header */}
-      <div className="flex flex-col items-center text-center mb-4 relative z-10">
+      <div className="flex flex-col items-center text-center mb-3 relative z-10">
         {logo && <div className="mb-2 [@media(max-height:799px)]:hidden">{logo}</div>}
         <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">
           {title}
@@ -201,9 +201,9 @@ export const SignUp: React.FC<SignUpProps> = ({
             </Button>
           </div>
 
-          <div className="relative flex items-center justify-center my-3">
+          <div className="relative flex items-center justify-center my-2">
             <div className="border-t border-line w-full" />
-            <span className="bg-surface px-3 text-xs uppercase font-mono tracking-widest text-ink-muted absolute">
+            <span className="bg-surface px-3 eyebrow absolute">
               Or sign up with email
             </span>
           </div>
@@ -211,7 +211,7 @@ export const SignUp: React.FC<SignUpProps> = ({
       )}
 
       {/* Main Sign-Up Form */}
-      <Form onSubmit={handleSubmit} className="space-y-2.5">
+      <Form onSubmit={handleSubmit} className="space-y-2">
         {topSlot}
 
         {/* Full Name */}
@@ -334,7 +334,7 @@ export const SignUp: React.FC<SignUpProps> = ({
                   />
                 ))}
               </div>
-              <div className="flex justify-between items-center text-xs font-mono text-ink-muted">
+              <div className="flex justify-between items-center text-xs tabular-nums text-ink-muted">
                 <span>Strength</span>
                 <span className="text-ink-secondary">{strengthLabels[strength - 1] || 'Weak'}</span>
               </div>
@@ -394,7 +394,7 @@ export const SignUp: React.FC<SignUpProps> = ({
           isLoading={isLoading}
           loadingText="Creating account"
           rightIcon={!isLoading ? <ArrowRight className="w-4 h-4" /> : undefined}
-          className="mt-3"
+          className="mt-2"
         >
           Create account
         </Button>
@@ -402,11 +402,11 @@ export const SignUp: React.FC<SignUpProps> = ({
 
       {/* Secondary Action */}
       {onSignInClick && (
-        <div className="mt-4 text-center pt-3 border-t border-line">
+        <div className="mt-2.5 text-center pt-1 border-t border-line">
           <button
             type="button"
             onClick={onSignInClick}
-            className="inline-flex min-h-11 items-center px-2 text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer"
+            className="inline-flex min-h-9 items-center px-2 text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer"
           >
             {signInText}
           </button>

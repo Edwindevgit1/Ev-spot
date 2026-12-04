@@ -25,7 +25,7 @@ export default function AuthInitializer({ children }: { children: ReactNode }) {
   if (!initialized) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-bg" role="status" aria-label="Loading">
-        <div className="size-8 animate-spin rounded-full border-4 border-ink border-t-transparent" />
+        <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
   }

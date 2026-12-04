@@ -9,7 +9,7 @@ import { AUTH_MESSAGES } from "../../constants/messages";
 import { useCountdown } from "../../hooks/useCountdown";
 import { verifyCodeSchema } from "../../validations/auth.validations";
 import { notify } from "../../lib/notify";
-import { resendVerificationCode, verifyEmail } from "../../services/auth.service";
+import { forgotPassword, resendVerificationCode, verifyEmail, verifyResetCode } from "../../services/auth.service";
 import { notifyError, parseApiError } from "../../utils/apiError";
 
 /** Matches the server's 30-second resend cooldown. */
@@ -18,6 +18,8 @@ const CODE_LENGTH = 6;
 
 interface VerifyState {
   email?: string;
+  /** "signup" (the default) verifies a new account. "reset" is step 2 of a password reset. */
+  purpose?: "signup" | "reset";
   /** Where the user was headed before signing in, passed on to the login page. */
   from?: string;
 }
@@ -25,7 +27,8 @@ interface VerifyState {
 export default function VerifyEmail() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { email, from } = (location.state as VerifyState | null) ?? {};
+  const { email, from, purpose } = (location.state as VerifyState | null) ?? {};
+  const isReset = purpose === "reset";
 
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,14 +37,20 @@ export default function VerifyEmail() {
   // A code was just sent (by sign-up or login), so the first resend waits the full 30 seconds.
   const { seconds, restart } = useCountdown(RESEND_SECONDS);
 
-  // Opened without an email (e.g. a bookmarked URL): nothing to verify, so start sign-up.
-  if (!email) return <Navigate to={APP_ROUTES.PUBLIC.SIGNUP} replace />;
+  // Opened without an email (e.g. a bookmarked URL): nothing to verify, so start again from the right place.
+  if (!email) return <Navigate to={isReset ? APP_ROUTES.PUBLIC.FORGOT_PASSWORD : APP_ROUTES.PUBLIC.SIGNUP} replace />;
 
   const submit = async (value: string) => {
     if (busy || !verifyCodeSchema.safeParse({ code: value }).success) return;
     setBusy(true);
     setError(null);
     try {
+      if (isReset) {
+        // The code proves who is resetting. The one-time token it returns unlocks the new-password page.
+        const resetToken = await verifyResetCode(email, value);
+        navigate(APP_ROUTES.PUBLIC.RESET_PASSWORD, { replace: true, state: { email, resetToken, from } });
+        return;
+      }
       await verifyEmail(email, value);
       notify.success(AUTH_MESSAGES.EMAIL_VERIFIED);
       // The account is verified; the user logs in next, and their destination is kept.
@@ -59,7 +68,7 @@ export default function VerifyEmail() {
     setResending(true);
     setError(null);
     try {
-      await resendVerificationCode(email);
+      await (isReset ? forgotPassword(email) : resendVerificationCode(email));
       notify.success("A new code is on its way.");
       restart();
     } catch (e) {
@@ -73,13 +82,13 @@ export default function VerifyEmail() {
   };
 
   return (
-    <AuthLayout>
-      <div className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-elevated transition-all duration-300 sm:p-6">
-        <div className="relative z-10 mb-5 flex flex-col items-center text-center">
-          <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-line bg-surface-raised text-ink shadow-xs">
+    <AuthLayout label={isReset ? "Reset your password" : "Verify your email"}>
+      <div className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-elevated transition-all duration-300">
+        <div className="relative z-10 mb-4 flex flex-col items-center text-center">
+          <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-line bg-surface-raised text-ink shadow-xs [@media(max-height:799px)]:hidden">
             <Mail className="size-5" aria-hidden />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Verify your email</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{isReset ? "Check your email" : "Verify your email"}</h1>
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-ink-secondary">
             Enter the 6-digit code we sent to <span className="break-all font-medium text-ink">{email}</span>
           </p>
@@ -97,7 +106,7 @@ export default function VerifyEmail() {
             e.preventDefault();
             void submit(code);
           }}
-          className="space-y-5"
+          className="space-y-4"
         >
           <OtpInput
             value={code}
@@ -113,14 +122,14 @@ export default function VerifyEmail() {
           />
 
           <Button type="submit" variant="primary" size="md" fullWidth isLoading={busy} loadingText="Verifying" rightIcon={!busy ? <ArrowRight className="size-4" /> : undefined} disabled={code.length !== CODE_LENGTH}>
-            Verify email
+            {isReset ? "Verify code" : "Verify email"}
           </Button>
         </form>
 
-        <div className="mt-5 border-t border-line pt-4 text-center text-sm text-ink-secondary">
+        <div className="mt-4 border-t border-line pt-3 text-center text-sm text-ink-secondary">
           <span>Didn&apos;t get the code? </span>
           {seconds > 0 ? (
-            <span aria-live="polite" className="font-mono text-ink-muted">
+            <span aria-live="polite" className="tabular-nums text-ink-muted">
               Resend in {seconds}s
             </span>
           ) : (
@@ -128,7 +137,7 @@ export default function VerifyEmail() {
               type="button"
               onClick={() => void resend()}
               disabled={resending}
-              className="focus-ring inline-flex min-h-11 cursor-pointer items-center rounded px-2 font-medium text-ink transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+              className="focus-ring inline-flex min-h-9 cursor-pointer items-center rounded px-2 font-medium text-ink transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
             >
               {resending ? "Sending..." : "Resend code"}
             </button>
@@ -138,8 +147,12 @@ export default function VerifyEmail() {
         <div className="mt-1 text-center">
           <button
             type="button"
-            onClick={() => navigate(APP_ROUTES.PUBLIC.SIGNUP, { replace: true })}
-            className="focus-ring inline-flex min-h-11 cursor-pointer items-center rounded px-2 text-sm text-ink-secondary transition-colors hover:text-ink"
+            onClick={() =>
+              isReset
+                ? navigate(APP_ROUTES.PUBLIC.FORGOT_PASSWORD, { replace: true, state: { email, from } })
+                : navigate(APP_ROUTES.PUBLIC.SIGNUP, { replace: true })
+            }
+            className="focus-ring inline-flex min-h-9 cursor-pointer items-center rounded px-2 text-sm text-ink-secondary transition-colors hover:text-ink"
           >
             Use a different email
           </button>

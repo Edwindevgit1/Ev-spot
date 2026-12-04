@@ -6,72 +6,171 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * EV Spot theme. Tokens come from easyui.site (light + dark).
- * Changed for WCAG AA text contrast (checked): --text-muted and --text-subtle.
- * Added for the charging domain: status colours (always shown with an icon and text).
+ * EV Spot theme, built on the GROUNDEDCO design system (GROUNDEDCO-DESIGN.md).
+ *
+ * Light: a warm cream canvas, wool-white surfaces, one deep forest green for primary actions,
+ * deep obsidian text, and an earthy accent. Surfaces are tinted, never pure white.
+ * Dark: the same palette inverted: obsidian canvas, cream text, sage for primary actions.
+ *
+ * Text contrast on cream is 6.9:1 or better (WCAG AA). Status colours always appear with an icon and text.
+ * Names of existing tokens are kept, so components pick up the new values without code changes.
  */
 :root {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --surface-hover: #f4f4f5;
-  --surface-raised: #f1f1f2;
-  --border-ui: #e4e4e7;
-  --border-hover: #d4d4d8;
-  --border-input: #868690;
-  --text-primary: #0a0a0a;
-  --text-secondary: #52525b;
-  --text-muted: #5f5f68;
-  --text-subtle: #686871;
-  --indicator-active: #3b82f6;
-  --status-available: #15803d;
-  --status-busy: #b45309;
+  /* Raw palette (light) */
+  --cream: #fefae0;
+  --wool: #f7f3ec;
+  --olive: #e9edc9;
+  --sage: #ccd5ae;
+  --forest: #01472e;
+  --earth: #7d5a3c;
+  --obsidian: #1a1714;
+
+  /* Surfaces */
+  --bg: var(--cream);
+  --surface: var(--wool);
+  --surface-hover: color-mix(in oklab, var(--forest) 6%, var(--surface));
+  --surface-raised: var(--olive);
+  --border-ui: color-mix(in oklab, var(--forest) 16%, var(--cream));
+  --border-hover: color-mix(in oklab, var(--forest) 30%, var(--cream));
+  --border-input: color-mix(in oklab, var(--obsidian) 42%, var(--cream));
+
+  /* Text */
+  --text-primary: var(--obsidian);
+  --text-secondary: #4f493f;
+  --text-muted: #5c564b;
+  --text-subtle: #665e51;
+
+  /* Brand actions */
+  --primary: var(--forest);
+  --primary-hover: color-mix(in oklab, var(--forest) 86%, var(--obsidian));
+  --on-primary: var(--cream);
+  --accent-soft: var(--sage);
+  --accent-tint: var(--olive);
+  --accent-earth: var(--earth);
+  --indicator-active: var(--forest);
+
+  /* Status (charging availability). Text contrast on cream is 6.1:1 or better. */
+  --status-available: #166534;
+  --status-busy: #92400e;
   --status-offline: #b91c1c;
-  --status-available-bg: #15803d1a;
-  --status-busy-bg: #b453091a;
-  --status-offline-bg: #b91c1c1a;
-  --shadow-subtle: 0 1px 2px 0 #0f0f140f, 0 0 0 1px #0f0f140a;
-  --shadow-elevated: 0 10px 25px -8px #0f0f141f, 0 0 0 1px #0f0f140d;
-  /* shadcn / EasyUI semantic tokens */
-  --background: oklch(100% 0 0);
-  --foreground: oklch(14.1% 0.005 285.823);
-  --border: oklch(92% 0.004 286.32);
-  --input: oklch(92% 0.004 286.32);
-  --ring: oklch(70.5% 0.015 286.067);
-  --destructive: oklch(57.7% 0.245 27.325);
-  --radius: 0.875rem;
+  --status-available-bg: color-mix(in oklab, #166534 10%, transparent);
+  --status-busy-bg: color-mix(in oklab, #92400e 10%, transparent);
+  --status-offline-bg: color-mix(in oklab, #b91c1c 10%, transparent);
+
+  /* Shadows are tinted with the brand green, not neutral grey */
+  --shadow-subtle: 0 1px 2px 0 rgb(1 71 46 / 0.06), 0 0 0 1px rgb(1 71 46 / 0.06);
+  --shadow-elevated: 0 16px 34px -16px rgb(1 71 46 / 0.24), 0 0 0 1px rgb(1 71 46 / 0.06);
+
+  /* Shape: 10px base. Controls 6 to 10px, cards 16px and 20px, pills fully rounded. */
+  --radius: 0.625rem;
+
+  /* shadcn semantic tokens, mapped onto the same palette */
+  --background: var(--bg);
+  --foreground: var(--text-primary);
+  --border: var(--border-ui);
+  --input: var(--border-ui);
+  --ring: var(--indicator-active);
+  --destructive: var(--status-offline);
 }
 
 .dark {
-  --bg: #111113;
-  --surface: #1c1c1f;
-  --surface-hover: #202023;
-  --surface-raised: #18181a;
-  --border-ui: #29292c;
-  --border-hover: #343438;
-  --border-input: #70707a;
-  --text-primary: #f2f2f3;
-  --text-secondary: #a1a1a6;
-  --text-muted: #94949b;
-  --text-subtle: #85858c;
+  --bg: var(--obsidian);
+  --surface: color-mix(in oklab, var(--cream) 6%, var(--obsidian));
+  --surface-hover: color-mix(in oklab, var(--cream) 10%, var(--obsidian));
+  --surface-raised: color-mix(in oklab, var(--cream) 9%, var(--obsidian));
+  --border-ui: color-mix(in oklab, var(--cream) 12%, var(--obsidian));
+  --border-hover: color-mix(in oklab, var(--cream) 22%, var(--obsidian));
+  --border-input: color-mix(in oklab, var(--cream) 42%, var(--obsidian));
+
+  --text-primary: var(--cream);
+  --text-secondary: color-mix(in oklab, var(--cream) 80%, var(--obsidian));
+  --text-muted: color-mix(in oklab, var(--cream) 70%, var(--obsidian));
+  --text-subtle: color-mix(in oklab, var(--cream) 60%, var(--obsidian));
+
+  --primary: var(--sage);
+  --primary-hover: color-mix(in oklab, var(--sage) 88%, var(--cream));
+  --on-primary: var(--forest);
+  --accent-soft: color-mix(in oklab, var(--sage) 18%, var(--obsidian));
+  --accent-tint: color-mix(in oklab, var(--sage) 12%, var(--obsidian));
+  --accent-earth: color-mix(in oklab, var(--earth) 55%, var(--cream));
+  --indicator-active: var(--sage);
+
   --status-available: #4ade80;
   --status-busy: #fbbf24;
   --status-offline: #f87171;
   --status-available-bg: #4ade8024;
   --status-busy-bg: #fbbf2424;
   --status-offline-bg: #f8717124;
-  --shadow-subtle: 0 1px 2px 0 #0000002e, 0 0 0 1px #f2f2f305;
-  --shadow-elevated: 0 10px 25px -8px #00000038, 0 0 0 1px #f2f2f30a;
-  --background: oklch(14.1% 0.005 285.823);
-  --foreground: oklch(98.5% 0 0);
-  --border: oklch(100% 0 0 / 0.1);
-  --input: oklch(100% 0 0 / 0.15);
-  --ring: oklch(55.2% 0.016 285.938);
-  --destructive: oklch(70.4% 0.191 22.216);
+
+  --shadow-subtle: 0 1px 2px 0 #0000002e, 0 0 0 1px #fefae00a;
+  --shadow-elevated: 0 16px 34px -16px #00000066, 0 0 0 1px #fefae00f;
+
+  --background: var(--bg);
+  --foreground: var(--text-primary);
+  --border: var(--border-ui);
+  --input: var(--border-ui);
+  --ring: var(--indicator-active);
+  --destructive: var(--status-offline);
+}
+
+/*
+ * Forest screens: sign-in, sign-up, verification, hero panels. The same token names on the deep green canvas,
+ * so every shared component (buttons, inputs, cards) restyles when it sits inside .theme-forest.
+ * Contrast (checked): text is cream at 66-100% (4.6:1 or better on the card), primary is sage with forest text (7.05:1),
+ * borders on inputs are cream at 50% (3.4:1), and errors use a lighter red (4.8:1).
+ */
+.theme-forest {
+  color-scheme: dark;
+  --bg: var(--forest);
+  --surface: color-mix(in oklab, var(--cream) 6%, var(--forest));
+  --surface-hover: color-mix(in oklab, var(--cream) 10%, var(--forest));
+  --surface-raised: color-mix(in oklab, var(--cream) 10%, var(--forest));
+  --border-ui: color-mix(in oklab, var(--cream) 14%, var(--forest));
+  --border-hover: color-mix(in oklab, var(--cream) 26%, var(--forest));
+  --border-input: color-mix(in oklab, var(--cream) 50%, var(--forest));
+
+  --text-primary: var(--cream);
+  --text-secondary: color-mix(in oklab, var(--cream) 84%, var(--forest));
+  --text-muted: color-mix(in oklab, var(--cream) 72%, var(--forest));
+  --text-subtle: color-mix(in oklab, var(--cream) 66%, var(--forest));
+
+  --primary: var(--sage);
+  --primary-hover: color-mix(in oklab, var(--sage) 86%, var(--cream));
+  --on-primary: var(--forest);
+  --accent-soft: color-mix(in oklab, var(--sage) 18%, var(--forest));
+  --accent-tint: color-mix(in oklab, var(--sage) 14%, var(--forest));
+  --accent-earth: color-mix(in oklab, var(--earth) 55%, var(--cream));
+  --indicator-active: var(--sage);
+
+  --status-available: #4ade80;
+  --status-busy: #fbbf24;
+  --status-offline: #fca5a5;
+  --status-available-bg: #4ade8024;
+  --status-busy-bg: #fbbf2424;
+  --status-offline-bg: #fca5a524;
+
+  --shadow-subtle: 0 1px 2px 0 #0000002e, 0 0 0 1px #fefae00a;
+  --shadow-elevated: 0 20px 40px -20px #00000066, 0 0 0 1px #fefae014;
+
+  --background: var(--bg);
+  --foreground: var(--text-primary);
+  --border: var(--border-ui);
+  --input: var(--border-ui);
+  --ring: var(--indicator-active);
+  --destructive: var(--status-offline);
 }
 
 @theme inline {
   --font-sans: "Geist Variable", "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+
+  /* Radii: 10px base, from --radius */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.6);
+  --radius-2xl: calc(var(--radius) * 2);
+
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-hover: var(--surface-hover);
@@ -83,6 +182,12 @@
   --color-ink-secondary: var(--text-secondary);
   --color-ink-muted: var(--text-muted);
   --color-ink-subtle: var(--text-subtle);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-earth: var(--accent-earth);
   --color-active: var(--indicator-active);
   --color-available: var(--status-available);
   --color-busy: var(--status-busy);
@@ -93,11 +198,64 @@
   --shadow-elevated: var(--shadow-elevated);
 }
 
+/* Shared utilities: one place for the patterns that repeat across pages. */
+
 @utility focus-ring {
   &:focus-visible {
     outline: 2px solid var(--indicator-active);
     outline-offset: 2px;
   }
+}
+
+/* Small uppercase label above a heading or inside a divider. Geist, never monospace. */
+@utility eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Auth screens use slightly shorter controls (44px) so the whole form fits a laptop screen without scrolling. */
+.auth-compact .h-12 { height: 2.5rem; }
+.auth-compact .h-14 { height: 2.75rem; }
+/* Very short screens: scale the whole column down so it is never cut off. */
+@media (max-height: 760px) { .auth-compact { zoom: 0.9; } }
+@media (max-height: 680px) { .auth-compact { zoom: 0.8; } }
+@media (max-height: 600px) { .auth-compact { zoom: 0.7; } }
+
+/* The wordmark and hero heading: heavy, uppercase, tightly set. Geist only, no second display family. */
+@utility display {
+  font-weight: 800;
+  line-height: 0.85;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+
+/* A faint paper-like grain over a flat colour. Add to an absolutely positioned layer. Under 5% opacity. */
+@utility grain {
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Floating, rounded header bar. Echoes the reference site's navigation pill. */
+@utility nav-pill {
+  border: 1px solid var(--border-ui);
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+  box-shadow: var(--shadow-subtle);
+  backdrop-filter: blur(10px);
+}
+
+/* Floating dock (GROUNDEDCO navbar): forest pill with cream icons, in both themes. */
+@utility dock-bar {
+  border: 1px solid color-mix(in oklab, var(--cream) 15%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--forest) 90%, transparent);
+  box-shadow: 0 20px 50px -15px rgb(1 71 46 / 0.6);
+  backdrop-filter: blur(12px);
 }
 
 @layer base {
@@ -110,7 +268,8 @@
     letter-spacing: -0.011em;
     -webkit-font-smoothing: antialiased;
   }
-  h1, h2, h3 { font-weight: 500; letter-spacing: -0.035em; }
+  h1 { font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; }
+  h2, h3 { font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
   :focus-visible { outline: 2px solid var(--indicator-active); outline-offset: 2px; }
 }
 

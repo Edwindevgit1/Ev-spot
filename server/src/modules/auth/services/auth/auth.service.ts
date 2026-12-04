@@ -1,3 +1,4 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { AUTH_MESSAGES } from "../../../../shared/constants/messages.js";
 import { ERROR_CODES } from "../../../../shared/constants/errorCodes.js";
 import { StatusCode } from "../../../../shared/constants/statusCode.js";
@@ -5,10 +6,16 @@ import { Logger } from "../../../../shared/utils/logger.js";
 import type {
   ILoginRequestDTO,
   ILoginServiceResult,
+  IForgotPasswordRequestDTO,
   IRegisterRequestDTO,
   IRegisterResponseDTO,
   IRequestMeta,
   IResendCodeRequestDTO,
+  IResetPasswordRequestDTO,
+  ISetPasswordRequestDTO,
+  IChangePasswordRequestDTO,
+  IResetTokenResponseDTO,
+  IVerifyResetCodeRequestDTO,
   IVerifyEmailRequestDTO,
 } from "../../dtos/auth.dto.js";
 import { AppError } from "../../../../shared/errors/AppError.js";
@@ -20,7 +27,8 @@ import type { IPasswordHasher } from "../../interfaces/service/auth/IPasswordHas
 import type { ITokenService } from "../../interfaces/service/auth/ITokenService.js";
 import { type IUser, type Role } from "../../models/user/user.model.js";
 import { OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, OTP_TTL_MINUTES } from "../otp/otp.service.js";
-import { type IMailer, verificationCodeMail } from "../../../notifications/index.js";
+import { type IMailer, passwordResetMail, verificationCodeMail } from "../../../notifications/index.js";
+import type { IPasswordResetRepository } from "../../interfaces/repository/IPasswordResetRepository.js";
 import type { IPendingSignupRepository } from "../../interfaces/repository/IPendingSignupRepository.js";
 import type { IGoogleVerifier } from "../../interfaces/service/auth/IGoogleVerifier.js";
 import type { IGoogleLoginRequestDTO, IGoogleSignUpRequestDTO } from "../../dtos/google.dto.js";
@@ -30,6 +38,12 @@ import type { IPendingSignupOtp } from "../../models/pending-signup/pendingSignu
 const REUSE_GRACE_MS = 10_000;
 /** An unfinished sign-up (no code entered) is purged after this long. The user can sign up again. */
 const PENDING_SIGNUP_TTL_MS = 24 * 60 * 60_000;
+/** After the reset code is verified, the user has this long to choose the new password. */
+const RESET_TOKEN_TTL_MS = 10 * 60_000;
+/** A reset row is purged this long after its last code, used or not. */
+const RESET_TTL_MS = 60 * 60_000;
+
+const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 
 /** Emails are stored and matched in lowercase, so "Driver@X" and "driver@x" are the same sign-up. */
 const normalizeEmail = (email: string): string => email.trim().toLowerCase();
@@ -38,6 +52,7 @@ export class AuthService implements IAuthService {
   constructor(
     private _userRepository: IUserRepository,
     private _pendingSignupRepository: IPendingSignupRepository,
+    private _passwordResetRepository: IPasswordResetRepository,
     private _sessionRepository: ISessionRepository,
     private _tokenService: ITokenService,
     private _passwordHasher: IPasswordHasher,
@@ -191,6 +206,107 @@ export class AuthService implements IAuthService {
     return { email: profile.email };
   }
 
+  /**
+   * Emails a reset code when the account exists. It answers the same way when it does not, and when a code
+   * was sent a moment ago, so nobody can use this to find out which emails have accounts.
+   */
+  async requestPasswordReset(data: IForgotPasswordRequestDTO): Promise<void> {
+    const email = normalizeEmail(data.email);
+    const user = await this._userRepository.findByEmail(email);
+    if (!user) return;
+
+    const existing = await this._passwordResetRepository.findByEmail(email);
+    if (existing && (Date.now() - existing.sentAt.getTime()) / 1000 < OTP_RESEND_COOLDOWN_SECONDS) return;
+
+    const code = this._otpService.generate();
+    await this._passwordResetRepository.save({
+      email,
+      codeHash: this._otpService.hash(`reset:${email}`, code),
+      otpExpiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000),
+      attempts: 0,
+      sentAt: new Date(),
+      expiresAt: new Date(Date.now() + RESET_TTL_MS),
+    });
+    try {
+      await this._mailer.send(passwordResetMail(email, user.name, code, OTP_TTL_MINUTES));
+    } catch (e) {
+      // The page offers a resend, so a mail outage does not leave the user stuck.
+      Logger.error("Could not send the password reset email", e);
+    }
+  }
+
+  async verifyResetCode(data: IVerifyResetCodeRequestDTO): Promise<IResetTokenResponseDTO> {
+    const email = normalizeEmail(data.email);
+    await this.checkEmailedCode(email, `reset:${email}`, data.code);
+
+    // The code is right. A one-time token proves it for the next step. Only its hash is stored.
+    const resetToken = randomBytes(32).toString("base64url");
+    await this._passwordResetRepository.setResetToken(email, sha256(resetToken), new Date(Date.now() + RESET_TOKEN_TTL_MS));
+    return { resetToken };
+  }
+
+  async resetPassword(data: IResetPasswordRequestDTO): Promise<void> {
+    const email = normalizeEmail(data.email);
+    const reset = await this._passwordResetRepository.findByEmail(email);
+
+    // The token must exist, be unexpired, and match. Anything else is the same answer: start again.
+    const stored = reset?.resetTokenHash;
+    const given = Buffer.from(sha256(data.resetToken), "utf8");
+    const tokenOk =
+      !!stored &&
+      !!reset?.resetTokenExpiresAt &&
+      reset.resetTokenExpiresAt.getTime() > Date.now() &&
+      Buffer.from(stored, "utf8").length === given.length &&
+      timingSafeEqual(Buffer.from(stored, "utf8"), given);
+    const user = tokenOk ? await this._userRepository.findByEmail(email) : null;
+    if (!user) throw this.resetSessionInvalid();
+
+    await this._userRepository.updatePassword(user._id.toString(), await this._passwordHasher.hash(data.password));
+    // One use only, and every device that was signed in must sign in again with the new password.
+    await this._passwordResetRepository.deleteByEmail(email);
+    await this._sessionRepository.revokeAllForUser(user._id.toString());
+  }
+
+  async requestSetPassword(userId: string): Promise<void> {
+    const user = await this.currentUser(userId);
+    const existing = await this._passwordResetRepository.findByEmail(user.email);
+    if (existing && (Date.now() - existing.sentAt.getTime()) / 1000 < OTP_RESEND_COOLDOWN_SECONDS) return;
+
+    const code = this._otpService.generate();
+    await this._passwordResetRepository.save({
+      email: user.email,
+      codeHash: this._otpService.hash(`setpw:${user.email}`, code),
+      otpExpiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000),
+      attempts: 0,
+      sentAt: new Date(),
+      expiresAt: new Date(Date.now() + RESET_TTL_MS),
+    });
+    // Unlike the forgot-password flow, the caller is signed in, so a send failure can be reported.
+    await this._mailer.send(passwordResetMail(user.email, user.name, code, OTP_TTL_MINUTES, user.passwordHash ? "reset" : "set"));
+  }
+
+  async setPassword(userId: string, data: ISetPasswordRequestDTO): Promise<void> {
+    const user = await this.currentUser(userId);
+    await this.checkEmailedCode(user.email, `setpw:${user.email}`, data.code);
+    await this._userRepository.updatePassword(userId, await this._passwordHasher.hash(data.password));
+    await this._passwordResetRepository.deleteByEmail(user.email);
+    // The person is already signed in and just proved their email, so their session stays.
+  }
+
+  async changePassword(userId: string, data: IChangePasswordRequestDTO): Promise<void> {
+    const user = await this._userRepository.findById(userId);
+    if (!user) throw new AppError(AUTH_MESSAGES.NOT_AUTHENTICATED, StatusCode.UNAUTHORIZED, ERROR_CODES.UNAUTHENTICATED);
+    if (!user.passwordHash) throw new AppError(AUTH_MESSAGES.NO_PASSWORD_YET, StatusCode.CONFLICT, ERROR_CODES.NO_PASSWORD_YET);
+    // 400, not 401: a 401 would make the client think the session expired and try to refresh it.
+    if (!(await this._passwordHasher.compare(data.currentPassword, user.passwordHash))) {
+      throw new AppError(AUTH_MESSAGES.CURRENT_PASSWORD_WRONG, StatusCode.BAD_REQUEST, ERROR_CODES.CURRENT_PASSWORD_WRONG);
+    }
+    if (data.newPassword === data.currentPassword) {
+      throw new AppError(AUTH_MESSAGES.NEW_PASSWORD_SAME, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    }
+    await this._userRepository.updatePassword(userId, await this._passwordHasher.hash(data.newPassword));
+  }
+
   async refreshToken(refreshToken: string, meta: IRequestMeta): Promise<ILoginServiceResult> {
     const session = await this._sessionRepository.findByTokenHash(this._tokenService.hashRefreshToken(refreshToken));
     if (!session) throw this.refreshFailed();
@@ -278,12 +394,41 @@ export class AuthService implements IAuthService {
   }
 
   /** The same answer for "no such account" and "wrong code", so the verify step does not reveal accounts. */
+  /** The signed-in account. Used by the emailed-code flow, which suits a first password and a forgotten one alike. */
+  private async currentUser(userId: string): Promise<IUser> {
+    const user = await this._userRepository.findById(userId);
+    if (!user) throw new AppError(AUTH_MESSAGES.NOT_AUTHENTICATED, StatusCode.UNAUTHORIZED, ERROR_CODES.UNAUTHENTICATED);
+    return user;
+  }
+
+  /** Checks an emailed code against the stored reset row. Counts wrong guesses and caps them. */
+  private async checkEmailedCode(email: string, purpose: string, code: string): Promise<void> {
+    const reset = await this._passwordResetRepository.findByEmail(email);
+    if (!reset) throw this.invalidCode();
+
+    if (reset.otpExpiresAt.getTime() <= Date.now()) {
+      throw new AppError(AUTH_MESSAGES.OTP_EXPIRED, StatusCode.BAD_REQUEST, ERROR_CODES.OTP_EXPIRED);
+    }
+    if (reset.attempts >= OTP_MAX_ATTEMPTS) throw this.attemptsExceeded();
+
+    if (!this._otpService.matches(purpose, code, reset.codeHash)) {
+      await this._passwordResetRepository.incrementAttempts(email);
+      const left = OTP_MAX_ATTEMPTS - (reset.attempts + 1);
+      if (left <= 0) throw this.attemptsExceeded();
+      throw new AppError(`That code is not right. ${left} ${left === 1 ? "attempt" : "attempts"} left.`, StatusCode.BAD_REQUEST, ERROR_CODES.INVALID_OTP);
+    }
+  }
+
   private invalidCode(): AppError {
     return new AppError(AUTH_MESSAGES.INVALID_OTP, StatusCode.BAD_REQUEST, ERROR_CODES.INVALID_OTP);
   }
 
   private attemptsExceeded(): AppError {
     return new AppError(AUTH_MESSAGES.OTP_ATTEMPTS_EXCEEDED, StatusCode.TOO_MANY_REQUESTS, ERROR_CODES.OTP_ATTEMPTS_EXCEEDED);
+  }
+
+  private resetSessionInvalid(): AppError {
+    return new AppError(AUTH_MESSAGES.RESET_SESSION_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.RESET_SESSION_INVALID);
   }
 
   private refreshFailed(): AppError {

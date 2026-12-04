@@ -1,67 +1,103 @@
 # Grounded Co. — Visual Design Analysis
 
-Reference: https://thegrounded.co.in/ (homepage only)
+Reference pages:
+- https://thegrounded.co.in/ (homepage)
+- https://thegrounded.co.in/admin/login (admin sign-in)
+
 Purpose: a visual reference for EV Spot. This document describes design patterns and values. It does not reuse the site's branding, photography, copy, product names or assets.
 
 ## How this was gathered
 
-- **Source:** the server HTML, its two CSS bundles (Tailwind v4 utility output plus a theme block with CSS custom properties), and the rendered DOM from headless Google Chrome.
-- **Screenshots:** headless Chrome at 1440×900 (desktop fold), 390×844 (mobile fold) and 1440×4000 (tall capture of the desktop page).
-- **Not verified:** other pages, hover and focus states, scroll-triggered animation, the mobile page below the fold, and computed styles from DevTools. Anything in those areas is marked as an inference.
+- **Source:** server HTML, the two CSS bundles (Tailwind v4 utilities plus a theme block of CSS custom properties), and the rendered DOM from headless Google Chrome, for both pages.
+- **Screenshots:** headless Chrome at 1440×900 (desktop), 390×844 (mobile fold of the homepage), 500×844 (admin login; headless Chrome's minimum window width is 500px, so true 390px was not captured for that page), and 1440×4000 (tall homepage capture).
+- **Not verified:** other pages, hover and focus states, scroll-triggered animation, the homepage below the fold on mobile, product pages, and computed styles from DevTools. Anything in those areas is marked as an inference.
 
 Labels used below:
 - **[Observed]**: taken from the CSS, DOM or screenshots.
+- **[Computed]**: calculated by me from observed values (for example a contrast ratio).
 - **[Inferred]**: deduced from observed patterns, not measured.
-- **[Recommendation]**: my design advice for EV Spot.
+- **[Recommendation]**: design advice for EV Spot.
 
 ---
 
 ## 1. Design philosophy
 
-**[Observed]** The homepage is a single full-viewport hero: a top-down photograph of a rug with a very large uppercase wordmark over it, a short line of copy, two calls to action, and a small "scroll" cue. Below it the page moves through a cream product section, then a dark green rounded panel, then a footer on cream. The visual vocabulary is earthy and textile-led: natural light, muted greens and creams, a rug and wood as the main props.
+**[Observed]** The two pages show two moods built from one palette.
+
+- **Homepage:** a single full-viewport hero. A top-down photograph of a rug on grass, a very large uppercase wordmark over it, one line of copy, two calls to action and a small "scroll" cue. Below it the page moves through a cream product section, a dark green rounded panel, then a footer on cream.
+- **Admin login:** a calm, almost empty screen. A solid deep-green field, the wordmark in cream, a small label, one translucent card with two fields and one button, and a quiet "back" link. No imagery, no navigation, no footer.
+
+The visual vocabulary is earthy and textile-led: natural light, muted greens and creams, restrained type.
 
 **[Inferred]** What makes it feel premium and calm:
-- Few colours, all tinted toward a natural palette, with no pure black or pure white in the main surfaces.
-- One very large display typeface doing most of the emotional work, with everything else kept small and quiet.
-- Generous vertical breathing room between sections.
-- Photography carries the mood, so the interface itself stays out of the way.
-- Rounded forms (pill navigation, large-radius panels) make the layout feel soft rather than technical.
+- Few colours, all tinted toward a natural palette. Cream and sage are used where most sites would use white and grey.
+- One heavy condensed display face does the emotional work. Everything else is small, uppercase and widely spaced.
+- Generous empty space. The admin page uses roughly a third of the viewport for content.
+- Translucent surfaces (the admin card is cream at 5% opacity) instead of solid boxes, so cards look like part of the background.
+- Photography carries the mood on the public page. The interface itself stays out of the way.
 
-**[Recommendation]** For EV Spot, borrow the restraint, not the look. EV Spot is a utility product (finding and booking chargers), so the calm should come from clarity and quiet surfaces, not from earthy photography.
+**[Recommendation]** For EV Spot, borrow the restraint, not the look. EV Spot is a utility product (finding and booking chargers), so calm should come from clarity and quiet surfaces, not earthy photography.
 
 ---
 
 ## 2. Colour palette
 
-### Observed brand tokens (from the theme block)
+### Observed brand tokens (theme block, both pages)
 
 | Token | Value | Observed use |
 |---|---|---|
-| `forest` | `#01472e` | Dark green. Hero nav pill, dark rounded section, text on the cream button, footer border tints. |
-| `cream` | `#fefae0` | Warm off-white. Main headline colour on the hero, section background, footer background. |
+| `forest` | `#01472e` | Dark green. The entire admin login background, the nav pill, the dark rounded homepage section, text on the sage button. |
+| `cream` | `#fefae0` | Warm off-white. Wordmark and headline colour, light section and footer background. On the admin page it is used at low opacity for the card, borders and text. |
+| `sage` | `#ccd5ae` | Pale green. Primary button fill on both pages, and the "Admin Portal" label (at 70% opacity). Input focus border (at 50%). |
 | `wool-white` | `#f7f3ec` | Warm light neutral (theme token; use not confirmed on screen). |
-| `sage` | `#ccd5ae` | Pale green. Primary button fill on the hero. |
 | `olive` | `#e9edc9` | Pale yellow-green (theme token; use not confirmed on screen). |
 | `muted-earth` | `#7d5a3c` | Brown (theme token; use not confirmed on screen). |
 | `deep-obsidian` | `#1a1714` | Warm near-black (theme token; use not confirmed on screen). |
 
-### Observed translucent variants
+### Observed translucent variants (admin login)
 
-- Forest at low opacity is used for hairline borders and footer dividers (`forest/10`).
-- Cream at 15–100% opacity is used for the nav border, the hero paragraph and secondary text on dark backgrounds.
-- The nav pill sits on `forest` at 90% opacity with a background blur.
+| Element | Class | Meaning |
+|---|---|---|
+| Card background | `bg-cream/5` | Cream at 5% opacity over forest, with `backdrop-blur-sm`. |
+| Card and input borders | `border-cream/10` | Cream at 10%. |
+| Input background | `bg-cream/5` | Cream at 5%. |
+| Field labels | `text-cream/50` | Cream at 50%. |
+| Placeholder text | `placeholder:text-cream/20` | Cream at 20%. |
+| Input focus border | `focus:border-sage/50` | Sage at 50%. |
+| "Admin Portal" label | `text-sage/70` | Sage at 70%. |
+| "Back to store" link | `text-cream/20`, hover `text-cream/50` | Cream at 20%, 50% on hover. |
+
+### Observed homepage variants
+
+- Forest at low opacity for hairline borders and footer dividers (`forest/10`).
+- Cream at 15–100% for the nav border, paragraph text and secondary text on dark areas.
+- The nav pill is `forest` at 90% with a background blur.
 - Shadows are tinted with forest (`rgba(1, 71, 46, …)`), not neutral grey.
 
 ### Observed utility colours
 
-The theme also defines a full grey scale, green/red/amber/blue/purple/teal ramps, and a "NEW" badge in a red close to `#fb2c36` / `#e40014`. These appear to be general UI palette tokens. Only the badge's use was seen on screen.
+The theme also defines a grey scale, green/red/amber/blue/purple/teal ramps, and a "NEW" badge in a red close to `#fb2c36` / `#e40014`. Only the badge was seen on screen.
+
+### Contrast **[Computed]**
+
+Ratios computed from the observed opacities, ignoring the card's blur (so approximate):
+
+| Pair | Ratio | Passes WCAG AA for body text (4.5:1)? |
+|---|---|---|
+| Cream input text on input background | 7.95 | Yes |
+| Forest text on sage button | 7.05 | Yes |
+| "Admin Portal" label (sage/70 on forest) | 4.26 | Just below, but it is bold, uppercase and small |
+| Field labels (cream/50 on card) | 3.50 | No |
+| "Back to store" hover (cream/50 on forest) | 3.76 | No |
+| Placeholder and "Back to store" resting (cream/20 on forest) | 1.74 | No |
+
+**[Recommendation]** Do not copy the 20% and 50% opacity text. It looks refined but fails accessibility, and the "Back to store" link is nearly invisible. For EV Spot, keep labels at 70% or higher and links at a visible colour.
 
 ### Not verified
-
-- The exact rendered background of the hero overlay (it is a photograph with a darkening layer; I did not measure the overlay opacity).
+- The exact rendered overlay on the homepage hero photograph.
 - Whether the grey scale is used anywhere visible.
 
-**[Recommendation]** Keep the principle that surfaces are tinted, not neutral. For EV Spot, a warm-cool neutral family and one deep brand green would fit. Do not copy `forest` or `cream` values directly.
+**[Recommendation]** Keep the principle that surfaces are tinted, not neutral. Do not copy `forest` or `cream` values unchanged into a product that is not a rug brand.
 
 ---
 
@@ -71,29 +107,32 @@ The theme also defines a full grey scale, green/red/amber/blue/purple/teal ramps
 
 | Role | Family | Evidence |
 |---|---|---|
-| Display / wordmark / section headings | **Anton** | `font-display` class on every large heading; `--font-display: var(--font-anton), "Anton", sans-serif`. |
-| Body and UI | **Heebo** (serif variable name, sans fallback) and **Geist** appear in the CSS. **Which one renders for body text was not confirmed.** | `--font-sans` and `--font-serif` both resolve to variables that load Heebo/Geist. |
-| Malayalam script | **Hind Siliguri** | Loaded for the regional-language headings. |
-| Monospace | System monospace stack | Defined but not seen in use. |
+| Display / wordmark / headings | **Anton** | `font-display` on every large heading, including the admin page `h1`. |
+| Body and UI | **Heebo** and **Geist** appear in the CSS. **Which renders for body text was not confirmed.** | `--font-sans` and `--font-serif` resolve to variables that load these. |
+| Malayalam script | **Hind Siliguri** | Loaded for regional-language headings on the homepage. |
+| Monospace | System stack | Defined, not seen in use. |
 
-### Scale (observed classes)
+### Scale (observed)
 
-- **Hero wordmark:** the largest type on the page. It is sized in viewport units: about `15vw` on mobile and `18vw` at small breakpoints, falling back to `9rem` at medium sizes. Line-height `0.8`, tracking `tighter`, uppercase.
-- **Section display headings:** `text-4xl` (2.25rem) with `tracking-tighter`, `leading-none`, uppercase. Some headings use `text-5xl` to `text-6xl` at medium breakpoints.
-- **Eyebrow / label text:** `text-xs` with very wide tracking (`tracking-[0.25em]` and `0.12em`), uppercase. Used above the hero wordmark and on button labels.
-- **Body copy:** `text-base` to `text-lg`, `leading-relaxed` (1.625).
-- **Small UI:** `text-sm` for navigation labels and secondary text.
+**Homepage**
+- Hero wordmark: viewport-sized (about `15vw` to `18vw` on small screens, `9rem` at medium), line-height 0.8, tracking tighter, uppercase.
+- Section headings: `text-4xl` (2.25rem), tracking tighter, leading none, uppercase; some `text-5xl` to `text-6xl`.
+- Eyebrow and button labels: `text-xs`, tracking `0.25em` and `0.12em`, uppercase.
+- Body copy: `text-base` to `text-lg`, `leading-relaxed` (1.625).
 
-### Weights (observed)
-
-- Display face: normal weight only (Anton is a single heavy weight by design).
-- Body and buttons: medium to bold, uppercase on buttons.
+**Admin login**
+- Wordmark: `text-5xl` (3rem), uppercase, tracking tighter. A fixed size, not viewport-based.
+- Sub-label ("Admin Portal"): `text-xs`, bold, tracking `0.2em`, uppercase.
+- Field labels: `text-xs`, bold, tracking `0.15em`, uppercase.
+- Input text: `text-sm`.
+- Button label: `text-xs`, bold, tracking `0.2em`, uppercase.
+- Back link: `text-xs`.
 
 ### Hierarchy (observed)
 
-The hierarchy is extreme. A huge condensed display word sits on top of a tiny, widely tracked eyebrow and a soft mid-size paragraph. The contrast in scale is the main device, not a range of mid-sized headings.
+Extreme contrast of scale. One large heavy word sits above very small, bold, widely tracked uppercase labels. There are almost no mid-sized steps. Everything on the admin page that is not the wordmark is `text-xs` or `text-sm`.
 
-**[Recommendation]** Use one display face sparingly for page titles and hero moments. Keep the eyebrow-plus-display pattern for landing pages only. For a dashboard-style app like EV Spot, reserve the largest scale for the one hero heading on the home screen.
+**[Recommendation]** Use one display face sparingly for page titles and hero moments. The small, bold, tracked uppercase label is the most reusable pattern: it works for form labels, section labels and buttons without any extra size steps. For EV Spot, keep Geist for body text and use a heavy weight of the same family for the display moments.
 
 ---
 
@@ -101,142 +140,185 @@ The hierarchy is extreme. A huge condensed display word sits on top of a tiny, w
 
 ### Observed
 
-- Sections use `py-16` on small screens and `py-24` from the `sm` breakpoint up. The dark rounded panel uses `py-24`.
-- Horizontal gutters: `px-4` on the dark panel's outer margin, `px-6` on the footer, `px-8` and `px-12` on larger containers.
-- Gaps between nav items: `gap-4` (1rem) on desktop, `gap-x-6` (1.5rem) between items in the mobile flow.
-- Tailwind's spacing base is `0.25rem`, so the observed steps are multiples of 4px.
-- Hero content is centred vertically with `items-center justify-center`, inside `100svh` (with a `600px` minimum height).
+- Tailwind base unit `0.25rem` (4px); all observed steps are multiples of it.
+- **Homepage:** sections use `py-16` on small screens and `py-24` from `sm`. Horizontal padding is `px-4` to `px-12`. The dark panel is inset with `mx-4`.
+- **Admin login:**
+  - Page: `px-4 py-12`, content centred vertically and horizontally.
+  - Container: `max-w-sm` (24rem).
+  - Wordmark block to card: `mb-10` (2.5rem).
+  - Card padding: `p-8` (2rem).
+  - Between fields: `space-y-5` (1.25rem).
+  - Label to input: `mb-2` (0.5rem).
+  - Input padding: `px-4 py-3`.
+  - Button padding: `py-4`.
+  - Card to back link: `mt-6`.
 
 ### Not verified
+- Exact computed heights of inputs and buttons (only the classes were read).
 
-- Exact padding inside buttons and cards (only the classes were visible, not computed values).
-
-**[Recommendation]** Use a 4px base with these steps: 4, 8, 12, 16, 24, 32, 48, 64, 96. Section padding of 64px on mobile and 96px on desktop matches the observed rhythm without copying it.
+**[Recommendation]** Use a 4px base with steps of 4, 8, 12, 16, 20, 24, 32, 40, 64, 96. A form card of about 32px padding with 20px between fields and a 24rem maximum width is a comfortable pattern for sign-in screens.
 
 ---
 
 ## 5. Layout principles
 
 **[Observed]**
-- The hero is full-height and centred, with a single column of content.
-- Product sections use a grid that drops from 3 columns, to 2, to 1 as the viewport narrows (`grid-cols-3`, `grid-cols-2`, `grid-cols-1`).
-- Max content widths are `max-w-5xl` to `max-w-6xl` for text and grids, with `max-w-lg` to `max-w-xl` for paragraphs.
-- Images use `aspect-[4/3]` and `aspect-square` with `object-cover` (34 images, all `object-cover`).
-- Sections are separated by background colour change (grass photograph → cream → dark green panel → cream footer), not by dividing lines.
-- The dark green section is inset from the viewport edge (`mx-4`) and rounded at a very large radius (`rounded-[5rem]`). The effect is a floating panel rather than a full-bleed band.
+- **Homepage hero:** full height (`100svh`, minimum `600px`), single centred column.
+- **Product sections:** a grid that drops from 3 to 2 to 1 columns as the screen narrows. Max widths `max-w-5xl` to `max-w-6xl`; paragraphs `max-w-lg` to `max-w-xl`.
+- **Images:** `aspect-[4/3]` (5 uses) and `aspect-square` (2 uses), all 34 images `object-cover`.
+- **Sections** are separated by a change of background colour, not dividing lines. The dark panel is inset (`mx-4`) with a very large radius (`rounded-[5rem]`).
+- **Admin login:** a single column, vertically and horizontally centred (`flex items-center justify-center`, `min-h-screen`). Nothing else on the page: no header, navigation or footer.
 
-**[Inferred]** Alignment is centred in the hero and left or grid-aligned in product areas. Text blocks are kept narrow so line lengths stay comfortable.
-
-**[Recommendation]** Use section-level background colour changes to separate content, which reads more calmly than heavy borders. Keep inset rounded panels for emphasis (a single callout per page at most).
+**[Recommendation]** Centre single-purpose screens (sign-in, verification) and keep them to one column of about 24rem. Separate sections with background changes. Keep an inset rounded panel for one highlight per page.
 
 ---
 
 ## 6. Header, navigation and footer
 
-### Navigation (observed)
+### Navigation (observed, homepage)
 
-- **Desktop:** a floating pill centred at the top. About 64px tall, fully rounded, dark green at 90% opacity with a background blur, a thin cream border at 15% opacity, and a tinted shadow. It holds two icon-plus-label items (one active).
-- **Mobile:** the same pill, made more compact, with the labels still visible and a "NEW" badge in the corner of one item.
-- The pill stays at the top of the hero. Whether it stays fixed during scroll was not verified.
-- The active item is a filled cream circle with a dark icon. Inactive items have no fill.
-- Navigation labels are small uppercase text with wide tracking.
+- **Desktop:** a floating pill centred at the top, about 64px tall (`h-16`), fully rounded, forest at 90% with background blur, a thin cream border at 15% and a green-tinted shadow. Two icon-plus-label items; the active one is a filled cream circle with a dark icon.
+- **Mobile:** the same pill, more compact, labels still visible, with a "NEW" badge on one item.
+- Whether the pill stays fixed on scroll was not verified in the first pass; see the follow-up below, which answers it from the site's HTML and JavaScript.
 
-### Footer (observed)
+### Navigation: hover, scroll and dock behaviour (observed in the page source and JS bundle, 2026-12-04)
 
-- Cream background, a 1px top border in forest at 10% opacity, vertical padding `py-8`, horizontal `px-6`.
+The homepage navbar is a **dock** (macOS-style), not a plain link bar.
 
-**[Recommendation]** For EV Spot, a floating or sticky navigation pill is a good match for a map-and-booking product, because it keeps the map visible. Keep the active state as a filled circle with the label, and make sure the mobile version keeps the labels so the meaning is clear.
+**Container**
+- Wrapper: `fixed inset-x-0 top-3 md:top-4 z-50`, centred, `pointer-events-none` (only the pill takes pointer events).
+- Desktop pill (`md:` and up): `h-16`, `rounded-full`, `border border-cream/15`, `bg-forest/90`, `backdrop-blur-md`, `px-4 pt-3`, `gap-4`, shadow `0 20px 50px -15px rgba(1,71,46,0.6)`. The pill is 64px tall but items start at `pt-3` (12px), so a magnified item can grow past the bottom edge.
+- Mobile pill (below `md`): `p-1 gap-1`, same border/background/blur, shadow `0 14px 34px -14px rgba(1,71,46,0.7)`. Items are labelled.
+
+**Items (desktop)**
+- Icon-only circles, 40×40 at rest, 20px icon (Lucide, `strokeWidth` 1.75). No visible text label until hover.
+- Idle: `bg-cream/10 text-cream`; hover: `bg-cream/20` (`transition-colors`).
+- Active page: `bg-sage text-forest`.
+- Focus: 2px sage outline, 2px offset.
+
+**Hover: magnification**
+- The pointer's horizontal distance to each item's centre drives its size: **40px at 150px or more away, 72px directly under the pointer**, linear in between. The icon scales with it: **20px → 34px → 20px**.
+- Size is passed through a spring: `mass 0.1, stiffness 150, damping 12` (a slight overshoot, which gives the "bouncy" feel).
+- Leaving the pill resets the pointer to infinity, so every item springs back to 40px.
+
+**Hover: tooltip**
+- On hover or keyboard focus a label pill appears under the item: `rounded-full bg-cream px-3 py-1 text-forest shadow-md`, 10px, bold, uppercase, `tracking-[0.18em]`. It enters from `y -8, opacity 0` to `y 0, opacity 1` and leaves with a small upward fade.
+
+**Badge**
+- A "New" badge (`bg-maroon text-cream`, 9px, bold, uppercase, `tracking-[0.12em]`, `rounded-full`) sits at `-right-3 -top-1.5` of an item until the person has visited that page (remembered in `localStorage`).
+
+**Scroll**
+- The whole navbar **hides on scroll down and returns on scroll up**: once `scrollY > 140` and the page is moving down, the wrapper gets `-translate-y-[150%]`; scrolling up restores `translate-y-0`. Transition: `500ms cubic-bezier(0.22, 1, 0.36, 1)`.
+
+**Mobile**
+- Labels shown: 11px, bold, uppercase, `tracking-[0.18em]`, `h-11 px-4`, icon 16px. Inactive text `cream/85`.
+- The active item has a sage pill behind it that **slides between items** (shared `layoutId`, spring `stiffness 380, damping 32`).
+
+**EV Spot adaptation** (`client/src/components/common/DockNav.tsx`)
+- Same pill, magnification, tooltip, scroll-hide and mobile marker, using the project's forest/cream/sage tokens (the pill stays forest in dark mode as well, with the cream border keeping it visible on obsidian).
+- Items: Home, then a final **profile** item. Signed in, it shows the person's initial; clicking it opens a card with their name, role, email, phone and a link to the full profile, plus Log out and the theme toggle. Signed out, it shows a user icon with Log in and Sign up.
+
+### Footer (observed, homepage)
+
+- Cream background, a 1px top border in forest at 10%, `py-8`, `px-6`.
+
+### Admin login (observed)
+
+- No header, navigation or footer. The only way out is a small "← Back to store" text link under the card.
+
+**[Recommendation]** A floating pill works well for a map-and-booking app. For sign-in screens, drop the navigation entirely and keep only a quiet way back. Keep that link readable (see the contrast table).
 
 ---
 
-## 7. Buttons, cards, borders, shadows and radii
+## 7. Buttons, cards, inputs, borders, shadows and radii
 
 ### Buttons (observed)
 
-- **Primary:** `sage` fill, dark green text, uppercase, wide tracking, small arrow icon after the label. Corners are square-ish (no radius class seen on this button).
-- **Secondary (outlined):** a 1px cream border on a transparent background, uppercase, white text, square corners.
-- **Pill:** the navigation items use `rounded-full`.
-- Hover and focus styles were not verified. The CSS contains scale-up values of 105% and 110% and focus rings in forest at 30–40% opacity, which suggests hover scale and a tinted focus ring.
+- **Primary (both pages):** sage fill, forest text, bold, small, uppercase, wide tracking (`0.2em`). On the admin page it is full width, `py-4`, `rounded-xl`, and hovers to cream with a 300ms colour transition. A disabled state drops to 50% opacity.
+- **Secondary (homepage):** a 1px cream outline on a transparent background, uppercase, square corners.
+- **Pill:** navigation items are `rounded-full`.
+- Hover scale of 105% and 110%, and forest-tinted focus rings, appear in the homepage CSS; usage was not verified.
+
+### Admin card (observed)
+
+`bg-cream/5 backdrop-blur-sm border border-cream/10 rounded-2xl p-8 space-y-5`. A translucent, blurred, hairline-bordered panel with no shadow.
+
+### Inputs (observed)
+
+`w-full bg-cream/5 border border-cream/10 text-cream rounded-xl px-4 py-3 text-sm`, with `focus:outline-none focus:border-sage/50` and a colour transition. Placeholders are cream at 20%. Native `required` is used on both fields.
 
 ### Radii (observed)
 
-- Theme base radius: `0.625rem` (10px), scaled to `md` at 0.8×.
-- Large panels: `rounded-[2rem]`, `rounded-[2.5rem]` (used on 39 elements), and `rounded-[3rem]` / `rounded-[5rem]` for the single dark section.
-- Pills and avatars: `rounded-full`.
-- The buttons on the hero are sharp-cornered. The contrast is intentional: sharp buttons, very round containers.
+- Theme base: `0.625rem` (10px).
+- Admin card: `rounded-2xl`. Inputs and button: `rounded-xl`.
+- Homepage large panels: `rounded-[2rem]`, `rounded-[2.5rem]` (39 uses), `rounded-[3rem]`, `rounded-[5rem]`.
+- Pills: `rounded-full`.
 
-### Borders (observed)
+### Borders and shadows (observed)
 
-- Hairlines at 1px, mostly in cream or forest at low opacity.
-- No heavy borders.
+- Hairlines at 1px, in cream or forest at low opacity. No heavy borders.
+- Homepage: `shadow-2xl` on large panels, green-tinted custom shadows on the nav. The admin card has no shadow; depth comes only from the blur and the border.
 
-### Shadows (observed)
-
-- `shadow-2xl` on large panels (37 uses).
-- Custom tinted shadows on the nav pill: forest-tinted, large blur, negative spread, so they read as a soft glow rather than a grey box shadow.
-- Small `shadow-sm` on a few elements.
-
-**[Recommendation]** Use a clear radius scale: small controls at 8–10px, cards at 16–20px, pills fully rounded. Keep shadows tinted to the brand colour. For EV Spot, use one or two radius values across the app so the product feels consistent.
+**[Recommendation]** Use one radius family (10–12px for controls, 16–20px for cards, full for pills). Prefer a hairline border plus a subtle tint over drop shadows on dark screens. Tint shadows to the brand colour on light screens.
 
 ---
 
 ## 8. Image presentation, cropping and aspect ratios
 
 **[Observed]**
-- All 34 images use `object-cover`, so they fill their frame and crop rather than letterbox.
-- Product tiles use `aspect-[4/3]` (5 uses) and `aspect-square` (2 uses).
-- Hero photography is a top-down view, full-bleed, with a darkening overlay so the cream wordmark reads clearly.
-- Photography is warm, natural, and mostly unposed. Subject and props sit in the lower-centre of the frame, leaving room for the headline above.
+- Homepage: all 34 images use `object-cover`. Product tiles use 4:3 and square frames. The hero is a full-bleed top-down photograph with a darkening layer so the cream wordmark reads. Subjects sit in the lower centre, leaving room for the headline.
+- Admin login: no images and no icons. The brand is carried entirely by the wordmark and colour.
+- A faint **noise texture** covers the admin page: a fixed, full-screen overlay at 4% opacity, generated from an inline SVG (`feTurbulence`, fractal noise, base frequency 0.65, 3 octaves), with pointer events off. It gives the flat green a subtle paper-like grain.
 
-**[Inferred]** Images are the main emotional element, and text is placed over them only when there is a clear dark or uniform area.
-
-**[Recommendation]** For EV Spot, use station photos or map-based imagery with a consistent aspect ratio (for example 4:3 for station cards). Always add a gradient or overlay before placing text on a photo.
+**[Recommendation]** For EV Spot, use consistent aspect ratios for station imagery (for example 4:3) and always put an overlay under text on photos. A very low-opacity noise layer is a cheap way to add warmth to a flat colour field; keep it under 5% and make sure it does not hurt performance on low-end phones (the original sets `will-change: transform`).
 
 ---
 
 ## 9. Section transitions and visual hierarchy
 
 **[Observed]**
-- Hard edges between sections, with a change of background colour. No wave dividers or diagonal cuts were seen.
-- The hero's large wordmark creates the main focal point. Everything after it is secondary.
-- The dark rounded panel is the one deliberate contrast moment in the middle of the page.
+- Homepage: hard edges between sections with a change of background colour. No wave dividers or diagonal cuts. The hero wordmark is the focal point; the dark rounded panel is the one deliberate contrast moment.
+- Admin login: one focal point (the wordmark), then one card, then a whisper-quiet link. Visual weight steps down in three clear levels.
 
-**[Recommendation]** Use background colour changes as the section separator. Limit the dark, rounded "feature" block to one per page.
+**[Recommendation]** Limit each screen to one focal point and make everything else visibly quieter. Use background colour changes to separate sections.
 
 ---
 
 ## 10. Animations, hover effects and scrolling
 
-### Observed in the CSS
+### Observed in the CSS and classes
 
-- Duration tokens in use: `200ms`, `300ms` (most common, 59 uses), `500ms`, `700ms` (35 uses).
-- Easing: `cubic-bezier(0.4, 0, 0.2, 1)` (the standard in-out curve), plus `ease-out` and `ease-in`.
-- Scale transforms of 105% and 110%.
-- Focus rings use a 2–3px ring with an offset in the cream colour.
+- Durations in use: `200ms`, `300ms` (most common, 59 uses), `500ms`, `700ms` (35 uses).
+- Easing: `cubic-bezier(0.4, 0, 0.2, 1)`, plus `ease-out` and `ease-in`.
+- Admin login: colour transitions on input focus (`transition-colors`) and a 300ms hover transition on the button (sage to cream) and the back link.
+- Scale transforms of 105% and 110% exist in the homepage CSS.
 
 ### Not verified
+- What the homepage animations are attached to, whether the hero plays a reveal on load, and how the page responds to scrolling. Both pages looked static in single-frame screenshots, which would not show a reveal.
 
-- What the animations are actually attached to, whether the hero plays a reveal on load, and how the page responds to scroll. The hero photograph appeared static in both screenshots, but a reveal would not show in a single headless frame. I did not measure scroll behaviour.
-
-**[Recommendation]** Use 200–300ms for hover and press feedback, and 500–700ms only for larger reveals. Use a standard ease-in-out curve. For EV Spot, keep motion functional: map markers, status changes and booking confirmations should animate, and decorative motion should be minimal. Respect `prefers-reduced-motion`.
+**[Recommendation]** Use 200–300ms for hover, focus and press feedback; reserve 500–700ms for larger reveals. Use a standard ease-in-out curve. Keep motion functional, and respect `prefers-reduced-motion`.
 
 ---
 
 ## 11. Desktop and mobile observations
 
-### Desktop (1440×900, observed)
-- The hero fills the viewport. The wordmark is centred and very large, with the photograph visible around it.
-- The navigation pill is centred at the top.
-- Hero actions stack in the centre: an outlined button, then a filled button beneath it, both centred.
+### Homepage, desktop (1440×900, observed)
+Full-viewport hero with a centred, very large wordmark and the photograph visible around it. The nav pill is centred at the top. The two hero buttons stack in the centre.
 
-### Mobile (390×844, observed)
-- The navigation becomes a compact pill with the labels still visible and a "NEW" badge.
-- **Issue seen:** the hero text is clipped at the right edge. The paragraph and the outlined button run past the viewport, so the copy and button are cut off. The wordmark is also at the edge of the screen. This looks like a fixed-width or viewport-unit sizing problem.
-- The photograph crops to a portrait frame, which works better than the landscape desktop image.
+### Homepage, mobile (390×844, observed)
+- The nav becomes a compact pill with labels still visible and a "NEW" badge.
+- **Issue seen:** the hero text clips at the right edge. The paragraph and the outlined button run past the viewport, so copy and button are cut off.
+- The photograph crops to a portrait frame, which works better than the landscape version.
+
+### Admin login, desktop (1440×900, observed)
+A solid forest field with the noise grain. The wordmark and sub-label sit centred above a 24rem-wide translucent card. The sage button is the brightest element on the page. The back link is barely visible.
+
+### Admin login, narrow (500×844, observed)
+The layout is identical to desktop. The card keeps its side margins (`px-4`) and stays centred, and nothing clips or wraps. The wordmark does not scale down (it is a fixed `text-5xl`). True 390px was not captured, but the single fluid column with `px-4` margins would be expected to hold there **[Inferred]**.
 
 ### What to take from this
-- The mobile hero overflow is a warning for EV Spot: test every hero and card at 360–390px, and make sure text wraps rather than clips.
-- Scale the display type by container width or with `clamp()`, not only by viewport units.
+- The admin page is a good model for responsive sign-in: one centred column, a maximum width, side padding, and no viewport-unit type.
+- The homepage hero's mobile clipping is a warning: test every hero at 360–390px and make text wrap.
 
 ---
 
@@ -244,40 +326,44 @@ The hierarchy is extreme. A huge condensed display word sits on top of a tiny, w
 
 | Element | Why not copy | How to adapt for EV Spot |
 |---|---|---|
-| Full-bleed hero photography of a rug and sheep | It is the brand's own imagery and ties to a product that is not EV Spot's. | Use a map or station imagery, or a simple gradient, with a dark overlay for text. |
-| The wordmark "GROUNDED" in Anton | It is the brand name and a distinctive display face. | Pick a display face for "EV Spot", or use the existing Geist family in heavy weight. |
-| Earthy palette (`#01472e`, `#fefae0`, `#ccd5ae`) | It would make EV Spot look like a rug brand. | Keep the approach (tinted neutrals, one deep brand colour, one light accent), with colours chosen for charging: for example a deep teal or green for "available", amber for "busy", red for "offline". The app already has these status colours in `client/src/styles/theme.css`. |
-| Copy ("a home that is perfectly grounded", product names) | Product content and wording belong to the brand. | Write EV Spot's own copy. |
-| Floating green pill navigation | A good pattern, but the exact look is distinctive. | Use a similar floating or sticky bar with EV Spot's colours and labels. |
-| Inset rounded dark panel (`rounded-[5rem]`) | A strong signature. Overused, it can look gimmicky. | Use a rounded card for one highlight per page, at a smaller radius (16–24px). |
-| Very large display type (up to 18vw) | Works for a single brand word on a landing page. | Use a large heading only on the landing or sign-in screens. Keep app screens at normal heading sizes. |
-| Mobile hero overflow | A bug, not a pattern. | Do not copy. Test widths from 360px. |
+| Rug and sheep photography | The brand's own imagery. | Use map or station imagery, or a plain colour field, with an overlay for text. |
+| The "GROUNDED" wordmark in Anton | The brand name in a distinctive display face. | Pick EV Spot's own wordmark treatment, or use a heavy weight of Geist. |
+| Earthy palette (`#01472e`, `#fefae0`, `#ccd5ae`) | It would make EV Spot look like a rug brand. | Keep the approach (tinted neutrals, one deep colour, one pale accent) with EV Spot's own colours, and keep status colours for charger availability. |
+| Copy and product names | They belong to the brand. | Write EV Spot's own copy. |
+| Floating green pill navigation | A good pattern with a distinctive look. | A similar floating bar in EV Spot colours and labels. |
+| Inset `rounded-[5rem]` dark panel | A signature move that is gimmicky if overused. | One rounded highlight per page at 16–24px. |
+| Very large display type (up to 18vw) | Works for a single brand word. | Only on landing and sign-in screens. |
+| Translucent card with 20% and 50% opacity text | Fails contrast (see section 2). | Use the translucent card, but keep text at 70% opacity or higher. |
+| Full-screen solid colour with a faint noise layer | A strong mood, but the effect is specific to the brand. | A subtle grain on sign-in screens only, under 5%. |
+| Mobile hero overflow | A bug, not a pattern. | Do not copy. |
 
 ---
 
 ## 13. Principles to keep for EV Spot
 
 1. **Warm restraint:** neutral surfaces tinted toward one brand colour, not pure white and black.
-2. **One focal moment per screen:** a single large heading or hero visual, with everything else quiet.
-3. **Generous spacing:** 64px section padding on mobile, 96px on desktop.
-4. **Soft structure:** pill navigation and mixed radii (sharp controls, round containers), used consistently.
-5. **Motion with purpose:** 200–300ms for feedback, 500–700ms for reveals, a standard ease, and reduced-motion support.
-6. **Photography or map as the mood:** always pair text on imagery with an overlay.
-7. **Test the edges:** check every hero and card at 360–390px wide, and make sure text wraps.
+2. **One focal moment per screen**, with everything else visibly quieter.
+3. **Tiny, bold, tracked uppercase labels** for form labels, buttons and eyebrows, so one display size can stand alone above them.
+4. **Translucent surfaces and hairline borders** on dark screens instead of heavy boxes and shadows.
+5. **Generous spacing:** a centred 24rem column for sign-in, with 32px card padding and 20px between fields.
+6. **Soft structure:** pill navigation and one radius family used consistently.
+7. **Motion with purpose:** 200–300ms for feedback, a standard ease, and reduced-motion support.
+8. **Accessible by default:** quiet text must still meet 4.5:1. Never go below it for the sake of style.
+9. **Test the edges:** check every screen at 360–390px and make sure text wraps.
 
 ---
 
 ## 14. Adapting this to EV Spot
 
-EV Spot already has a foundation to build on. Its `client/src/styles/theme.css` defines Geist as the sans font, a 0.875rem base radius, and light and dark token sets for surfaces, borders and status colours. The Grounded approach would adapt to it like this:
+EV Spot already has a foundation to build on: Geist as the sans font, a token-based theme in `client/src/styles/theme.css`, light and dark modes, and status colours for charger availability. The Grounded approach would adapt like this:
 
-- **Typography:** keep Geist for the interface. For landing and sign-in headings, use Geist at a heavy weight with tight tracking and a large size. This gives the same extreme scale contrast without a second display family, so the app's text stays consistent. (A separate display face such as Anton would also work, but it adds a font file for one heading style.)
-- **Colour:** keep the existing neutral tokens (`--bg`, `--surface`, `--text-*`). Add one deep brand colour for primary actions and the navigation, and use the existing status colours (`--status-available`, `--status-busy`, `--status-offline`) for chargers. Tint the shadows to the brand colour instead of neutral grey.
-- **Radius:** use the existing `--radius` (0.875rem) for cards, a smaller value for inputs and buttons, and full rounding for pills, such as the navigation bar and status badges.
-- **Navigation:** a floating pill at the top of the landing page, and a bottom or top bar in the app, with filled active states and labels kept on mobile.
-- **Hero and imagery:** a map or station photograph with a dark gradient overlay, used on the landing page only. Keep app screens free of decorative photography.
-- **Sections:** separate with background colour changes. Use one inset rounded highlight panel per page at most.
-- **Motion:** 200–300ms transitions on buttons, cards and map markers. Respect reduced-motion settings.
-- **Responsive:** design mobile first, use `clamp()` for display type, and test from 360px. Avoid the clipping seen on the reference site's mobile hero.
+- **Public screens (home, landing):** a single hero with one large heading and the eyebrow-label pattern, over a station or map image with a dark overlay. Keep the nav as a floating pill.
+- **Sign-in and sign-up screens:** follow the admin login's composition. A centred 24rem column, a small brand wordmark with a bold uppercase sub-label ("Admin" for the admin portal), and one translucent card with uppercase field labels, `rounded-xl` inputs and a full-width primary button. A subtle grain over a solid brand-colour background would give it the same quiet feel. Keep labels, placeholders and the back link above 4.5:1.
+- **Admin portal:** a dark variant of the same system, with sage-style accent buttons and a clear but quiet link back to the main app.
+- **Colour:** keep the existing neutral tokens, add one deep brand colour for primary actions and one pale accent for dark screens, and keep the status colours for availability.
+- **Type:** keep Geist. Use a heavy weight with tight tracking for the single display heading on landing and sign-in screens. Use small, bold, tracked uppercase for labels and buttons.
+- **Shape:** one radius family: 10–12px controls, 16–20px cards, full pills.
+- **Motion:** 200–300ms transitions on buttons, inputs and links, and reduced-motion support.
+- **Responsive:** a fluid single column with side padding for forms, and `clamp()` for display type so it never clips.
 
-The result would feel calm and considered, with the same restraint and rhythm, while looking like EV Spot rather than a copy of the reference.
+The result would feel calm and considered, with the same restraint and rhythm, while looking like EV Spot and not a copy of the reference.

@@ -9,4 +9,5 @@ export const toUserResponseDTO = (user: IUser): IUserResponseDTO => ({
   ...(user.phone ? { phone: user.phone } : {}),
   role: user.role,
   ...(user.ownerStatus ? { ownerStatus: user.ownerStatus } : {}),
+  hasPassword: !user.googleId || !!user.passwordHash,
 });

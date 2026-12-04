@@ -25,9 +25,12 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-dvh bg-bg text-ink">
-      <header className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-5 py-4">
-        <span className="flex items-center gap-2 font-medium tracking-tight">
-          <ShieldCheck className="size-5" aria-hidden /> EV Spot Admin
+      <header className="nav-pill sticky top-3 z-20 mx-3 mt-3 flex items-center justify-between gap-3 py-1.5 pl-3 pr-1.5 sm:mx-auto sm:max-w-5xl">
+        <span className="flex items-center gap-2.5 font-semibold tracking-tight">
+          <span className="grid size-8 place-items-center rounded-lg bg-primary text-on-primary" aria-hidden>
+            <ShieldCheck className="size-4" />
+          </span>
+          EV Spot Admin
         </span>
         <div className="flex items-center gap-2">
           {user && <span className="hidden text-sm text-ink-secondary sm:inline">{user.name}</span>}
@@ -37,7 +40,7 @@ export default function AdminLayout() {
           <ThemeToggle />
         </div>
       </header>
-      <main id="main" className="mx-auto max-w-5xl px-5 py-10">
+      <main id="main" className="mx-auto max-w-5xl px-5 py-12 sm:py-16">
         <Outlet />
       </main>
     </div>

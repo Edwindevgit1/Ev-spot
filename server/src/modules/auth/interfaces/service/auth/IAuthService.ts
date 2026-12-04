@@ -1,10 +1,16 @@
 import type {
   ILoginRequestDTO,
   ILoginServiceResult,
+  IForgotPasswordRequestDTO,
   IRegisterRequestDTO,
   IRegisterResponseDTO,
   IRequestMeta,
   IResendCodeRequestDTO,
+  IResetPasswordRequestDTO,
+  ISetPasswordRequestDTO,
+  IChangePasswordRequestDTO,
+  IResetTokenResponseDTO,
+  IVerifyResetCodeRequestDTO,
   IVerifyEmailRequestDTO,
 } from "../../../dtos/auth.dto.js";
 import type { IGoogleLoginRequestDTO, IGoogleSignUpRequestDTO } from "../../../dtos/google.dto.js";
@@ -26,6 +32,18 @@ export interface IAuthService {
   googleLogin(data: IGoogleLoginRequestDTO, meta: IRequestMeta): Promise<ILoginServiceResult>;
   /** Google sign-up: stores a pending sign-up and emails a code. No account and no session until the code is entered. */
   googleSignUp(data: IGoogleSignUpRequestDTO): Promise<IRegisterResponseDTO>;
+  /** Emails a reset code. Always succeeds from the caller's side, so it cannot be used to find accounts. */
+  requestPasswordReset(data: IForgotPasswordRequestDTO): Promise<void>;
+  /** Checks the reset code. On success returns a one-time token that allows exactly one password change. */
+  verifyResetCode(data: IVerifyResetCodeRequestDTO): Promise<IResetTokenResponseDTO>;
+  /** Saves the new password, ends every session, and uses up the reset. */
+  resetPassword(data: IResetPasswordRequestDTO): Promise<void>;
+  /** Signed in: emails a code to the account's own address. For a first password (Google) or a forgotten current one. */
+  requestSetPassword(userId: string): Promise<void>;
+  /** Checks that code and saves the new password. The session stays signed in. */
+  setPassword(userId: string, data: ISetPasswordRequestDTO): Promise<void>;
+  /** Needs the current password. The session stays signed in. */
+  changePassword(userId: string, data: IChangePasswordRequestDTO): Promise<void>;
   logout(refreshToken: string | undefined): Promise<void>;
   getMe(userId: string): Promise<IUser>;
   /** Re-reads the account, so a demoted admin loses access at once. */

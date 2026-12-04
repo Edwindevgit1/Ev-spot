@@ -7,6 +7,14 @@ export const API_ROUTES = {
     LOGIN: "/auth/login",
     /** Sign in or sign up with a Google account. Sends the Google access token. */
     GOOGLE: "/auth/google",
+    /** Password reset: request a code, verify it for a one-time token, then set the new password. */
+    FORGOT_PASSWORD: "/auth/forgot-password",
+    VERIFY_RESET_CODE: "/auth/verify-reset-code",
+    RESET_PASSWORD: "/auth/reset-password",
+    /** Signed in without a password (Google): email a code, then save a first password. */
+    SET_PASSWORD_CODE: "/auth/set-password/code",
+    SET_PASSWORD: "/auth/set-password",
+    CHANGE_PASSWORD: "/auth/change-password",
     /** Google sign-up. Like email sign-up, it waits for the emailed code. */
     GOOGLE_SIGNUP: "/auth/google/signup",
     /** Only an account with the admin role gets a session here. */

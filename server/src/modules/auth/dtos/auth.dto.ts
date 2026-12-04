@@ -26,6 +26,40 @@ export interface IResendCodeRequestDTO {
   email: string;
 }
 
+export interface IForgotPasswordRequestDTO {
+  email: string;
+}
+
+export interface IVerifyResetCodeRequestDTO {
+  email: string;
+  /** The 6-digit code from the reset email. */
+  code: string;
+}
+
+export interface IResetPasswordRequestDTO {
+  email: string;
+  /** The one-time token returned when the code was verified. */
+  resetToken: string;
+  password: string;
+}
+
+/** Signed-in Google user choosing a first password. The code was emailed by the set-password code step. */
+export interface ISetPasswordRequestDTO {
+  code: string;
+  password: string;
+}
+
+/** Signed-in user changing a password they already have. */
+export interface IChangePasswordRequestDTO {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** Returned once the reset code is right. The client sends it back with the new password. */
+export interface IResetTokenResponseDTO {
+  resetToken: string;
+}
+
 // ---- response DTOs (what the API returns) ----
 export interface IUserResponseDTO {
   id: string;
@@ -34,6 +68,8 @@ export interface IUserResponseDTO {
   phone?: string;
   role: Role;
   ownerStatus?: "pending" | "approved";
+  /** False for a Google-only account that has not set one yet. The profile offers to set it. */
+  hasPassword: boolean;
 }
 
 export interface IAuthResponseDTO {
