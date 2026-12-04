@@ -8,11 +8,15 @@ export interface IUser extends Document {
   email: string;
   /** Mobile number, digits with an optional leading +. Required for owners. */
   phone?: string;
-  /** bcrypt hash. Excluded from queries unless asked for (see UserRepository.findByEmailWithPassword). */
+  /** bcrypt hash. Excluded from queries unless asked for (see UserRepository.findByEmailWithPassword). Absent for Google-only accounts. */
   passwordHash?: string;
+  /** Google account ID (the token's sub). Set when the account signed up or logged in with Google. */
+  googleId?: string;
   role: Role;
   /** Owners need admin approval before they can list stations. */
   ownerStatus?: "pending" | "approved";
+  /** Must be true before the account can log in. An account is only created after its code is verified, so new accounts always have it. */
+  emailVerified: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,9 +27,12 @@ const userSchema = new Schema<IUser>(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, maxlength: 16 },
-    passwordHash: { type: String, required: true, select: false },
+    // Google-only accounts have no password. Everything else still needs one.
+    passwordHash: { type: String, select: false, required: function (this: IUser) { return !this.googleId; } },
+    googleId: { type: String, unique: true, sparse: true },
     role: { type: String, enum: ROLES, required: true, default: "user" },
     ownerStatus: { type: String, enum: ["pending", "approved"] },
+    emailVerified: { type: Boolean, required: true, default: false },
   },
   { timestamps: true, collection: "auth_users" },
 );

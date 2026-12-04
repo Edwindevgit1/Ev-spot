@@ -9,4 +9,6 @@ export interface IUserRepository {
   findByEmailWithPassword(email: string): Promise<IUser | null>;
   existsByEmail(email: string): Promise<boolean>;
   create(userData: Partial<IUser>): Promise<IUser>;
+  /** Stores the Google account ID on an existing account (first Google sign-in with that email). */
+  linkGoogleId(userId: string, googleId: string): Promise<void>;
 }

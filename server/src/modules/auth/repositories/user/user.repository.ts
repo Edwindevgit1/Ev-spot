@@ -16,7 +16,12 @@ export class UserRepository extends BaseRepository<IUser> implements IUserReposi
     return await User.findOne({ email }).select("+passwordHash");
   }
 
+  async linkGoogleId(userId: string, googleId: string): Promise<void> {
+    await User.updateOne({ _id: userId }, { $set: { googleId } });
+  }
+
   async existsByEmail(email: string): Promise<boolean> {
     return (await User.exists({ email })) !== null;
   }
+
 }

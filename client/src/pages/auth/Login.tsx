@@ -5,9 +5,10 @@ import { useLocation, useNavigate } from "react-router";
 import AuthLayout from "../../components/layouts/AuthLayout";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { AUTH_MESSAGES } from "../../constants/messages";
+import { useGoogleSignIn } from "../../hooks/useGoogleSignIn";
 import { useAppDispatch } from "../../hooks/reduxHooks";
 import { acknowledgeLogout, setCredentials } from "../../redux/authSlice";
-import { logIn } from "../../services/auth.service";
+import { googleLogIn, logIn } from "../../services/auth.service";
 import { notifyError } from "../../utils/apiError";
 
 export default function Login() {
@@ -22,11 +23,24 @@ export default function Login() {
     dispatch(acknowledgeLogout());
   }, [dispatch]);
 
+  const google = useGoogleSignIn(async (accessToken) => {
+    setBusy(true);
+    try {
+      const user = await googleLogIn(accessToken);
+      notify.success("Welcome back");
+      dispatch(setCredentials({ user }));
+    } catch (e) {
+      notifyError(e, AUTH_MESSAGES.GOOGLE_FAILED);
+    } finally {
+      setBusy(false);
+    }
+  });
+
   return (
     <AuthLayout>
       <LoginCard
         isLoading={busy}
-        onSocialLogin={() => notify.info(AUTH_MESSAGES.GOOGLE_PENDING)}
+        onSocialLogin={() => google.start()}
         onSignUpClick={() => navigate(APP_ROUTES.PUBLIC.SIGNUP, { state: location.state })}
         onSubmit={async ({ email, password }) => {
           setBusy(true);
@@ -36,7 +50,11 @@ export default function Login() {
             // PublicRoute sees the user and sends them where they were headed.
             dispatch(setCredentials({ user }));
           } catch (e) {
-            notifyError(e, AUTH_MESSAGES.LOGIN_FAILED);
+            const parsed = notifyError(e, AUTH_MESSAGES.LOGIN_FAILED);
+            // An account that never finished verification gets the code page, not a dead end.
+            if (parsed.code === "EMAIL_NOT_VERIFIED") {
+              navigate(APP_ROUTES.PUBLIC.VERIFY_EMAIL, { state: { email, from: (location.state as { from?: string } | null)?.from } });
+            }
           } finally {
             setBusy(false);
           }

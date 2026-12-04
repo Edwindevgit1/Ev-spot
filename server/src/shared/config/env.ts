@@ -9,9 +9,22 @@ const schema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   ACCESS_TTL_MIN: z.coerce.number().int().positive().default(15),
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  /** pino log level: fatal, error, warn, info, debug, trace, silent. */
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
   /** Exact origin(s) of the web apps, comma separated. Used for CORS with cookies. */
   CLIENT_URL: z.string().default("http://localhost:5173"),
+  /** SMTP server that sends verification codes. Required in production. Without it, development prints the mail to the console. */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().default("EV Spot <no-reply@evspot.local>"),
+  /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+}).refine((e) => e.NODE_ENV !== "production" || !!e.SMTP_HOST, {
+  message: "SMTP_HOST is required in production",
+  path: ["SMTP_HOST"],
 });
 
 // Fail fast: a service with a bad environment must not start.

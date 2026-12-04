@@ -9,6 +9,7 @@ import Profile from "../pages/Profile";
 import AdminLogin from "../pages/auth/AdminLogin";
 import Login from "../pages/auth/Login";
 import Signup from "../pages/auth/Signup";
+import VerifyEmail from "../pages/auth/VerifyEmail";
 import AdminPublicRoute from "./AdminPublicRoute";
 import AdminRoute from "./AdminRoute";
 import ProtectedRoute from "./ProtectedRoute";
@@ -23,6 +24,7 @@ export default function AppRoutes() {
         <Route element={<PublicRoute />}>
           <Route path={APP_ROUTES.PUBLIC.LOGIN} element={<Login />} />
           <Route path={APP_ROUTES.PUBLIC.SIGNUP} element={<Signup />} />
+          <Route path={APP_ROUTES.PUBLIC.VERIFY_EMAIL} element={<VerifyEmail />} />
         </Route>
 
         <Route element={<MainLayout />}>

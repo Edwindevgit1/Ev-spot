@@ -16,6 +16,16 @@ export interface ILoginRequestDTO {
   password: string;
 }
 
+export interface IVerifyEmailRequestDTO {
+  email: string;
+  /** The 6-digit code from the email. */
+  code: string;
+}
+
+export interface IResendCodeRequestDTO {
+  email: string;
+}
+
 // ---- response DTOs (what the API returns) ----
 export interface IUserResponseDTO {
   id: string;
@@ -28,6 +38,11 @@ export interface IUserResponseDTO {
 
 export interface IAuthResponseDTO {
   user: IUserResponseDTO;
+}
+
+/** Sign-up returns no session: the account is unverified until the code is entered. */
+export interface IRegisterResponseDTO {
+  email: string;
 }
 
 // ---- internal ----

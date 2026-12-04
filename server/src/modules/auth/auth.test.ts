@@ -12,9 +12,11 @@ const { default: App } = await import("../../app.js");
 const { env } = await import("../../shared/config/env.js");
 const { User } = await import("./models/user/user.model.js");
 const { Session } = await import("./models/session/session.model.js");
+const { PendingSignup } = await import("./models/pending-signup/pendingSignup.model.js");
 const { jwtConfig } = await import("../../shared/config/jwt.js");
 const { TokenService } = await import("./services/auth/token.service.js");
 const { BcryptPasswordHasher } = await import("./services/auth/bcryptPasswordHasher.js");
+const { mailer } = await import("../../shared/config/dependencies.js");
 
 let base = "";
 let server: import("node:http").Server;
@@ -58,6 +60,15 @@ function client() {
 
 const good = { name: "Test Driver", email: "Driver@Example.test", password: "correct horse 9", role: "user" };
 
+/** The 6-digit code the app "emailed" to this address. Tests use the in-memory mailer, so no real email is sent. */
+function codeFor(email: string): string {
+  const code = mailer.lastTo?.(email)?.text.match(/code is: (\d{6})/)?.[1];
+  assert.ok(code, `no verification code was emailed to ${email}`);
+  return code;
+}
+const verify = (c: ReturnType<typeof client>, email: string, code = codeFor(email)) =>
+  c.call("/auth/verify-email", { body: { email, code } });
+
 describe("response envelope", () => {
   it("wraps success as { success, message, data } and errors as { success:false, message, code }", async () => {
     const ok = await client().call("/health");
@@ -92,26 +103,34 @@ describe("CORS", () => {
 });
 
 describe("signup", () => {
-  it("creates an account, lowercases the email, sets httpOnly cookies, never returns the hash or a token", async () => {
-    const c = client();
-    const r = await c.call("/auth/signup", { body: good });
+  it("keeps the sign-up pending with a hashed code, lowercases the email, emails a 6-digit code, and returns no session", async () => {
+    const r = await client().call("/auth/signup", { body: good });
     assert.equal(r.status, 201);
     assert.equal(r.json.success, true);
-    assert.equal(r.json.data.user.email, "driver@example.test");
-    assert.equal(r.json.data.user.role, "user");
+    assert.equal(r.json.data.email, "driver@example.test");
+    assert.equal(r.setCookie.length, 0, "no session until the email is verified");
     const text = JSON.stringify(r.json);
     assert.equal(text.includes("passwordHash"), false);
     assert.equal(text.includes("correct horse"), false);
-    assert.equal(/accessToken|refreshToken/.test(text), false, "tokens must only travel in cookies");
-    assert.equal(r.setCookie.length, 2);
-    assert.ok(r.setCookie.every((x) => /HttpOnly/i.test(x) && /SameSite=Lax/i.test(x)));
+    assert.equal(/accessToken|refreshToken|"user"/.test(text), false);
+    assert.match(codeFor("driver@example.test"), /^\d{6}$/);
+
+    assert.equal(await User.exists({ email: "driver@example.test" }), null, "no account is created before the code is entered");
+    const pending = await PendingSignup.findOne({ email: "driver@example.test" });
+    assert.equal(pending?.name, good.name);
+    assert.notEqual(pending?.passwordHash, good.password, "the password is hashed");
+    assert.ok(pending?.otp.codeHash, "only a hash of the code is stored");
+    assert.equal(JSON.stringify(pending?.otp).includes(codeFor("driver@example.test")), false);
   });
 
-  it("rejects a duplicate email with EMAIL_TAKEN and a per-field error", async () => {
-    const r = await client().call("/auth/signup", { body: { ...good, email: "DRIVER@example.test" } });
-    assert.equal(r.status, 409);
-    assert.equal(r.json.code, "EMAIL_TAKEN");
-    assert.ok(r.json.errors.email);
+  it("a second sign-up for the same unverified email replaces the first, and still creates no account", async () => {
+    const email = "replace@example.test";
+    await client().call("/auth/signup", { body: { ...good, email, name: "First Name" } });
+    const r = await client().call("/auth/signup", { body: { ...good, email: email.toUpperCase(), name: "Second Name" } });
+    assert.equal(r.status, 201);
+    assert.equal(await PendingSignup.countDocuments({ email }), 1);
+    assert.equal((await PendingSignup.findOne({ email }))?.name, "Second Name");
+    assert.equal(await User.exists({ email }), null);
   });
 
   it("validates input and reports per-field messages", async () => {
@@ -130,9 +149,11 @@ describe("signup", () => {
   it("owners start as pending", async () => {
     const r = await client().call("/auth/signup", { body: { ...good, email: "owner@example.test", role: "owner", phone: "+91 98765-43210" } });
     assert.equal(r.status, 201);
-    assert.equal(r.json.data.user.role, "owner");
-    assert.equal(r.json.data.user.ownerStatus, "pending");
-    assert.equal(r.json.data.user.phone, "+91 98765-43210");
+    await verify(client(), "owner@example.test");
+    const owner = await User.findOne({ email: "owner@example.test" });
+    assert.equal(owner?.role, "owner");
+    assert.equal(owner?.ownerStatus, "pending");
+    assert.equal(owner?.phone, "+91 98765-43210");
   });
 
   it("owners must give a mobile number, with a field error", async () => {
@@ -153,7 +174,8 @@ describe("signup", () => {
   it("drivers may sign up without a mobile number", async () => {
     const r = await client().call("/auth/signup", { body: { ...good, email: "nophone-driver@example.test" } });
     assert.equal(r.status, 201);
-    assert.equal(r.json.data.user.phone, undefined);
+    await verify(client(), "nophone-driver@example.test");
+    assert.equal((await User.findOne({ email: "nophone-driver@example.test" }))?.phone, undefined);
   });
 
   it("rejects passwords over 72 bytes instead of truncating", async () => {
@@ -164,8 +186,121 @@ describe("signup", () => {
   it("ignores unknown fields such as a smuggled role or id", async () => {
     const r = await client().call("/auth/signup", { body: { ...good, email: "extra@example.test", _id: "000000000000000000000000", isAdmin: true } });
     assert.equal(r.status, 201);
-    assert.notEqual(r.json.data.user.id, "000000000000000000000000");
-    assert.equal(r.json.data.user.role, "user");
+    await verify(client(), "extra@example.test");
+    const user = await User.findOne({ email: "extra@example.test" });
+    assert.notEqual(user?._id.toString(), "000000000000000000000000");
+    assert.equal(user?.role, "user");
+  });
+});
+
+describe("email verification", () => {
+  it("refuses login until the code is entered: no account exists yet, so 401 INVALID_CREDENTIALS, no cookies", async () => {
+    const c = client();
+    const r = await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
+    assert.equal(r.status, 401);
+    assert.equal(r.json.code, "INVALID_CREDENTIALS");
+    assert.equal(r.setCookie.length, 0);
+  });
+
+  it("rejects a wrong code, says how many tries are left, and does not verify", async () => {
+    const c = client();
+    const real = codeFor("driver@example.test");
+    const wrong = real === "000000" ? "000001" : "000000";
+    const r = await verify(c, "driver@example.test", wrong);
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, "INVALID_OTP");
+    assert.match(r.json.message, /4 attempts left/);
+    assert.equal(await User.exists({ email: "driver@example.test" }), null, "no account until the code is right");
+    assert.equal((await PendingSignup.findOne({ email: "driver@example.test" }))?.otp.attempts, 1);
+  });
+
+  it("verifying with the right code creates the verified account, and the account can then log in", async () => {
+    const c = client();
+    const r = await verify(c, "driver@example.test");
+    assert.equal(r.status, 200);
+    assert.equal(r.setCookie.length, 0, "verifying does not log you in: the login page does");
+    const created = await User.findOne({ email: "driver@example.test" });
+    assert.equal(created?.emailVerified, true);
+    assert.equal(created?.name, good.name);
+    assert.equal(await PendingSignup.exists({ email: "driver@example.test" }), null, "the pending sign-up is gone");
+    const login = await client().call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
+    assert.equal(login.status, 200);
+  });
+
+  it("a finished sign-up cannot be verified again, and the email cannot sign up again", async () => {
+    const r = await verify(client(), "driver@example.test", "123456");
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, "INVALID_OTP");
+    const again = await client().call("/auth/signup", { body: good });
+    assert.equal(again.status, 409);
+    assert.equal(again.json.code, "EMAIL_TAKEN");
+    assert.ok(again.json.errors.email);
+  });
+
+  it("a verified account gets no resend", async () => {
+    const before = mailer.sent?.length ?? 0;
+    const resend = await client().call("/auth/resend-code", { body: { email: "driver@example.test" } });
+    assert.equal(resend.status, 200);
+    assert.equal(mailer.sent?.length ?? 0, before, "no mail is sent for a verified account");
+  });
+
+  it("locks the code after 5 wrong guesses, even the right one, until a new code is sent", async () => {
+    const email = "attempts@example.test";
+    await client().call("/auth/signup", { body: { ...good, email } });
+    const real = codeFor(email);
+    const wrong = real === "000000" ? "000001" : "000000";
+    for (let i = 0; i < 4; i++) assert.equal((await verify(client(), email, wrong)).status, 400);
+    // The fifth wrong guess is the one that locks the code.
+    assert.equal((await verify(client(), email, wrong)).json.code, "OTP_ATTEMPTS_EXCEEDED");
+    const locked = await verify(client(), email, real);
+    assert.equal(locked.status, 429);
+    assert.equal(locked.json.code, "OTP_ATTEMPTS_EXCEEDED");
+
+    await PendingSignup.updateOne({ email }, { "otp.sentAt": new Date(Date.now() - 31_000) });
+    await client().call("/auth/resend-code", { body: { email } });
+    const fresh = await verify(client(), email, codeFor(email));
+    assert.equal(fresh.status, 200, "a new code starts with a fresh attempt count");
+  });
+
+  it("rejects an expired code with OTP_EXPIRED", async () => {
+    const email = "expired@example.test";
+    await client().call("/auth/signup", { body: { ...good, email } });
+    await PendingSignup.updateOne({ email }, { "otp.expiresAt": new Date(Date.now() - 1000) });
+    const r = await verify(client(), email);
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, "OTP_EXPIRED");
+  });
+
+  it("enforces the 30-second resend cooldown on the server, then a resend makes the old code useless", async () => {
+    const email = "resend@example.test";
+    await client().call("/auth/signup", { body: { ...good, email } });
+    const oldCode = codeFor(email);
+
+    const tooSoon = await client().call("/auth/resend-code", { body: { email } });
+    assert.equal(tooSoon.status, 429);
+    assert.equal(tooSoon.json.code, "RESEND_COOLDOWN");
+    assert.match(tooSoon.json.message, /wait \d+ seconds/);
+
+    await PendingSignup.updateOne({ email }, { "otp.sentAt": new Date(Date.now() - 31_000) });
+    const ok = await client().call("/auth/resend-code", { body: { email } });
+    assert.equal(ok.status, 200);
+    const newCode = codeFor(email);
+    if (newCode !== oldCode) assert.equal((await verify(client(), email, oldCode)).status, 400, "the old code no longer works");
+    assert.equal((await verify(client(), email, newCode)).status, 200);
+  });
+
+  it("answers resend for an unknown email the same way, and sends nothing", async () => {
+    const before = mailer.sent?.length ?? 0;
+    const r = await client().call("/auth/resend-code", { body: { email: "nobody@example.test" } });
+    assert.equal(r.status, 200);
+    assert.equal(mailer.sent?.length ?? 0, before);
+  });
+
+  it("validates the code format", async () => {
+    const r = await verify(client(), "driver@example.test", "12ab");
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, "VALIDATION");
+    assert.ok(r.json.errors.code);
   });
 });
 
@@ -243,7 +378,7 @@ describe("admin login", () => {
   const admin = { email: "admin@example.test", password: "an admin passphrase 1" };
 
   before(async () => {
-    await User.create({ name: "Admin", email: admin.email, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(admin.password), role: "admin" });
+    await User.create({ name: "Admin", email: admin.email, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(admin.password), role: "admin", emailVerified: true });
   });
 
   it("lets an admin in and proves the role server-side", async () => {

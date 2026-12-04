@@ -2,7 +2,16 @@ import type { Request, Response } from "express";
 import { REFRESH_COOKIE } from "../../../shared/constants/cookies.js";
 import { AUTH_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
-import type { IAuthResponseDTO, ILoginRequestDTO, ILoginServiceResult, IRegisterRequestDTO } from "../dtos/auth.dto.js";
+import type {
+  IAuthResponseDTO,
+  ILoginRequestDTO,
+  ILoginServiceResult,
+  IRegisterRequestDTO,
+  IRegisterResponseDTO,
+  IResendCodeRequestDTO,
+  IVerifyEmailRequestDTO,
+} from "../dtos/auth.dto.js";
+import type { IGoogleLoginRequestDTO, IGoogleSignUpRequestDTO } from "../dtos/google.dto.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { IAuthService } from "../interfaces/service/auth/IAuthService.js";
 import { toUserResponseDTO } from "../mappers/user.mapper.js";
@@ -15,8 +24,19 @@ export class AuthController {
   constructor(private _authService: IAuthService) {}
 
   register = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const result = await this._authService.register(req.body as IRegisterRequestDTO, this.meta(req));
-    this.respondWithSession(res, StatusCode.CREATED, AUTH_MESSAGES.REGISTER_SUCCESS, result);
+    const result = await this._authService.register(req.body as IRegisterRequestDTO);
+    // No cookies here: the account can't be used until the emailed code is entered.
+    ResponseHelper.success<IRegisterResponseDTO>(res, StatusCode.CREATED, AUTH_MESSAGES.REGISTER_SUCCESS, result);
+  });
+
+  verifyEmail = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.verifyEmail(req.body as IVerifyEmailRequestDTO);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.EMAIL_VERIFIED);
+  });
+
+  resendVerificationCode = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._authService.resendVerificationCode(req.body as IResendCodeRequestDTO);
+    ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.CODE_SENT);
   });
 
   login = catchAsync(async (req: Request, res: Response): Promise<void> => {
@@ -40,6 +60,16 @@ export class AuthController {
       if (e instanceof AppError && e.statusCode === StatusCode.UNAUTHORIZED) clearAuthCookies(res);
       throw e;
     }
+  });
+
+  googleLogin = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const result = await this._authService.googleLogin(req.body as IGoogleLoginRequestDTO, this.meta(req));
+    this.respondWithSession(res, StatusCode.OK, AUTH_MESSAGES.LOGIN_SUCCESS, result);
+  });
+
+  googleSignUp = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const result = await this._authService.googleSignUp(req.body as IGoogleSignUpRequestDTO);
+    ResponseHelper.success<IRegisterResponseDTO>(res, StatusCode.CREATED, AUTH_MESSAGES.REGISTER_SUCCESS, result);
   });
 
   logout = catchAsync(async (req: Request, res: Response): Promise<void> => {

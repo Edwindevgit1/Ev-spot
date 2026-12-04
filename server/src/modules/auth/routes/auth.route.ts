@@ -3,16 +3,28 @@ import { authController, authMiddleware } from "../../../shared/config/dependenc
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
-import { loginSchema, registerSchema } from "../validations/auth.validations.js";
+import { googleLoginSchema, googleSignUpSchema, loginSchema, registerSchema, resendCodeSchema, verifyEmailSchema } from "../validations/auth.validations.js";
 
 const router = Router();
 
 router.post(ROUTES.AUTH.REGISTER, rateLimiter(10, 60 * 60_000), validateRequest(registerSchema), authController.register);
 
+// Six-digit code from the sign-up email. Per-code attempts are capped in the service; this caps requests per IP too.
+router.post(ROUTES.AUTH.VERIFY_EMAIL, rateLimiter(20, 15 * 60_000), validateRequest(verifyEmailSchema), authController.verifyEmail);
+
+// The 30-second cooldown is enforced in the service. This limit stops a flood of requests across many emails.
+router.post(ROUTES.AUTH.RESEND_CODE, rateLimiter(10, 15 * 60_000), validateRequest(resendCodeSchema), authController.resendVerificationCode);
+
 router.post(ROUTES.AUTH.LOGIN, rateLimiter(10, 15 * 60_000), validateRequest(loginSchema), authController.login);
 
 // Admin portal sign-in. Stricter limit, and only accounts with the admin role get a session.
 router.post(ROUTES.AUTH.ADMIN_LOGIN, rateLimiter(5, 15 * 60_000), validateRequest(loginSchema), authController.adminLogin);
+
+// Google sign-in. The access token is checked with Google, so this limit only stops floods.
+router.post(ROUTES.AUTH.GOOGLE, rateLimiter(20, 15 * 60_000), validateRequest(googleLoginSchema), authController.googleLogin);
+
+// Google sign-up. Creates a pending sign-up and emails a code, like email sign-up.
+router.post(ROUTES.AUTH.GOOGLE_SIGNUP, rateLimiter(10, 60 * 60_000), validateRequest(googleSignUpSchema), authController.googleSignUp);
 
 router.post(ROUTES.AUTH.REFRESH_TOKEN, authController.refreshToken);
 

@@ -5,7 +5,7 @@ Each business module owns its own routes, controllers, services, repositories an
 
 | Module | Responsibilities | Status |
 |---|---|---|
-| `auth` | Registration, login, JWT, OTP | Built: sign up, log in, refresh, log out, current user, admin sign-in |
+| `auth` | Registration, login, JWT, OTP | Built: sign up with an emailed 6-digit code, verify, resend, log in, refresh, log out, current user, admin sign-in |
 | `users` | Profiles, account details, roles | Planned (the `User` model is still in `auth`) |
 | `stations` | Station details, chargers, pricing, availability | Planned |
 | `discovery` | Nearby search, distance, filters | Planned |
@@ -13,7 +13,7 @@ Each business module owns its own routes, controllers, services, repositories an
 | `booking` | Booking requests, reservation status, cancellation | Planned |
 | `reviews` | Ratings and feedback | Planned |
 | `admin` | Approvals and management | Planned |
-| `notifications` | Booking updates, OTP emails, alerts | Planned |
+| `notifications` | Booking updates, OTP emails, alerts | Built: verification code emails (SMTP, or printed to the terminal in development). Booking and other alerts planned |
 
 Planned modules get their folder when their first file is written, so the tree only shows what exists.
 
@@ -83,8 +83,10 @@ Tokens travel only in httpOnly cookies, never in JSON.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/signup` | `{ name, email, password, role: "user" \| "owner" }`. Owners start `ownerStatus: "pending"`. |
-| POST | `/auth/login` | `{ email, password }` |
+| POST | `/auth/signup` | `{ name, email, password, role: "user" \| "owner" }`. Stores the sign-up as pending (no account yet) and emails a code. Returns `{ email }`, no session. The account is created when the code is verified; owners then start `ownerStatus: "pending"`. |
+| POST | `/auth/verify-email` | `{ email, code }`. The 6-digit code, valid 10 minutes, 5 wrong guesses lock it. Returns no session. |
+| POST | `/auth/resend-code` | `{ email }`. New code. At most one every 30 seconds (`RESEND_COOLDOWN`). Silent for unknown or verified emails. |
+| POST | `/auth/login` | `{ email, password }`. Until the code is verified there is no account, so this returns 401 `INVALID_CREDENTIALS`, and no cookies. |
 | POST | `/auth/refresh` | Rotates the refresh token. Reuse of an old token revokes all sessions. |
 | POST | `/auth/logout` | Revokes the session, clears cookies. |
 | GET | `/auth/me` | Current user, needs the access cookie. |
@@ -93,6 +95,7 @@ Tokens travel only in httpOnly cookies, never in JSON.
 | GET | `/health` | |
 
 Data: collections `auth_users` and `auth_sessions` in MongoDB. Only the auth feature's repositories touch them.
+Email: codes go out through SMTP (`SMTP_HOST` and related variables, required in production). In development, when `SMTP_HOST` is empty, the mail is printed to the terminal instead.
 Tokens: 15-minute JWT access cookie (`ev_access`) and 7-day opaque refresh cookie (`ev_refresh`, only its SHA-256 is stored).
 `/health` answers `{ data: { service: "ev-spot-server", status: "ok" } }`.
 

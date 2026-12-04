@@ -37,7 +37,7 @@ try {
     console.error(`An account with ${ADMIN_EMAIL} already exists. Nothing was changed.`);
     process.exitCode = 1;
   } else {
-    await users.create({ name: ADMIN_NAME, email: ADMIN_EMAIL, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(ADMIN_PASSWORD), role: "admin" });
+    await users.create({ name: ADMIN_NAME, email: ADMIN_EMAIL, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(ADMIN_PASSWORD), role: "admin", emailVerified: true });
     console.log(`Admin created: ${ADMIN_EMAIL} (database: ${mongoose.connection.name}, env: ${env.NODE_ENV})`);
   }
 } finally {

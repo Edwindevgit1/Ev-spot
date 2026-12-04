@@ -8,6 +8,8 @@ import { cn } from '../../lib/utils';
 import { motionTransitions } from '../../lib/motion-tokens';
 import { Button } from './button';
 import { Form, FormItem, FormLabel, FormControl, Input } from './form';
+import { loginSchema } from '../../validations/auth.validations';
+import { firstFieldErrors } from '../../utils/validation';
 
 export interface LoginFormData {
   email: string;
@@ -65,16 +67,8 @@ export const Login: React.FC<LoginProps> = ({
   const [validationErrors, setValidationErrors] = useState<{ email?: string; password?: string }>({});
 
   const validate = () => {
-    const errors: { email?: string; password?: string } = {};
-    if (!email.trim()) {
-      errors.email = 'Email is required';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Please enter a valid email address';
-    }
-
-    if (!password) {
-      errors.password = 'Password is required';
-    }
+    const result = loginSchema.safeParse({ email, password });
+    const errors: { email?: string; password?: string } = result.success ? {} : firstFieldErrors(result.error);
 
     setValidationErrors(errors);
     // Every validation message is shown as a toast, one at a time. The fields keep their red border.

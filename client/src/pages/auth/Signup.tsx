@@ -8,8 +8,9 @@ import AuthLayout from "../../components/layouts/AuthLayout";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { AUTH_MESSAGES } from "../../constants/messages";
 import { useAppDispatch } from "../../hooks/reduxHooks";
-import { acknowledgeLogout, setCredentials } from "../../redux/authSlice";
-import { signUp } from "../../services/auth.service";
+import { acknowledgeLogout } from "../../redux/authSlice";
+import { googleSignUp, signUp } from "../../services/auth.service";
+import { useGoogleSignIn } from "../../hooks/useGoogleSignIn";
 import type { SignupData } from "../../types/auth.types";
 import { parseApiError, wasShown } from "../../utils/apiError";
 
@@ -31,13 +32,29 @@ export default function Signup() {
     dispatch(acknowledgeLogout());
   }, [dispatch]);
 
+  // Google sign-up creates a driver account. Owners need a mobile number, so they sign up with email.
+  // Like email sign-up, it then goes to the code page, and the account is saved once the code is entered.
+  const google = useGoogleSignIn(async (accessToken) => {
+    setBusy(true);
+    try {
+      const result = await googleSignUp(accessToken, "user");
+      navigate(APP_ROUTES.PUBLIC.VERIFY_EMAIL, { state: { email: result.email, from: (location.state as { from?: string } | null)?.from } });
+    } catch (e) {
+      // An account that already exists gets "...Try logging in." here.
+      const err = parseApiError(e, AUTH_MESSAGES.GOOGLE_FAILED);
+      notify.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  });
+
   return (
     <AuthLayout>
       <SignUp
         isLoading={busy}
         requireTerms={false}
         showPhone={role === "owner"}
-        onSocialSignUp={() => notify.info(AUTH_MESSAGES.GOOGLE_PENDING_SIGNUP)}
+        onSocialSignUp={() => (role === "owner" ? notify.info(AUTH_MESSAGES.GOOGLE_OWNER_NEEDS_EMAIL) : google.start())}
         onSignInClick={() => navigate(APP_ROUTES.PUBLIC.LOGIN, { state: location.state })}
         topSlot={
           <fieldset className="grid gap-2">
@@ -65,10 +82,9 @@ export default function Signup() {
         onSubmit={async ({ name, email, password, phone }) => {
           setBusy(true);
           try {
-            const user = await signUp({ name, email, password, role, ...(role === "owner" ? { phone } : {}) });
-            notify.success("Account created. Welcome to EV Spot!");
-            // PublicRoute sees the user and sends owners to Profile, drivers home (or where they were headed).
-            dispatch(setCredentials({ user }));
+            const result = await signUp({ name, email, password, role, ...(role === "owner" ? { phone } : {}) });
+            // No session yet: the account is unverified. The code page takes over, then the login page.
+            navigate(APP_ROUTES.PUBLIC.VERIFY_EMAIL, { state: { email: result.email, from: (location.state as { from?: string } | null)?.from } });
           } catch (e) {
             const err = parseApiError(e, AUTH_MESSAGES.SIGNUP_FAILED);
             // Field problems the card can point at (e.g. email taken) are shown as a toast with the field's text.

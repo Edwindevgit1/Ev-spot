@@ -12,5 +12,9 @@ export const ROUTES = {
     LOGOUT: "/logout",
     GET_ME: "/me",
     ADMIN_ME: "/admin/me",
+    VERIFY_EMAIL: "/verify-email",
+    RESEND_CODE: "/resend-code",
+    GOOGLE: "/google",
+    GOOGLE_SIGNUP: "/google/signup",
   },
 } as const;

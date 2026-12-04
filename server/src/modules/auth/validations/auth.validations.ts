@@ -35,3 +35,26 @@ export const loginSchema = z.object({
     password: z.string({ error: FIELD_MESSAGES.PASSWORD_REQUIRED }).min(1, FIELD_MESSAGES.PASSWORD_REQUIRED).max(1024),
   }),
 });
+
+const code = z.string({ error: FIELD_MESSAGES.CODE_INVALID }).trim().regex(/^\d{6}$/, FIELD_MESSAGES.CODE_INVALID);
+
+export const verifyEmailSchema = z.object({
+  body: z.object({ email, code }),
+});
+
+export const resendCodeSchema = z.object({
+  body: z.object({ email }),
+});
+
+const googleAccessToken = z.string({ error: "Google sign-in did not work. Try again." }).min(1).max(4096);
+
+export const googleLoginSchema = z.object({
+  body: z.object({ accessToken: googleAccessToken }),
+});
+
+export const googleSignUpSchema = z.object({
+  body: z.object({
+    accessToken: googleAccessToken,
+    role: z.enum(["user", "owner"]).default("user"),
+  }),
+});

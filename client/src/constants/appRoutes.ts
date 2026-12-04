@@ -4,6 +4,7 @@ export const APP_ROUTES = {
     HOME: "/",
     LOGIN: "/login",
     SIGNUP: "/signup",
+    VERIFY_EMAIL: "/verify-email",
   },
   USER: {
     PROFILE: "/profile",

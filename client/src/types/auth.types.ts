@@ -29,6 +29,11 @@ export interface AuthResponseData {
   user: AuthUser;
 }
 
+/** Sign-up returns no session. The account waits for the 6-digit code sent to this email. */
+export interface SignupResult {
+  email: string;
+}
+
 export interface SignupData {
   name: string;
   email: string;

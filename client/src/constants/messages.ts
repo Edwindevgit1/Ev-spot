@@ -4,7 +4,26 @@ export const AUTH_MESSAGES = {
   GENERIC: "Something went wrong. Please try again.",
   LOGIN_FAILED: "Could not log in. Try again.",
   SIGNUP_FAILED: "Could not create your account. Try again.",
-  GOOGLE_PENDING: "Google sign-in will work once it is connected to the Authentication service. Use email and password for now.",
-  GOOGLE_PENDING_SIGNUP: "Google sign-up will work once it is connected to the Authentication service. Use email and password for now.",
+  EMAIL_VERIFIED: "Email verified. You can log in now.",
+  GOOGLE_FAILED: "Could not sign in with Google. Try again.",
+  GOOGLE_NOT_CONFIGURED: "Google sign-in is not set up yet.",
+  GOOGLE_OWNER_NEEDS_EMAIL: "Station owners sign up with email, because we need a mobile number for each station.",
   OWNER_REVIEW_NOTE: "An admin reviews owner accounts before you can list stations. You can still log in while you wait.",
+} as const;
+
+/** Field-level validation text. Same wording as the server's FIELD_MESSAGES, so both sides say the same thing. */
+export const FIELD_MESSAGES = {
+  NAME_REQUIRED: "Enter your name.",
+  NAME_TOO_LONG: "Name is too long.",
+  EMAIL_REQUIRED: "Enter your email address.",
+  EMAIL_INVALID: "Enter a valid email address.",
+  PASSWORD_REQUIRED: "Enter your password.",
+  PASSWORD_TOO_SHORT: "Use at least 8 characters.",
+  PASSWORD_TOO_LONG: "Password is too long (72 bytes at most).",
+  CONFIRM_REQUIRED: "Confirm your password.",
+  PASSWORD_MISMATCH: "Passwords do not match.",
+  PHONE_REQUIRED: "Enter your mobile number.",
+  PHONE_INVALID: "Enter a valid mobile number (10 to 15 digits).",
+  TERMS_REQUIRED: "You must accept the terms and conditions.",
+  CODE_INVALID: "Enter the 6-digit code from your email.",
 } as const;

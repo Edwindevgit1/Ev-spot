@@ -1,5 +1,7 @@
 export const AUTH_MESSAGES = {
-  REGISTER_SUCCESS: "Account created.",
+  REGISTER_SUCCESS: "Account created. Enter the 6-digit code we emailed you.",
+  EMAIL_VERIFIED: "Email verified. You can log in now.",
+  CODE_SENT: "If an unverified account exists for this email, a new code is on its way.",
   LOGIN_SUCCESS: "Logged in.",
   LOGOUT_SUCCESS: "Logged out.",
   USER_FETCHED_SUCCESS: "User fetched.",
@@ -12,6 +14,16 @@ export const AUTH_MESSAGES = {
   REFRESH_FAILED: "Please log in again.",
   ACCESS_DENIED: "You do not have access to this.",
   USER_NOT_FOUND: "User not found.",
+  EMAIL_NOT_VERIFIED: "Verify your email before logging in.",
+  INVALID_OTP: "That code is not right. Check the email and try again.",
+  OTP_EXPIRED: "That code has expired. Request a new one.",
+  OTP_ATTEMPTS_EXCEEDED: "Too many wrong codes. Request a new one.",
+  RESEND_COOLDOWN: "Please wait before requesting another code.",
+  GOOGLE_NOT_CONFIGURED: "Google sign-in is not set up on the server yet.",
+  GOOGLE_AUTH_FAILED: "Google sign-in did not work. Try again.",
+  GOOGLE_NO_ACCOUNT: "No account uses this Google account yet. Sign up with Google first.",
+  GOOGLE_EMAIL_NOT_VERIFIED: "Your Google account email is not verified. Verify it with Google and try again.",
+  GOOGLE_OWNER_NEEDS_EMAIL: "Station owners sign up with email, because we need a mobile number for each station.",
 } as const;
 
 export const COMMON_MESSAGES = {
@@ -31,4 +43,5 @@ export const FIELD_MESSAGES = {
   PASSWORD_REQUIRED: "Enter your password.",
   PHONE_REQUIRED: "Enter your mobile number.",
   PHONE_INVALID: "Enter a valid mobile number (10 to 15 digits).",
+  CODE_INVALID: "Enter the 6-digit code from your email.",
 } as const;

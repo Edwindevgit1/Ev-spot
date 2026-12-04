@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { User, Mail, Phone, Lock, ArrowRight, AlertCircle, BatteryCharging } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { motionTransitions } from '../../lib/motion-tokens';
+import { signUpFormSchema } from '../../validations/auth.validations';
+import { firstFieldErrors } from '../../utils/validation';
 import { Button } from './button';
 import { Form, FormItem, FormLabel, FormControl, Input, Checkbox } from './form';
 
@@ -110,41 +112,15 @@ export const SignUp: React.FC<SignUpProps> = ({
   const strengthLabels = ['Weak', 'Fair', 'Good', 'Strong'];
 
   const validate = () => {
-    const errors: Record<string, string> = {};
-
-    if (!name.trim()) {
-      errors.name = 'Full name is required';
-    }
-
-    if (!email.trim()) {
-      errors.email = 'Email address is required';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Please enter a valid email address';
-    }
-
-    if (showPhone) {
-      const digits = phone.replace(/[\s-]/g, '');
-      if (!digits) errors.phone = 'Enter your mobile number';
-      else if (!/^\+?[0-9]{10,15}$/.test(digits)) errors.phone = 'Enter a valid mobile number (10 to 15 digits)';
-    }
-
-    if (!password) {
-      errors.password = 'Password is required';
-    } else if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters';
-    }
-
-    if (requireConfirmPassword) {
-      if (!confirmPassword) {
-        errors.confirmPassword = 'Please confirm your password';
-      } else if (confirmPassword !== password) {
-        errors.confirmPassword = 'Passwords do not match';
-      }
-    }
-
-    if (requireTerms && !agreeToTerms) {
-      errors.terms = 'You must accept the terms and conditions';
-    }
+    const result = signUpFormSchema({ showPhone, requireConfirmPassword, requireTerms }).safeParse({
+      name,
+      email,
+      phone,
+      password,
+      confirmPassword,
+      terms: agreeToTerms,
+    });
+    const errors: Record<string, string | undefined> = result.success ? {} : firstFieldErrors(result.error);
 
     setValidationErrors(errors);
     // Every validation message is shown as a toast, one at a time. The fields keep their red border.
