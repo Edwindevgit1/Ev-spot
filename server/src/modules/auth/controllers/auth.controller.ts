@@ -1,14 +1,14 @@
 import type { Request, Response } from "express";
-import { REFRESH_COOKIE } from "../constants/cookies.js";
-import { AUTH_MESSAGES } from "../constants/messages.js";
-import { StatusCode } from "../constants/statusCode.js";
+import { REFRESH_COOKIE } from "../../../shared/constants/cookies.js";
+import { AUTH_MESSAGES } from "../../../shared/constants/messages.js";
+import { StatusCode } from "../../../shared/constants/statusCode.js";
 import type { IAuthResponseDTO, ILoginRequestDTO, ILoginServiceResult, IRegisterRequestDTO } from "../dtos/auth.dto.js";
-import { AppError } from "../errors/AppError.js";
+import { AppError } from "../../../shared/errors/AppError.js";
 import type { IAuthService } from "../interfaces/service/auth/IAuthService.js";
 import { toUserResponseDTO } from "../mappers/user.mapper.js";
-import { clearAuthCookies, setAuthCookies } from "../utils/authCookies.js";
-import { catchAsync } from "../utils/catchAsync.js";
-import { ResponseHelper } from "../utils/ResponseHelper.js";
+import { clearAuthCookies, setAuthCookies } from "../../../shared/utils/authCookies.js";
+import { catchAsync } from "../../../shared/utils/catchAsync.js";
+import { ResponseHelper } from "../../../shared/utils/ResponseHelper.js";
 
 /** HTTP only: reads the request, calls the service, sets cookies, shapes the response. No business rules. */
 export class AuthController {

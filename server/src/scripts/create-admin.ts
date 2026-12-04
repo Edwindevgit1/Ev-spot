@@ -7,10 +7,10 @@
  */
 import mongoose from "mongoose";
 import { z } from "zod";
-import ConnectDB from "../config/db.js";
-import { env } from "../config/env.js";
-import { UserRepository } from "../repositories/user/user.repository.js";
-import { BcryptPasswordHasher } from "../services/auth/bcryptPasswordHasher.js";
+import ConnectDB from "../shared/config/db.js";
+import { env } from "../shared/config/env.js";
+import { UserRepository } from "../modules/auth/repositories/user/user.repository.js";
+import { BcryptPasswordHasher } from "../modules/auth/services/auth/bcryptPasswordHasher.js";
 
 const input = z
   .object({

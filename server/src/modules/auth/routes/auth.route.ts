@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { authController, authMiddleware } from "../config/dependencies.js";
-import { ROUTES } from "../constants/routes.js";
-import { rateLimiter } from "../middlewares/rateLimit.middleware.js";
-import { validateRequest } from "../middlewares/validate.middleware.js";
+import { authController, authMiddleware } from "../../../shared/config/dependencies.js";
+import { ROUTES } from "../../../shared/constants/routes.js";
+import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
+import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
 import { loginSchema, registerSchema } from "../validations/auth.validations.js";
 
 const router = Router();

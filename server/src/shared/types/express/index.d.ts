@@ -1,4 +1,4 @@
-import type { TokenPayload } from "../../interfaces/service/auth/ITokenService.js";
+import type { TokenPayload } from "../../../modules/auth/interfaces/service/auth/ITokenService.js";
 
 declare global {
   namespace Express {

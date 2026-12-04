@@ -1,8 +1,8 @@
-import { AUTH_MESSAGES } from "../../constants/messages.js";
-import { ERROR_CODES } from "../../constants/errorCodes.js";
-import { StatusCode } from "../../constants/statusCode.js";
+import { AUTH_MESSAGES } from "../../../../shared/constants/messages.js";
+import { ERROR_CODES } from "../../../../shared/constants/errorCodes.js";
+import { StatusCode } from "../../../../shared/constants/statusCode.js";
 import type { ILoginRequestDTO, ILoginServiceResult, IRegisterRequestDTO, IRequestMeta } from "../../dtos/auth.dto.js";
-import { AppError } from "../../errors/AppError.js";
+import { AppError } from "../../../../shared/errors/AppError.js";
 import type { ISessionRepository } from "../../interfaces/repository/ISessionRepository.js";
 import type { IUserRepository } from "../../interfaces/repository/IUserRepository.js";
 import type { IAuthService } from "../../interfaces/service/auth/IAuthService.js";

@@ -8,11 +8,11 @@ process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
 process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_auth_test";
 process.env.CLIENT_URL = "http://localhost:5173,http://localhost:5174";
 
-const { default: App } = await import("./app.js");
-const { env } = await import("./config/env.js");
+const { default: App } = await import("../../app.js");
+const { env } = await import("../../shared/config/env.js");
 const { User } = await import("./models/user/user.model.js");
 const { Session } = await import("./models/session/session.model.js");
-const { jwtConfig } = await import("./config/jwt.js");
+const { jwtConfig } = await import("../../shared/config/jwt.js");
 const { TokenService } = await import("./services/auth/token.service.js");
 const { BcryptPasswordHasher } = await import("./services/auth/bcryptPasswordHasher.js");
 

@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/auth.test.ts",
+    "test": "tsx --test src/modules/auth/auth.test.ts",
     "admin:create": "tsx src/scripts/create-admin.ts"
   },
   "dependencies": {

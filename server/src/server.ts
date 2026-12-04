@@ -1,9 +1,9 @@
 import "dotenv/config";
 import { createServer, type Server } from "node:http";
 import App from "./app.js";
-import ConnectDB from "./config/db.js";
-import { env } from "./config/env.js";
-import { Logger } from "./utils/logger.js";
+import ConnectDB from "./shared/config/db.js";
+import { env } from "./shared/config/env.js";
+import { Logger } from "./shared/utils/logger.js";
 
 class ServerApp {
   private _server: Server;

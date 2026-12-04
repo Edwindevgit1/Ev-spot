@@ -4,8 +4,8 @@ import { AUTH_MESSAGES } from "../constants/messages.js";
 import { ERROR_CODES } from "../constants/errorCodes.js";
 import { StatusCode } from "../constants/statusCode.js";
 import { AppError } from "../errors/AppError.js";
-import type { ITokenService } from "../interfaces/service/auth/ITokenService.js";
-import type { Role } from "../models/user/user.model.js";
+import type { ITokenService } from "../../modules/auth/interfaces/service/auth/ITokenService.js";
+import type { Role } from "../../modules/auth/models/user/user.model.js";
 
 export class AuthMiddleware {
   constructor(private _tokenService: ITokenService) {}

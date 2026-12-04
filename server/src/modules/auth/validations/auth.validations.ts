@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FIELD_MESSAGES } from "../constants/messages.js";
+import { FIELD_MESSAGES } from "../../../shared/constants/messages.js";
 
 /** 10 to 15 digits, optionally starting with +. Spaces and dashes are removed before the check. */
 const PHONE_RE = /^\+?[0-9]{10,15}$/;

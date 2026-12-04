@@ -2,14 +2,14 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Application } from "express";
 import helmet from "helmet";
-import { env } from "./config/env.js";
-import { COMMON_MESSAGES } from "./constants/messages.js";
-import { ERROR_CODES } from "./constants/errorCodes.js";
-import { ROUTES } from "./constants/routes.js";
-import { StatusCode } from "./constants/statusCode.js";
-import { AppError } from "./errors/AppError.js";
-import { errorMiddleware } from "./middlewares/error.middleware.js";
-import authRoutes from "./routes/auth.route.js";
+import { env } from "./shared/config/env.js";
+import { COMMON_MESSAGES } from "./shared/constants/messages.js";
+import { ERROR_CODES } from "./shared/constants/errorCodes.js";
+import { ROUTES } from "./shared/constants/routes.js";
+import { StatusCode } from "./shared/constants/statusCode.js";
+import { AppError } from "./shared/errors/AppError.js";
+import { errorMiddleware } from "./shared/middlewares/error.middleware.js";
+import authRoutes from "./modules/auth/routes/auth.route.js";
 
 export default class App {
   public app: Application;
