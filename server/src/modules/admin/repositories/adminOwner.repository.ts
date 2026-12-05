@@ -13,4 +13,14 @@ export class AdminOwnerRepository implements IAdminOwnerRepository {
     if (!mongoose.isValidObjectId(ownerId)) return null;
     return await User.findOneAndUpdate({ _id: ownerId, role: "owner" }, { $set: { ownerStatus: "approved" } }, { new: true });
   }
+
+  async setBlocked(ownerId: string, blocked: boolean): Promise<IUser | null> {
+    if (!mongoose.isValidObjectId(ownerId)) return null;
+    return await User.findOneAndUpdate({ _id: ownerId, role: "owner" }, { $set: { blocked } }, { new: true });
+  }
+
+  async rejectOwner(ownerId: string): Promise<IUser | null> {
+    if (!mongoose.isValidObjectId(ownerId)) return null;
+    return await User.findOneAndUpdate({ _id: ownerId, role: "owner" }, { $set: { ownerStatus: "rejected" } }, { new: true });
+  }
 }

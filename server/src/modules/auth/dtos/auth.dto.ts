@@ -67,7 +67,7 @@ export interface IUserResponseDTO {
   email: string;
   phone?: string;
   role: Role;
-  ownerStatus?: "pending" | "approved";
+  ownerStatus?: "pending" | "approved" | "rejected";
   /** False for a Google-only account that has not set one yet. The profile offers to set it. */
   hasPassword: boolean;
 }

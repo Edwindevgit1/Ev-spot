@@ -17,5 +17,8 @@ export const APP_ROUTES = {
     LOGIN: "/admin/login",
     DASHBOARD: "/admin",
     OWNERS: "/admin/station-owners",
+    STATIONS: "/admin/stations",
+    /** One station's review details. Replace :id with the station id. */
+    STATION_DETAIL: "/admin/stations/:id",
   },
 } as const;

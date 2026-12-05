@@ -1,0 +1,53 @@
+import type { Request, Response } from "express";
+import { STATION_MESSAGES } from "../../../shared/constants/messages.js";
+import { StatusCode } from "../../../shared/constants/statusCode.js";
+import { catchAsync } from "../../../shared/utils/catchAsync.js";
+import { ResponseHelper } from "../../../shared/utils/ResponseHelper.js";
+import type {
+  IAdminStationListResponseDTO,
+  IAdminStationResponseWrapperDTO,
+  ICreateStationRequestDTO,
+  IReviewStationRequestDTO,
+  IStationListResponseDTO,
+  IStationResponseWrapperDTO,
+  IUpdateStationRequestDTO,
+} from "../dtos/station.dto.js";
+import { toAdminStationDTO, toStationDTO } from "../mappers/station.mapper.js";
+import type { IStationService } from "../interfaces/service/IStationService.js";
+import type { ReviewStatus } from "../models/station.model.js";
+
+/** HTTP only. Owner routes sit behind authenticate; the review routes also sit behind authorize("admin"). */
+export class StationController {
+  constructor(private _stationService: IStationService) {}
+
+  listMine = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const stations = await this._stationService.listMine(req.user!.userId);
+    ResponseHelper.success<IStationListResponseDTO>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, { stations: stations.map(toStationDTO) });
+  });
+
+  create = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const station = await this._stationService.addStation(req.user!.userId, req.body as ICreateStationRequestDTO);
+    ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.CREATED, STATION_MESSAGES.CREATED, { station: toStationDTO(station) });
+  });
+
+  update = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const station = await this._stationService.updateStation(req.user!.userId, String(req.params.id), req.body as IUpdateStationRequestDTO);
+    ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.UPDATED, { station: toStationDTO(station) });
+  });
+
+  listForReview = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const status = req.query.status as ReviewStatus | undefined;
+    const stations = await this._stationService.listForReview(status);
+    ResponseHelper.success<IAdminStationListResponseDTO>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, { stations: stations.map(toAdminStationDTO) });
+  });
+
+  getForReview = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const station = await this._stationService.getForReview(String(req.params.id));
+    ResponseHelper.success<IAdminStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, { station: toAdminStationDTO(station) });
+  });
+
+  review = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const station = await this._stationService.reviewStation(String(req.params.id), req.body as IReviewStationRequestDTO);
+    ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.REVIEWED, { station: toStationDTO(station) });
+  });
+}

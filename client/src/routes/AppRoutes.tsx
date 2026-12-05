@@ -4,6 +4,8 @@ import MainLayout from "../components/layouts/MainLayout";
 import { APP_ROUTES } from "../constants/appRoutes";
 import AdminDashboard from "../pages/admin/AdminDashboard";
 import StationOwners from "../pages/admin/StationOwners";
+import StationReviews from "../pages/admin/StationReviews";
+import StationReviewDetail from "../pages/admin/StationReviewDetail";
 import HomeRoute from "./HomeRoute";
 import NotFound from "../pages/NotFound";
 import { Notifications, Profile } from "../modules/user";
@@ -53,6 +55,8 @@ export default function AppRoutes() {
           <Route element={<AdminLayout />}>
             <Route path={APP_ROUTES.ADMIN.DASHBOARD} element={<AdminDashboard />} />
             <Route path={APP_ROUTES.ADMIN.OWNERS} element={<StationOwners />} />
+            <Route path={APP_ROUTES.ADMIN.STATIONS} element={<StationReviews />} />
+            <Route path={APP_ROUTES.ADMIN.STATION_DETAIL} element={<StationReviewDetail />} />
           </Route>
         </Route>
 

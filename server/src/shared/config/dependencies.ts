@@ -5,6 +5,10 @@
 import { AuthController } from "../../modules/auth/controllers/auth.controller.js";
 import { env } from "./env.js";
 import { jwtConfig } from "./jwt.js";
+import { WELCOME_MESSAGES } from "../constants/messages.js";
+import { StationController } from "../../modules/station/controllers/station.controller.js";
+import { StationRepository } from "../../modules/station/repositories/station.repository.js";
+import { StationService } from "../../modules/station/services/station.service.js";
 import { AuthMiddleware } from "../middlewares/auth.middleware.js";
 import { SessionRepository } from "../../modules/auth/repositories/session/session.repository.js";
 import { UserRepository } from "../../modules/auth/repositories/user/user.repository.js";
@@ -45,16 +49,28 @@ const otpService = new OtpService(jwtConfig.accessSecret);
 
 const googleVerifier = new GoogleVerifier(env.GOOGLE_CLIENT_ID);
 
-const authService = new AuthService(userRepository, pendingSignupRepository, passwordResetRepository, sessionRepository, tokenService, passwordHasher, otpService, mailer, googleVerifier, jwtConfig.refreshExpiresInDays, (user) => notificationService.notify(user._id.toString(), "Welcome to EV Spot", "Find a charger near you on the map, and book your hours."));
+const authService = new AuthService(userRepository, pendingSignupRepository, passwordResetRepository, sessionRepository, tokenService, passwordHasher, otpService, mailer, googleVerifier, jwtConfig.refreshExpiresInDays, (user) =>
+  user.role === "owner"
+    ? notificationService.notify(user._id.toString(), WELCOME_MESSAGES.OWNER_TITLE, WELCOME_MESSAGES.OWNER_BODY)
+    : notificationService.notify(user._id.toString(), WELCOME_MESSAGES.DRIVER_TITLE, WELCOME_MESSAGES.DRIVER_BODY),
+);
 
 const notificationService = new NotificationService(new NotificationRepository());
 const userService = new UserService(new UserProfileRepository());
-const adminService = new AdminService(new AdminOwnerRepository(), (id, title, body) => notificationService.notify(id, title, body));
+const adminService = new AdminService(
+  new AdminOwnerRepository(),
+  (id, title, body) => notificationService.notify(id, title, body),
+  (userId) => sessionRepository.revokeAllForUser(userId),
+);
 const routingService = new OsrmRoutingService(env.OSRM_URL);
 
 export const authController = new AuthController(authService);
-export const authMiddleware = new AuthMiddleware(tokenService);
+export const authMiddleware = new AuthMiddleware(tokenService, (userId) => userRepository.findById(userId));
 export const notificationController = new NotificationController(notificationService);
 export const userController = new UserController(userService);
 export const adminController = new AdminController(adminService);
 export const mapController = new MapController(routingService);
+
+export const stationController = new StationController(
+  new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)),
+);

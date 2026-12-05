@@ -34,6 +34,9 @@ after(async () => {
   await mongoose.disconnect();
 });
 
+/** Session cookies are named per account: ev_<account id>_access / _refresh (admin uses "admin"). Find the driver one in a jar. */
+const cookieFor = (jar: Map<string, string>, part: "access" | "refresh") => [...jar.keys()].find((k) => new RegExp(`^ev_[a-f0-9]{24}_${part}$`).test(k))!;
+
 /** Tiny cookie-jar fetch so tests behave like a browser. */
 function client() {
   const jar = new Map<string, string>();
@@ -322,10 +325,10 @@ describe("login, me, refresh, logout", () => {
     assert.equal(login.status, 200);
     assert.equal((await c.call("/auth/me")).json.data.user.email, "driver@example.test");
 
-    const oldRefresh = c.jar.get("ev_user_refresh")!;
+    const oldRefresh = c.jar.get(cookieFor(c.jar, "refresh"))!;
     const rotated = await c.call("/auth/refresh", { method: "POST" });
     assert.equal(rotated.status, 200);
-    assert.notEqual(c.jar.get("ev_user_refresh"), oldRefresh);
+    assert.notEqual(c.jar.get(cookieFor(c.jar, "refresh")), oldRefresh);
 
     const out = await c.call("/auth/logout", { method: "POST" });
     assert.equal(out.status, 200);
@@ -337,11 +340,11 @@ describe("login, me, refresh, logout", () => {
   it("two simultaneous refreshes with the same token: exactly one wins, and the loser does not log everyone out", async () => {
     const c = client();
     await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
-    const token = c.jar.get("ev_user_refresh")!;
+    const token = c.jar.get(cookieFor(c.jar, "refresh"))!;
     const a = client();
     const b = client();
-    a.jar.set("ev_user_refresh", token);
-    b.jar.set("ev_user_refresh", token);
+    a.jar.set(cookieFor(c.jar, "refresh"), token);
+    b.jar.set(cookieFor(c.jar, "refresh"), token);
     const [ra, rb] = await Promise.all([a.call("/auth/refresh", { method: "POST" }), b.call("/auth/refresh", { method: "POST" })]);
     assert.deepEqual([ra.status, rb.status].sort(), [200, 401]);
     const winner = ra.status === 200 ? a : b;
@@ -351,25 +354,25 @@ describe("login, me, refresh, logout", () => {
   it("a refresh token reused after the grace window revokes the whole family", async () => {
     const c = client();
     await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
-    const stolen = c.jar.get("ev_user_refresh")!;
+    const stolen = c.jar.get(cookieFor(c.jar, "refresh"))!;
     await c.call("/auth/refresh", { method: "POST" });
-    const current = c.jar.get("ev_user_refresh")!;
+    const current = c.jar.get(cookieFor(c.jar, "refresh"))!;
 
     await Session.updateOne({ tokenHash: new TokenService(jwtConfig).hashRefreshToken(stolen) }, { revokedAt: new Date(Date.now() - 60_000) });
 
     const thief = client();
-    thief.jar.set("ev_user_refresh", stolen);
+    thief.jar.set(cookieFor(c.jar, "refresh"), stolen);
     assert.equal((await thief.call("/auth/refresh", { method: "POST" })).status, 401);
 
     const victim = client();
-    victim.jar.set("ev_user_refresh", current);
+    victim.jar.set(cookieFor(c.jar, "refresh"), current);
     assert.equal((await victim.call("/auth/refresh", { method: "POST" })).status, 401);
   });
 
   it("rejects a tampered access token", async () => {
     const c = client();
     await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
-    c.jar.set("ev_user_access", c.jar.get("ev_user_access")!.slice(0, -3) + "abc");
+    c.jar.set(cookieFor(c.jar, "access"), c.jar.get(cookieFor(c.jar, "access"))!.slice(0, -3) + "abc");
     assert.equal((await c.call("/auth/me")).status, 401);
   });
 });
@@ -387,7 +390,7 @@ describe("admin login", () => {
     assert.equal(r.status, 200);
     assert.equal(r.json.data.user.role, "admin");
     assert.equal(r.setCookie.length, 2);
-    const me = await c.call("/auth/admin/me");
+    const me = await c.call("/auth/admin/me", { headers: { "x-session-role": "admin" } });
     assert.equal(me.status, 200);
     assert.equal(me.json.data.user.email, admin.email);
   });
@@ -426,7 +429,7 @@ describe("admin login", () => {
     const c = client();
     await c.call("/auth/admin/login", { body: admin });
     await User.updateOne({ email: admin.email }, { role: "user" });
-    assert.equal((await c.call("/auth/admin/me")).status, 403);
+    assert.equal((await c.call("/auth/admin/me", { headers: { "x-session-role": "admin" } })).status, 403);
     await User.updateOne({ email: admin.email }, { role: "admin" });
   });
 });
@@ -441,27 +444,30 @@ describe("separate sessions per role in one browser", () => {
     await User.create({ name: "Owner", email: owner.email, passwordHash: await hasher.hash(owner.password), role: "owner", ownerStatus: "approved", phone: "9876543210", emailVerified: true });
 
     const c = client(); // one cookie jar = one browser
-    assert.equal((await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } })).status, 200);
-    assert.equal((await c.call("/auth/login", { body: owner })).status, 200);
+    const driverLogin = await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
+    const driverId: string = driverLogin.json.data.user.id;
+    const ownerLogin = await c.call("/auth/login", { body: owner });
+    assert.equal(ownerLogin.status, 200);
+    const ownerId: string = ownerLogin.json.data.user.id;
     assert.equal((await c.call("/auth/login", { body: admin })).status, 401, "admins cannot use the shared login");
     assert.equal((await c.call("/auth/admin/login", { body: admin })).status, 200);
     assert.equal((await c.call("/auth/admin/login", { body: owner })).status, 401, "owners cannot use the admin login");
 
-    const as = (role: string) => ({ headers: { "x-session-role": role } });
-    assert.equal((await c.call("/auth/me", as("user"))).json.data.user.email, "driver@example.test");
-    assert.equal((await c.call("/auth/me", as("owner"))).json.data.user.email, owner.email);
+    const as = (key: string) => ({ headers: { "x-session-role": key } });
+    assert.equal((await c.call("/auth/me", as(driverId))).json.data.user.email, "driver@example.test");
+    assert.equal((await c.call("/auth/me", as(ownerId))).json.data.user.email, owner.email);
     assert.equal((await c.call("/auth/me", as("admin"))).json.data.user.email, admin.email);
 
     // The admin logs out: the driver and the owner are still signed in.
     assert.equal((await c.call("/auth/logout", { method: "POST", ...as("admin") })).status, 200);
     assert.equal((await c.call("/auth/me", as("admin"))).status, 401);
-    assert.equal((await c.call("/auth/me", as("user"))).status, 200);
-    assert.equal((await c.call("/auth/me", as("owner"))).status, 200);
+    assert.equal((await c.call("/auth/me", as(driverId))).status, 200);
+    assert.equal((await c.call("/auth/me", as(ownerId))).status, 200);
 
     // And the other way round: the owner logs out, the driver stays.
-    await c.call("/auth/logout", { method: "POST", ...as("owner") });
-    assert.equal((await c.call("/auth/me", as("owner"))).status, 401);
-    assert.equal((await c.call("/auth/me", as("user"))).status, 200);
+    await c.call("/auth/logout", { method: "POST", ...as(ownerId) });
+    assert.equal((await c.call("/auth/me", as(ownerId))).status, 401);
+    assert.equal((await c.call("/auth/me", as(driverId))).status, 200);
   });
 
   it("does not treat a tab with no role header as the admin when only an admin is signed in", async () => {
@@ -469,5 +475,25 @@ describe("separate sessions per role in one browser", () => {
     assert.equal((await c.call("/auth/admin/login", { body: admin })).status, 200);
     assert.equal((await c.call("/auth/me")).status, 401, "a new driver/owner tab is not signed in");
     assert.equal((await c.call("/auth/me", { headers: { "x-session-role": "admin" } })).status, 200);
+  });
+
+  it("keeps two drivers signed in side by side in one browser, and logging one out leaves the other", async () => {
+    const second = { email: "second-driver@example.test", password: "a second driver passphrase 1" };
+    await User.create({ name: "Second Driver", email: second.email, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(second.password), role: "user", emailVerified: true });
+    const c = client();
+    const one = await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
+    const two = await c.call("/auth/login", { body: second });
+    assert.equal(one.status, 200);
+    assert.equal(two.status, 200);
+    const oneId: string = one.json.data.user.id;
+    const twoId: string = two.json.data.user.id;
+    const as = (key: string) => ({ headers: { "x-session-role": key } });
+
+    assert.equal((await c.call("/auth/me", as(oneId))).json.data.user.email, "driver@example.test");
+    assert.equal((await c.call("/auth/me", as(twoId))).json.data.user.email, second.email);
+
+    await c.call("/auth/logout", { method: "POST", ...as(twoId) });
+    assert.equal((await c.call("/auth/me", as(twoId))).status, 401);
+    assert.equal((await c.call("/auth/me", as(oneId))).json.data.user.email, "driver@example.test");
   });
 });

@@ -1,0 +1,28 @@
+import type { IStation } from "../models/station.model.js";
+import type { IAdminStationResponseDTO, IStationResponseDTO } from "../dtos/station.dto.js";
+
+/** Controllers never return Mongoose documents. Only these fields leave the server. */
+export const toStationDTO = (s: IStation): IStationResponseDTO => ({
+  id: s._id.toString(),
+  name: s.name,
+  address: s.address,
+  latitude: s.latitude,
+  longitude: s.longitude,
+  connectors: s.connectors.map((c) => ({ type: c.type, ...(c.powerKw !== undefined ? { powerKw: c.powerKw } : {}) })),
+  status: s.status,
+  providerType: s.providerType,
+  reviewStatus: s.reviewStatus,
+  ...(s.reviewNote ? { reviewNote: s.reviewNote } : {}),
+  createdAt: s.createdAt.toISOString(),
+  updatedAt: s.updatedAt.toISOString(),
+  ...(s.reviewedAt ? { reviewedAt: s.reviewedAt.toISOString() } : {}),
+});
+
+/** The owner's name and email come from a populated ownerId. Only the admin view uses this. */
+export const toAdminStationDTO = (s: IStation & { ownerId: unknown }): IAdminStationResponseDTO => {
+  const owner = s.ownerId as { name?: string; email?: string; phone?: string } | null;
+  return {
+    ...toStationDTO(s),
+    owner: { name: owner?.name ?? "", email: owner?.email ?? "", ...(owner?.phone ? { phone: owner.phone } : {}) },
+  };
+};

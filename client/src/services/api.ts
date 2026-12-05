@@ -2,10 +2,10 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { notify } from "../lib/notify";
 import { AUTH_MESSAGES } from "../constants/messages";
 import { API_ROUTES } from "../constants/apiRoutes";
-import { clearCredentials } from "../redux/authSlice";
+import { clearCredentials, userLoggedOut } from "../redux/authSlice";
 import { store } from "../redux/store";
 import { markShown } from "../utils/apiError";
-import { getSessionRole } from "../utils/sessionRole";
+import { getSessionKey } from "../utils/sessionRole";
 
 /*
  * The one HTTP client. `withCredentials` sends the httpOnly session cookies.
@@ -16,10 +16,10 @@ const api = axios.create({
   withCredentials: true,
 });
 
-// Tell the server which role's session this tab is using, so an admin, an owner and a driver can be signed in side by side.
+// Tell the server which session this tab is using (the admin area, or the account this tab signed in as), so several accounts can be signed in at once.
 api.interceptors.request.use((config) => {
-  const role = getSessionRole();
-  if (role) config.headers.set("X-Session-Role", role);
+  const key = getSessionKey();
+  if (key) config.headers.set("X-Session-Role", key);
   return config;
 });
 
@@ -59,6 +59,16 @@ const refreshSession = (): Promise<void> => {
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    // A blocked account is signed out at once: no refresh, and the tab goes back to the login page.
+    const blocked = error.response?.status === 403 && (error.response.data as { code?: string } | undefined)?.code === AUTH_MESSAGES.ACCOUNT_BLOCKED_CODE;
+    if (blocked) {
+      // Shown here for every case, including a login attempt (where no one is signed in yet).
+      notify.error((error.response!.data as { message?: string }).message ?? AUTH_MESSAGES.GENERIC);
+      if (store.getState().auth.user) store.dispatch(userLoggedOut());
+      markShown(error);
+      return Promise.reject(error);
+    }
+
     const original = error.config as RetriableRequest | undefined;
     const retry = !!original && error.response?.status === 401 && !original._retry && !NO_REFRESH.has(original.url ?? "");
     if (!retry) {

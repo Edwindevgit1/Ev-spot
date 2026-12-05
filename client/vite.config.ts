@@ -15,6 +15,8 @@ export default defineConfig({
       '/api/user': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, '/user') },
       '/api/admin': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, '/admin') },
       '/api/map': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, '/map') },
+      // Owner stations: list and add (the signed-in owner's own).
+      '/api/stations': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/stations/, '/stations') },
     },
   },
 })

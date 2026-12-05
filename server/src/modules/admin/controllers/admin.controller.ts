@@ -13,6 +13,7 @@ const toOwnerDTO = (u: IUser): IOwnerResponseDTO => ({
   email: u.email,
   ...(u.phone ? { phone: u.phone } : {}),
   ownerStatus: u.ownerStatus ?? "pending",
+  blocked: !!u.blocked,
   createdAt: u.createdAt.toISOString(),
 });
 
@@ -28,5 +29,20 @@ export class AdminController {
   approveOwner = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const owner = await this._admin.approveOwner(String(req.params.id));
     ResponseHelper.success<IOwnerResponseWrapperDTO>(res, StatusCode.OK, ADMIN_MESSAGES.OWNER_APPROVED, { owner: toOwnerDTO(owner) });
+  });
+
+  blockOwner = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const owner = await this._admin.blockOwner(String(req.params.id));
+    ResponseHelper.success<IOwnerResponseWrapperDTO>(res, StatusCode.OK, ADMIN_MESSAGES.OWNER_BLOCKED, { owner: toOwnerDTO(owner) });
+  });
+
+  unblockOwner = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const owner = await this._admin.unblockOwner(String(req.params.id));
+    ResponseHelper.success<IOwnerResponseWrapperDTO>(res, StatusCode.OK, ADMIN_MESSAGES.OWNER_UNBLOCKED, { owner: toOwnerDTO(owner) });
+  });
+
+  rejectOwner = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const owner = await this._admin.rejectOwner(String(req.params.id));
+    ResponseHelper.success<IOwnerResponseWrapperDTO>(res, StatusCode.OK, ADMIN_MESSAGES.OWNER_REJECTED, { owner: toOwnerDTO(owner) });
   });
 }

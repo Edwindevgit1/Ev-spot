@@ -33,9 +33,10 @@ let n = 0;
 async function signedIn(role: "user" | "owner", phone?: string) {
   const email = `${role}${++n}@example.test`;
   const u = await User.create({ name: "Test Person", email, passwordHash: "x", role, phone, emailVerified: true });
-  const token = new TokenService(jwtConfig).generateAccessToken({ userId: u._id.toString(), role });
+  const id = u._id.toString();
+  const token = new TokenService(jwtConfig).generateAccessToken({ userId: id, role });
   return Object.assign((path: string, method = "GET", body?: unknown) =>
-    fetch(base + path, { method, headers: { "content-type": "application/json", cookie: `ev_${role}_access=${token}` }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: (await r.json()) as any })), { email });
+    fetch(base + path, { method, headers: { "content-type": "application/json", cookie: `ev_${id}_access=${token}`, "x-session-role": id }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: (await r.json()) as any })), { email });
 }
 
 describe("user profile", () => {

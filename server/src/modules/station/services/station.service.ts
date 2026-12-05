@@ -1,0 +1,106 @@
+import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
+import { STATION_MESSAGES } from "../../../shared/constants/messages.js";
+import { StatusCode } from "../../../shared/constants/statusCode.js";
+import { AppError } from "../../../shared/errors/AppError.js";
+import type { IUserRepository } from "../../auth/interfaces/repository/IUserRepository.js";
+import type { ICreateStationRequestDTO, IReviewStationRequestDTO, IUpdateStationRequestDTO } from "../dtos/station.dto.js";
+import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
+import type { IStationService } from "../interfaces/service/IStationService.js";
+import type { IStation, ReviewStatus } from "../models/station.model.js";
+
+/** Only availability can change without a new review. Everything else an owner edits goes back to pending. */
+const AVAILABILITY_FIELD = "status";
+
+/** Comparable form of a field value, so saved and incoming values match even when key order differs. */
+const comparable = (key: string, value: unknown): string => {
+  if (key === "connectors") {
+    return JSON.stringify((value as { type: string; powerKw?: number }[]).map((c) => [c.type, c.powerKw ?? null]));
+  }
+  return JSON.stringify(value);
+};
+
+export class StationService implements IStationService {
+  constructor(
+    private _stations: IStationRepository,
+    private _users: IUserRepository,
+    /** Tells the owner about a review decision (the user module's notifications). Must not throw. */
+    private _notify: (userId: string, title: string, body: string) => Promise<void>,
+  ) {}
+
+  async listMine(ownerId: string): Promise<IStation[]> {
+    await this.assertOwner(ownerId);
+    return await this._stations.findByOwner(ownerId);
+  }
+
+  async addStation(ownerId: string, data: ICreateStationRequestDTO): Promise<IStation> {
+    const owner = await this.assertApprovedOwner(ownerId);
+    return await this._stations.create({ ...data, ownerId: owner._id, reviewStatus: "pending", reviewNote: "" });
+  }
+
+  async updateStation(ownerId: string, stationId: string, data: IUpdateStationRequestDTO): Promise<IStation> {
+    await this.assertApprovedOwner(ownerId);
+    const current = await this._stations.findOneForOwner(ownerId, stationId);
+    if (!current) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+
+    // Saving the same details again does not send the station back for review.
+    const detailsChanged = Object.entries(data).some(([key, value]) => {
+      if (key === AVAILABILITY_FIELD || value === undefined) return false;
+      return comparable(key, value) !== comparable(key, (current as unknown as Record<string, unknown>)[key]);
+    });
+    const patch = detailsChanged ? { ...data, reviewStatus: "pending" as const, reviewNote: "" } : data;
+
+    const station = await this._stations.updateForOwner(ownerId, stationId, patch);
+    if (!station) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    return station;
+  }
+
+  async listForReview(status?: ReviewStatus): Promise<(IStation & { ownerId: unknown })[]> {
+    return await this._stations.findForReview(status);
+  }
+
+  async getForReview(stationId: string): Promise<IStation & { ownerId: unknown }> {
+    const station = await this._stations.findForReviewById(stationId);
+    if (!station) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    return station;
+  }
+
+  async reviewStation(stationId: string, data: IReviewStationRequestDTO): Promise<IStation> {
+    const note = data.decision === "approved" ? "" : (data.note ?? "").trim();
+    const station = await this._stations.setReview(stationId, data.decision, note);
+    if (!station) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    const ownerId = station.ownerId.toString();
+    if (data.decision === "approved") {
+      await this._notify(ownerId, STATION_MESSAGES.REVIEW_APPROVED_TITLE, STATION_MESSAGES.REVIEW_APPROVED_BODY);
+    } else if (data.decision === "rejected") {
+      await this._notify(ownerId, STATION_MESSAGES.REVIEW_REJECTED_TITLE, STATION_MESSAGES.REVIEW_REJECTED_BODY);
+    } else {
+      await this._notify(ownerId, STATION_MESSAGES.REVIEW_CORRECTION_TITLE, STATION_MESSAGES.REVIEW_CORRECTION_BODY);
+    }
+    return station;
+  }
+
+  private async assertApprovedOwner(ownerId: string) {
+    const owner = await this.assertOwner(ownerId);
+    if (owner.ownerStatus !== "approved") {
+      throw new AppError(STATION_MESSAGES.OWNER_NOT_APPROVED, StatusCode.FORBIDDEN, ERROR_CODES.FORBIDDEN);
+    }
+    return owner;
+  }
+
+  /** Only accounts with the owner role can have stations. Anyone else gets the same 403. */
+  private async assertOwner(ownerId: string) {
+    const owner = await this._users.findById(ownerId);
+    if (!owner || owner.role !== "owner") {
+      throw new AppError(STATION_MESSAGES.OWNER_ONLY, StatusCode.FORBIDDEN, ERROR_CODES.FORBIDDEN);
+    }
+    return owner;
+  }
+}

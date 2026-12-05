@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { after, before, describe, it } from "node:test";
+import mongoose from "mongoose";
+
+process.env.NODE_ENV = "test";
+process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
+process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_station_test";
+
+const { default: App } = await import("../../app.js");
+const { env } = await import("../../shared/config/env.js");
+const { User } = await import("../auth/models/user/user.model.js");
+const { Station } = await import("./models/station.model.js");
+const { jwtConfig } = await import("../../shared/config/jwt.js");
+const { TokenService } = await import("../auth/services/auth/token.service.js");
+
+let base = "";
+let server: import("node:http").Server;
+before(async () => {
+  await mongoose.connect(env.MONGODB_URI);
+  await mongoose.connection.dropDatabase();
+  await mongoose.syncIndexes();
+  server = new App().app.listen(0);
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(async () => {
+  server.close();
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+});
+
+const tokens = new TokenService(jwtConfig);
+const as = (id: string, role: "user" | "owner" | "admin") => (path: string, method = "GET", body?: unknown) =>
+  fetch(base + path, {
+    method,
+    headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
+
+const station = {
+  name: "Kochi Marina Charger",
+  address: "Marine Drive, Ernakulam",
+  latitude: 9.9816,
+  longitude: 76.2791,
+  connectors: [{ type: "CCS2", powerKw: 60 }, { type: "Type 2" }],
+  providerType: "station_owner",
+};
+
+describe("stations: owners list and add their own", () => {
+  it("is for owners only", async () => {
+    assert.equal((await fetch(base + "/stations")).status, 401);
+    const driver = await User.create({ name: "Dee", email: "station-driver@example.test", passwordHash: "x", role: "user", emailVerified: true });
+    assert.equal((await as(driver.id, "user")("/stations")).status, 403);
+    assert.equal((await as(driver.id, "user")("/stations", "POST", station)).status, 403);
+  });
+
+  it("lets a pending owner see an empty list but not add a station until approved", async () => {
+    const pending = await User.create({ name: "Pending Owner", email: "station-pending@example.test", passwordHash: "x", role: "owner", ownerStatus: "pending", phone: "9876543220", emailVerified: true });
+    const call = as(pending.id, "owner");
+    assert.deepEqual((await call("/stations")).json.data.stations, []);
+    const r = await call("/stations", "POST", station);
+    assert.equal(r.status, 403);
+    assert.match(r.json.message, /approved/);
+  });
+
+  it("lets an approved owner add a station and see only their own", async () => {
+    const owner = await User.create({ name: "Kochi Owner", email: "station-owner@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543221", emailVerified: true });
+    const other = await User.create({ name: "Other Owner", email: "station-other@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543222", emailVerified: true });
+    const call = as(owner.id, "owner");
+
+    const created = await call("/stations", "POST", station);
+    assert.equal(created.status, 201);
+    assert.equal(created.json.data.station.name, station.name);
+    assert.equal(created.json.data.station.status, "available");
+    assert.deepEqual(created.json.data.station.connectors, station.connectors);
+    assert.equal(created.json.data.station.ownerId, undefined, "owner id is not sent back");
+
+    await as(other.id, "owner")("/stations", "POST", { ...station, name: "Someone Else's Charger" });
+    const list = await call("/stations");
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.json.data.stations.map((s: { name: string }) => s.name), [station.name]);
+  });
+
+  it("rejects bad input: unknown connector, out-of-range location, no connectors, unknown fields", async () => {
+    const owner = await User.findOne({ email: "station-owner@example.test" });
+    const call = as(owner!.id, "owner");
+    assert.equal((await call("/stations", "POST", { ...station, connectors: [{ type: "Plug X" }] })).status, 400);
+    assert.equal((await call("/stations", "POST", { ...station, latitude: 91 })).status, 400);
+    assert.equal((await call("/stations", "POST", { ...station, connectors: [] })).status, 400);
+    assert.equal((await call("/stations", "POST", { ...station, ownerId: "abc" })).status, 400);
+  });
+
+  it("refuses a blocked owner's stations", async () => {
+    const blocked = await User.create({ name: "Blocked Owner", email: "station-blocked@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", blocked: true, phone: "9876543223", emailVerified: true });
+    const r = await as(blocked.id, "owner")("/stations");
+    assert.equal(r.status, 403);
+    assert.equal(r.json.code, "ACCOUNT_BLOCKED");
+  });
+});
+
+describe("stations: owners edit their own", () => {
+  const findStation = (name: string) => Station.findOne({ name });
+
+  it("lets an approved owner change only the fields sent", async () => {
+    const owner = await User.findOne({ email: "station-owner@example.test" });
+    const mine = await findStation(station.name);
+    const r = await as(owner!.id, "owner")(`/stations/${mine!.id}`, "PATCH", { status: "busy", name: "Kochi Marina Charger 2" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.station.name, "Kochi Marina Charger 2");
+    assert.equal(r.json.data.station.status, "busy");
+    assert.equal(r.json.data.station.address, station.address, "unsent fields stay as they were");
+    assert.deepEqual(r.json.data.station.connectors, station.connectors);
+  });
+
+  it("returns 404 for another owner's station, and for a malformed id", async () => {
+    const other = await User.findOne({ email: "station-other@example.test" });
+    const mine = await findStation("Kochi Marina Charger 2");
+    assert.equal((await as(other!.id, "owner")(`/stations/${mine!.id}`, "PATCH", { status: "offline" })).status, 404);
+    const owner = await User.findOne({ email: "station-owner@example.test" });
+    assert.equal((await as(owner!.id, "owner")(`/stations/not-an-id`, "PATCH", { status: "offline" })).status, 404);
+  });
+
+  it("validates the changed fields and rejects unknown ones", async () => {
+    const owner = await User.findOne({ email: "station-owner@example.test" });
+    const mine = await findStation("Kochi Marina Charger 2");
+    const call = as(owner!.id, "owner");
+    assert.equal((await call(`/stations/${mine!.id}`, "PATCH", { latitude: 91 })).status, 400);
+    assert.equal((await call(`/stations/${mine!.id}`, "PATCH", { connectors: [] })).status, 400);
+    assert.equal((await call(`/stations/${mine!.id}`, "PATCH", { status: "broken" })).status, 400);
+    assert.equal((await call(`/stations/${mine!.id}`, "PATCH", { ownerId: "abc" })).status, 400);
+  });
+
+  it("does not let a pending owner edit, even their own station", async () => {
+    const owner = await User.findOne({ email: "station-owner@example.test" });
+    const mine = await findStation("Kochi Marina Charger 2");
+    await User.updateOne({ _id: owner!._id }, { ownerStatus: "pending" });
+    const r = await as(owner!.id, "owner")(`/stations/${mine!.id}`, "PATCH", { status: "available" });
+    assert.equal(r.status, 403);
+    await User.updateOne({ _id: owner!._id }, { ownerStatus: "approved" });
+  });
+});
+
+describe("stations: admin reviews each station profile", () => {
+  const admin = () => User.findOne({ role: "admin" });
+  const ownerCall = async () => as((await User.findOne({ email: "station-owner@example.test" }))!.id, "owner");
+  const adminCall = async () => {
+    if (!(await admin())) await User.create({ name: "Review Admin", email: "station-reviewer@example.test", passwordHash: "x", role: "admin", emailVerified: true });
+    return as((await admin())!.id, "admin");
+  };
+
+  it("starts a new station as pending review", async () => {
+    const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Review Charger One" });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.data.station.reviewStatus, "pending");
+    assert.equal(created.json.data.station.providerType, "station_owner");
+  });
+
+  it("requires a provider type", async () => {
+    const r = await (await ownerCall())("/stations", "POST", { ...station, name: "No Provider", providerType: undefined });
+    assert.equal(r.status, 400);
+  });
+
+  it("keeps admin review for admins only", async () => {
+    assert.equal((await (await ownerCall())("/admin/stations")).status, 403);
+  });
+
+  it("lists the review queue, filtered by status", async () => {
+    const r = await (await adminCall())("/admin/stations?status=pending");
+    assert.equal(r.status, 200);
+    assert.ok(r.json.data.stations.length >= 1);
+    assert.ok(r.json.data.stations.every((s: { reviewStatus: string }) => s.reviewStatus === "pending"));
+    assert.equal(r.json.data.stations[0].owner.email, "station-owner@example.test");
+    assert.equal((await (await adminCall())("/admin/stations?status=bogus")).status, 400);
+  });
+
+  it("asks for a note when the admin rejects or asks for a correction", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    const call = await adminCall();
+    assert.equal((await call(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "rejected" })).status, 400);
+    assert.equal((await call(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "needs_correction", note: "  " })).status, 400);
+    assert.equal((await call(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "maybe" })).status, 400);
+  });
+
+  it("records a correction request with its note, and the owner sees it", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    const r = await (await adminCall())(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "needs_correction", note: "Upload a clearer charger photo." });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.station.reviewStatus, "needs_correction");
+    const mineList = await (await ownerCall())("/stations");
+    const seen = mineList.json.data.stations.find((s: { name: string }) => s.name === "Review Charger One");
+    assert.equal(seen.reviewNote, "Upload a clearer charger photo.");
+  });
+
+  it("approves a station, and approval clears the note", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    const r = await (await adminCall())(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "approved" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.station.reviewStatus, "approved");
+    assert.equal(r.json.data.station.reviewNote, undefined);
+  });
+
+  it("sends an approved station back to pending when its details change", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    const r = await (await ownerCall())(`/stations/${mine!.id}`, "PATCH", { address: "Marine Drive, Ernakulam, Gate 2" });
+    assert.equal(r.json.data.station.reviewStatus, "pending");
+  });
+
+  it("does not send a station back to pending for availability alone, or for re-saving the same details", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    await (await adminCall())(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "approved" });
+    const call = await ownerCall();
+    const same = await call(`/stations/${mine!.id}`, "PATCH", { address: "Marine Drive, Ernakulam, Gate 2", connectors: [{ type: "CCS2", powerKw: 60 }, { type: "Type 2" }] });
+    assert.equal(same.json.data.station.reviewStatus, "approved");
+    const busy = await call(`/stations/${mine!.id}`, "PATCH", { status: "busy" });
+    assert.equal(busy.json.data.station.status, "busy");
+    assert.equal(busy.json.data.station.reviewStatus, "approved");
+  });
+
+  it("gives the admin one station with its owner's contact details", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    const r = await (await adminCall())(`/admin/stations/${mine!.id}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.station.name, "Review Charger One");
+    assert.equal(r.json.data.station.owner.email, "station-owner@example.test");
+    assert.equal(r.json.data.station.owner.phone, "9876543221");
+    assert.equal((await (await ownerCall())(`/admin/stations/${mine!.id}`)).status, 403);
+    assert.equal((await (await adminCall())(`/admin/stations/${"0".repeat(24)}`)).status, 404);
+  });
+
+  it("returns 404 when the admin reviews an unknown station", async () => {
+    const r = await (await adminCall())(`/admin/stations/${"0".repeat(24)}/review`, "PATCH", { decision: "approved" });
+    assert.equal(r.status, 404);
+  });
+});

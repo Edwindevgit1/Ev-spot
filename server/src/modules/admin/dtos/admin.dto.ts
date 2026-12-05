@@ -3,7 +3,8 @@ export interface IOwnerResponseDTO {
   name: string;
   email: string;
   phone?: string;
-  ownerStatus: "pending" | "approved";
+  ownerStatus: "pending" | "approved" | "rejected";
+  blocked: boolean;
   createdAt: string;
 }
 

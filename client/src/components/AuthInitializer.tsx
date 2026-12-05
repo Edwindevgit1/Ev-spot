@@ -1,6 +1,9 @@
 import { useEffect, type ReactNode } from "react";
 import { useAppDispatch, useAppSelector } from "../hooks/reduxHooks";
 import { setCredentials, setInitialized } from "../redux/authSlice";
+
+/** How often a signed-in tab asks the server whether its account is still allowed in (e.g. not blocked). */
+const SESSION_CHECK_MS = 30_000;
 import { getMe } from "../services/auth.service";
 
 /**
@@ -21,6 +24,22 @@ export default function AuthInitializer({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [dispatch]);
+
+  // A signed-in tab re-checks its account in the background, and as soon as it is shown again. A blocked account
+  // is then signed out within about SESSION_CHECK_MS, without waiting for the person to click something.
+  const userId = useAppSelector((s) => s.auth.user?.id);
+  useEffect(() => {
+    if (!userId) return;
+    const check = () => {
+      if (document.visibilityState === "visible") getMe().catch(() => undefined); // the API layer handles a block or an expired session
+    };
+    const timer = window.setInterval(check, SESSION_CHECK_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [userId]);
 
   if (!initialized) {
     return (

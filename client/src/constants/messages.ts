@@ -3,6 +3,13 @@ export const AUTH_MESSAGES = {
   NETWORK: "Could not reach the server. Check your connection and try again.",
   GENERIC: "Something went wrong. Please try again.",
   LOGIN_FAILED: "Could not log in. Try again.",
+  WELCOME_BACK: "Welcome back",
+  /** The server's code for a blocked account. */
+  ACCOUNT_BLOCKED_CODE: "ACCOUNT_BLOCKED",
+  /** Station owners get a status-specific welcome. {name} is their first name. */
+  OWNER_WELCOME_PENDING: "Welcome, {name}. Your owner account is waiting for admin review.",
+  OWNER_WELCOME_APPROVED: "Welcome, {name}. You can now list your charging stations.",
+  OWNER_WELCOME_REJECTED: "Welcome, {name}. Your owner request was not approved, but you can still use EV Spot as a driver.",
   SIGNUP_FAILED: "Could not create your account. Try again.",
   EMAIL_VERIFIED: "Email verified. You can log in now.",
   PASSWORD_CHANGED: "Password changed. Log in with your new password.",

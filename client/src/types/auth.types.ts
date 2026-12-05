@@ -8,7 +8,7 @@ export interface AuthUser {
   phone?: string;
   role: Role;
   /** Owners need admin approval before they can list stations. */
-  ownerStatus?: "pending" | "approved";
+  ownerStatus?: "pending" | "approved" | "rejected";
   /** False for a Google-only account that has not set a password yet. */
   hasPassword: boolean;
 }

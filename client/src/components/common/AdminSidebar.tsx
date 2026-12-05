@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { LayoutDashboard, LogOut, Store, Menu, ShieldCheck, X, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, LogOut, MapPin, Store, Menu, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
@@ -10,6 +10,7 @@ const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visib
 const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = [
   { to: APP_ROUTES.ADMIN.DASHBOARD, label: "Dashboard", Icon: LayoutDashboard, end: true },
   { to: APP_ROUTES.ADMIN.OWNERS, label: "Station owners", Icon: Store },
+  { to: APP_ROUTES.ADMIN.STATIONS, label: "Stations", Icon: MapPin },
 ];
 
 interface Props {

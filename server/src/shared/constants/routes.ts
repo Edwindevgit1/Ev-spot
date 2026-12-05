@@ -5,6 +5,7 @@ export const ROUTES = {
     USER: "/user",
     ADMIN: "/admin",
     MAP: "/map",
+    STATIONS: "/stations",
     HEALTH: "/health",
   },
   USER: {
@@ -16,6 +17,14 @@ export const ROUTES = {
   ADMIN: {
     OWNERS: "/owners",
     APPROVE_OWNER: "/owners/:id/approve",
+    REJECT_OWNER: "/owners/:id/reject",
+    BLOCK_OWNER: "/owners/:id/block",
+    UNBLOCK_OWNER: "/owners/:id/unblock",
+    /** Station profiles awaiting or past review. ?status= filters them. */
+    STATIONS: "/stations",
+    REVIEW_STATION: "/stations/:id/review",
+    /** One station for the review detail page. */
+    STATION: "/stations/:id",
   },
   MAP: {
     /** GET ?from=lat,lng&to=lat,lng: fastest driving route. */

@@ -1,8 +1,16 @@
 /** Backend paths. Pages and services never contain literal URLs. Base URL is set in services/api.ts. */
 export const API_ROUTES = {
+  STATIONS: "/stations",
   ADMIN: {
     OWNERS: "/admin/owners",
     approveOwner: (id: string) => `/admin/owners/${id}/approve`,
+    rejectOwner: (id: string) => `/admin/owners/${id}/reject`,
+    blockOwner: (id: string) => `/admin/owners/${id}/block`,
+    unblockOwner: (id: string) => `/admin/owners/${id}/unblock`,
+    /** Station profiles for review. ?status= filters them. */
+    STATIONS: "/admin/stations",
+    reviewStation: (id: string) => `/admin/stations/${id}/review`,
+    station: (id: string) => `/admin/stations/${id}`,
   },
   USER: {
     PROFILE: "/user/profile",

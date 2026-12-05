@@ -179,6 +179,7 @@ export class AuthService implements IAuthService {
     if (user.role === "admin") {
       throw new AppError(AUTH_MESSAGES.GOOGLE_AUTH_FAILED, StatusCode.UNAUTHORIZED, ERROR_CODES.GOOGLE_AUTH_FAILED);
     }
+    this.assertNotBlocked(user);
     if (!user.googleId) {
       await this._userRepository.linkGoogleId(user._id.toString(), profile.googleId);
     }
@@ -329,7 +330,8 @@ export class AuthService implements IAuthService {
     if (session.expiresAt.getTime() <= Date.now()) throw this.refreshFailed();
 
     const user = await this._userRepository.findById(session.userId.toString());
-    if (!user) throw this.refreshFailed();
+    // A blocked account's session ends here, so it cannot be renewed.
+    if (!user || user.blocked) throw this.refreshFailed();
 
     // Atomic: if another request already rotated this token, this one loses.
     if (!(await this._sessionRepository.revokeById(session._id.toString()))) throw this.refreshFailed();
@@ -370,7 +372,12 @@ export class AuthService implements IAuthService {
     if (!user.emailVerified) {
       throw new AppError(AUTH_MESSAGES.EMAIL_NOT_VERIFIED, StatusCode.FORBIDDEN, ERROR_CODES.EMAIL_NOT_VERIFIED);
     }
+    this.assertNotBlocked(user);
     return this.issueSession(user, meta);
+  }
+
+  private assertNotBlocked(user: IUser): void {
+    if (user.blocked) throw new AppError(AUTH_MESSAGES.ACCOUNT_BLOCKED, StatusCode.FORBIDDEN, ERROR_CODES.ACCOUNT_BLOCKED);
   }
 
   /** A fresh code's record: its hash, a fresh expiry and attempt count. The code itself is never stored. */

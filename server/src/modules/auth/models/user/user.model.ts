@@ -14,7 +14,9 @@ export interface IUser extends Document {
   googleId?: string;
   role: Role;
   /** Owners need admin approval before they can list stations. */
-  ownerStatus?: "pending" | "approved";
+  ownerStatus?: "pending" | "approved" | "rejected";
+  /** A blocked account cannot log in or refresh its session until an admin unblocks it. */
+  blocked?: boolean;
   /** Must be true before the account can log in. An account is only created after its code is verified, so new accounts always have it. */
   emailVerified: boolean;
   createdAt: Date;
@@ -31,7 +33,8 @@ const userSchema = new Schema<IUser>(
     passwordHash: { type: String, select: false, required: function (this: IUser) { return !this.googleId; } },
     googleId: { type: String, unique: true, sparse: true },
     role: { type: String, enum: ROLES, required: true, default: "user" },
-    ownerStatus: { type: String, enum: ["pending", "approved"] },
+    ownerStatus: { type: String, enum: ["pending", "approved", "rejected"] },
+    blocked: { type: Boolean, default: false },
     emailVerified: { type: Boolean, required: true, default: false },
   },
   { timestamps: true, collection: "auth_users" },

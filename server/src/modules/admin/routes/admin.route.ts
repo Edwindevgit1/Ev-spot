@@ -1,7 +1,9 @@
 import { Router } from "express";
-import { adminController, authMiddleware } from "../../../shared/config/dependencies.js";
+import { adminController, authMiddleware, stationController } from "../../../shared/config/dependencies.js";
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
+import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
+import { listReviewQuerySchema, reviewStationSchema } from "../../station/validations/station.validations.js";
 
 const router = Router();
 
@@ -10,5 +12,12 @@ router.use(authMiddleware.authenticate, authMiddleware.authorize("admin"));
 
 router.get(ROUTES.ADMIN.OWNERS, adminController.listOwners);
 router.patch(ROUTES.ADMIN.APPROVE_OWNER, rateLimiter(60, 15 * 60_000), adminController.approveOwner);
+router.patch(ROUTES.ADMIN.REJECT_OWNER, rateLimiter(60, 15 * 60_000), adminController.rejectOwner);
+router.patch(ROUTES.ADMIN.BLOCK_OWNER, rateLimiter(60, 15 * 60_000), adminController.blockOwner);
+router.patch(ROUTES.ADMIN.UNBLOCK_OWNER, rateLimiter(60, 15 * 60_000), adminController.unblockOwner);
+
+router.get(ROUTES.ADMIN.STATIONS, validateRequest(listReviewQuerySchema), stationController.listForReview);
+router.get(ROUTES.ADMIN.STATION, stationController.getForReview);
+router.patch(ROUTES.ADMIN.REVIEW_STATION, rateLimiter(60, 15 * 60_000), validateRequest(reviewStationSchema), stationController.review);
 
 export default router;

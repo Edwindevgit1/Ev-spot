@@ -4,22 +4,38 @@ import { AUTH_MESSAGES } from "../constants/messages.js";
 import { ERROR_CODES } from "../constants/errorCodes.js";
 import { StatusCode } from "../constants/statusCode.js";
 import { AppError } from "../errors/AppError.js";
-import { resolveSessionRole } from "../utils/sessionRole.js";
+import { resolveSessionKey } from "../utils/sessionRole.js";
 import type { ITokenService } from "../../modules/auth/interfaces/service/auth/ITokenService.js";
 import type { Role } from "../../modules/auth/models/user/user.model.js";
 
 export class AuthMiddleware {
-  constructor(private _tokenService: ITokenService) {}
+  constructor(
+    private _tokenService: ITokenService,
+    /** The account as it is right now (null when it no longer exists). Checked on every request, so a block takes effect at once. */
+    private _findAccount: (userId: string) => Promise<{ blocked?: boolean } | null>,
+  ) {}
 
-  /** Reads the httpOnly access cookie of the role this request is for, verifies it, and puts { userId, role } on req.user. */
-  authenticate = (req: Request, _res: Response, next: NextFunction): void => {
-    const token = req.cookies?.[sessionCookieNames(resolveSessionRole(req)).access] as string | undefined;
-    const payload = token ? this._tokenService.verifyAccessToken(token) : null;
-    if (!payload) {
-      return next(new AppError(AUTH_MESSAGES.NOT_AUTHENTICATED, StatusCode.UNAUTHORIZED, ERROR_CODES.UNAUTHENTICATED));
+  /** Reads the httpOnly access cookie of the session this request is for, verifies it and the account, and puts { userId, role } on req.user. */
+  authenticate = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const key = resolveSessionKey(req);
+      const token = key ? (req.cookies?.[sessionCookieNames(key).access] as string | undefined) : undefined;
+      const payload = token ? this._tokenService.verifyAccessToken(token) : null;
+      if (!payload) {
+        return next(new AppError(AUTH_MESSAGES.NOT_AUTHENTICATED, StatusCode.UNAUTHORIZED, ERROR_CODES.UNAUTHENTICATED));
+      }
+      const account = await this._findAccount(payload.userId);
+      if (!account) {
+        return next(new AppError(AUTH_MESSAGES.NOT_AUTHENTICATED, StatusCode.UNAUTHORIZED, ERROR_CODES.UNAUTHENTICATED));
+      }
+      if (account.blocked) {
+        return next(new AppError(AUTH_MESSAGES.ACCOUNT_BLOCKED, StatusCode.FORBIDDEN, ERROR_CODES.ACCOUNT_BLOCKED));
+      }
+      req.user = payload;
+      next();
+    } catch (error) {
+      next(error);
     }
-    req.user = payload;
-    next();
   };
 
   /** Use after authenticate. 403 when the signed-in account has the wrong role. */

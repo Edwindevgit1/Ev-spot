@@ -10,6 +10,9 @@ import { useAppDispatch } from "../../hooks/reduxHooks";
 import { acknowledgeLogout, setCredentials } from "../../redux/authSlice";
 import { googleLogIn, logIn } from "../../services/auth.service";
 import { notifyError } from "../../utils/apiError";
+import { welcomeMessage } from "../../utils/welcome";
+import { getHomeRoute } from "../../utils/roleHome";
+import type { AuthUser } from "../../types/auth.types";
 
 export default function Login() {
   const dispatch = useAppDispatch();
@@ -17,6 +20,13 @@ export default function Login() {
   const location = useLocation();
 
   const [busy, setBusy] = useState(false);
+  const from = (location.state as { from?: string } | null)?.from;
+
+  /** Signing in from this page replaces any session on the tab, so go to where this account belongs. */
+  const signedIn = (user: AuthUser) => {
+    dispatch(setCredentials({ user }));
+    navigate(from ?? getHomeRoute(user), { replace: true });
+  };
 
   // Arriving here ends the explicit-logout redirect (see authSlice.loggedOut).
   useEffect(() => {
@@ -27,8 +37,8 @@ export default function Login() {
     setBusy(true);
     try {
       const user = await googleLogIn(accessToken);
-      notify.success("Welcome back");
-      dispatch(setCredentials({ user }));
+      notify.success(welcomeMessage(user));
+      signedIn(user);
     } catch (e) {
       notifyError(e, AUTH_MESSAGES.GOOGLE_FAILED);
     } finally {
@@ -49,9 +59,8 @@ export default function Login() {
           setBusy(true);
           try {
             const user = await logIn({ email, password });
-            notify.success("Welcome back");
-            // PublicRoute sees the user and sends them where they were headed.
-            dispatch(setCredentials({ user }));
+            notify.success(welcomeMessage(user));
+            signedIn(user);
           } catch (e) {
             const parsed = notifyError(e, AUTH_MESSAGES.LOGIN_FAILED);
             // An account that never finished verification gets the code page, not a dead end.

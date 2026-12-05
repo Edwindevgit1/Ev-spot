@@ -23,21 +23,30 @@ const { default: App } = await import("../../app.js");
 const { env } = await import("../../shared/config/env.js");
 const { jwtConfig } = await import("../../shared/config/jwt.js");
 const { TokenService } = await import("../auth/services/auth/token.service.js");
+const { User } = await import("../auth/models/user/user.model.js");
 
 let base = "";
 let server: import("node:http").Server;
-const token = new TokenService(jwtConfig).generateAccessToken({ userId: new mongoose.Types.ObjectId().toString(), role: "user" });
+// A real driver account: every request re-checks the account, so a made-up id would be refused.
+let userId = "";
+let token = "";
 const get = (path: string, signedIn = true) =>
-  fetch(base + path, { headers: signedIn ? { cookie: `ev_user_access=${token}` } : {} }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
+  fetch(base + path, { headers: signedIn ? { cookie: `ev_${userId}_access=${token}`, "x-session-role": userId } : {} }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
 
-before(() => {
+before(async () => {
+  await mongoose.connect(env.MONGODB_URI);
+  await mongoose.connection.dropDatabase();
+  const driver = await User.create({ name: "Map Driver", email: "map-driver@example.test", passwordHash: "x", role: "user", emailVerified: true });
+  userId = driver.id;
+  token = new TokenService(jwtConfig).generateAccessToken({ userId, role: "user" });
   server = new App().app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(() => {
+after(async () => {
   server.close();
   osrm.close();
-  void env;
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
 });
 
 describe("map route", () => {
