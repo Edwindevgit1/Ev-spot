@@ -3,7 +3,10 @@ import mongoose, { type Document, Schema, type Types } from "mongoose";
 /** The connector types a station can offer. The map and the owner form both use this list. */
 export const CONNECTOR_TYPES = ["CCS2", "CCS1", "CHAdeMO", "Type 2", "Type 1", "GB/T", "Tesla"] as const;
 export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
-export const STATION_STATUSES = ["available", "busy", "offline"] as const;
+/** What an owner can set. "suspended" is set only by an admin block. */
+export const OWNER_STATUSES = ["available", "busy", "offline"] as const;
+export type OwnerStatus = (typeof OWNER_STATUSES)[number];
+export const STATION_STATUSES = [...OWNER_STATUSES, "suspended"] as const;
 export type StationStatus = (typeof STATION_STATUSES)[number];
 /** Who is listing the station. A house owner lists one charger at home; a station owner runs a commercial site. */
 export const PROVIDER_TYPES = ["house_owner", "station_owner"] as const;
@@ -11,6 +14,16 @@ export type ProviderType = (typeof PROVIDER_TYPES)[number];
 /** The admin's decision on a station profile. New and edited stations wait in "pending". */
 export const REVIEW_STATUSES = ["pending", "approved", "rejected", "needs_correction"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+/** The decisions an admin can record. "pending" is never a decision. */
+export const REVIEW_DECISIONS = ["approved", "rejected", "needs_correction"] as const;
+export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
+
+/** One past decision, with the note the owner was sent. Kept in order, so nothing is lost when a later decision is made. */
+export interface IReviewEntry {
+  decision: ReviewDecision;
+  note: string;
+  reviewedAt: Date;
+}
 
 export interface IStationConnector {
   type: ConnectorType;
@@ -25,13 +38,21 @@ export interface IStation extends Document {
   latitude: number;
   longitude: number;
   connectors: IStationConnector[];
-  /** Availability for drivers (available / busy / offline). Changing it does not need a new review. */
+  /** Availability for drivers. "suspended" while an admin has blocked the station. Changing it does not need a new review. */
   status: StationStatus;
+  /** The owner's own status, kept while the station is blocked and restored on unblock. */
+  statusBeforeBlock?: OwnerStatus;
+  /** Why an admin blocked the station. Empty when it is not blocked. The owner sees it. */
+  blockReason: string;
   providerType: ProviderType;
   reviewStatus: ReviewStatus;
   /** The admin's note. Required for rejected and needs_correction. Empty when there is none. */
   reviewNote: string;
   reviewedAt?: Date;
+  /** Every decision made so far, oldest first. */
+  reviewHistory: IReviewEntry[];
+  /** Set by an admin. A blocked station is hidden from drivers until it is unblocked. */
+  blocked: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,10 +79,26 @@ const stationSchema = new Schema<IStation>(
       validate: (v: unknown[]) => v.length >= 1 && v.length <= 6,
     },
     status: { type: String, enum: STATION_STATUSES, default: "available" },
+    statusBeforeBlock: { type: String, enum: OWNER_STATUSES },
+    blockReason: { type: String, default: "", maxlength: 500 },
     providerType: { type: String, enum: PROVIDER_TYPES, required: true },
     reviewStatus: { type: String, enum: REVIEW_STATUSES, default: "pending", index: true },
     reviewNote: { type: String, default: "", maxlength: 500 },
     reviewedAt: { type: Date },
+    reviewHistory: {
+      type: [
+        new Schema(
+          {
+            decision: { type: String, enum: REVIEW_DECISIONS, required: true },
+            note: { type: String, default: "", maxlength: 500 },
+            reviewedAt: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    blocked: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, collection: "ev_stations" },
 );

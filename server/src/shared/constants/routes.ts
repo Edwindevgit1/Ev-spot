@@ -23,6 +23,8 @@ export const ROUTES = {
     /** Station profiles awaiting or past review. ?status= filters them. */
     STATIONS: "/stations",
     REVIEW_STATION: "/stations/:id/review",
+    BLOCK_STATION: "/stations/:id/block",
+    UNBLOCK_STATION: "/stations/:id/unblock",
     /** One station for the review detail page. */
     STATION: "/stations/:id",
   },

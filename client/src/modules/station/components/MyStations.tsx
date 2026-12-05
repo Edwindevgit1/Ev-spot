@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Pencil, Plus, Zap } from "lucide-react";
+import { Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { parseApiError } from "../../../utils/apiError";
-import { listMyStations, type OwnerStation } from "../services/station.service";
+import { deleteMyStation, listMyStations, resubmitMyStation, type OwnerStation } from "../services/station.service";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
+import { notify } from "../../../lib/notify";
 import { PROVIDER_LABEL } from "../labels";
 import { ReviewStatusBadge } from "./ReviewStatusBadge";
 import { StationForm } from "./StationForm";
@@ -19,6 +21,38 @@ export function MyStations() {
   const [adding, setAdding] = useState(false);
   /** Only one station is open for editing at a time. */
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [resubmittingId, setResubmittingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<OwnerStation | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      await deleteMyStation(deleting.id);
+      setStations((list) => list?.filter((x) => x.id !== deleting.id) ?? null);
+      if (editingId === deleting.id) setEditingId(null);
+      notify.success("Station deleted.");
+      setDeleting(null);
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const resubmit = async (id: string) => {
+    setResubmittingId(id);
+    try {
+      const updated = await resubmitMyStation(id);
+      setStations((list) => list?.map((x) => (x.id === updated.id ? updated : x)) ?? null);
+      notify.success("Station sent for review again.");
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+    } finally {
+      setResubmittingId(null);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -97,11 +131,20 @@ export function MyStations() {
                   <ReviewStatusBadge status={s.reviewStatus} />
                   <span>{PROVIDER_LABEL[s.providerType]}</span>
                 </div>
+                {s.blocked && (
+                  <p role="status" className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
+                    An admin has blocked this station. Drivers cannot see it until it is unblocked.
+                    {s.blockReason && <span className="mt-1 block"><span className="font-semibold text-ink">Reason: </span>{s.blockReason}</span>}
+                  </p>
+                )}
                 {s.reviewNote && (s.reviewStatus === "needs_correction" || s.reviewStatus === "rejected") && (
                   <p className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
                     <span className="font-semibold text-ink">Admin note: </span>
                     {s.reviewNote}
                   </p>
+                )}
+                {s.reviewStatus === "rejected" && (
+                  <p className="text-sm text-ink-secondary">This application was rejected. It cannot be edited or sent again, so you can only delete it.</p>
                 )}
                 <ul className="flex flex-wrap gap-2">
                   {s.connectors.map((c, i) => (
@@ -112,22 +155,55 @@ export function MyStations() {
                     </li>
                   ))}
                 </ul>
-                <div>
+                <div className="flex flex-wrap gap-2">
+                  {s.reviewStatus !== "rejected" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Pencil className="size-4" />}
+                      disabled={!approved || adding || editingId !== null}
+                      onClick={() => setEditingId(s.id)}
+                    >
+                      Edit
+                    </Button>
+                  )}
+
                   <Button
-                    variant="outline"
+                    variant="destructive"
                     size="sm"
-                    leftIcon={<Pencil className="size-4" />}
-                    disabled={!approved || adding || editingId !== null}
-                    onClick={() => setEditingId(s.id)}
+                    leftIcon={<Trash2 className="size-4" />}
+                    disabled={!approved || adding || editingId !== null || resubmittingId !== null || !!s.blocked}
+                    onClick={() => setDeleting(s)}
                   >
-                    Edit
+                    Delete
                   </Button>
+                  {s.reviewStatus === "needs_correction" && (
+                    <Button
+                      size="sm"
+                      isLoading={resubmittingId === s.id}
+                      disabled={!approved || adding || editingId !== null || resubmittingId !== null}
+                      onClick={() => resubmit(s.id)}
+                    >
+                      Send for review again
+                    </Button>
+                  )}
                 </div>
               </Card>
             </li>
           ),
         )}
       </ul>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete this station?"
+        description={`${deleting?.name ?? "This station"} will be removed from your stations and cannot be recovered. Its review history is removed with it.`}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        busy={deleteBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   );
 }

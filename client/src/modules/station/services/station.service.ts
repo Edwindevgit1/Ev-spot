@@ -6,7 +6,8 @@ import type { ApiEnvelope } from "../../../types/auth.types";
 export const CONNECTOR_TYPES = ["CCS2", "CCS1", "CHAdeMO", "Type 2", "Type 1", "GB/T", "Tesla"] as const;
 export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
 
-export type StationStatus = "available" | "busy" | "offline";
+/** "suspended" is set by an admin block. Owners cannot pick it. */
+export type StationStatus = "available" | "busy" | "offline" | "suspended";
 /** House owner or commercial station owner. Must match the server's list. */
 export type ProviderType = "house_owner" | "station_owner";
 /** The admin's decision on a station profile. Edited details go back to pending. */
@@ -24,6 +25,10 @@ export interface OwnerStation {
   reviewStatus: ReviewStatus;
   /** The admin's note. Shown when the station was rejected or needs correction. */
   reviewNote?: string;
+  /** Hidden from drivers by an admin until unblocked. */
+  blocked?: boolean;
+  /** Why the admin blocked it. Shown while the station is blocked. */
+  blockReason?: string;
   createdAt: string;
   updatedAt?: string;
   reviewedAt?: string;
@@ -50,6 +55,17 @@ export const listMyStations = async (): Promise<OwnerStation[]> => {
 /** Adds a station for the signed-in owner. Only approved owners can. */
 export const addMyStation = async (station: NewStation): Promise<OwnerStation> => {
   const response = await api.post<ApiEnvelope<{ station: OwnerStation }>>(API_ROUTES.STATIONS, station);
+  return response.data.data!.station;
+};
+
+/** Permanently removes one of the signed-in owner's stations. Refused while an admin has it blocked. */
+export const deleteMyStation = async (id: string): Promise<void> => {
+  await api.delete<ApiEnvelope<{ id: string }>>(`${API_ROUTES.STATIONS}/${id}`);
+};
+
+/** Sends a rejected or corrected station back to the admin queue, with its details unchanged. */
+export const resubmitMyStation = async (id: string): Promise<OwnerStation> => {
+  const response = await api.post<ApiEnvelope<{ station: OwnerStation }>>(`${API_ROUTES.STATIONS}/${id}/resubmit`);
   return response.data.data!.station;
 };
 

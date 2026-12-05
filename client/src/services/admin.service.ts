@@ -44,8 +44,18 @@ export const approveStationOwner = async (id: string): Promise<StationOwner> => 
 };
 
 /** A station awaiting or past review, with the owner who listed it. */
+/** One past decision and the note the owner was sent. */
+export interface ReviewEntry {
+  decision: ReviewStatus;
+  note?: string;
+  reviewedAt: string;
+}
+
 export interface StationForReview extends OwnerStation {
   owner: { name: string; email: string; phone?: string };
+  /** Every decision so far, newest first. */
+  reviewHistory: ReviewEntry[];
+  blocked: boolean;
 }
 
 /** Station profiles for review. Pass a status to filter, or none for all. Admin only. */
@@ -59,6 +69,18 @@ export const getStationsForReview = async (status?: ReviewStatus): Promise<Stati
 /** One station for the review detail page. Admin only. */
 export const getStationForReview = async (id: string): Promise<StationForReview> => {
   const response = await api.get<ApiEnvelope<{ station: StationForReview }>>(API_ROUTES.ADMIN.station(id));
+  return response.data.data!.station;
+};
+
+/** Hides a station from drivers and shows it as suspended. The owner is told the reason by notification. */
+export const blockStation = async (id: string, reason: string): Promise<StationForReview> => {
+  const response = await api.patch<ApiEnvelope<{ station: StationForReview }>>(API_ROUTES.ADMIN.blockStation(id), { reason });
+  return response.data.data!.station;
+};
+
+/** Shows a blocked station to drivers again. The owner is told by notification. */
+export const unblockStation = async (id: string): Promise<StationForReview> => {
+  const response = await api.patch<ApiEnvelope<{ station: StationForReview }>>(API_ROUTES.ADMIN.unblockStation(id));
   return response.data.data!.station;
 };
 

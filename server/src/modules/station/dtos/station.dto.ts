@@ -1,4 +1,4 @@
-import type { ConnectorType, ProviderType, ReviewStatus, StationStatus } from "../models/station.model.js";
+import type { ConnectorType, OwnerStatus, ProviderType, ReviewDecision, ReviewStatus, StationStatus } from "../models/station.model.js";
 
 export interface ICreateStationRequestDTO {
   name: string;
@@ -7,12 +7,10 @@ export interface ICreateStationRequestDTO {
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
   providerType: ProviderType;
-  status?: StationStatus;
+  status?: OwnerStatus;
 }
 
 export type IUpdateStationRequestDTO = Partial<ICreateStationRequestDTO>;
-
-export type ReviewDecision = Exclude<ReviewStatus, "pending">;
 
 export interface IReviewStationRequestDTO {
   decision: ReviewDecision;
@@ -30,9 +28,19 @@ export interface IStationResponseDTO {
   providerType: ProviderType;
   reviewStatus: ReviewStatus;
   reviewNote?: string;
+  blocked: boolean;
+  /** Why an admin blocked the station. Present only while it is blocked. */
+  blockReason?: string;
   createdAt: string;
   updatedAt: string;
   reviewedAt?: string;
+}
+
+/** One past decision and the note the owner was sent. */
+export interface IReviewEntryDTO {
+  decision: ReviewDecision;
+  note?: string;
+  reviewedAt: string;
 }
 
 /** A station as a driver's map shows it. */
@@ -49,6 +57,8 @@ export interface IPublicStationDTO {
 /** The admin's view: the station plus who listed it. */
 export interface IAdminStationResponseDTO extends IStationResponseDTO {
   owner: { name: string; email: string; phone?: string };
+  /** Every decision so far, newest first. */
+  reviewHistory: IReviewEntryDTO[];
 }
 
 export interface IStationListResponseDTO {

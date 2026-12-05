@@ -11,6 +11,8 @@ export const API_ROUTES = {
     STATIONS: "/admin/stations",
     reviewStation: (id: string) => `/admin/stations/${id}/review`,
     station: (id: string) => `/admin/stations/${id}`,
+    blockStation: (id: string) => `/admin/stations/${id}/block`,
+    unblockStation: (id: string) => `/admin/stations/${id}/unblock`,
   },
   USER: {
     PROFILE: "/user/profile",

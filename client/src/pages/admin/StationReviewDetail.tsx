@@ -104,14 +104,35 @@ export default function StationReviewDetail() {
       <div className="flex flex-wrap items-center gap-3">
         <ReviewStatusBadge status={station.reviewStatus} />
         <StatusBadge status={station.status} />
+        {station.blocked && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">Blocked · hidden from drivers</span>
+        )}
       </div>
-
-      {station.reviewNote && (
-        <Card className="grid gap-1">
-          <p className="text-sm font-semibold">Note sent to the owner</p>
-          <p className="text-sm text-ink-secondary">{station.reviewNote}</p>
-        </Card>
+      {station.blocked && station.blockReason && (
+        <p className="rounded-xl border border-line p-3 text-sm text-ink-secondary">
+          <span className="font-semibold text-ink">Block reason: </span>
+          {station.blockReason}
+        </p>
       )}
+
+      <Card className="grid gap-4">
+        <p className="text-lg font-semibold">Review notes</p>
+        {station.reviewHistory.length === 0 ? (
+          <p className="text-sm text-ink-secondary">No decisions yet.</p>
+        ) : (
+          <ol className="grid gap-3">
+            {station.reviewHistory.map((h, i) => (
+              <li key={`${h.reviewedAt}-${i}`} className="grid gap-1 rounded-xl border border-line p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <ReviewStatusBadge status={h.decision} />
+                  <span className="text-xs text-ink-muted">{formatDate(h.reviewedAt)}</span>
+                </div>
+                {h.note ? <p className="text-sm text-ink-secondary">{h.note}</p> : <p className="text-sm text-ink-muted">No note.</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="grid gap-6">
@@ -176,13 +197,13 @@ export default function StationReviewDetail() {
               </div>
             ) : (
               <div className="flex flex-wrap gap-3">
-                {station.reviewStatus !== "approved" && (
+                {station.reviewStatus !== "approved" && station.reviewStatus !== "rejected" && (
                   <Button size="sm" isLoading={busy === "approved"} disabled={busy !== null} onClick={() => decide("approved")}>Approve</Button>
                 )}
                 {station.reviewStatus !== "needs_correction" && (
                   <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("needs_correction"); setNote(""); }}>Ask for correction</Button>
                 )}
-                {station.reviewStatus !== "rejected" && (
+                {station.reviewStatus !== "rejected" && station.reviewStatus !== "approved" && (
                   <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("rejected"); setNote(""); }}>Reject</Button>
                 )}
               </div>

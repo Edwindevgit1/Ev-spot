@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
-import { Station, type IStation, type ReviewStatus } from "../models/station.model.js";
-import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
+import { Station, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
+import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {
   async findByOwner(ownerId: string): Promise<IStation[]> {
@@ -23,7 +23,7 @@ export class StationRepository implements IStationRepository {
     const lng = box.west <= box.east
       ? { longitude: { $gte: box.west, $lte: box.east } }
       : { $or: [{ longitude: { $gte: box.west } }, { longitude: { $lte: box.east } }] };
-    return await Station.find({ reviewStatus: "approved", latitude: { $gte: box.south, $lte: box.north }, ...lng })
+    return await Station.find({ reviewStatus: "approved", blocked: { $ne: true }, latitude: { $gte: box.south, $lte: box.north }, ...lng })
       .sort({ createdAt: -1 })
       .limit(limit);
   }
@@ -48,18 +48,29 @@ export class StationRepository implements IStationRepository {
     return await Station.findOneAndUpdate({ _id: stationId, ownerId }, { $set: data }, { returnDocument: "after", runValidators: true });
   }
 
+  async deleteForOwner(ownerId: string, stationId: string): Promise<boolean> {
+    if (!mongoose.isValidObjectId(stationId)) return false;
+    const result = await Station.deleteOne({ _id: stationId, ownerId });
+    return result.deletedCount === 1;
+  }
+
   async setReview(stationId: string, reviewStatus: ReviewStatus, reviewNote: string): Promise<IStation | null> {
     if (!mongoose.isValidObjectId(stationId)) return null;
+    const at = new Date();
     return await Station.findOneAndUpdate(
       { _id: stationId },
-      { $set: { reviewStatus, reviewNote, reviewedAt: new Date() } },
+      {
+        $set: { reviewStatus, reviewNote, reviewedAt: at },
+        $push: { reviewHistory: { decision: reviewStatus, note: reviewNote, reviewedAt: at } },
+      },
       { returnDocument: "after" },
     );
   }
 
-  async findOwnerId(stationId: string): Promise<string | null> {
+  async setBlocked(stationId: string, change: IBlockChange): Promise<IStation | null> {
     if (!mongoose.isValidObjectId(stationId)) return null;
-    const s = await Station.findById(stationId).select("ownerId").lean();
-    return s ? String(s.ownerId) : null;
+    // Unset values are cleared, so unblocking leaves no stale reason or status behind.
+    const set = { blocked: change.blocked, status: change.status, statusBeforeBlock: change.statusBeforeBlock ?? null, blockReason: change.blockReason ?? "" };
+    return await Station.findOneAndUpdate({ _id: stationId }, { $set: set }, { returnDocument: "after" });
   }
 }

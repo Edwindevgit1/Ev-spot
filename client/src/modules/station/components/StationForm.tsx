@@ -135,7 +135,7 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
     setBusy(true);
     try {
       const saved = station
-        ? await updateMyStation(station.id, { ...payload, status })
+        ? await updateMyStation(station.id, station.blocked ? payload : { ...payload, status })
         : await addMyStation(payload);
       notify.success(editing ? "Station updated." : "Station added.");
       onSaved(saved);
@@ -234,7 +234,12 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
         </div>
       </fieldset>
 
-      {editing && (
+      {editing && station?.blocked && (
+        <p role="status" className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
+          This station is suspended while an admin has it blocked. Your status is kept and applies again once it is unblocked.
+        </p>
+      )}
+      {editing && !station?.blocked && (
         <FormItem>
           <FormLabel htmlFor="station-status">Status</FormLabel>
           <FormControl>

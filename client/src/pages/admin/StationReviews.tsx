@@ -1,4 +1,4 @@
-import { ChevronRight, MapPin, Zap } from "lucide-react";
+import { ChevronRight, EyeOff, MapPin, Zap } from "lucide-react";
 import { Link } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { useEffect, useState } from "react";
@@ -8,7 +8,8 @@ import { PageHeading } from "../../components/ui/page-heading";
 import { Textarea } from "../../components/ui/form";
 import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
-import { getStationsForReview, reviewStation, type StationForReview } from "../../services/admin.service";
+import { blockStation, getStationsForReview, reviewStation, unblockStation, type StationForReview } from "../../services/admin.service";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { PROVIDER_LABEL } from "../../modules/station/labels";
 import { ReviewStatusBadge } from "../../modules/station/components/ReviewStatusBadge";
 import type { ReviewStatus } from "../../modules/station/services/station.service";
@@ -39,6 +40,9 @@ export default function StationReviews() {
   const [noting, setNoting] = useState<{ id: string; decision: Exclude<Decision, "approved"> } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  /** The station whose visibility is about to change, and the action to confirm. */
+  const [confirmBlock, setConfirmBlock] = useState<{ station: StationForReview; action: "block" | "unblock" } | null>(null);
+  const [blockReason, setBlockReason] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +69,28 @@ export default function StationReviews() {
       notify.success(decision === "approved" ? "Station approved." : "Owner notified.");
       setNoting(null);
       setNote("");
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleBlock = async () => {
+    if (!confirmBlock) return;
+    const { station, action } = confirmBlock;
+    const reason = blockReason.trim();
+    if (action === "block" && reason.length < 3) {
+      notify.error("Add a reason for blocking (at least 3 characters). The owner will see it.");
+      return;
+    }
+    setBusy(station.id);
+    try {
+      const updated = action === "block" ? await blockStation(station.id, reason) : await unblockStation(station.id);
+      setStations((list) => list?.map((s) => (s.id === updated.id ? updated : s)) ?? null);
+      notify.success(action === "block" ? "Station blocked." : "Station unblocked.");
+      setConfirmBlock(null);
+      setBlockReason("");
     } catch (e) {
       notify.error(parseApiError(e).message);
     } finally {
@@ -127,7 +153,15 @@ export default function StationReviews() {
                     {s.latitude.toFixed(5)}, {s.longitude.toFixed(5)} · {PROVIDER_LABEL[s.providerType]} · {s.owner.name} ({s.owner.email})
                   </p>
                 </div>
-                <ReviewStatusBadge status={s.reviewStatus} />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {s.blocked && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+                      <EyeOff className="size-3" aria-hidden />
+                      Blocked
+                    </span>
+                  )}
+                  <ReviewStatusBadge status={s.reviewStatus} />
+                </div>
               </div>
 
               <ul className="flex flex-wrap gap-2">
@@ -139,6 +173,13 @@ export default function StationReviews() {
                   </li>
                 ))}
               </ul>
+
+              {s.blocked && s.blockReason && (
+                <p className="rounded-xl border border-line p-3 text-sm text-ink-secondary">
+                  <span className="font-semibold text-ink">Block reason: </span>
+                  {s.blockReason}
+                </p>
+              )}
 
               {s.reviewNote && (
                 <p className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
@@ -160,17 +201,23 @@ export default function StationReviews() {
                 </div>
               ) : (
                 <div className="flex flex-wrap justify-end gap-3">
+                  {/* A station still on its first review is not live for drivers, so there is nothing to block yet. */}
+                  {(s.blocked || s.reviewHistory.some((h) => h.decision === "approved")) && (
+                    <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setBlockReason(""); setConfirmBlock({ station: s, action: s.blocked ? "unblock" : "block" }); }}>
+                      {s.blocked ? "Unblock" : "Block"}
+                    </Button>
+                  )}
                   {s.reviewStatus !== "needs_correction" && (
                     <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting({ id: s.id, decision: "needs_correction" }); setNote(""); }}>
                       Ask for correction
                     </Button>
                   )}
-                  {s.reviewStatus !== "rejected" && (
+                  {s.reviewStatus !== "rejected" && s.reviewStatus !== "approved" && (
                     <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting({ id: s.id, decision: "rejected" }); setNote(""); }}>
                       Reject
                     </Button>
                   )}
-                  {s.reviewStatus !== "approved" && (
+                  {s.reviewStatus !== "approved" && s.reviewStatus !== "rejected" && (
                     <Button size="sm" isLoading={busy === s.id} disabled={busy !== null} onClick={() => decide(s.id, "approved")}>
                       Approve
                     </Button>
@@ -181,6 +228,29 @@ export default function StationReviews() {
           </li>
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmBlock !== null}
+        title={confirmBlock?.action === "block" ? "Block this station?" : "Unblock this station?"}
+        description={
+          confirmBlock?.action === "block"
+            ? `${confirmBlock.station.name} will be hidden from drivers until you unblock it. The owner will be told by notification.`
+            : `${confirmBlock?.station.name ?? "This station"} can be seen by drivers again once it is approved. The owner will be told by notification.`
+        }
+        confirmLabel={confirmBlock?.action === "block" ? "Block" : "Unblock"}
+        cancelLabel="Cancel"
+        busy={busy !== null}
+        confirmDisabled={confirmBlock?.action === "block" && blockReason.trim().length < 3}
+        onConfirm={toggleBlock}
+        onCancel={() => { setConfirmBlock(null); setBlockReason(""); }}
+      >
+        {confirmBlock?.action === "block" && (
+          <>
+            <label htmlFor="block-reason" className="text-sm font-semibold">Why is this station blocked? The owner will see this reason.</label>
+            <Textarea id="block-reason" value={blockReason} maxLength={500} onChange={(e) => setBlockReason(e.target.value)} />
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

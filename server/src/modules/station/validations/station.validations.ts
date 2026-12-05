@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONNECTOR_TYPES, PROVIDER_TYPES, STATION_STATUSES, REVIEW_STATUSES } from "../models/station.model.js";
+import { CONNECTOR_TYPES, PROVIDER_TYPES, OWNER_STATUSES, REVIEW_STATUSES } from "../models/station.model.js";
 import { MAP_MESSAGES, STATION_MESSAGES } from "../../../shared/constants/messages.js";
 
 const connector = z
@@ -17,7 +17,7 @@ const stationBody = z
     longitude: z.number({ error: STATION_MESSAGES.LOCATION_INVALID }).min(-180, STATION_MESSAGES.LOCATION_INVALID).max(180, STATION_MESSAGES.LOCATION_INVALID),
     connectors: z.array(connector, { error: STATION_MESSAGES.CONNECTOR_INVALID }).min(1, STATION_MESSAGES.CONNECTOR_INVALID).max(6, STATION_MESSAGES.CONNECTOR_INVALID),
     providerType: z.enum(PROVIDER_TYPES, { error: STATION_MESSAGES.PROVIDER_INVALID }),
-    status: z.enum(STATION_STATUSES, { error: STATION_MESSAGES.STATUS_INVALID }).optional(),
+    status: z.enum(OWNER_STATUSES, { error: STATION_MESSAGES.STATUS_INVALID }).optional(),
   })
   .strict();
 
@@ -41,6 +41,16 @@ export const reviewStationSchema = z.object({
     })
     .strict()
     .refine((b) => b.decision === "approved" || (b.note ?? "").length > 0, { message: STATION_MESSAGES.NOTE_REQUIRED, path: ["note"] }),
+});
+
+/** An admin must say why a station is blocked. The owner sees the reason. */
+export const blockStationSchema = z.object({
+  params: z.object({ id: z.string().min(1) }),
+  body: z
+    .object({
+      reason: z.string({ error: STATION_MESSAGES.BLOCK_REASON_INVALID }).trim().min(3, STATION_MESSAGES.BLOCK_REASON_INVALID).max(500, STATION_MESSAGES.BLOCK_REASON_INVALID),
+    })
+    .strict(),
 });
 
 export const listReviewQuerySchema = z.object({

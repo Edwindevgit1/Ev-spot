@@ -6,7 +6,7 @@ import type { IUserRepository } from "../../auth/interfaces/repository/IUserRepo
 import type { ICreateStationRequestDTO, IReviewStationRequestDTO, IUpdateStationRequestDTO } from "../dtos/station.dto.js";
 import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
 import type { IStationService } from "../interfaces/service/IStationService.js";
-import type { IStation, ReviewStatus } from "../models/station.model.js";
+import type { IStation, OwnerStatus, ReviewStatus } from "../models/station.model.js";
 
 /** Only availability can change without a new review. Everything else an owner edits goes back to pending. */
 const AVAILABILITY_FIELD = "status";
@@ -44,14 +44,60 @@ export class StationService implements IStationService {
       throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     }
 
+    // A rejected application is closed. A fixed one is a new application, not an edit of this one.
+    if (current.reviewStatus === "rejected") {
+      throw new AppError(STATION_MESSAGES.REJECTED_LOCKED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
+    }
+
     // Saving the same details again does not send the station back for review.
     const detailsChanged = Object.entries(data).some(([key, value]) => {
       if (key === AVAILABILITY_FIELD || value === undefined) return false;
       return comparable(key, value) !== comparable(key, (current as unknown as Record<string, unknown>)[key]);
     });
-    const patch = detailsChanged ? { ...data, reviewStatus: "pending" as const, reviewNote: "" } : data;
+    // While blocked the station shows as suspended, so a status the owner picks is kept for after the unblock.
+    const { status, ...details } = data;
+    const patch: Partial<IStation> = current.blocked ? { ...details } : { ...data };
+    if (current.blocked && status !== undefined) patch.statusBeforeBlock = status;
+    const toSave = detailsChanged ? { ...patch, reviewStatus: "pending" as const, reviewNote: "" } : patch;
 
-    const station = await this._stations.updateForOwner(ownerId, stationId, patch);
+    const station = await this._stations.updateForOwner(ownerId, stationId, toSave);
+    if (!station) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    return station;
+  }
+
+  /** Removes one of the owner's stations. A blocked station stays until an admin unblocks it, so the block cannot be dodged. */
+  async deleteStation(ownerId: string, stationId: string): Promise<string> {
+    await this.assertOwner(ownerId);
+    const current = await this._stations.findOneForOwner(ownerId, stationId);
+    if (!current) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    if (current.blocked) {
+      throw new AppError(STATION_MESSAGES.DELETE_BLOCKED, StatusCode.CONFLICT, ERROR_CODES.FORBIDDEN);
+    }
+    const deleted = await this._stations.deleteForOwner(ownerId, stationId);
+    if (!deleted) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    return String(current._id);
+  }
+
+  /** Sends a station that needs correction back to the admin queue without changing its details. Rejected stations cannot be resubmitted. */
+  async resubmitStation(ownerId: string, stationId: string): Promise<IStation> {
+    await this.assertApprovedOwner(ownerId);
+    const current = await this._stations.findOneForOwner(ownerId, stationId);
+    if (!current) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    if (current.reviewStatus === "rejected") {
+      throw new AppError(STATION_MESSAGES.REJECTED_LOCKED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
+    }
+    if (current.reviewStatus !== "needs_correction") {
+      throw new AppError(STATION_MESSAGES.RESUBMIT_NOT_ALLOWED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
+    }
+    const station = await this._stations.updateForOwner(ownerId, stationId, { reviewStatus: "pending", reviewNote: "" });
     if (!station) {
       throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     }
@@ -73,6 +119,35 @@ export class StationService implements IStationService {
       throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     }
     return station;
+  }
+
+  async setBlocked(stationId: string, blocked: boolean, reason = ""): Promise<IStation & { ownerId: unknown }> {
+    const current = await this._stations.findForReviewById(stationId);
+    if (!current) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    // Blocking twice, or unblocking a station that is not blocked, changes nothing and tells no one.
+    if (!!current.blocked === blocked) return current;
+
+    // Blocking keeps the owner's status aside and shows the station as suspended. Unblocking puts it back.
+    const station = blocked
+      ? await this._stations.setBlocked(stationId, {
+          blocked: true,
+          status: "suspended",
+          statusBeforeBlock: current.status === "suspended" ? undefined : current.status,
+          blockReason: reason.trim(),
+        })
+      : await this._stations.setBlocked(stationId, { blocked: false, status: current.statusBeforeBlock ?? "available" });
+    if (!station) {
+      throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    const ownerId = String((current.ownerId as { _id?: unknown })?._id ?? current.ownerId);
+    if (blocked) {
+      await this._notify(ownerId, STATION_MESSAGES.BLOCKED_TITLE, `${STATION_MESSAGES.BLOCKED_BODY} Reason: ${reason.trim()}`);
+    } else {
+      await this._notify(ownerId, STATION_MESSAGES.UNBLOCKED_TITLE, STATION_MESSAGES.UNBLOCKED_BODY);
+    }
+    return await this.getForReview(stationId);
   }
 
   async reviewStation(stationId: string, data: IReviewStationRequestDTO): Promise<IStation> {

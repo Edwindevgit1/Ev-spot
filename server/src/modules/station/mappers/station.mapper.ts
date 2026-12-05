@@ -13,6 +13,8 @@ export const toStationDTO = (s: IStation): IStationResponseDTO => ({
   providerType: s.providerType,
   reviewStatus: s.reviewStatus,
   ...(s.reviewNote ? { reviewNote: s.reviewNote } : {}),
+  blocked: !!s.blocked,
+  ...(s.blocked && s.blockReason ? { blockReason: s.blockReason } : {}),
   createdAt: s.createdAt.toISOString(),
   updatedAt: s.updatedAt.toISOString(),
   ...(s.reviewedAt ? { reviewedAt: s.reviewedAt.toISOString() } : {}),
@@ -35,5 +37,8 @@ export const toAdminStationDTO = (s: IStation & { ownerId: unknown }): IAdminSta
   return {
     ...toStationDTO(s),
     owner: { name: owner?.name ?? "", email: owner?.email ?? "", ...(owner?.phone ? { phone: owner.phone } : {}) },
+    reviewHistory: [...(s.reviewHistory ?? [])]
+      .reverse()
+      .map((h) => ({ decision: h.decision, ...(h.note ? { note: h.note } : {}), reviewedAt: h.reviewedAt.toISOString() })),
   };
 };

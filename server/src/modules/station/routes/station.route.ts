@@ -12,5 +12,7 @@ router.use(authMiddleware.authenticate);
 router.get("/", stationController.listMine);
 router.post("/", rateLimiter(30, 15 * 60_000), validateRequest(createStationSchema), stationController.create);
 router.patch("/:id", rateLimiter(60, 15 * 60_000), validateRequest(updateStationSchema), stationController.update);
+router.post("/:id/resubmit", rateLimiter(30, 15 * 60_000), stationController.resubmit);
+router.delete("/:id", rateLimiter(30, 15 * 60_000), stationController.remove);
 
 export default router;

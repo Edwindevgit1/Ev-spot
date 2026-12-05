@@ -37,6 +37,16 @@ export class StationController {
     ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.UPDATED, { station: toStationDTO(station) });
   });
 
+  resubmit = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const station = await this._stationService.resubmitStation(req.user!.userId, String(req.params.id));
+    ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.RESUBMITTED, { station: toStationDTO(station) });
+  });
+
+  remove = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const id = await this._stationService.deleteStation(req.user!.userId, String(req.params.id));
+    ResponseHelper.success<{ id: string }>(res, StatusCode.OK, STATION_MESSAGES.DELETED, { id });
+  });
+
   /** Public map: approved stations in ?bbox. Signed-in only, like the rest of the map. */
   listApprovedInBox = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const stations = await this._stationService.listApprovedInBox(parseBbox(req.query));
@@ -52,6 +62,18 @@ export class StationController {
   getForReview = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const station = await this._stationService.getForReview(String(req.params.id));
     ResponseHelper.success<IAdminStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, { station: toAdminStationDTO(station) });
+  });
+
+  block = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._stationService.setBlocked(String(req.params.id), true, (req.body as { reason: string }).reason);
+    const station = await this._stationService.getForReview(String(req.params.id));
+    ResponseHelper.success<IAdminStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.BLOCKED, { station: toAdminStationDTO(station) });
+  });
+
+  unblock = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    await this._stationService.setBlocked(String(req.params.id), false);
+    const station = await this._stationService.getForReview(String(req.params.id));
+    ResponseHelper.success<IAdminStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.UNBLOCKED, { station: toAdminStationDTO(station) });
   });
 
   review = catchAsync(async (req: Request, res: Response): Promise<void> => {

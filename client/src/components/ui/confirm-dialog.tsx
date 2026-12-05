@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "./button";
 
 interface ConfirmDialogProps {
@@ -10,12 +10,16 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   /** Shows a spinner on the confirm button and blocks closing while the action runs. */
   busy?: boolean;
+  /** Extra content under the description, such as a form field. */
+  children?: ReactNode;
+  /** Turns the confirm button off, e.g. until a required field is filled. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 /** Modal yes/cancel question. Escape or a click outside cancels; focus starts on Cancel so Enter is never destructive by accident. */
-export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", cancelLabel = "Cancel", busy = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", cancelLabel = "Cancel", busy = false, children, confirmDisabled = false, onConfirm, onCancel }: ConfirmDialogProps) {
   const titleId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -51,11 +55,12 @@ export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", 
           >
             <h2 id={titleId} className="text-xl">{title}</h2>
             {description && <p className="mt-2 text-sm text-ink-secondary">{description}</p>}
+            {children && <div className="mt-4 grid gap-2">{children}</div>}
             <div className="mt-6 flex justify-end gap-3">
               <Button ref={cancelRef} variant="outline" onClick={onCancel} disabled={busy}>
                 {cancelLabel}
               </Button>
-              <Button variant="primary" onClick={onConfirm} isLoading={busy}>
+              <Button variant="primary" onClick={onConfirm} isLoading={busy} disabled={confirmDisabled || busy}>
                 {confirmLabel}
               </Button>
             </div>

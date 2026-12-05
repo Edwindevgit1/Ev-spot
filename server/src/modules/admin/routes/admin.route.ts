@@ -3,7 +3,7 @@ import { adminController, authMiddleware, stationController } from "../../../sha
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
-import { listReviewQuerySchema, reviewStationSchema } from "../../station/validations/station.validations.js";
+import { blockStationSchema, listReviewQuerySchema, reviewStationSchema } from "../../station/validations/station.validations.js";
 
 const router = Router();
 
@@ -18,6 +18,8 @@ router.patch(ROUTES.ADMIN.UNBLOCK_OWNER, rateLimiter(60, 15 * 60_000), adminCont
 
 router.get(ROUTES.ADMIN.STATIONS, validateRequest(listReviewQuerySchema), stationController.listForReview);
 router.get(ROUTES.ADMIN.STATION, stationController.getForReview);
+router.patch(ROUTES.ADMIN.BLOCK_STATION, rateLimiter(60, 15 * 60_000), validateRequest(blockStationSchema), stationController.block);
+router.patch(ROUTES.ADMIN.UNBLOCK_STATION, rateLimiter(60, 15 * 60_000), stationController.unblock);
 router.patch(ROUTES.ADMIN.REVIEW_STATION, rateLimiter(60, 15 * 60_000), validateRequest(reviewStationSchema), stationController.review);
 
 export default router;
