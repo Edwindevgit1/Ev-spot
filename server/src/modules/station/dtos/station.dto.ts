@@ -43,6 +43,20 @@ export interface IReviewEntryDTO {
   reviewedAt: string;
 }
 
+/** An owner's details and every station they listed, for the admin owner page. */
+export interface IOwnerDetailResponseDTO {
+  owner: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    ownerStatus: "pending" | "approved" | "rejected";
+    blocked: boolean;
+    createdAt: string;
+  };
+  stations: IStationResponseDTO[];
+}
+
 /** A station as a driver's map shows it. */
 export interface IPublicStationDTO {
   id: string;

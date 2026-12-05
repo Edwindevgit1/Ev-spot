@@ -14,6 +14,7 @@ import type {
   IUpdateStationRequestDTO,
 } from "../dtos/station.dto.js";
 import { toAdminStationDTO, toPublicStationDTO, toStationDTO } from "../mappers/station.mapper.js";
+import type { IOwnerDetailResponseDTO } from "../dtos/station.dto.js";
 import { parseBbox } from "../validations/station.validations.js";
 import type { IStationService } from "../interfaces/service/IStationService.js";
 import type { ReviewStatus } from "../models/station.model.js";
@@ -62,6 +63,22 @@ export class StationController {
   getForReview = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const station = await this._stationService.getForReview(String(req.params.id));
     ResponseHelper.success<IAdminStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, { station: toAdminStationDTO(station) });
+  });
+
+  getOwnerDetail = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const { owner, stations } = await this._stationService.getOwnerDetail(String(req.params.id));
+    ResponseHelper.success<IOwnerDetailResponseDTO>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, {
+      owner: {
+        id: owner._id.toString(),
+        name: owner.name,
+        email: owner.email,
+        ...(owner.phone ? { phone: owner.phone } : {}),
+        ownerStatus: owner.ownerStatus ?? "pending",
+        blocked: !!owner.blocked,
+        createdAt: owner.createdAt.toISOString(),
+      },
+      stations: stations.map(toStationDTO),
+    });
   });
 
   block = catchAsync(async (req: Request, res: Response): Promise<void> => {

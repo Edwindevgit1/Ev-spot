@@ -1,5 +1,6 @@
 import type { ICreateStationRequestDTO, IReviewStationRequestDTO, IUpdateStationRequestDTO } from "../../dtos/station.dto.js";
 import type { IStation, ReviewStatus } from "../../models/station.model.js";
+import type { IUser } from "../../../auth/models/user/user.model.js";
 
 export interface IStationService {
   /** Only the owner's own stations. Owners who are not approved yet see an empty list. */
@@ -18,6 +19,8 @@ export interface IStationService {
   listApprovedInBox(box: { west: number; south: number; east: number; north: number }): Promise<IStation[]>;
   /** Admin only. One station with its owner, for the review detail page. */
   getForReview(stationId: string): Promise<IStation & { ownerId: unknown }>;
+  /** Admin only. One station owner and every station they listed, newest first. */
+  getOwnerDetail(ownerId: string): Promise<{ owner: IUser; stations: IStation[] }>;
   /** Admin only. Hides the station from drivers, or shows it again. The owner is told either way. */
   setBlocked(stationId: string, blocked: boolean, reason?: string): Promise<IStation & { ownerId: unknown }>;
   /** Admin only. Approves, rejects or asks for a correction, and tells the owner. */

@@ -3,6 +3,7 @@ export const API_ROUTES = {
   STATIONS: "/stations",
   ADMIN: {
     OWNERS: "/admin/owners",
+    ownerDetail: (id: string) => `/admin/owners/${id}`,
     approveOwner: (id: string) => `/admin/owners/${id}/approve`,
     rejectOwner: (id: string) => `/admin/owners/${id}/reject`,
     blockOwner: (id: string) => `/admin/owners/${id}/block`,

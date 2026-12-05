@@ -483,3 +483,30 @@ describe("stations: a rejected application is closed", () => {
     assert.notEqual(fresh.json.data.station.id, id, "it is a separate application");
   });
 });
+
+describe("stations: admin sees one owner with their stations", () => {
+  const adminCall = async () => as((await User.findOne({ role: "admin" }))!.id, "admin");
+  const ownerUser = async () => (await User.findOne({ email: "station-owner@example.test" }))!;
+
+  it("returns the owner's details and every station they listed, admins only", async () => {
+    const owner = await ownerUser();
+    await as(owner.id, "owner")("/stations", "POST", { ...station, name: "Owner Page Charger" });
+
+    const r = await (await adminCall())(`/admin/owners/${owner.id}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.owner.email, "station-owner@example.test");
+    assert.equal(r.json.data.owner.ownerStatus, "approved");
+    assert.ok(r.json.data.stations.some((s: { name: string }) => s.name === "Owner Page Charger"), "lists the owner's station");
+    assert.ok(r.json.data.stations.every((s: { ownerId?: unknown }) => s.ownerId === undefined), "no owner id leaks into the station list");
+
+    assert.equal((await as(owner.id, "owner")(`/admin/owners/${owner.id}`)).status, 403);
+  });
+
+  it("returns 404 for a malformed id, an unknown id, and a user who is not an owner", async () => {
+    const admin = await adminCall();
+    assert.equal((await admin("/admin/owners/not-an-id")).status, 404);
+    assert.equal((await admin(`/admin/owners/${"0".repeat(24)}`)).status, 404);
+    const adminUser = await User.findOne({ role: "admin" });
+    assert.equal((await admin(`/admin/owners/${adminUser!.id}`)).status, 404);
+  });
+});

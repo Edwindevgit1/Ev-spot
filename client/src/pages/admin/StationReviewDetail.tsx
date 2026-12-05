@@ -1,6 +1,6 @@
 import { ArrowLeft, ClipboardList, Mail, MapPin, Phone, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { PageHeading } from "../../components/ui/page-heading";
@@ -45,6 +45,7 @@ const NOTE_COPY: Record<Exclude<Decision, "approved">, { button: string; prompt:
 /** Everything the admin needs to decide on one station profile: details, owner, location and the decision. */
 export default function StationReviewDetail() {
   const { id = "" } = useParams();
+  const location = useLocation();
   const [station, setStation] = useState<StationForReview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [noting, setNoting] = useState<Exclude<Decision, "approved"> | null>(null);
@@ -112,9 +113,11 @@ export default function StationReviewDetail() {
     decide(noting, text);
   };
 
+  // The page that opened this station (the owner page, or the review list) is where Back returns.
+  const from = (location.state as { from?: { path: string; label: string } } | null)?.from;
   const backLink = (
-    <Link to={APP_ROUTES.ADMIN.STATIONS} className="inline-flex items-center gap-2 text-sm text-ink-secondary hover:text-ink">
-      <ArrowLeft className="size-4" aria-hidden /> Back to station reviews
+    <Link to={from?.path ?? APP_ROUTES.ADMIN.STATIONS} className="inline-flex items-center gap-2 text-sm text-ink-secondary hover:text-ink">
+      <ArrowLeft className="size-4" aria-hidden /> Back to {from?.label ?? "station reviews"}
     </Link>
   );
 

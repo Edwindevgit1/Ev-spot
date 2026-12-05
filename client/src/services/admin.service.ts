@@ -13,6 +13,18 @@ export interface StationOwner {
   createdAt: string;
 }
 
+/** One station owner and every station they listed. Admin only. */
+export interface StationOwnerDetail {
+  owner: StationOwner;
+  stations: OwnerStation[];
+}
+
+/** One station owner with their stations, for the owner detail page. Admin only. */
+export const getStationOwner = async (id: string): Promise<StationOwnerDetail> => {
+  const response = await api.get<ApiEnvelope<StationOwnerDetail>>(API_ROUTES.ADMIN.ownerDetail(id));
+  return response.data.data!;
+};
+
 /** Every station owner, pending ones first. Admin only. */
 export const getStationOwners = async (): Promise<StationOwner[]> => {
   const response = await api.get<ApiEnvelope<{ owners: StationOwner[] }>>(API_ROUTES.ADMIN.OWNERS);

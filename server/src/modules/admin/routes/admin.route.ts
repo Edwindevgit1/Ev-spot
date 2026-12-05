@@ -11,6 +11,7 @@ const router = Router();
 router.use(authMiddleware.authenticate, authMiddleware.authorize("admin"));
 
 router.get(ROUTES.ADMIN.OWNERS, adminController.listOwners);
+router.get(ROUTES.ADMIN.OWNER, stationController.getOwnerDetail);
 router.patch(ROUTES.ADMIN.APPROVE_OWNER, rateLimiter(60, 15 * 60_000), adminController.approveOwner);
 router.patch(ROUTES.ADMIN.REJECT_OWNER, rateLimiter(60, 15 * 60_000), adminController.rejectOwner);
 router.patch(ROUTES.ADMIN.BLOCK_OWNER, rateLimiter(60, 15 * 60_000), adminController.blockOwner);

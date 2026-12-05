@@ -16,6 +16,8 @@ export const ROUTES = {
   },
   ADMIN: {
     OWNERS: "/owners",
+    /** One station owner with their own details and every station they listed. */
+    OWNER: "/owners/:id",
     APPROVE_OWNER: "/owners/:id/approve",
     REJECT_OWNER: "/owners/:id/reject",
     BLOCK_OWNER: "/owners/:id/block",

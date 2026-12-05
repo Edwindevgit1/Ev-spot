@@ -1,5 +1,6 @@
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
-import { STATION_MESSAGES } from "../../../shared/constants/messages.js";
+import { ADMIN_MESSAGES, STATION_MESSAGES } from "../../../shared/constants/messages.js";
+import type { IUser } from "../../auth/models/user/user.model.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { IUserRepository } from "../../auth/interfaces/repository/IUserRepository.js";
@@ -119,6 +120,15 @@ export class StationService implements IStationService {
       throw new AppError(STATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     }
     return station;
+  }
+
+  async getOwnerDetail(ownerId: string): Promise<{ owner: IUser; stations: IStation[] }> {
+    // A malformed id is simply not found. It must not reach the database as a cast error.
+    const owner = /^[a-f\d]{24}$/i.test(ownerId) ? await this._users.findById(ownerId) : null;
+    if (!owner || owner.role !== "owner") {
+      throw new AppError(ADMIN_MESSAGES.OWNER_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    }
+    return { owner, stations: await this._stations.findByOwner(ownerId) };
   }
 
   async setBlocked(stationId: string, blocked: boolean, reason = ""): Promise<IStation & { ownerId: unknown }> {

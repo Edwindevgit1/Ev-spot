@@ -1,10 +1,14 @@
-import { Ban, BadgeCheck, Clock, Mail, Phone, XCircle } from "lucide-react";
+import { Ban, BadgeCheck, ChevronRight, Clock, Mail, Phone, Search, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { APP_ROUTES } from "../../constants/appRoutes";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
+import { Input } from "../../components/ui/form";
 import { PageHeading } from "../../components/ui/page-heading";
 import { notify } from "../../lib/notify";
+import { cn } from "../../lib/utils";
 import {
   approveStationOwner,
   blockStationOwner,
@@ -16,6 +20,29 @@ import {
 import { parseApiError } from "../../utils/apiError";
 
 type ConfirmAction = { owner: StationOwner; action: "reject" | "block" | "unblock" };
+type OwnerFilter = "all" | "pending" | "approved" | "rejected" | "blocked";
+
+const FILTERS: { value: OwnerFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "blocked", label: "Blocked" },
+];
+
+/** Blocked is its own state: a blocked owner appears under Blocked, not under their approval tab. */
+const inFilter = (o: StationOwner, filter: OwnerFilter): boolean => {
+  switch (filter) {
+    case "all":
+      return true;
+    case "blocked":
+      return o.blocked;
+    case "approved":
+      return o.ownerStatus === "approved" && !o.blocked;
+    default:
+      return o.ownerStatus === filter && !o.blocked;
+  }
+};
 
 /** The question each confirmable action asks before it runs. */
 const CONFIRM_COPY = {
@@ -46,6 +73,8 @@ export default function StationOwners() {
   /** The owner whose action is running, so only that row shows a spinner and the other buttons wait. */
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<OwnerFilter>("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -88,6 +117,10 @@ export default function StationOwners() {
   };
 
   const pending = owners?.filter((o) => o.ownerStatus === "pending").length ?? 0;
+  /** Matches the name or the email, ignoring case and surrounding spaces. */
+  const term = query.trim().toLowerCase();
+  const byStatus = owners?.filter((o) => inFilter(o, filter)) ?? null;
+  const shown = term ? byStatus?.filter((o) => o.name.toLowerCase().includes(term) || o.email.toLowerCase().includes(term)) ?? null : byStatus;
 
   return (
     <div className="grid gap-8">
@@ -97,13 +130,47 @@ export default function StationOwners() {
         description={owners ? (pending ? `${pending} waiting for review.` : "No owners waiting for review.") : "People who list charging stations on EV Spot."}
       />
       {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {owners && owners.length > 0 && (
+        <div role="tablist" aria-label="Filter station owners by status" className="flex flex-wrap gap-2">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              role="tab"
+              aria-selected={filter === f.value}
+              onClick={() => setFilter(f.value)}
+              className={cn(
+                "h-9 rounded-full px-4 text-sm font-semibold transition-colors",
+                filter === f.value ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink",
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {owners && owners.length > 0 && (
+        <Input
+          type="search"
+          aria-label="Search station owners by name or email"
+          placeholder="Search by name or email"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          leftIcon={<Search className="size-4" aria-hidden />}
+        />
+      )}
       {owners && owners.length === 0 && <Card><p className="text-sm text-ink-secondary">No station owners have signed up yet.</p></Card>}
+      {owners && owners.length > 0 && shown && shown.length === 0 && (
+        <Card><p className="text-sm text-ink-secondary">{term ? `No owners match “${query.trim()}”.` : "No owners in this group."}</p></Card>
+      )}
       <ul className="grid gap-3">
-        {owners?.map((o) => (
+        {shown?.map((o) => (
           <li key={o.id}>
             <Card className="flex flex-wrap items-center justify-between gap-4 !p-4">
               <div className="min-w-0 grid gap-1">
-                <p className="truncate font-semibold">{o.name}</p>
+                <Link to={APP_ROUTES.ADMIN.OWNER_DETAIL.replace(":id", o.id)} className="inline-flex max-w-full items-center gap-1 font-semibold hover:underline">
+                  <span className="truncate">{o.name}</span>
+                  <ChevronRight className="size-4 shrink-0" aria-hidden />
+                </Link>
                 <p className="flex items-center gap-2 text-sm text-ink-secondary"><Mail className="size-4 shrink-0" /><span className="break-all">{o.email}</span></p>
                 {o.phone && <p className="flex items-center gap-2 text-sm text-ink-secondary"><Phone className="size-4 shrink-0" />{o.phone}</p>}
               </div>
