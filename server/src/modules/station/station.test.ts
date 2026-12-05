@@ -232,3 +232,43 @@ describe("stations: admin reviews each station profile", () => {
     assert.equal(r.status, 404);
   });
 });
+
+describe("stations: approved stations on the driver map", () => {
+  let driverId: string | undefined;
+  const driverCall = async () => {
+    driverId ??= (await User.create({ name: "Map Driver", email: "station-map-driver@example.test", passwordHash: "x", role: "user", emailVerified: true })).id;
+    return as(driverId, "user");
+  };
+  // bbox is west,south,east,north: longitude first, then latitude.
+  const box = "76.2,9.9,76.4,10.1";
+
+  it("shows only approved stations inside the box, with no owner details", async () => {
+    const r = await (await driverCall())(`/map/stations?bbox=${box}`);
+    assert.equal(r.status, 200);
+    const names = r.json.data.map((s: { name: string }) => s.name);
+    assert.ok(names.includes("Review Charger One"), "approved station is shown");
+    assert.ok(!names.includes("Kochi Marina Charger 2"), "pending or changed station is not shown");
+    const one = r.json.data.find((s: { name: string }) => s.name === "Review Charger One");
+    assert.equal(one.ownerId, undefined);
+    assert.equal(one.owner, undefined);
+    assert.equal(one.reviewNote, undefined);
+    assert.equal(one.status, "busy");
+  });
+
+  it("leaves out approved stations outside the box", async () => {
+    const r = await (await driverCall())("/map/stations?bbox=0,0,1,1");
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.data, []);
+  });
+
+  it("rejects a bad or upside-down box", async () => {
+    const call = await driverCall();
+    assert.equal((await call("/map/stations?bbox=abc")).status, 400);
+    assert.equal((await call("/map/stations?bbox=76,10,77,9")).status, 400, "south above north");
+    assert.equal((await call("/map/stations")).status, 400);
+  });
+
+  it("needs a signed-in account", async () => {
+    assert.equal((await fetch(base + `/map/stations?bbox=${box}`)).status, 401);
+  });
+});

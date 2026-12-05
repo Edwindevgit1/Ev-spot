@@ -29,6 +29,8 @@ export const ROUTES = {
   MAP: {
     /** GET ?from=lat,lng&to=lat,lng: fastest driving route. */
     ROUTE: "/route",
+    /** Approved charging stations inside ?bbox=west,south,east,north */
+    STATIONS: "/stations",
   },
   AUTH: {
     REGISTER: "/signup",

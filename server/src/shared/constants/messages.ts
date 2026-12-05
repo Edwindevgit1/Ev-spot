@@ -103,6 +103,7 @@ export const MAP_MESSAGES = {
   NO_ROUTE: "No driving route found between those points.",
   ROUTING_UNAVAILABLE: "Routing is unavailable right now. Try again shortly.",
   COORDS_INVALID: "Use latitude,longitude, for example 9.93,76.26.",
+  BBOX_INVALID: "Use west,south,east,north as four coordinates inside the map.",
 } as const;
 
 export const COMMON_MESSAGES = {

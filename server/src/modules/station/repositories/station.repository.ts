@@ -18,6 +18,16 @@ export class StationRepository implements IStationRepository {
     return (await Station.findById(stationId).populate("ownerId", "name email phone")) as unknown as (IStation & { ownerId: unknown }) | null;
   }
 
+  /** Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line. */
+  async findApprovedInBox(box: { west: number; south: number; east: number; north: number }, limit: number): Promise<IStation[]> {
+    const lng = box.west <= box.east
+      ? { longitude: { $gte: box.west, $lte: box.east } }
+      : { $or: [{ longitude: { $gte: box.west } }, { longitude: { $lte: box.east } }] };
+    return await Station.find({ reviewStatus: "approved", latitude: { $gte: box.south, $lte: box.north }, ...lng })
+      .sort({ createdAt: -1 })
+      .limit(limit);
+  }
+
   async findForReview(status?: ReviewStatus): Promise<(IStation & { ownerId: unknown })[]> {
     // Stations saved before reviews existed have no reviewStatus stored. They count as pending.
     const filter: Record<string, unknown> =

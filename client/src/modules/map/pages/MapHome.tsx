@@ -12,6 +12,7 @@ import { useGeolocation } from "../hooks/useGeolocation";
 import { useGoogleTiles } from "../hooks/useGoogleTiles";
 import { useResolvedTheme } from "../hooks/useResolvedTheme";
 import { useStations } from "../hooks/useStations";
+import { googleMapsDirectionsToUrl } from "../services/googleTiles.service";
 import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, Viewport } from "../types/map.types";
 
 /** Below this zoom an empty result is expected (the whole world is on screen), so no "none here" message. */
@@ -102,8 +103,7 @@ export default function MapHome() {
           selected && (
             <StationCard
               station={selected}
-              isDestination={!!destination && destination[0] === selected.position[0] && destination[1] === selected.position[1]}
-              onDirections={(s) => setDestination(s.position)}
+              directionsUrl={googleMapsDirectionsToUrl(selected.position, current?.position)}
               onClose={() => setSelected(null)}
             />
           )

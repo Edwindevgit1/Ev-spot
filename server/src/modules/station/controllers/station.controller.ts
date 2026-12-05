@@ -8,11 +8,13 @@ import type {
   IAdminStationResponseWrapperDTO,
   ICreateStationRequestDTO,
   IReviewStationRequestDTO,
+  IPublicStationDTO,
   IStationListResponseDTO,
   IStationResponseWrapperDTO,
   IUpdateStationRequestDTO,
 } from "../dtos/station.dto.js";
-import { toAdminStationDTO, toStationDTO } from "../mappers/station.mapper.js";
+import { toAdminStationDTO, toPublicStationDTO, toStationDTO } from "../mappers/station.mapper.js";
+import { parseBbox } from "../validations/station.validations.js";
 import type { IStationService } from "../interfaces/service/IStationService.js";
 import type { ReviewStatus } from "../models/station.model.js";
 
@@ -33,6 +35,12 @@ export class StationController {
   update = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const station = await this._stationService.updateStation(req.user!.userId, String(req.params.id), req.body as IUpdateStationRequestDTO);
     ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.UPDATED, { station: toStationDTO(station) });
+  });
+
+  /** Public map: approved stations in ?bbox. Signed-in only, like the rest of the map. */
+  listApprovedInBox = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const stations = await this._stationService.listApprovedInBox(parseBbox(req.query));
+    ResponseHelper.success<IPublicStationDTO[]>(res, StatusCode.OK, STATION_MESSAGES.FETCHED, stations.map(toPublicStationDTO));
   });
 
   listForReview = catchAsync(async (req: Request, res: Response): Promise<void> => {

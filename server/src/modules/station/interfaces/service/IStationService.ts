@@ -10,6 +10,8 @@ export interface IStationService {
   updateStation(ownerId: string, stationId: string, data: IUpdateStationRequestDTO): Promise<IStation>;
   /** Admin only (enforced by the route). Every station, or those in one review state. */
   listForReview(status?: ReviewStatus): Promise<(IStation & { ownerId: unknown })[]>;
+  /** Public map: approved stations inside a box. Owners and contact details are not included. */
+  listApprovedInBox(box: { west: number; south: number; east: number; north: number }): Promise<IStation[]>;
   /** Admin only. One station with its owner, for the review detail page. */
   getForReview(stationId: string): Promise<IStation & { ownerId: unknown }>;
   /** Admin only. Approves, rejects or asks for a correction, and tells the owner. */

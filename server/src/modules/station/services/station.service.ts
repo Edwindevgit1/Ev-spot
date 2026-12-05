@@ -62,6 +62,11 @@ export class StationService implements IStationService {
     return await this._stations.findForReview(status);
   }
 
+  /** Drivers see only approved stations. The limit keeps one large box from loading the whole table. */
+  async listApprovedInBox(box: { west: number; south: number; east: number; north: number }): Promise<IStation[]> {
+    return await this._stations.findApprovedInBox(box, 500);
+  }
+
   async getForReview(stationId: string): Promise<IStation & { ownerId: unknown }> {
     const station = await this._stations.findForReviewById(stationId);
     if (!station) {

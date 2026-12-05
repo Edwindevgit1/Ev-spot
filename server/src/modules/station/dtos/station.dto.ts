@@ -35,6 +35,17 @@ export interface IStationResponseDTO {
   reviewedAt?: string;
 }
 
+/** A station as a driver's map shows it. */
+export interface IPublicStationDTO {
+  id: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  connectors: { type: ConnectorType; powerKw?: number }[];
+  status: StationStatus;
+}
+
 /** The admin's view: the station plus who listed it. */
 export interface IAdminStationResponseDTO extends IStationResponseDTO {
   owner: { name: string; email: string; phone?: string };

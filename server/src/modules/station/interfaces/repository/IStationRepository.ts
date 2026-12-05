@@ -6,6 +6,8 @@ export interface IStationRepository {
   findByOwner(ownerId: string): Promise<IStation[]>;
   /** One of this owner's stations, or null when it is not theirs or does not exist. */
   findOneForOwner(ownerId: string, stationId: string): Promise<IStation | null>;
+  /** Approved stations inside a box. At most `limit` are returned. */
+  findApprovedInBox(box: { west: number; south: number; east: number; north: number }, limit: number): Promise<IStation[]>;
   /** One station with its owner populated, or null when it does not exist. */
   findForReviewById(stationId: string): Promise<(IStation & { ownerId: unknown }) | null>;
   /** Every station, or those in one review state. Oldest first. The owner is populated. */

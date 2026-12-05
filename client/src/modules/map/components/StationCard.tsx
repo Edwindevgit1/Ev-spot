@@ -6,14 +6,13 @@ import type { Station } from "../types/map.types";
 
 interface Props {
   station: Station;
-  /** True once this station is already the trip's destination. */
-  isDestination: boolean;
-  onDirections: (s: Station) => void;
+  /** Opens driving directions to the station in Google Maps. */
+  directionsUrl: string;
   onClose: () => void;
 }
 
 /** What a driver needs from a tapped pin: name, status, where it is and how to get there. */
-export function StationCard({ station, isDestination, onDirections, onClose }: Props) {
+export function StationCard({ station, directionsUrl, onClose }: Props) {
   return (
     <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-label={`Charging station ${station.name}`}>
       <div className="flex items-start justify-between gap-3">
@@ -43,9 +42,9 @@ export function StationCard({ station, isDestination, onDirections, onClose }: P
         </p>
       )}
 
-      <button type="button" onClick={() => onDirections(station)} disabled={isDestination} className={buttonVariants({ variant: "primary", size: "sm" }) + " justify-self-start disabled:opacity-60"}>
-        <Navigation className="size-3.5" aria-hidden /> {isDestination ? "Route shown" : "Directions"}
-      </button>
+      <a href={directionsUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "primary", size: "sm" }) + " justify-self-start"}>
+        <Navigation className="size-3.5" aria-hidden /> Directions in Google Maps
+      </a>
     </Card>
   );
 }

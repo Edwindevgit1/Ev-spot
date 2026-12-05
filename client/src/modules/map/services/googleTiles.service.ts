@@ -16,3 +16,7 @@ export const googleTileUrl = (apiKey: string, session: string) =>
 /** Deep link that opens the same trip in the Google Maps app or site. Needs no key. */
 export const googleMapsDirectionsUrl = (from: [number, number], to: [number, number]) =>
   `https://www.google.com/maps/dir/?api=1&origin=${from[0]},${from[1]}&destination=${to[0]},${to[1]}&travelmode=driving`;
+
+/** Driving directions in Google Maps to a point. Without a start, Google Maps uses the device's own location. */
+export const googleMapsDirectionsToUrl = (to: [number, number], from?: [number, number] | null) =>
+  `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from[0]},${from[1]}` : ""}&destination=${to[0]},${to[1]}&travelmode=driving`;
