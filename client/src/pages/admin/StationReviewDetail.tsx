@@ -1,16 +1,19 @@
-import { ArrowLeft, Mail, MapPin, Phone, Zap } from "lucide-react";
+import { ArrowLeft, ClipboardList, Mail, MapPin, Phone, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { PageHeading } from "../../components/ui/page-heading";
 import { Textarea } from "../../components/ui/form";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { notify } from "../../lib/notify";
-import { getStationForReview, reviewStation, type StationForReview } from "../../services/admin.service";
+import { cn } from "../../lib/utils";
+import { blockStation, getStationForReview, reviewStation, unblockStation, type StationForReview } from "../../services/admin.service";
 import StationLocationMap from "../../modules/station/components/StationLocationMap";
 import { ReviewStatusBadge } from "../../modules/station/components/ReviewStatusBadge";
 import { PROVIDER_LABEL } from "../../modules/station/labels";
 import { StatusBadge } from "../../components/ui/status-badge";
+import type { ReviewStatus } from "../../modules/station/services/station.service";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { parseApiError } from "../../utils/apiError";
 
@@ -18,6 +21,21 @@ type Decision = "approved" | "rejected" | "needs_correction";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" };
 const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, DATE_FORMAT) : "Not yet");
+const TIMELINE_FORMAT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+const formatTimelineDate = (iso: string) => new Date(iso).toLocaleString(undefined, TIMELINE_FORMAT);
+
+const DECISION_LABEL: Record<ReviewStatus, string> = {
+  pending: "Awaiting review",
+  approved: "Approved",
+  needs_correction: "Correction requested",
+  rejected: "Rejected",
+};
+const DECISION_DOT: Record<ReviewStatus, string> = {
+  pending: "bg-[var(--status-busy)]",
+  approved: "bg-[var(--status-available)]",
+  needs_correction: "bg-[var(--status-busy)]",
+  rejected: "bg-[var(--status-offline)]",
+};
 
 const NOTE_COPY: Record<Exclude<Decision, "approved">, { button: string; prompt: string }> = {
   needs_correction: { button: "Ask for correction", prompt: "What does the owner need to fix? They will see this note." },
@@ -31,7 +49,10 @@ export default function StationReviewDetail() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [noting, setNoting] = useState<Exclude<Decision, "approved"> | null>(null);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<Decision | null>(null);
+  const [busy, setBusy] = useState<Decision | "block" | "unblock" | null>(null);
+  /** The block or unblock the admin is confirming. */
+  const [blockDialog, setBlockDialog] = useState<"block" | "unblock" | null>(null);
+  const [blockReason, setBlockReason] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +73,28 @@ export default function StationReviewDetail() {
       notify.success(decision === "approved" ? "Station approved." : "Owner notified.");
       setNoting(null);
       setNote("");
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleBlock = async () => {
+    if (!station || !blockDialog) return;
+    const action = blockDialog;
+    const reason = blockReason.trim();
+    if (action === "block" && reason.length < 3) {
+      notify.error("Add a reason for blocking (at least 3 characters). The owner will see it.");
+      return;
+    }
+    setBusy(action);
+    try {
+      const updated = action === "block" ? await blockStation(station.id, reason) : await unblockStation(station.id);
+      setStation(updated);
+      notify.success(action === "block" ? "Station blocked." : "Station unblocked.");
+      setBlockDialog(null);
+      setBlockReason("");
     } catch (e) {
       notify.error(parseApiError(e).message);
     } finally {
@@ -95,11 +138,70 @@ export default function StationReviewDetail() {
   return (
     <div className="grid gap-8">
       {backLink}
-      <PageHeading
-        eyebrow="Station review"
-        title={station.name}
-        description={`Submitted ${formatDate(station.createdAt)} by ${station.owner.name}.`}
-      />
+      <div className="flex flex-wrap items-start justify-between gap-6">
+        <PageHeading
+          eyebrow="Station review"
+          title={station.name}
+          description={`Submitted ${formatDate(station.createdAt)} by ${station.owner.name}.`}
+          className="min-w-0 flex-1"
+        />
+        <Card className="grid w-full content-start gap-4 lg:w-auto">
+          <p className="text-lg font-semibold">Decision</p>
+          <div className="flex flex-nowrap items-center gap-3">
+            {station.reviewStatus !== "approved" && station.reviewStatus !== "rejected" && (
+              <Button size="sm" isLoading={busy === "approved"} disabled={busy !== null} onClick={() => decide("approved")}>Approve</Button>
+            )}
+            {station.reviewStatus !== "needs_correction" && (
+              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("needs_correction"); setNote(""); }}>Ask for correction</Button>
+            )}
+            {station.reviewStatus !== "rejected" && station.reviewStatus !== "approved" && (
+              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("rejected"); setNote(""); }}>Reject</Button>
+            )}
+            {(station.blocked || station.reviewHistory.some((h) => h.decision === "approved")) && (
+              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setBlockReason(""); setBlockDialog(station.blocked ? "unblock" : "block"); }}>
+                {station.blocked ? "Unblock" : "Block"}
+              </Button>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      <ConfirmDialog
+        open={blockDialog !== null}
+        title={blockDialog === "block" ? "Block this station?" : "Unblock this station?"}
+        description={
+          blockDialog === "block"
+            ? `${station.name} will be hidden from drivers and shown as suspended until you unblock it. The owner will be told the reason by notification.`
+            : `${station.name} can be seen by drivers again once it is approved. The owner will be told by notification.`
+        }
+        confirmLabel={blockDialog === "block" ? "Block" : "Unblock"}
+        cancelLabel="Cancel"
+        busy={busy !== null}
+        confirmDisabled={blockDialog === "block" && blockReason.trim().length < 3}
+        onConfirm={toggleBlock}
+        onCancel={() => { setBlockDialog(null); setBlockReason(""); }}
+      >
+        {blockDialog === "block" && (
+          <>
+            <label htmlFor="detail-block-reason" className="text-sm font-semibold">Why is this station blocked? The owner will see this reason.</label>
+            <Textarea id="detail-block-reason" value={blockReason} maxLength={500} onChange={(e) => setBlockReason(e.target.value)} />
+          </>
+        )}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={noting !== null}
+        title={noting ? NOTE_COPY[noting].button : ""}
+        description={noting ? NOTE_COPY[noting].prompt : undefined}
+        confirmLabel={noting ? NOTE_COPY[noting].button : "Save"}
+        cancelLabel="Cancel"
+        busy={busy !== null}
+        confirmDisabled={note.trim().length === 0}
+        onConfirm={submitNote}
+        onCancel={() => { setNoting(null); setNote(""); }}
+      >
+        <Textarea id="detail-note" aria-label="Note for the owner" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+      </ConfirmDialog>
 
       <div className="flex flex-wrap items-center gap-3">
         <ReviewStatusBadge status={station.reviewStatus} />
@@ -115,24 +217,6 @@ export default function StationReviewDetail() {
         </p>
       )}
 
-      <Card className="grid gap-4">
-        <p className="text-lg font-semibold">Review notes</p>
-        {station.reviewHistory.length === 0 ? (
-          <p className="text-sm text-ink-secondary">No decisions yet.</p>
-        ) : (
-          <ol className="grid gap-3">
-            {station.reviewHistory.map((h, i) => (
-              <li key={`${h.reviewedAt}-${i}`} className="grid gap-1 rounded-xl border border-line p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <ReviewStatusBadge status={h.decision} />
-                  <span className="text-xs text-ink-muted">{formatDate(h.reviewedAt)}</span>
-                </div>
-                {h.note ? <p className="text-sm text-ink-secondary">{h.note}</p> : <p className="text-sm text-ink-muted">No note.</p>}
-              </li>
-            ))}
-          </ol>
-        )}
-      </Card>
 
       <div className="grid gap-6">
         <div className="grid gap-6">
@@ -176,41 +260,48 @@ export default function StationReviewDetail() {
               <p className="text-sm text-ink-muted">No phone number on the account.</p>
             )}
           </Card>
-
-          <Card className="grid gap-2 text-sm">
-            <p className="text-lg font-semibold">History</p>
-            <p><span className="text-ink-secondary">Submitted:</span> {formatDate(station.createdAt)}</p>
-            <p><span className="text-ink-secondary">Last changed:</span> {formatDate(station.updatedAt)}</p>
-            <p><span className="text-ink-secondary">Last reviewed:</span> {formatDate(station.reviewedAt)}</p>
-          </Card>
-
-          <Card className="grid gap-4">
-            <p className="text-lg font-semibold">Decision</p>
-            {noting ? (
-              <div className="grid gap-3">
-                <label htmlFor="detail-note" className="text-sm font-semibold">{NOTE_COPY[noting].prompt}</label>
-                <Textarea id="detail-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-                <div className="flex justify-end gap-3">
-                  <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => { setNoting(null); setNote(""); }}>Cancel</Button>
-                  <Button size="sm" isLoading={busy === noting} disabled={busy !== null} onClick={submitNote}>{NOTE_COPY[noting].button}</Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-3">
-                {station.reviewStatus !== "approved" && station.reviewStatus !== "rejected" && (
-                  <Button size="sm" isLoading={busy === "approved"} disabled={busy !== null} onClick={() => decide("approved")}>Approve</Button>
-                )}
-                {station.reviewStatus !== "needs_correction" && (
-                  <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("needs_correction"); setNote(""); }}>Ask for correction</Button>
-                )}
-                {station.reviewStatus !== "rejected" && station.reviewStatus !== "approved" && (
-                  <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("rejected"); setNote(""); }}>Reject</Button>
-                )}
-              </div>
-            )}
-          </Card>
         </div>
       </div>
+
+      <Card className="grid gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-full bg-accent-tint text-primary" aria-hidden>
+              <ClipboardList className="size-5" />
+            </span>
+            <p className="text-lg font-semibold">Review notes</p>
+          </div>
+          <p className="text-sm font-semibold text-ink-muted">
+            {station.reviewHistory.length === 0 ? "No decisions yet" : `${station.reviewHistory.length} ${station.reviewHistory.length === 1 ? "decision" : "decisions"}`}
+          </p>
+        </div>
+
+        {station.reviewHistory.length > 0 && (
+          <ol className="grid">
+            {station.reviewHistory.map((h, i) => {
+              const last = i === station.reviewHistory.length - 1;
+              return (
+                <li key={`${h.reviewedAt}-${i}`} className="grid grid-cols-[9rem_1rem_minmax(0,1fr)_auto] items-start gap-x-4 text-sm">
+                  <time dateTime={h.reviewedAt} className="pt-0.5 text-ink-muted tabular-nums">{formatTimelineDate(h.reviewedAt)}</time>
+                  <div className={cn("relative flex justify-center pt-1.5", !last && "pb-6")}>
+                    <span className={cn("size-2.5 rounded-full", DECISION_DOT[h.decision])} aria-hidden />
+                    {!last && <span className="absolute bottom-0 top-4 w-px bg-line" aria-hidden />}
+                  </div>
+                  <div className={cn("grid min-w-0 gap-0.5", !last && "pb-6")}>
+                    <p className="font-semibold">{DECISION_LABEL[h.decision]}</p>
+                    <p className="break-words text-ink-secondary">{h.note ? h.note : "No note."}</p>
+                  </div>
+                  {i === 0 ? (
+                    <span className="rounded-full bg-[var(--status-available-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-available)]">Latest</span>
+                  ) : (
+                    <span />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </Card>
     </div>
   );
 }
