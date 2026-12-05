@@ -463,4 +463,11 @@ describe("separate sessions per role in one browser", () => {
     assert.equal((await c.call("/auth/me", as("owner"))).status, 401);
     assert.equal((await c.call("/auth/me", as("user"))).status, 200);
   });
+
+  it("does not treat a tab with no role header as the admin when only an admin is signed in", async () => {
+    const c = client();
+    assert.equal((await c.call("/auth/admin/login", { body: admin })).status, 200);
+    assert.equal((await c.call("/auth/me")).status, 401, "a new driver/owner tab is not signed in");
+    assert.equal((await c.call("/auth/me", { headers: { "x-session-role": "admin" } })).status, 200);
+  });
 });
