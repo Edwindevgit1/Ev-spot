@@ -280,3 +280,32 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Map module markers (modules/map). Plain elements so no marker image files are needed. */
+.evmap-user {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--forest);
+  border: 3px solid var(--cream);
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--forest) 45%, transparent);
+  animation: evmap-pulse 2s ease-out infinite;
+}
+.evmap-dest {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 0 0;
+  border-radius: 9999px 9999px 9999px 0;
+  background: var(--earth);
+  border: 3px solid var(--cream);
+  transform: rotate(-45deg) translate(2px, -2px);
+  box-shadow: var(--shadow-subtle);
+}
+@keyframes evmap-pulse {
+  to { box-shadow: 0 0 0 16px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .evmap-user { animation: none; }
+}

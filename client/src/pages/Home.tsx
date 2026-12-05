@@ -3,10 +3,8 @@ import { Link } from "react-router";
 import { Wordmark } from "../components/common/Wordmark";
 import { buttonVariants } from "../components/ui/button-variants";
 import { Card, CardIcon } from "../components/ui/card";
-import { PageHeading } from "../components/ui/page-heading";
 import { StatusBadge } from "../components/ui/status-badge";
 import { APP_ROUTES } from "../constants/appRoutes";
-import { useAppSelector } from "../hooks/reduxHooks";
 
 const STEPS = [
   { Icon: MapPin, title: "Find a charger", text: "Browse chargers near you." },
@@ -14,34 +12,8 @@ const STEPS = [
   { Icon: CalendarClock, title: "Book your hours", text: "Reserve a slot so the charger is ready when you arrive." },
 ] as const;
 
-/** Landing page for visitors, and a short account summary for signed-in users. */
+/** Landing page for visitors. Signed-in users see the map instead (routes/HomeRoute). */
 export default function Home() {
-  const user = useAppSelector((s) => s.auth.user);
-
-  if (user) {
-    return (
-      <div className="grid gap-8">
-        <PageHeading
-          eyebrow="Welcome"
-          title={`Hi ${user.name}`}
-          description={
-            <>
-              You are signed in as {user.email} ({user.role}
-              {user.role === "owner" && user.ownerStatus === "pending" ? ", pending admin review" : ""}).
-            </>
-          }
-        />
-        {user.role !== "admin" && (
-          <div>
-            <Link to={APP_ROUTES.USER.PROFILE} className={buttonVariants({ variant: "primary" })}>
-              View profile
-            </Link>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="grid gap-16">
       {/* Hero: the one focal moment. A forest panel with grain, the wordmark and two actions. */}

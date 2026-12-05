@@ -1,5 +1,18 @@
 /** Backend paths. Pages and services never contain literal URLs. Base URL is set in services/api.ts. */
 export const API_ROUTES = {
+  ADMIN: {
+    OWNERS: "/admin/owners",
+    approveOwner: (id: string) => `/admin/owners/${id}/approve`,
+  },
+  USER: {
+    PROFILE: "/user/profile",
+    NOTIFICATIONS: "/user/notifications",
+    NOTIFICATIONS_READ_ALL: "/user/notifications/read-all",
+    notificationRead: (id: string) => `/user/notifications/${id}/read`,
+  },
+  MAP: {
+    ROUTE: "/map/route",
+  },
   AUTH: {
     REGISTER: "/auth/signup",
     VERIFY_EMAIL: "/auth/verify-email",

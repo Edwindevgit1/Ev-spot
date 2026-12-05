@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, KeyRound, Lock, Mail } from "lucide-react";
-import { Button } from "../ui/button";
-import { Card } from "../ui/card";
-import { Form, FormControl, FormItem, FormLabel, FormMessage, Input } from "../ui/form";
-import { OtpInput } from "../ui/otp-input";
-import { AUTH_MESSAGES } from "../../constants/messages";
-import { useAppDispatch, useAppSelector } from "../../hooks/reduxHooks";
-import { notify } from "../../lib/notify";
-import { setCredentials } from "../../redux/authSlice";
-import { requestSetPasswordCode, setPassword } from "../../services/auth.service";
-import { parseApiError } from "../../utils/apiError";
-import { firstFieldErrors } from "../../utils/validation";
-import { resetPasswordFormSchema } from "../../validations/auth.validations";
+import { Button } from "../../../components/ui/button";
+import { Card } from "../../../components/ui/card";
+import { Form, FormControl, FormItem, FormLabel, FormMessage, Input } from "../../../components/ui/form";
+import { OtpInput } from "../../../components/ui/otp-input";
+import { AUTH_MESSAGES } from "../../../constants/messages";
+import { useAppDispatch, useAppSelector } from "../../../hooks/reduxHooks";
+import { notify } from "../../../lib/notify";
+import { setCredentials } from "../../../redux/authSlice";
+import { requestSetPasswordCode, setPassword } from "../services/user.service";
+import { parseApiError } from "../../../utils/apiError";
+import { firstFieldErrors } from "../../../utils/validation";
+import { resetPasswordFormSchema } from "../../../validations/auth.validations";
 
 const RESEND_SECONDS = 30;
 

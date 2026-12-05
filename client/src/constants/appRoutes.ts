@@ -10,10 +10,12 @@ export const APP_ROUTES = {
   },
   USER: {
     PROFILE: "/profile",
+    NOTIFICATIONS: "/notifications",
   },
   /** Admin area. Same app, its own sign-in page and layout. */
   ADMIN: {
     LOGIN: "/admin/login",
     DASHBOARD: "/admin",
+    OWNERS: "/admin/station-owners",
   },
 } as const;

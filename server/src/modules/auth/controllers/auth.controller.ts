@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { REFRESH_COOKIE } from "../../../shared/constants/cookies.js";
+import { sessionCookieNames } from "../../../shared/constants/cookies.js";
 import { AUTH_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import type {
@@ -22,6 +22,7 @@ import { AppError } from "../../../shared/errors/AppError.js";
 import type { IAuthService } from "../interfaces/service/auth/IAuthService.js";
 import { toUserResponseDTO } from "../mappers/user.mapper.js";
 import { clearAuthCookies, setAuthCookies } from "../../../shared/utils/authCookies.js";
+import { resolveSessionRole } from "../../../shared/utils/sessionRole.js";
 import { catchAsync } from "../../../shared/utils/catchAsync.js";
 import { ResponseHelper } from "../../../shared/utils/ResponseHelper.js";
 
@@ -56,14 +57,15 @@ export class AuthController {
   });
 
   refreshToken = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const token = req.cookies?.[REFRESH_COOKIE] as string | undefined;
+    const role = resolveSessionRole(req);
+    const token = req.cookies?.[sessionCookieNames(role).refresh] as string | undefined;
     try {
       if (!token) throw new AppError(AUTH_MESSAGES.REFRESH_FAILED, StatusCode.UNAUTHORIZED, "UNAUTHENTICATED");
       const result = await this._authService.refreshToken(token, this.meta(req));
       this.respondWithSession(res, StatusCode.OK, AUTH_MESSAGES.TOKEN_REFRESHED, result);
     } catch (e) {
       // A refresh that fails leaves no usable cookies behind.
-      if (e instanceof AppError && e.statusCode === StatusCode.UNAUTHORIZED) clearAuthCookies(res);
+      if (e instanceof AppError && e.statusCode === StatusCode.UNAUTHORIZED) clearAuthCookies(res, role);
       throw e;
     }
   });
@@ -109,8 +111,10 @@ export class AuthController {
   });
 
   logout = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    await this._authService.logout(req.cookies?.[REFRESH_COOKIE] as string | undefined);
-    clearAuthCookies(res);
+    // Only this role's session ends. A driver, an owner and an admin in one browser stay independent.
+    const role = resolveSessionRole(req);
+    await this._authService.logout(req.cookies?.[sessionCookieNames(role).refresh] as string | undefined);
+    clearAuthCookies(res, role);
     ResponseHelper.success(res, StatusCode.OK, AUTH_MESSAGES.LOGOUT_SUCCESS);
   });
 
@@ -131,7 +135,7 @@ export class AuthController {
 
   /** Tokens go into httpOnly cookies. The JSON body carries only the user DTO. */
   private respondWithSession(res: Response, status: number, message: string, result: ILoginServiceResult): void {
-    setAuthCookies(res, result.accessToken, result.refreshToken);
+    setAuthCookies(res, result.user.role, result.accessToken, result.refreshToken);
     ResponseHelper.success<IAuthResponseDTO>(res, status, message, { user: toUserResponseDTO(result.user) });
   }
 }

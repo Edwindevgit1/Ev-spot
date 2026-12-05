@@ -3,9 +3,10 @@ import AdminLayout from "../components/layouts/AdminLayout";
 import MainLayout from "../components/layouts/MainLayout";
 import { APP_ROUTES } from "../constants/appRoutes";
 import AdminDashboard from "../pages/admin/AdminDashboard";
-import Home from "../pages/Home";
+import StationOwners from "../pages/admin/StationOwners";
+import HomeRoute from "./HomeRoute";
 import NotFound from "../pages/NotFound";
-import Profile from "../pages/Profile";
+import { Notifications, Profile } from "../modules/user";
 import AdminLogin from "../pages/auth/AdminLogin";
 import ForgotPassword from "../pages/auth/ForgotPassword";
 import Login from "../pages/auth/Login";
@@ -31,11 +32,14 @@ export default function AppRoutes() {
           <Route path={APP_ROUTES.PUBLIC.RESET_PASSWORD} element={<ResetPassword />} />
         </Route>
 
+        {/* Home is the map for signed-in users, so it brings its own layout. */}
+        <Route path={APP_ROUTES.PUBLIC.HOME} element={<HomeRoute />} />
+
         <Route element={<MainLayout />}>
-          <Route path={APP_ROUTES.PUBLIC.HOME} element={<Home />} />
           {/* Needs an account. */}
           <Route element={<ProtectedRoute />}>
             <Route path={APP_ROUTES.USER.PROFILE} element={<Profile />} />
+            <Route path={APP_ROUTES.USER.NOTIFICATIONS} element={<Notifications />} />
           </Route>
         </Route>
 
@@ -48,6 +52,7 @@ export default function AppRoutes() {
         <Route element={<AdminRoute />}>
           <Route element={<AdminLayout />}>
             <Route path={APP_ROUTES.ADMIN.DASHBOARD} element={<AdminDashboard />} />
+            <Route path={APP_ROUTES.ADMIN.OWNERS} element={<StationOwners />} />
           </Route>
         </Route>
 

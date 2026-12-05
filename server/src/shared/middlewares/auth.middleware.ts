@@ -1,18 +1,19 @@
 import type { NextFunction, Request, Response } from "express";
-import { ACCESS_COOKIE } from "../constants/cookies.js";
+import { sessionCookieNames } from "../constants/cookies.js";
 import { AUTH_MESSAGES } from "../constants/messages.js";
 import { ERROR_CODES } from "../constants/errorCodes.js";
 import { StatusCode } from "../constants/statusCode.js";
 import { AppError } from "../errors/AppError.js";
+import { resolveSessionRole } from "../utils/sessionRole.js";
 import type { ITokenService } from "../../modules/auth/interfaces/service/auth/ITokenService.js";
 import type { Role } from "../../modules/auth/models/user/user.model.js";
 
 export class AuthMiddleware {
   constructor(private _tokenService: ITokenService) {}
 
-  /** Reads the httpOnly access cookie, verifies it, and puts { userId, role } on req.user. */
+  /** Reads the httpOnly access cookie of the role this request is for, verifies it, and puts { userId, role } on req.user. */
   authenticate = (req: Request, _res: Response, next: NextFunction): void => {
-    const token = req.cookies?.[ACCESS_COOKIE] as string | undefined;
+    const token = req.cookies?.[sessionCookieNames(resolveSessionRole(req)).access] as string | undefined;
     const payload = token ? this._tokenService.verifyAccessToken(token) : null;
     if (!payload) {
       return next(new AppError(AUTH_MESSAGES.NOT_AUTHENTICATED, StatusCode.UNAUTHORIZED, ERROR_CODES.UNAUTHENTICATED));

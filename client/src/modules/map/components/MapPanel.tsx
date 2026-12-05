@@ -1,0 +1,102 @@
+import { ExternalLink, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X } from "lucide-react";
+import { Card } from "../../../components/ui/card";
+import { cn } from "../../../lib/utils";
+import { GOOGLE_MAPS_API_KEY } from "../config/map.config";
+import { googleMapsDirectionsUrl } from "../services/googleTiles.service";
+import type { Basemap, DrivingRoute, GeoStatus, LatLng } from "../types/map.types";
+
+const GEO_NOTE: Partial<Record<GeoStatus, string>> = {
+  locating: "Finding your location…",
+  denied: "Location is blocked. Allow it in your browser to see where you are.",
+  unavailable: "Could not get your location. You can still pick a spot on the map.",
+  unsupported: "This browser cannot share your location.",
+};
+
+const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
+const mins = (s: number) => {
+  const m = Math.max(1, Math.round(s / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+
+interface Props {
+  geoStatus: GeoStatus;
+  origin: LatLng | null;
+  destination: LatLng | null;
+  route: DrivingRoute | null;
+  routeLoading: boolean;
+  routeError: string | null;
+  basemap: Basemap;
+  googleReady: boolean;
+  onBasemap: (b: Basemap) => void;
+  onLocate: () => void;
+  onClear: () => void;
+}
+
+/** Floating controls over the map: trip summary at the bottom, locate and basemap buttons beside it. */
+export function MapPanel({ geoStatus, origin, destination, route, routeLoading, routeError, basemap, googleReady, onBasemap, onLocate, onClear }: Props) {
+  const note = GEO_NOTE[geoStatus];
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-4 pb-6 sm:p-6 md:pl-24">
+      <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-live="polite">
+        {!destination ? (
+          <p className="flex items-center gap-2 text-sm text-ink-secondary">
+            <Navigation className="size-4 shrink-0" /> Tap the map to plan a drive there.
+          </p>
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="eyebrow">Drive</p>
+                {routeLoading && <p className="flex items-center gap-2 text-sm"><LoaderCircle className="size-4 animate-spin" /> Finding route…</p>}
+                {route && <p className="text-lg font-semibold">{mins(route.durationSeconds)} <span className="text-sm font-normal text-ink-secondary">· {km(route.distanceMeters)}</span></p>}
+                {routeError && <p className="text-sm text-ink-secondary">{routeError}</p>}
+                {!origin && !routeLoading && <p className="text-sm text-ink-secondary">Share your location to get directions.</p>}
+              </div>
+              <button type="button" onClick={onClear} aria-label="Clear destination" className="focus-ring grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-hover">
+                <X className="size-4" />
+              </button>
+            </div>
+            {origin && (
+              <a href={googleMapsDirectionsUrl(origin, destination)} target="_blank" rel="noreferrer" className="focus-ring inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline">
+                Open in Google Maps <ExternalLink className="size-3.5" />
+              </a>
+            )}
+          </>
+        )}
+        {note && <p role="status" className="flex items-center gap-2 border-t border-line pt-3 text-xs text-ink-secondary">{geoStatus === "locating" ? <LoaderCircle className="size-3.5 animate-spin" /> : <MapPinOff className="size-3.5" />}{note}</p>}
+      </Card>
+
+      <div className="pointer-events-auto mb-24 grid gap-2 sm:mb-20">
+        {GOOGLE_MAPS_API_KEY && (
+          <RoundButton
+            label={basemap === "osm" ? "Switch to Google map" : "Switch to OpenStreetMap"}
+            onClick={() => onBasemap(basemap === "osm" ? "google" : "osm")}
+            active={basemap === "google" && googleReady}
+          >
+            <Layers className="size-5" />
+          </RoundButton>
+        )}
+        <RoundButton label="Centre on my location" onClick={onLocate}>
+          <LocateFixed className="size-5" />
+        </RoundButton>
+      </div>
+    </div>
+  );
+}
+
+function RoundButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "focus-ring grid size-12 place-items-center rounded-full border border-line shadow-[var(--shadow-elevated)]",
+        active ? "bg-primary text-on-primary" : "bg-surface text-ink hover:bg-surface-hover",
+      )}
+    >
+      {children}
+    </button>
+  );
+}

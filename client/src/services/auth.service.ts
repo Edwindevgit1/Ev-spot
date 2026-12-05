@@ -69,18 +69,3 @@ export const getMe = async (): Promise<AuthUser> => {
   const response = await api.get<ApiEnvelope<AuthResponseData>>(API_ROUTES.AUTH.ME);
   return response.data.data!.user;
 };
-
-/** Emails a code to the signed-in user's own address, so they can set a first password. */
-export const requestSetPasswordCode = async (): Promise<void> => {
-  await api.post(API_ROUTES.AUTH.SET_PASSWORD_CODE);
-};
-
-/** Checks the emailed code and saves the password. The session stays signed in. */
-export const setPassword = async (code: string, password: string): Promise<void> => {
-  await api.post(API_ROUTES.AUTH.SET_PASSWORD, { code, password });
-};
-
-/** Changes a password the account already has. Needs the current one. The session stays signed in. */
-export const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
-  await api.post(API_ROUTES.AUTH.CHANGE_PASSWORD, { currentPassword, newPassword });
-};

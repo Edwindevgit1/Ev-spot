@@ -2,7 +2,24 @@
 export const ROUTES = {
   BASE: {
     AUTH: "/auth",
+    USER: "/user",
+    ADMIN: "/admin",
+    MAP: "/map",
     HEALTH: "/health",
+  },
+  USER: {
+    PROFILE: "/profile",
+    NOTIFICATIONS: "/notifications",
+    NOTIFICATIONS_READ_ALL: "/notifications/read-all",
+    NOTIFICATION_READ: "/notifications/:id/read",
+  },
+  ADMIN: {
+    OWNERS: "/owners",
+    APPROVE_OWNER: "/owners/:id/approve",
+  },
+  MAP: {
+    /** GET ?from=lat,lng&to=lat,lng: fastest driving route. */
+    ROUTE: "/route",
   },
   AUTH: {
     REGISTER: "/signup",

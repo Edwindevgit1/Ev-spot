@@ -20,6 +20,8 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().default("EV Spot <no-reply@evspot.local>"),
+  /** OSRM routing server used by the map module. The public demo is for light use only; host your own in production. */
+  OSRM_URL: z.string().url().default("https://router.project-osrm.org"),
   /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
   GOOGLE_CLIENT_ID: z.string().optional(),
 }).refine((e) => e.NODE_ENV !== "production" || !!e.SMTP_HOST, {

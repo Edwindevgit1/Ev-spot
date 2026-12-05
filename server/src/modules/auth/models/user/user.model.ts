@@ -21,7 +21,7 @@ export interface IUser extends Document {
   updatedAt: Date;
 }
 
-/* Collection `auth_users`. Owned by the auth feature; only the auth repositories read or write it. */
+/* Collection `auth_users`. Created and secured by the auth module; the user module reads it and edits profile fields only. */
 const userSchema = new Schema<IUser>(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },

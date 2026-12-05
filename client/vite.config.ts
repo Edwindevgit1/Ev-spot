@@ -11,6 +11,10 @@ export default defineConfig({
       // /api/auth/* goes straight to the monolithic server (../../server, port 4001).
       // Same origin in the browser, so httpOnly cookies just work.
       '/api/auth': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, '/auth') },
+      // Feature modules on the same server: user (profile, notifications), admin, map (routing).
+      '/api/user': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, '/user') },
+      '/api/admin': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, '/admin') },
+      '/api/map': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, '/map') },
     },
   },
 })

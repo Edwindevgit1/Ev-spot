@@ -36,6 +36,31 @@ export const AUTH_MESSAGES = {
   GOOGLE_OWNER_NEEDS_EMAIL: "Station owners sign up with email, because we need a mobile number for each station.",
 } as const;
 
+export const USER_MESSAGES = {
+  PROFILE_FETCHED: "Profile fetched.",
+  PROFILE_UPDATED: "Profile updated.",
+  NOTIFICATIONS_FETCHED: "Notifications fetched.",
+  NOTIFICATION_READ: "Marked as read.",
+  NOTIFICATIONS_ALL_READ: "All notifications marked as read.",
+  NOTIFICATION_NOT_FOUND: "Notification not found.",
+  NOTHING_TO_UPDATE: "Change at least one field.",
+} as const;
+
+export const ADMIN_MESSAGES = {
+  OWNERS_FETCHED: "Station owners fetched.",
+  OWNER_APPROVED: "Station owner approved.",
+  OWNER_NOT_FOUND: "Station owner not found.",
+  OWNER_APPROVED_TITLE: "Your owner account is approved",
+  OWNER_APPROVED_BODY: "You can now list your charging stations on EV Spot.",
+} as const;
+
+export const MAP_MESSAGES = {
+  ROUTE_FOUND: "Route found.",
+  NO_ROUTE: "No driving route found between those points.",
+  ROUTING_UNAVAILABLE: "Routing is unavailable right now. Try again shortly.",
+  COORDS_INVALID: "Use latitude,longitude, for example 9.93,76.26.",
+} as const;
+
 export const COMMON_MESSAGES = {
   VALIDATION_FAILED: "Please check the highlighted fields.",
   BAD_JSON: "Request body is not valid JSON.",

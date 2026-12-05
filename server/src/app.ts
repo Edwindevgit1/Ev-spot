@@ -10,6 +10,9 @@ import { StatusCode } from "./shared/constants/statusCode.js";
 import { AppError } from "./shared/errors/AppError.js";
 import { errorMiddleware } from "./shared/middlewares/error.middleware.js";
 import authRoutes from "./modules/auth/routes/auth.route.js";
+import adminRoutes from "./modules/admin/routes/admin.route.js";
+import mapRoutes from "./modules/map/routes/map.route.js";
+import userRoutes from "./modules/user/routes/user.route.js";
 
 export default class App {
   public app: Application;
@@ -35,6 +38,9 @@ export default class App {
 
   private routes(): void {
     this.app.use(ROUTES.BASE.AUTH, authRoutes);
+    this.app.use(ROUTES.BASE.USER, userRoutes);
+    this.app.use(ROUTES.BASE.ADMIN, adminRoutes);
+    this.app.use(ROUTES.BASE.MAP, mapRoutes);
     this.app.get(ROUTES.BASE.HEALTH, (_req, res) => {
       res.status(StatusCode.OK).json({ success: true, message: "EV Spot server is live", data: { service: "ev-spot-server", status: "ok" } });
     });

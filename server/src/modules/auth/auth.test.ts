@@ -322,10 +322,10 @@ describe("login, me, refresh, logout", () => {
     assert.equal(login.status, 200);
     assert.equal((await c.call("/auth/me")).json.data.user.email, "driver@example.test");
 
-    const oldRefresh = c.jar.get("ev_refresh")!;
+    const oldRefresh = c.jar.get("ev_user_refresh")!;
     const rotated = await c.call("/auth/refresh", { method: "POST" });
     assert.equal(rotated.status, 200);
-    assert.notEqual(c.jar.get("ev_refresh"), oldRefresh);
+    assert.notEqual(c.jar.get("ev_user_refresh"), oldRefresh);
 
     const out = await c.call("/auth/logout", { method: "POST" });
     assert.equal(out.status, 200);
@@ -337,11 +337,11 @@ describe("login, me, refresh, logout", () => {
   it("two simultaneous refreshes with the same token: exactly one wins, and the loser does not log everyone out", async () => {
     const c = client();
     await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
-    const token = c.jar.get("ev_refresh")!;
+    const token = c.jar.get("ev_user_refresh")!;
     const a = client();
     const b = client();
-    a.jar.set("ev_refresh", token);
-    b.jar.set("ev_refresh", token);
+    a.jar.set("ev_user_refresh", token);
+    b.jar.set("ev_user_refresh", token);
     const [ra, rb] = await Promise.all([a.call("/auth/refresh", { method: "POST" }), b.call("/auth/refresh", { method: "POST" })]);
     assert.deepEqual([ra.status, rb.status].sort(), [200, 401]);
     const winner = ra.status === 200 ? a : b;
@@ -351,25 +351,25 @@ describe("login, me, refresh, logout", () => {
   it("a refresh token reused after the grace window revokes the whole family", async () => {
     const c = client();
     await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
-    const stolen = c.jar.get("ev_refresh")!;
+    const stolen = c.jar.get("ev_user_refresh")!;
     await c.call("/auth/refresh", { method: "POST" });
-    const current = c.jar.get("ev_refresh")!;
+    const current = c.jar.get("ev_user_refresh")!;
 
     await Session.updateOne({ tokenHash: new TokenService(jwtConfig).hashRefreshToken(stolen) }, { revokedAt: new Date(Date.now() - 60_000) });
 
     const thief = client();
-    thief.jar.set("ev_refresh", stolen);
+    thief.jar.set("ev_user_refresh", stolen);
     assert.equal((await thief.call("/auth/refresh", { method: "POST" })).status, 401);
 
     const victim = client();
-    victim.jar.set("ev_refresh", current);
+    victim.jar.set("ev_user_refresh", current);
     assert.equal((await victim.call("/auth/refresh", { method: "POST" })).status, 401);
   });
 
   it("rejects a tampered access token", async () => {
     const c = client();
     await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
-    c.jar.set("ev_access", c.jar.get("ev_access")!.slice(0, -3) + "abc");
+    c.jar.set("ev_user_access", c.jar.get("ev_user_access")!.slice(0, -3) + "abc");
     assert.equal((await c.call("/auth/me")).status, 401);
   });
 });
@@ -390,6 +390,15 @@ describe("admin login", () => {
     const me = await c.call("/auth/admin/me");
     assert.equal(me.status, 200);
     assert.equal(me.json.data.user.email, admin.email);
+  });
+
+  it("refuses an admin on the shared driver/owner login, with the same error as a wrong password", async () => {
+    const c = client();
+    const r = await c.call("/auth/login", { body: admin });
+    const wrong = await client().call("/auth/login", { body: { email: admin.email, password: "wrong password!!" } });
+    assert.equal(r.status, 401);
+    assert.deepEqual(r.json, wrong.json);
+    assert.equal(r.setCookie.length, 0);
   });
 
   it("gives a non-admin the same error as a wrong password, with no session and no cookies", async () => {
@@ -419,5 +428,39 @@ describe("admin login", () => {
     await User.updateOne({ email: admin.email }, { role: "user" });
     assert.equal((await c.call("/auth/admin/me")).status, 403);
     await User.updateOne({ email: admin.email }, { role: "admin" });
+  });
+});
+
+describe("separate sessions per role in one browser", () => {
+  const admin = { email: "both-admin@example.test", password: "an admin passphrase 1" };
+  const owner = { email: "both-owner@example.test", password: "an owner passphrase 1" };
+
+  it("lets a driver, an owner and an admin be signed in together, and logging one out leaves the others", async () => {
+    const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
+    await User.create({ name: "Admin", email: admin.email, passwordHash: await hasher.hash(admin.password), role: "admin", emailVerified: true });
+    await User.create({ name: "Owner", email: owner.email, passwordHash: await hasher.hash(owner.password), role: "owner", ownerStatus: "approved", phone: "9876543210", emailVerified: true });
+
+    const c = client(); // one cookie jar = one browser
+    assert.equal((await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } })).status, 200);
+    assert.equal((await c.call("/auth/login", { body: owner })).status, 200);
+    assert.equal((await c.call("/auth/login", { body: admin })).status, 401, "admins cannot use the shared login");
+    assert.equal((await c.call("/auth/admin/login", { body: admin })).status, 200);
+    assert.equal((await c.call("/auth/admin/login", { body: owner })).status, 401, "owners cannot use the admin login");
+
+    const as = (role: string) => ({ headers: { "x-session-role": role } });
+    assert.equal((await c.call("/auth/me", as("user"))).json.data.user.email, "driver@example.test");
+    assert.equal((await c.call("/auth/me", as("owner"))).json.data.user.email, owner.email);
+    assert.equal((await c.call("/auth/me", as("admin"))).json.data.user.email, admin.email);
+
+    // The admin logs out: the driver and the owner are still signed in.
+    assert.equal((await c.call("/auth/logout", { method: "POST", ...as("admin") })).status, 200);
+    assert.equal((await c.call("/auth/me", as("admin"))).status, 401);
+    assert.equal((await c.call("/auth/me", as("user"))).status, 200);
+    assert.equal((await c.call("/auth/me", as("owner"))).status, 200);
+
+    // And the other way round: the owner logs out, the driver stays.
+    await c.call("/auth/logout", { method: "POST", ...as("owner") });
+    assert.equal((await c.call("/auth/me", as("owner"))).status, 401);
+    assert.equal((await c.call("/auth/me", as("user"))).status, 200);
   });
 });

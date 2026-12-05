@@ -1,14 +1,14 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform, type MotionValue } from "framer-motion";
-import { Home, LogIn, LogOut, Mail, Phone, ShieldCheck, UserRound, UserRoundPlus } from "lucide-react";
+import { Bell, Home, LogIn, LogOut, Mail, Phone, ShieldCheck, UserRound, UserRoundPlus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { useAppSelector } from "../../hooks/reduxHooks";
+import { NotificationPanel, ROLE_LABEL, UserAvatar, useNotifications } from "../../modules/user";
 import { useLogout } from "../../hooks/useLogout";
 import { cn } from "../../lib/utils";
 import { ThemeToggle } from "../../theme/ThemeToggle";
 
-const ROLE_LABEL = { user: "Driver", owner: "Station owner", admin: "Admin" } as const;
 const SPRING = { mass: 0.1, stiffness: 150, damping: 12 };
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]";
 
@@ -21,6 +21,9 @@ const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visib
 export function DockNav() {
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const user = useAppSelector((s) => s.auth.user);
+  const showBell = !!user && user.role !== "admin";
   const lastY = useRef(0);
   const mouseX = useMotionValue(Infinity);
   const { pathname } = useLocation();
@@ -37,25 +40,43 @@ export function DockNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
-    if (hidden) setOpen(false);
+    setOpen(false);
+    setBellOpen(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (hidden) {
+      setOpen(false);
+      setBellOpen(false);
+    }
   }, [hidden]);
   // While the card is open the dock holds still, so nothing moves under the pointer.
   useEffect(() => {
-    if (open) mouseX.set(Infinity);
-  }, [open, mouseX]);
+    if (open || bellOpen) mouseX.set(Infinity);
+  }, [open, bellOpen, mouseX]);
   useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    if (!open && !bellOpen) return;
+    const close = () => {
+      setOpen(false);
+      setBellOpen(false);
+    };
+    const onDown = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && close();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, bellOpen]);
+  const toggleAccount = () => {
+    setBellOpen(false);
+    setOpen((o) => !o);
+  };
+  const toggleBell = () => {
+    setOpen(false);
+    setBellOpen((o) => !o);
+  };
 
   return (
     <div
@@ -67,16 +88,18 @@ export function DockNav() {
       <div ref={wrap} className="pointer-events-auto relative">
         <nav
           aria-label="Site"
-          onMouseMove={(e) => !open && mouseX.set(e.clientX)}
+          onMouseMove={(e) => !open && !bellOpen && mouseX.set(e.clientX)}
           onMouseLeave={() => mouseX.set(Infinity)}
           className="dock-bar hidden h-16 items-start gap-4 px-4 pt-3 md:flex"
         >
           <DockItem mouseX={mouseX} to={APP_ROUTES.PUBLIC.HOME} label="Home" icon={<Home className="size-full" strokeWidth={1.75} />} end />
-          <AccountItem mouseX={mouseX} open={open} onToggle={() => setOpen((o) => !o)} />
+          {showBell && <BellItem mouseX={mouseX} open={bellOpen} onToggle={toggleBell} />}
+          <AccountItem mouseX={mouseX} open={open} onToggle={toggleAccount} />
         </nav>
-        <MobileDock open={open} onToggle={() => setOpen((o) => !o)} />
+        <MobileDock open={open} onToggle={toggleAccount} showBell={showBell} bellOpen={bellOpen} onBell={toggleBell} />
         {/* Outside the nav, so magnifying icons and the dock's pointer tracking never move it. */}
         <AccountPanel open={open} onLogout={logout} />
+        <BellPanel open={bellOpen && showBell} />
       </div>
     </div>
   );
@@ -141,6 +164,47 @@ function DockItem({ mouseX, to, label, icon, end }: { mouseX: MotionValue<number
   );
 }
 
+/** Unread count badge, shared by the desktop and mobile bell. */
+function UnreadDot() {
+  const { unreadCount } = useNotifications();
+  if (!unreadCount) return null;
+  return (
+    <span className="absolute -right-1 -top-1 z-10 grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] font-bold leading-5 text-[var(--cream)] ring-2 ring-[var(--forest)]" aria-hidden>
+      {unreadCount > 9 ? "9+" : unreadCount}
+    </span>
+  );
+}
+
+function BellItem({ mouseX, open, onToggle }: { mouseX: MotionValue<number>; open: boolean; onToggle: () => void }) {
+  const { unreadCount } = useNotifications();
+  return (
+    <button type="button" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} aria-haspopup="dialog" aria-expanded={open} onClick={onToggle} className={cn("relative rounded-full", ring)}>
+      <Bubble mouseX={mouseX} active={open} label="Notifications" showTip={!open} icon={<Bell className="size-full" strokeWidth={1.75} />} />
+      <UnreadDot />
+    </button>
+  );
+}
+
+function BellPanel({ open }: { open: boolean }) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-label="Notifications"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.15 }}
+          className="absolute right-0 top-full z-10 mt-3 w-80 max-w-[calc(100vw-2rem)] rounded-3xl border border-line bg-surface p-2 text-ink shadow-[var(--shadow-elevated)]"
+        >
+          <NotificationPanel />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 /** Last dock item. Its card (AccountPanel) shows the signed-in user's details, or log in / sign up when signed out. */
 function AccountItem({ mouseX, open, onToggle }: { mouseX: MotionValue<number>; open: boolean; onToggle: () => void }) {
   const user = useAppSelector((s) => s.auth.user);
@@ -181,9 +245,7 @@ function AccountPanel({ open, onLogout }: { open: boolean; onLogout: () => void 
           {user ? (
             <>
               <div className="flex items-center gap-3">
-                <span className="display grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-xl text-on-primary" aria-hidden>
-                  {user.name.trim().charAt(0).toUpperCase()}
-                </span>
+                <UserAvatar name={user.name} className="size-12 rounded-2xl text-xl" />
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{user.name}</p>
                   <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-ink-secondary">
@@ -232,19 +294,26 @@ function PanelLink({ to, icon, children }: { to: string; icon: ReactNode; childr
 }
 
 /** Below md: labelled pill; the sage marker slides between items. Account toggles the same card. */
-function MobileDock({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function MobileDock({ open, onToggle, showBell, bellOpen, onBell }: { open: boolean; onToggle: () => void; showBell: boolean; bellOpen: boolean; onBell: () => void }) {
   const user = useAppSelector((s) => s.auth.user);
   const { pathname } = useLocation();
   const item = "relative flex h-11 items-center gap-2 rounded-full px-4 text-[11px] font-bold uppercase tracking-[0.18em] transition-colors";
-  const homeActive = pathname === APP_ROUTES.PUBLIC.HOME && !open;
+  const homeActive = pathname === APP_ROUTES.PUBLIC.HOME && !open && !bellOpen;
   const marker = <motion.span layoutId="dock-mobile-marker" transition={{ type: "spring", stiffness: 380, damping: 32 }} className="absolute inset-0 rounded-full bg-[var(--sage)]" aria-hidden />;
   return (
     <nav aria-label="Site" className="dock-bar flex items-center gap-1 p-1 md:hidden">
       <Link to={APP_ROUTES.PUBLIC.HOME} aria-current={homeActive ? "page" : undefined} className={cn(item, ring, homeActive ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}>
         {homeActive && marker}
         <Home className="relative size-4" strokeWidth={1.75} />
-        <span className="relative">Home</span>
+        <span className={cn("relative", showBell && "sr-only")}>Home</span>
       </Link>
+      {showBell && (
+        <button type="button" aria-label="Notifications" aria-expanded={bellOpen} aria-haspopup="dialog" onClick={onBell} className={cn(item, ring, "px-3", bellOpen ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}>
+          {bellOpen && marker}
+          <Bell className="relative size-4" strokeWidth={1.75} />
+          <UnreadDot />
+        </button>
+      )}
       <button type="button" aria-expanded={open} aria-haspopup="dialog" onClick={onToggle} className={cn(item, ring, open ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}>
         {open && marker}
         <UserRound className="relative size-4" strokeWidth={1.75} />

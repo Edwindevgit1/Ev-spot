@@ -61,6 +61,8 @@ export class AuthService implements IAuthService {
     private _googleVerifier: IGoogleVerifier,
     /** How long a refresh session lives. From config (REFRESH_TTL_DAYS). */
     private _refreshExpiresInDays: number,
+    /** Called once for every new account, e.g. to send a welcome notification. Must not throw. */
+    private _onAccountCreated?: (user: IUser) => Promise<void>,
   ) {}
 
   /**
@@ -114,7 +116,7 @@ export class AuthService implements IAuthService {
     }
 
     try {
-      await this._userRepository.create({
+      const created = await this._userRepository.create({
         name: pending.name,
         email: pending.email,
         ...(pending.phone ? { phone: pending.phone } : {}),
@@ -124,6 +126,7 @@ export class AuthService implements IAuthService {
         ownerStatus: pending.role === "owner" ? "pending" : undefined,
         emailVerified: true,
       });
+      await this._onAccountCreated?.(created);
     } catch (e) {
       // Two verifications racing for the same email: the unique index decides.
       if (typeof e === "object" && e && "code" in e && e.code === 11000) throw this.emailTaken();
@@ -148,8 +151,9 @@ export class AuthService implements IAuthService {
     await this._mailer.send(verificationCodeMail(pending.email, pending.name, code, OTP_TTL_MINUTES));
   }
 
+  /** The shared sign-in for drivers and station owners. Admins must use the admin sign-in, so they get the same error as a wrong password. */
   async login(data: ILoginRequestDTO, meta: IRequestMeta): Promise<ILoginServiceResult> {
-    return this.authenticate(data, meta);
+    return this.authenticate(data, meta, undefined, "admin");
   }
 
   async adminLogin(data: ILoginRequestDTO, meta: IRequestMeta): Promise<ILoginServiceResult> {
@@ -169,6 +173,10 @@ export class AuthService implements IAuthService {
     }
     // An account already linked to a different Google account must not be taken over by this one.
     if (user.googleId && user.googleId !== profile.googleId) {
+      throw new AppError(AUTH_MESSAGES.GOOGLE_AUTH_FAILED, StatusCode.UNAUTHORIZED, ERROR_CODES.GOOGLE_AUTH_FAILED);
+    }
+    // Admins sign in only through the admin sign-in (email and password).
+    if (user.role === "admin") {
       throw new AppError(AUTH_MESSAGES.GOOGLE_AUTH_FAILED, StatusCode.UNAUTHORIZED, ERROR_CODES.GOOGLE_AUTH_FAILED);
     }
     if (!user.googleId) {
@@ -352,10 +360,10 @@ export class AuthService implements IAuthService {
    * Shared by login and adminLogin. With `onlyRole`, an account of any other role is treated exactly
    * like a wrong password: same message, no session. Nothing reveals whether the email exists.
    */
-  private async authenticate(data: ILoginRequestDTO, meta: IRequestMeta, onlyRole?: Role): Promise<ILoginServiceResult> {
+  private async authenticate(data: ILoginRequestDTO, meta: IRequestMeta, onlyRole?: Role, exceptRole?: Role): Promise<ILoginServiceResult> {
     const user = await this._userRepository.findByEmailWithPassword(data.email);
     const ok = await this._passwordHasher.compare(data.password, user?.passwordHash);
-    if (!user || !ok || (onlyRole && user.role !== onlyRole)) {
+    if (!user || !ok || (onlyRole && user.role !== onlyRole) || (exceptRole && user.role === exceptRole)) {
       throw new AppError(AUTH_MESSAGES.INVALID_CREDENTIALS, StatusCode.UNAUTHORIZED, ERROR_CODES.INVALID_CREDENTIALS);
     }
     // Only after the password is right, so this message cannot be used to probe for accounts.

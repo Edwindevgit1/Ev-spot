@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, describe, it } from "node:test";
+import mongoose from "mongoose";
+
+// A stand-in OSRM: answers like the real one, so tests never touch the network.
+const osrm = createServer((req, res) => {
+  res.setHeader("content-type", "application/json");
+  if (req.url!.includes("0,0;1,1")) {
+    res.statusCode = 400;
+    return void res.end(JSON.stringify({ code: "NoRoute" }));
+  }
+  res.end(JSON.stringify({ code: "Ok", routes: [{ distance: 1234, duration: 321, geometry: { coordinates: [[76.2, 9.9], [76.3, 10.0]] } }] }));
+}).listen(0);
+
+process.env.NODE_ENV = "test";
+process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
+process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_map_test";
+process.env.OSRM_URL = `http://127.0.0.1:${(osrm.address() as AddressInfo).port}`;
+
+const { default: App } = await import("../../app.js");
+const { env } = await import("../../shared/config/env.js");
+const { jwtConfig } = await import("../../shared/config/jwt.js");
+const { TokenService } = await import("../auth/services/auth/token.service.js");
+
+let base = "";
+let server: import("node:http").Server;
+const token = new TokenService(jwtConfig).generateAccessToken({ userId: new mongoose.Types.ObjectId().toString(), role: "user" });
+const get = (path: string, signedIn = true) =>
+  fetch(base + path, { headers: signedIn ? { cookie: `ev_user_access=${token}` } : {} }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
+
+before(() => {
+  server = new App().app.listen(0);
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(() => {
+  server.close();
+  osrm.close();
+  void env;
+});
+
+describe("map route", () => {
+  it("needs a session", async () => {
+    assert.equal((await get("/map/route?from=9.9,76.2&to=10,76.3", false)).status, 401);
+  });
+
+  it("returns the path as lat,lng with distance and duration", async () => {
+    const r = await get("/map/route?from=9.9,76.2&to=10,76.3");
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.data.path, [[9.9, 76.2], [10.0, 76.3]]);
+    assert.equal(r.json.data.distanceMeters, 1234);
+    assert.equal(r.json.data.durationSeconds, 321);
+  });
+
+  it("rejects missing, malformed and out-of-range coordinates", async () => {
+    assert.equal((await get("/map/route")).status, 400);
+    assert.equal((await get("/map/route?from=abc&to=1,1")).status, 400);
+    assert.equal((await get("/map/route?from=91,0&to=1,1")).status, 400);
+  });
+
+  it("answers 404 NO_ROUTE when OSRM finds no route", async () => {
+    const r = await get("/map/route?from=0,0&to=1,1");
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, "NO_ROUTE");
+  });
+});

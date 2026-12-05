@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, Lock, Mail } from "lucide-react";
-import { Button } from "../ui/button";
+import { Button } from "../../../components/ui/button";
 import { SetPasswordCard } from "./SetPasswordCard";
-import { Card } from "../ui/card";
-import { Form, FormControl, FormItem, FormLabel, FormMessage, Input } from "../ui/form";
-import { AUTH_MESSAGES } from "../../constants/messages";
-import { notify } from "../../lib/notify";
-import { changePassword } from "../../services/auth.service";
-import { parseApiError } from "../../utils/apiError";
-import { firstFieldErrors } from "../../utils/validation";
-import { resetPasswordFormSchema } from "../../validations/auth.validations";
+import { Card } from "../../../components/ui/card";
+import { Form, FormControl, FormItem, FormLabel, FormMessage, Input } from "../../../components/ui/form";
+import { AUTH_MESSAGES } from "../../../constants/messages";
+import { notify } from "../../../lib/notify";
+import { changePassword } from "../services/user.service";
+import { parseApiError } from "../../../utils/apiError";
+import { firstFieldErrors } from "../../../utils/validation";
+import { resetPasswordFormSchema } from "../../../validations/auth.validations";
 
 /** Shown once an account has a password: says so, and lets the person change it with their current one. */
 export function ChangePasswordCard() {

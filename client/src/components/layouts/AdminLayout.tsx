@@ -1,19 +1,22 @@
-import { Button } from "../ui/button";
-import { ThemeToggle } from "../../theme/ThemeToggle";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { useAppDispatch, useAppSelector } from "../../hooks/reduxHooks";
 import { userLoggedOut } from "../../redux/authSlice";
 import { logOut } from "../../services/auth.service";
+import { ADMIN_SIDEBAR_WIDTH, AdminSidebar } from "../common/AdminSidebar";
+import { ConfirmDialog } from "../ui/confirm-dialog";
 
-/** Header and page frame for every admin page (under /admin). A sidebar will join it when there are pages to list. */
+/** Page frame for every admin page (under /admin): a full-height sidebar down the left edge and the page beside it. */
 export default function AdminLayout() {
   const user = useAppSelector((s) => s.auth.user);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     try {
       await logOut();
     } finally {
@@ -25,24 +28,21 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-dvh bg-bg text-ink">
-      <header className="nav-pill sticky top-3 z-20 mx-3 mt-3 flex items-center justify-between gap-3 py-1.5 pl-3 pr-1.5 sm:mx-auto sm:max-w-5xl">
-        <span className="flex items-center gap-2.5 font-semibold tracking-tight">
-          <span className="grid size-8 place-items-center rounded-lg bg-primary text-on-primary" aria-hidden>
-            <ShieldCheck className="size-4" />
-          </span>
-          EV Spot Admin
-        </span>
-        <div className="flex items-center gap-2">
-          {user && <span className="hidden text-sm text-ink-secondary sm:inline">{user.name}</span>}
-          <Button variant="ghost" size="sm" leftIcon={<LogOut className="size-4" />} onClick={handleLogout}>
-            Log out
-          </Button>
-          <ThemeToggle />
-        </div>
-      </header>
-      <main id="main" className="mx-auto max-w-5xl px-5 py-12 sm:py-16">
-        <Outlet />
-      </main>
+      <AdminSidebar name={user?.name ?? ""} email={user?.email ?? ""} onLogout={() => setConfirmOpen(true)} />
+      <div className={ADMIN_SIDEBAR_WIDTH}>
+        <main id="main" className="mx-auto max-w-5xl px-5 pb-12 pt-20 sm:px-8 md:pt-12 md:pb-16">
+          <Outlet />
+        </main>
+      </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Log out?"
+        description="You will need to log in again to use the admin area."
+        confirmLabel="Yes, log out"
+        busy={loggingOut}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

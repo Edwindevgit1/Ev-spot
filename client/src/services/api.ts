@@ -5,6 +5,7 @@ import { API_ROUTES } from "../constants/apiRoutes";
 import { clearCredentials } from "../redux/authSlice";
 import { store } from "../redux/store";
 import { markShown } from "../utils/apiError";
+import { getSessionRole } from "../utils/sessionRole";
 
 /*
  * The one HTTP client. `withCredentials` sends the httpOnly session cookies.
@@ -13,6 +14,13 @@ import { markShown } from "../utils/apiError";
 const api = axios.create({
   baseURL: import.meta.env.VITE_BASE_URL || "/api",
   withCredentials: true,
+});
+
+// Tell the server which role's session this tab is using, so an admin, an owner and a driver can be signed in side by side.
+api.interceptors.request.use((config) => {
+  const role = getSessionRole();
+  if (role) config.headers.set("X-Session-Role", role);
+  return config;
 });
 
 /** Network failures and server errors are shown here, once, for every call in the app. */
