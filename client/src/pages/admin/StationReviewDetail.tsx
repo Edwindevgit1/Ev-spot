@@ -134,7 +134,7 @@ export default function StationReviewDetail() {
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-6">
         <div className="grid gap-6">
           <Card className="grid gap-4">
             <p className="text-lg font-semibold">Location</p>
@@ -164,7 +164,7 @@ export default function StationReviewDetail() {
           </Card>
         </div>
 
-        <div className="grid content-start gap-6">
+        <div className="grid gap-6">
           <Card className="grid gap-3">
             <p className="text-lg font-semibold">Owner</p>
             <p className="font-semibold">{station.owner.name}</p>
