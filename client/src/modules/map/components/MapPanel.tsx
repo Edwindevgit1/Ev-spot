@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ExternalLink, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X } from "lucide-react";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
@@ -30,14 +31,18 @@ interface Props {
   onBasemap: (b: Basemap) => void;
   onLocate: () => void;
   onClear: () => void;
+  /** Shown above the trip summary (the selected station). */
+  above?: ReactNode;
 }
 
 /** Floating controls over the map: trip summary at the bottom, locate and basemap buttons beside it. */
-export function MapPanel({ geoStatus, origin, destination, route, routeLoading, routeError, basemap, googleReady, onBasemap, onLocate, onClear }: Props) {
+export function MapPanel({ geoStatus, origin, destination, route, routeLoading, routeError, basemap, googleReady, onBasemap, onLocate, onClear, above }: Props) {
   const note = GEO_NOTE[geoStatus];
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-4 pb-6 sm:p-6 md:pl-24">
-      <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-live="polite">
+      <div className="grid w-full max-w-sm gap-3">
+      {above}
+      <Card className="pointer-events-auto grid w-full gap-3 !p-4 backdrop-blur" aria-live="polite">
         {!destination ? (
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
             <Navigation className="size-4 shrink-0" /> Tap the map to plan a drive there.
@@ -65,12 +70,13 @@ export function MapPanel({ geoStatus, origin, destination, route, routeLoading, 
         )}
         {note && <p role="status" className="flex items-center gap-2 border-t border-line pt-3 text-xs text-ink-secondary">{geoStatus === "locating" ? <LoaderCircle className="size-3.5 animate-spin" /> : <MapPinOff className="size-3.5" />}{note}</p>}
       </Card>
+      </div>
 
       <div className="pointer-events-auto mb-24 grid gap-2 sm:mb-20">
         {GOOGLE_MAPS_API_KEY && (
           <RoundButton
-            label={basemap === "osm" ? "Switch to Google map" : "Switch to OpenStreetMap"}
-            onClick={() => onBasemap(basemap === "osm" ? "google" : "osm")}
+            label={basemap === "default" ? "Switch to Google map" : "Switch to the standard map"}
+            onClick={() => onBasemap(basemap === "default" ? "google" : "default")}
             active={basemap === "google" && googleReady}
           >
             <Layers className="size-5" />
@@ -92,8 +98,8 @@ function RoundButton({ label, onClick, active, children }: { label: string; onCl
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "focus-ring grid size-12 place-items-center rounded-full border border-line shadow-[var(--shadow-elevated)]",
-        active ? "bg-primary text-on-primary" : "bg-surface text-ink hover:bg-surface-hover",
+        "focus-ring grid size-11 place-items-center rounded-full border border-line shadow-[var(--shadow-elevated)] backdrop-blur transition-colors",
+        active ? "bg-primary text-on-primary" : "bg-surface/90 text-ink hover:bg-surface-hover",
       )}
     >
       {children}

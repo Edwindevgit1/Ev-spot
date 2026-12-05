@@ -309,3 +309,26 @@
 @media (prefers-reduced-motion: reduce) {
   .evmap-user { animation: none; }
 }
+
+/*
+ * MapLibre chrome, restyled to the theme (modules/map). MapLibre's own stylesheet loads after this one
+ * (the map chunk is lazy), so where the rules tie these selectors carry one extra class.
+ */
+.maplibregl-map { font-family: inherit; }
+.maplibregl-canvas { outline: none; }
+.maplibregl-canvas:focus-visible { outline: 2px solid var(--indicator-active); outline-offset: -2px; }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0 12px 10px 0;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-subtle);
+  font-size: 10px;
+}
+.maplibregl-map .maplibregl-ctrl-attrib a { color: inherit; }
+.maplibregl-map .maplibregl-ctrl-attrib-button { background-color: transparent; }
+html.dark .maplibregl-map .maplibregl-ctrl-attrib-button { filter: invert(1); }
+@media (max-width: 767px) {
+  /* Leave room for the round buttons that sit above the attribution on phones. */
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib { margin-bottom: 8px; }
+}

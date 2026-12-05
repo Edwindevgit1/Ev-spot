@@ -12,6 +12,8 @@ export const API_ROUTES = {
   },
   MAP: {
     ROUTE: "/map/route",
+    /** Charging stations inside a bounding box: ?bbox=west,south,east,north */
+    STATIONS: "/map/stations",
   },
   AUTH: {
     REGISTER: "/auth/signup",

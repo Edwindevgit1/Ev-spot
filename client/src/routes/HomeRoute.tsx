@@ -3,7 +3,7 @@ import MainLayout from "../components/layouts/MainLayout";
 import { useAppSelector } from "../hooks/reduxHooks";
 import Home from "../pages/Home";
 
-// Leaflet only loads for signed-in users.
+// The map library (MapLibre) only loads for signed-in users.
 const MapHome = lazy(() => import("../modules/map").then((m) => ({ default: m.MapHome })));
 
 /** "/": the map for signed-in users, the marketing landing page for visitors. */
