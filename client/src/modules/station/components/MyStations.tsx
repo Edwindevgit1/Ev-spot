@@ -123,6 +123,7 @@ export function MyStations() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{s.name}</p>
+                    {s.code && <p className="font-mono text-xs text-ink-secondary">{s.code}</p>}
                     <p className="break-words text-sm text-ink-secondary">{s.address}</p>
                   </div>
                   <StatusBadge status={s.status} />

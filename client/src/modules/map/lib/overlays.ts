@@ -7,20 +7,17 @@ import type { MapPalette } from "./palette";
 import { drawPin, pinImageId } from "./pins";
 
 /*
- * Everything the app draws on top of the basemap: stations (clustered), the route and the accuracy circle.
+ * Everything the app draws on top of the basemap: stations (individual pins at every zoom), the route and the accuracy circle.
  * They are GL layers, not DOM markers, so thousands of stations stay fast and every pin stays glued to the
  * ground when the map tilts, rotates or follows 3D terrain.
  */
 
 export const LAYER = {
-  clusterHalo: "stations-cluster-halo",
-  clusters: "stations-clusters",
-  clusterCount: "stations-cluster-count",
   points: "stations-points",
   selected: "stations-selected",
 } as const;
 /** Layers that respond to clicks, topmost first. */
-export const CLICKABLE_LAYERS = [LAYER.selected, LAYER.points, LAYER.clusters] as const;
+export const CLICKABLE_LAYERS = [LAYER.selected, LAYER.points] as const;
 
 const SRC = { stations: "stations", route: "route", accuracy: "accuracy" } as const;
 const ROUTE_CASING = "route-casing";
@@ -38,7 +35,7 @@ export function installOverlays(map: MapLibreMap, o: MapPalette["overlay"]) {
     map.addImage(pinImageId(status), image, { pixelRatio });
   }
 
-  map.addSource(SRC.stations, { type: "geojson", data: EMPTY, cluster: true, clusterRadius: 52, clusterMaxZoom: 14 });
+  map.addSource(SRC.stations, { type: "geojson", data: EMPTY });
   map.addSource(SRC.route, { type: "geojson", data: EMPTY, lineMetrics: true });
   map.addSource(SRC.accuracy, { type: "geojson", data: EMPTY });
 
@@ -73,36 +70,6 @@ export function installOverlays(map: MapLibreMap, o: MapPalette["overlay"]) {
     paint: { "line-color": o.route, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 3, 16, 8] },
   });
 
-  const clusterRadius: unknown[] = ["step", ["get", "point_count"], 17, 10, 21, 50, 26, 200, 31];
-  map.addLayer({
-    id: LAYER.clusterHalo,
-    type: "circle",
-    source: SRC.stations,
-    filter: ["has", "point_count"],
-    paint: { "circle-color": o.clusterHalo, "circle-radius": ["+", clusterRadius, 7] as never },
-  });
-  map.addLayer({
-    id: LAYER.clusters,
-    type: "circle",
-    source: SRC.stations,
-    filter: ["has", "point_count"],
-    paint: { "circle-color": o.cluster, "circle-radius": clusterRadius as never, "circle-stroke-color": o.routeCasing, "circle-stroke-width": 2 },
-  });
-  map.addLayer({
-    id: LAYER.clusterCount,
-    type: "symbol",
-    source: SRC.stations,
-    filter: ["has", "point_count"],
-    layout: {
-      "text-field": ["get", "point_count_abbreviated"],
-      "text-font": FONT,
-      "text-size": 13,
-      "text-allow-overlap": true,
-      "text-ignore-placement": true,
-    },
-    paint: { "text-color": o.clusterText },
-  });
-
   const pin: SymbolLayerSpecification["layout"] = {
     "icon-image": ["concat", "station-", ["get", "status"]],
     "icon-anchor": "bottom",
@@ -115,7 +82,6 @@ export function installOverlays(map: MapLibreMap, o: MapPalette["overlay"]) {
     id: LAYER.points,
     type: "symbol",
     source: SRC.stations,
-    filter: ["!", ["has", "point_count"]],
     layout: { ...pin, "icon-size": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 12, 0.85, 17, 1] },
   });
   map.addLayer({

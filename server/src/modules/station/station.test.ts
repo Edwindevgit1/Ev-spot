@@ -155,6 +155,16 @@ describe("stations: admin reviews each station profile", () => {
     assert.equal(created.json.data.station.providerType, "station_owner");
   });
 
+  it("gives every new station a unique EVS code, in order", async () => {
+    const first = await (await ownerCall())("/stations", "POST", { ...station, name: "Code Charger One" });
+    const second = await (await ownerCall())("/stations", "POST", { ...station, name: "Code Charger Two" });
+    const a = first.json.data.station.code as string;
+    const b = second.json.data.station.code as string;
+    assert.match(a, /^EVS-\d{6}$/);
+    assert.match(b, /^EVS-\d{6}$/);
+    assert.equal(Number(b.slice(4)), Number(a.slice(4)) + 1);
+  });
+
   it("requires a provider type", async () => {
     const r = await (await ownerCall())("/stations", "POST", { ...station, name: "No Provider", providerType: undefined });
     assert.equal(r.status, 400);

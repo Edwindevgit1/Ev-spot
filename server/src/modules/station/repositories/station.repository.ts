@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { Station, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
+import { formatStationCode, Station, StationCounter, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
 import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {
@@ -39,8 +39,14 @@ export class StationRepository implements IStationRepository {
     return (await Station.find(filter).sort({ createdAt: 1 }).populate("ownerId", "name email phone")) as unknown as (IStation & { ownerId: unknown })[];
   }
 
+  /** Takes the next number from the counter, so two stations saved at once never get the same code. */
+  private async nextCode(): Promise<string> {
+    const counter = await StationCounter.findOneAndUpdate({ _id: "station" }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after" });
+    return formatStationCode(counter.seq);
+  }
+
   async create(data: Partial<IStation>): Promise<IStation> {
-    return await Station.create(data);
+    return await Station.create({ ...data, code: await this.nextCode() });
   }
 
   async updateForOwner(ownerId: string, stationId: string, data: Partial<IStation>): Promise<IStation | null> {

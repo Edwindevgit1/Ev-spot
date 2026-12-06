@@ -45,6 +45,8 @@ export interface Connector {
 /** A charging station as the map needs it. Built from the backend response in services/stations.service.ts. */
 export interface Station {
   id: string;
+  /** Public code, e.g. EVS-000001. */
+  code?: string;
   name: string;
   position: LatLng;
   status: ChargerStatus;

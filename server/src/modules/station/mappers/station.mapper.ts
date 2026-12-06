@@ -4,6 +4,7 @@ import type { IAdminStationResponseDTO, IPublicStationDTO, IStationResponseDTO }
 /** Controllers never return Mongoose documents. Only these fields leave the server. */
 export const toStationDTO = (s: IStation): IStationResponseDTO => ({
   id: s._id.toString(),
+  code: s.code,
   name: s.name,
   address: s.address,
   latitude: s.latitude,
@@ -23,6 +24,7 @@ export const toStationDTO = (s: IStation): IStationResponseDTO => ({
 /** What a driver's map gets. No owner, no review details. */
 export const toPublicStationDTO = (s: IStation): IPublicStationDTO => ({
   id: s._id.toString(),
+  code: s.code,
   name: s.name,
   address: s.address,
   latitude: s.latitude,

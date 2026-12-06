@@ -107,6 +107,7 @@ export default function StationOwnerDetail() {
                         <span className="truncate">{s.name}</span>
                         <ChevronRight className="size-4 shrink-0" aria-hidden />
                       </p>
+                      {s.code && <p className="font-mono text-xs text-ink-secondary">{s.code}</p>}
                       <p className="flex items-start gap-2 break-words text-sm text-ink-secondary"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />{s.address}</p>
                       <p className="text-xs text-ink-muted">{PROVIDER_LABEL[s.providerType]} · listed {formatDate(s.createdAt)}</p>
                     </div>

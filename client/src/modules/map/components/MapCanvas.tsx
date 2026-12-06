@@ -1,5 +1,5 @@
 import type { Point } from "geojson";
-import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
+import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,7 +17,7 @@ import {
 } from "../config/map.config";
 import { boundsFromMap, toLngLat } from "../lib/geo";
 import "../lib/workerSetup";
-import { CLICKABLE_LAYERS, installOverlays, LAYER, setAccuracy, setRoute, setSelectedStation, setStations } from "../lib/overlays";
+import { CLICKABLE_LAYERS, installOverlays, setAccuracy, setRoute, setSelectedStation, setStations } from "../lib/overlays";
 import { PALETTES } from "../lib/palette";
 import { BUILDINGS_3D_LAYER, buildStyle, TERRAIN_SOURCE } from "../services/mapStyle.service";
 import type { Basemap, DrivingRoute, FocusRequest, LatLng, MapMode, ResolvedTheme, Station, UserPosition, Viewport } from "../types/map.types";
@@ -113,15 +113,9 @@ export function MapCanvas(props: Props) {
         latest.current.onMapClick([e.lngLat.lat, e.lngLat.lng]);
         return;
       }
-      if (hit.layer.id === LAYER.clusters) {
-        const source = map.getSource("stations") as GeoJSONSource;
-        const center = (hit.geometry as Point).coordinates as [number, number];
-        void source.getClusterExpansionZoom(hit.properties.cluster_id as number).then((zoom) => map.easeTo({ center, zoom: zoom + 0.25, duration: 700 }));
-      } else {
-        const center = (hit.geometry as Point).coordinates as [number, number];
-        map.easeTo({ center, zoom: Math.max(map.getZoom(), 13), offset: [0, -70], duration: 700 });
-        latest.current.onSelectStation(hit.properties.id as string);
-      }
+      const center = (hit.geometry as Point).coordinates as [number, number];
+      map.easeTo({ center, zoom: Math.max(map.getZoom(), 13), offset: [0, -70], duration: 700 });
+      latest.current.onSelectStation(hit.properties.id as string);
     });
     for (const id of CLICKABLE_LAYERS) {
       map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));

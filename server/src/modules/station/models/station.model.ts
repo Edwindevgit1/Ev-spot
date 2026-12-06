@@ -25,12 +25,18 @@ export interface IReviewEntry {
   reviewedAt: Date;
 }
 
+/** Public station code, e.g. EVS-000001. Numbers come from a counter, so a code is never handed out twice. */
+export const STATION_CODE_PREFIX = "EVS";
+export const formatStationCode = (n: number): string => `${STATION_CODE_PREFIX}-${String(n).padStart(6, "0")}`;
+
 export interface IStationConnector {
   type: ConnectorType;
   powerKw?: number;
 }
 
 export interface IStation extends Document {
+  /** Human-friendly ID shown to drivers and owners, e.g. EVS-000001. Unique. */
+  code: string;
   /** The owner account (role "owner") that listed the station. */
   ownerId: Types.ObjectId;
   name: string;
@@ -60,6 +66,8 @@ export interface IStation extends Document {
 /* Collection `ev_stations`. Owned by the station module. */
 const stationSchema = new Schema<IStation>(
   {
+    // Not required: stations saved before codes existed get one from `npm run stations:backfill-codes`.
+    code: { type: String, unique: true, sparse: true },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 80 },
     address: { type: String, required: true, trim: true, maxlength: 200 },
@@ -105,3 +113,11 @@ const stationSchema = new Schema<IStation>(
 stationSchema.index({ ownerId: 1, createdAt: -1 });
 
 export const Station = mongoose.model<IStation>("Station", stationSchema);
+
+/* Collection `ev_counters`. One document per counter; `station` holds the last station number handed out. */
+export interface IStationCounter {
+  _id: string;
+  seq: number;
+}
+const counterSchema = new Schema<IStationCounter>({ _id: { type: String, required: true }, seq: { type: Number, default: 0 } }, { collection: "ev_counters", versionKey: false });
+export const StationCounter = mongoose.model<IStationCounter>("StationCounter", counterSchema);

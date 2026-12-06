@@ -15,6 +15,8 @@ export type ReviewStatus = "pending" | "approved" | "rejected" | "needs_correcti
 
 export interface OwnerStation {
   id: string;
+  /** Public code, e.g. EVS-000001. */
+  code?: string;
   name: string;
   address: string;
   latitude: number;

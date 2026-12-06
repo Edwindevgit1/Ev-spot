@@ -1,11 +1,11 @@
-import { ChevronRight, EyeOff, MapPin, Zap } from "lucide-react";
+import { ChevronRight, EyeOff, MapPin, Search, Zap } from "lucide-react";
 import { Link } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { PageHeading } from "../../components/ui/page-heading";
-import { Textarea } from "../../components/ui/form";
+import { Input, Textarea } from "../../components/ui/form";
 import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
 import { blockStation, getStationsForReview, reviewStation, unblockStation, type StationForReview } from "../../services/admin.service";
@@ -43,6 +43,7 @@ export default function StationReviews() {
   /** The station whose visibility is about to change, and the action to confirm. */
   const [confirmBlock, setConfirmBlock] = useState<{ station: StationForReview; action: "block" | "unblock" } | null>(null);
   const [blockReason, setBlockReason] = useState("");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -55,6 +56,13 @@ export default function StationReviews() {
       cancelled = true;
     };
   }, [filter]);
+
+  const term = query.trim().toLowerCase();
+  const shown = term
+    ? stations?.filter((s) =>
+        [s.code, s.name, s.address, s.owner.name, s.owner.email].some((field) => field?.toLowerCase().includes(term)),
+      ) ?? null
+    : stations;
 
   const decide = async (id: string, decision: Decision, noteText?: string) => {
     setBusy(id);
@@ -116,6 +124,14 @@ export default function StationReviews() {
         description="Each station profile is reviewed before drivers can see it. Owners are told the decision by notification."
       />
 
+      <Input
+        type="search"
+        aria-label="Search stations by code, name, address or owner"
+        placeholder="Search by code, name, address or owner"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        leftIcon={<Search className="size-4" aria-hidden />}
+      />
       <div role="tablist" aria-label="Filter by review status" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button
@@ -137,9 +153,12 @@ export default function StationReviews() {
       {stations && stations.length === 0 && (
         <Card><p className="text-sm text-ink-secondary">Nothing here right now.</p></Card>
       )}
+      {stations && stations.length > 0 && shown && shown.length === 0 && (
+        <Card><p className="text-sm text-ink-secondary">No stations match “{query.trim()}”.</p></Card>
+      )}
 
       <ul className="grid gap-4">
-        {stations?.map((s) => (
+        {shown?.map((s) => (
           <li key={s.id}>
             <Card className="grid gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -148,6 +167,7 @@ export default function StationReviews() {
                     <span className="truncate">{s.name}</span>
                     <ChevronRight className="size-4 shrink-0" aria-hidden />
                   </Link>
+                  {s.code && <p className="font-mono text-xs text-ink-secondary">{s.code}</p>}
                   <p className="flex items-center gap-2 break-words text-sm text-ink-secondary"><MapPin className="size-4 shrink-0" aria-hidden />{s.address}</p>
                   <p className="text-xs text-ink-muted">
                     {s.latitude.toFixed(5)}, {s.longitude.toFixed(5)} · {PROVIDER_LABEL[s.providerType]} · {s.owner.name} ({s.owner.email})

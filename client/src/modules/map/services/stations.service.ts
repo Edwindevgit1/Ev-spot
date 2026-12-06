@@ -8,6 +8,7 @@ import type { Connector, MapBounds, Station } from "../types/map.types";
 interface StationDto {
   id?: string;
   _id?: string;
+  code?: string;
   name: string;
   latitude: number;
   longitude: number;
@@ -27,6 +28,7 @@ export async function fetchStations(bounds: MapBounds, signal?: AbortSignal): Pr
   const res = await api.get<ApiEnvelope<StationDto[]>>(API_ROUTES.MAP.STATIONS, { params: { bbox }, signal });
   return (res.data.data ?? []).filter(isValid).map((s) => ({
     id: String(s.id ?? s._id),
+    code: s.code,
     name: s.name,
     position: [s.latitude, s.longitude],
     // An unknown status is shown as offline: the safe thing to tell a driver.

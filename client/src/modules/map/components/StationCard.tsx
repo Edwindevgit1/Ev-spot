@@ -17,7 +17,7 @@ export function StationCard({ station, directionsUrl, onClose }: Props) {
     <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-label={`Charging station ${station.name}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow">Charging station</p>
+          <p className="eyebrow">Charging station{station.code ? ` · ${station.code}` : ""}</p>
           <h2 className="truncate text-lg font-semibold">{station.name}</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="Close station" className="focus-ring grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-hover">

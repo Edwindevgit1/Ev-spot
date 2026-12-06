@@ -143,7 +143,7 @@ export default function StationReviewDetail() {
       {backLink}
       <div className="flex flex-wrap items-start justify-between gap-6">
         <PageHeading
-          eyebrow="Station review"
+          eyebrow={station.code ? `Station review · ${station.code}` : "Station review"}
           title={station.name}
           description={`Submitted ${formatDate(station.createdAt)} by ${station.owner.name}.`}
           className="min-w-0 flex-1"

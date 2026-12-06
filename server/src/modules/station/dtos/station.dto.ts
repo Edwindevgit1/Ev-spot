@@ -19,6 +19,7 @@ export interface IReviewStationRequestDTO {
 
 export interface IStationResponseDTO {
   id: string;
+  code?: string;
   name: string;
   address: string;
   latitude: number;
@@ -60,6 +61,7 @@ export interface IOwnerDetailResponseDTO {
 /** A station as a driver's map shows it. */
 export interface IPublicStationDTO {
   id: string;
+  code?: string;
   name: string;
   address: string;
   latitude: number;
