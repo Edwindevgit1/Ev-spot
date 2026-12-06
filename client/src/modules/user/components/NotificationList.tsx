@@ -33,14 +33,12 @@ export function NotificationList({ limit }: { limit?: number }) {
             className={cn("focus-ring flex w-full gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface-hover", !n.read && "bg-accent-tint")}
           >
             <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read ? "bg-transparent" : "bg-primary")} aria-hidden />
-            <span className="min-w-0">
-              <span className="flex items-baseline justify-between gap-2">
-                <span className={cn("truncate text-sm", n.read ? "font-medium" : "font-semibold")}>{n.title}</span>
-                <span className="shrink-0 text-xs text-ink-muted">{timeAgo(n.createdAt)}</span>
-              </span>
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate text-sm", n.read ? "font-medium" : "font-semibold")}>{n.title}</span>
               <span className="block text-sm text-ink-secondary">{n.body}</span>
               {!n.read && <span className="sr-only">Unread</span>}
             </span>
+            <span className="shrink-0 self-start pt-0.5 text-xs text-ink-muted">{timeAgo(n.createdAt)}</span>
           </button>
         </li>
       ))}
