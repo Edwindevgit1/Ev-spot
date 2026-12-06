@@ -45,19 +45,24 @@ export default function StationReviews() {
   const [blockReason, setBlockReason] = useState("");
   const [query, setQuery] = useState("");
 
+  const term = query.trim().toLowerCase();
+  // A search looks through every status, so a match is found even on another tab.
+  const searching = term.length > 0;
+  const listFilter: Filter = searching ? "all" : filter;
+
   useEffect(() => {
     let cancelled = false;
     setStations(null);
     setLoadError(null);
-    getStationsForReview(filter === "all" ? undefined : filter)
+    getStationsForReview(listFilter === "all" ? undefined : listFilter)
       .then((s) => !cancelled && setStations(s))
       .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
     return () => {
       cancelled = true;
     };
-  }, [filter]);
+    // Only switching between "searching" and browsing reloads; typing narrows the list already loaded.
+  }, [listFilter]);
 
-  const term = query.trim().toLowerCase();
   const shown = term
     ? stations?.filter((s) =>
         [s.code, s.name, s.address, s.owner.name, s.owner.email].some((field) => field?.toLowerCase().includes(term)),
@@ -72,7 +77,7 @@ export default function StationReviews() {
       setStations((list) =>
         list
           ?.map((s) => (s.id === updated.id ? updated : s))
-          .filter((s) => filter === "all" || s.reviewStatus === filter) ?? null,
+          .filter((s) => listFilter === "all" || s.reviewStatus === listFilter) ?? null,
       );
       notify.success(decision === "approved" ? "Station approved." : "Owner notified.");
       setNoting(null);

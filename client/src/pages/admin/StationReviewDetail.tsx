@@ -208,7 +208,11 @@ export default function StationReviewDetail() {
 
       <div className="flex flex-wrap items-center gap-3">
         <ReviewStatusBadge status={station.reviewStatus} />
-        <StatusBadge status={station.status} />
+        {station.owner.blocked ? (
+          <span className="inline-flex items-center rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">Temporarily unavailable</span>
+        ) : (
+          <StatusBadge status={station.status} />
+        )}
         {station.blocked && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">Blocked · hidden from drivers</span>
         )}

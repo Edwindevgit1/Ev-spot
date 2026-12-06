@@ -20,5 +20,8 @@ const notificationSchema = new Schema<INotification>(
   { timestamps: { createdAt: true, updatedAt: false }, collection: "user_notifications" },
 );
 notificationSchema.index({ userId: 1, createdAt: -1 });
+/** Notifications are removed 24 hours after they are created, whether read or not. MongoDB sweeps them about once a minute. */
+export const NOTIFICATION_TTL_SECONDS = 24 * 60 * 60;
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: NOTIFICATION_TTL_SECONDS });
 
 export const Notification = mongoose.model<INotification>("Notification", notificationSchema);

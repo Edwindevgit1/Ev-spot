@@ -64,7 +64,7 @@ export interface ReviewEntry {
 }
 
 export interface StationForReview extends OwnerStation {
-  owner: { name: string; email: string; phone?: string };
+  owner: { name: string; email: string; phone?: string; blocked: boolean };
   /** Every decision so far, newest first. */
   reviewHistory: ReviewEntry[];
   blocked: boolean;

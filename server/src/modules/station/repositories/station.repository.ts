@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { formatStationCode, Station, StationCounter, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
+import { User } from "../../auth/models/user/user.model.js";
 import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {
@@ -15,15 +16,19 @@ export class StationRepository implements IStationRepository {
 
   async findForReviewById(stationId: string): Promise<(IStation & { ownerId: unknown }) | null> {
     if (!mongoose.isValidObjectId(stationId)) return null;
-    return (await Station.findById(stationId).populate("ownerId", "name email phone")) as unknown as (IStation & { ownerId: unknown }) | null;
+    return (await Station.findById(stationId).populate("ownerId", "name email phone blocked")) as unknown as (IStation & { ownerId: unknown }) | null;
   }
 
-  /** Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line. */
+  /**
+   * Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line.
+   * Stations of a blocked owner are left out while the owner is blocked; unblocking brings them back.
+   */
   async findApprovedInBox(box: { west: number; south: number; east: number; north: number }, limit: number): Promise<IStation[]> {
     const lng = box.west <= box.east
       ? { longitude: { $gte: box.west, $lte: box.east } }
       : { $or: [{ longitude: { $gte: box.west } }, { longitude: { $lte: box.east } }] };
-    return await Station.find({ reviewStatus: "approved", blocked: { $ne: true }, latitude: { $gte: box.south, $lte: box.north }, ...lng })
+    const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });
+    return await Station.find({ reviewStatus: "approved", blocked: { $ne: true }, ownerId: { $nin: blockedOwners }, latitude: { $gte: box.south, $lte: box.north }, ...lng })
       .sort({ createdAt: -1 })
       .limit(limit);
   }
@@ -36,7 +41,7 @@ export class StationRepository implements IStationRepository {
         : status
           ? { reviewStatus: status }
           : {};
-    return (await Station.find(filter).sort({ createdAt: 1 }).populate("ownerId", "name email phone")) as unknown as (IStation & { ownerId: unknown })[];
+    return (await Station.find(filter).sort({ createdAt: 1 }).populate("ownerId", "name email phone blocked")) as unknown as (IStation & { ownerId: unknown })[];
   }
 
   /** Takes the next number from the counter, so two stations saved at once never get the same code. */

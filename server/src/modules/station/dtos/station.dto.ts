@@ -72,7 +72,7 @@ export interface IPublicStationDTO {
 
 /** The admin's view: the station plus who listed it. */
 export interface IAdminStationResponseDTO extends IStationResponseDTO {
-  owner: { name: string; email: string; phone?: string };
+  owner: { name: string; email: string; phone?: string; blocked: boolean };
   /** Every decision so far, newest first. */
   reviewHistory: IReviewEntryDTO[];
 }
