@@ -1,8 +1,10 @@
 # Grounded Co. — Visual Design Analysis
 
 Reference pages:
-- https://thegrounded.co.in/ (homepage)
+- https://thegrounded.co.in/ (homepage; hover effects in section 16)
 - https://thegrounded.co.in/admin/login (admin sign-in)
+- https://thegrounded.co.in/spatial-partners (registration form, see section 15)
+- https://thegrounded.co.in/checkout/d256a742-472b-43a9-8835-6aeb4d3e5650 (product checkout, see section 15)
 
 Purpose: a visual reference for EV Spot. This document describes design patterns and values. It does not reuse the site's branding, photography, copy, product names or assets.
 
@@ -108,7 +110,7 @@ Ratios computed from the observed opacities, ignoring the card's blur (so approx
 | Role | Family | Evidence |
 |---|---|---|
 | Display / wordmark / headings | **Anton** | `font-display` on every large heading, including the admin page `h1`. |
-| Body and UI | **Heebo** and **Geist** appear in the CSS. **Which renders for body text was not confirmed.** | `--font-sans` and `--font-serif` resolve to variables that load these. |
+| Body and UI | **Geist** is the sans (body and UI). **Heebo** is what the site calls `font-serif`. | CSS theme: `--font-sans: "Geist"`, `--font-serif: var(--font-heebo)`. |
 | Malayalam script | **Hind Siliguri** | Loaded for regional-language headings on the homepage. |
 | Monospace | System stack | Defined, not seen in use. |
 
@@ -367,3 +369,196 @@ EV Spot already has a foundation to build on: Geist as the sans font, a token-ba
 - **Responsive:** a fluid single column with side padding for forms, and `clamp()` for display type so it never clips.
 
 The result would feel calm and considered, with the same restraint and rhythm, while looking like EV Spot and not a copy of the reference.
+
+---
+
+## 15. Registration and checkout pages (added 2026-12-08)
+
+Method: page HTML, both CSS bundles, the rendered checkout DOM, and headless Chrome screenshots at 1440px and 500px wide. Nothing was submitted or clicked. Hover and focus styles below are read from class names, not seen on screen. Labels are the same as above.
+
+**Note on palette advice.** Sections 2 and 12 advise against copying the exact colours. `client/src/styles/theme.css` has since adopted them, so the tokens below follow the project as it is now. Whether to keep that is your call.
+
+### 15.1 Shared language **[Observed]**
+
+- **Colour:** `cream #fefae0` canvas, `forest #01472e` text and primary fill, `wool-white #f7f3ec` panel, `sage #ccd5ae` badge and accent, `muted-earth #7d5a3c` numerals and asterisks, `maroon #800000` registration headline, `deep-obsidian #1a1714` stock line.
+- **Type:** Anton (display, uppercase, tight tracking), Geist (body and UI), Heebo (checkout product heading and delivery heading, weight 300). Hind Siliguri is loaded but was not seen on these two pages. The Malayalam product name sits in a Heebo-styled heading; the glyph font that renders it was not verified.
+- **Navigation:** a 64px (`h-16`) top bar with a 1px `forest/10` bottom border, translucent cream (80–90%) with blur, a tracked uppercase back link and the wordmark. No menu. Sticky on checkout; not sticky on registration.
+- **Background:** flat cream with a fixed SVG noise layer at 4% opacity. Checkout also has five slowly drifting SVG line groups (19–31s loops).
+
+### 15.2 Spatial partner registration **[Observed]**
+
+**Layout**
+- `max-w-6xl`, two columns `0.85fr / 1.15fr`, 80px gap, stacking to one column below `lg`.
+- Left column is sticky: eyebrow, three-line headline (up to `text-8xl`, line-height 0.86), 80px hairline, intro, numbered benefits (01–03), required-field note.
+- Section padding 64px, 96px from `md`.
+
+**Form panel**
+- `wool-white`, 1px `forest/10` border, **square corners**, padding 24 / 40 / 48px.
+- Shadow `0 30px 80px -50px rgba(1,71,46,0.45)`.
+- Three fieldsets with Anton legends; 40px between sections, 32px between fields; two-column field rows.
+
+**Controls**
+
+| Control | Styling |
+|---|---|
+| Label | 11px, bold, uppercase, tracking `0.2em`, `forest/75`; asterisk in `muted-earth` |
+| Text input, select, textarea | Underline only (`border-b forest/20`), transparent, 16px text, 12px vertical padding; focus turns the underline solid forest |
+| Choice chip (checkbox or radio) | 1px `forest/15` square box, 14px text, 10×16px padding; hover `forest/40`; checked is forest fill with cream text |
+| Submit | Full width, square, forest with cream, 12px bold uppercase, tracking `0.24em`; hover `deep-obsidian`; disabled 65% opacity |
+| Error line | Centred 14px red below the button, space reserved |
+| Focus | 2px forest outline with offset on links, chips and button |
+
+### 15.3 Product checkout **[Observed]**
+
+**Layout**
+- `max-w-7xl`, two equal columns, 80px gap. Left: gallery, care/delivery tabs, trust strip. Right: eyebrow, name, price, steps, quantity, button, description, spec grid.
+- Ends with an inset forest panel: `rounded-[3.5rem]`, 16px side margin, 80px vertical padding, `shadow-2xl`, centred cream text.
+
+**Components**
+
+| Component | Styling |
+|---|---|
+| Gallery | Square, 16px radius; sage pill badge top left; 36px circular cream arrows; dots, the active one elongated; 500ms cross-fade |
+| Thumbnails | 64px, 12px radius; selected has a 2px forest ring with offset; others 50% opacity |
+| Tabs | Bordered 16px card; 12px uppercase; active has a 2px forest underline |
+| Accordion | Rows split by `forest/10` hairlines, 12px bold uppercase, small chevron |
+| Trust strip | Icon and uppercase label pairs, `forest/5` fill, 12px radius |
+| Price | Anton, `clamp(2rem, 6vw, 3.75rem)`; old price struck by a 1.5px line tilted -6°; discount pill `forest/10` |
+| Step indicator | 28px numbered circles joined by a hairline; current is solid forest, next is faded |
+| Quantity | 32px square buttons, 8px radius, `forest/20` border |
+| Primary button | Full width, forest with cream, `rounded-[2.5rem]`, tracking `0.2em`; hover swaps to sage with forest text |
+| Spec grid | Two columns; tiny bold label over a semibold value; bottom hairline, no boxes |
+
+At 500px both pages stack to one column with no clipping seen. 360–390px was not captured.
+
+### 15.4 Contrast **[Computed]**
+
+| Pair | On cream | AA body text (4.5:1) |
+|---|---|---|
+| forest | 10.28 | Pass |
+| forest/75 | 5.18 | Pass (5.03 on wool-white) |
+| forest/70 | 4.52 | Barely passes (4.41 on wool-white: fails, which affects the chips) |
+| forest/40 (inactive tab) | 2.17 | Fail |
+| forest/35 (hints, old price) | 1.94 | Fail |
+| forest/30 (placeholder, next step) | 1.75 | Fail |
+| maroon | 10.41 | Pass |
+| muted-earth | 5.87 | Pass |
+
+### 15.5 Adapting to EV Spot **[Recommendation]**
+
+| Grounded pattern | EV Spot use |
+|---|---|
+| Sticky intro beside a long form | Add station, Add charger, owner registration |
+| Fieldsets with display legends | Group station forms: Station, Chargers, Pricing, Hours |
+| Choice chips | Connector types, charger status filters, amenities |
+| Step indicator | Booking: Review, Approve, Confirmed |
+| Large display price with a quiet formula line | Estimated cost on booking review (`14 kWh × ₹18`) |
+| Hairline spec grid | Charger, vehicle and station specifications |
+| Gallery with thumbnails | Station photos |
+| Inset forest panel | At most one per page, for a key message |
+
+Guidelines:
+1. Use one shape language per screen. The two pages differ (square registration, rounded checkout). EV Spot should keep the rounded one, which matches its 10px base radius.
+2. Prefer bordered inputs over underline-only inputs in dense dashboards; they are easier to find and tap.
+3. Keep secondary text at 75% forest or stronger, and never use 30–40% for anything that must be read.
+4. Do not use maroon for headlines in EV Spot: it reads as an error next to status colours.
+5. Skip the drifting background lines on map, booking and dashboard screens. Respect `prefers-reduced-motion` anywhere motion is used.
+6. Never rely on colour alone for charger status; pair it with text or an icon.
+7. Do not reuse Grounded's wordmark, photography or copy.
+
+### 15.6 Reusable tokens
+
+Colour values and families are **[Observed]**. Token names and the grouping are **[Recommendation]**.
+
+```css
+:root {
+  /* colour */
+  --cream: #fefae0;
+  --wool: #f7f3ec;
+  --olive: #e9edc9;
+  --sage: #ccd5ae;
+  --forest: #01472e;
+  --earth: #7d5a3c;
+  --obsidian: #1a1714;
+
+  /* text and lines, as forest opacity */
+  --text-body: color-mix(in srgb, var(--forest) 75%, transparent);
+  --line: color-mix(in srgb, var(--forest) 10%, transparent);
+  --line-control: color-mix(in srgb, var(--forest) 20%, transparent);
+
+  /* type */
+  --font-display: "Anton", sans-serif; /* EV Spot currently uses Geist */
+  --font-body: "Geist", sans-serif;
+  --text-eyebrow: 0.625rem;  /* 10px, tracking .3em */
+  --text-label: 0.6875rem;   /* 11px, tracking .2em */
+  --text-button: 0.75rem;    /* 12px, tracking .2em to .24em */
+
+  /* spacing (4px base) */
+  --space-field: 2rem;
+  --space-group: 2.5rem;
+  --space-column: 5rem;
+  --nav-height: 4rem;
+
+  /* shape */
+  --radius-control: 0.625rem;
+  --radius-media: 1rem;
+  --radius-pill: 9999px;
+
+  /* depth */
+  --shadow-panel: 0 30px 80px -50px rgb(1 71 46 / 0.45);
+}
+```
+
+---
+
+## 16. Homepage hover reveals (added 2026-12-08)
+
+Sources: the homepage's JavaScript and CSS, and headless Chrome at 1440×900 with a simulated mouse. This answers parts of the "Not verified" notes in sections 7 and 10.
+
+### 16.1 "GROUNDED" letters show photos **[Observed]**
+
+- Each of the eight letters is its own hover target (pointer cursor).
+- On hover the solid cream letter fades out (0.1s) and a photograph appears **clipped inside the letter shape**. It returns to cream on leave.
+- While hovered the photo pans from `50% center` to `10% center` over 3s, ease-in-out.
+- The photos follow the wool process. By filename: G shearing, R cleaning, O carding, U rovings, N spinning, D yarn, E rovings, D yarn.
+- Technique: `background-clip: text` with a transparent text fill, layered over the solid letter.
+- Entrance: letters spring in 0.08s apart, then each flashes sage once in sequence.
+- Above the word, "A HOME" is followed by a rotating phrase (every 3.5s): handcrafted, thoughtfully designed, perfectly grounded. This is automatic, not hover.
+
+### 16.2 "REAL HOMES" spotlight **[Observed]**
+
+- Hovering the heading grows a 250px maroon circle under the pointer (0.5s, `cubic-bezier(0.33, 1, 0.68, 1)`).
+- Inside the circle the same words show in cream, aligned with the heading, so it reads like a lens.
+- The circle trails the pointer (15% of the remaining distance each frame). The system cursor is hidden.
+- The component can show a different word inside the circle; here both are "Real Homes".
+
+### 16.3 "Real Homes" tiles **[Observed]**
+
+- Hover (from the `md` breakpoint) or keyboard focus fades in a maroon overlay at 80% (0.3s), with "Tap to explore" (sage, 12px, tracked uppercase) and the name (cream, Anton) at the bottom left.
+- The photo also scales to 103% (0.7s).
+- Tiles show in pairs and advance every 4.5s, pausing on hover, press, focus, when off screen and when a dialog is open. The second tile enters 130ms after the first.
+- A faint woven line grid (2.5–4.5% opacity) sits over each photo.
+
+### 16.4 Other hover states **[Observed in classes, not hovered]**
+
+| Element | Hover |
+|---|---|
+| Sage hero button | Lifts 2px, turns maroon with cream text; its arrow moves 4px right |
+| Outline hero button | Fills cream with forest text |
+| Larger product images | Scale to 105% (0.7s) |
+| Rounded forest buttons | Turn sage with forest text |
+| Dock navigation | See section 6 |
+
+### 16.5 For EV Spot **[Recommendation]**
+
+| Effect | Use it? |
+|---|---|
+| Photos inside letters | Landing page wordmark only, for example EV SPOT with charging or road photos |
+| Spotlight lens | At most one landing heading. Not in the app; keep the normal cursor on anything clickable |
+| Tile overlay | Good for station cards: show "View station", distance and ₹/kWh |
+| Lift and arrow nudge | Good on primary calls to action |
+
+- Never hide required information behind hover. Touch screens have none, so show name, status and price by default.
+- Offer the same reveal on keyboard focus. Only the tiles do this here; the letters and spotlight respond to the mouse only.
+- Turn off panning, trailing and auto-advance under `prefers-reduced-motion`.
+- Use forest, not maroon, for overlays, so they don't read as errors beside charger status colours.
