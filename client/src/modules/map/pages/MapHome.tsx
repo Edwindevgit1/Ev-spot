@@ -93,11 +93,15 @@ export default function MapHome() {
   const goTo = useCallback((place: Place) => setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: place.position, bounds: place.bounds, zoom: place.zoom })), []);
 
   const stationNote =
-    stationsStatus === "loading" ? "Loading stations…"
-    : stationsStatus === "unavailable" ? "Charging stations could not be loaded."
-    : stationsStatus === "ready" && activeCar && onlyMatching && stations.length > 0 && shownStations.length === 0 ? `No ${activeCar.connectorType} chargers in this area.`
-    : stationsStatus === "ready" && stations.length === 0 && (viewport?.zoom ?? 0) >= EMPTY_NOTE_MIN_ZOOM ? "No charging stations in this area yet."
-    : null;
+    stationsStatus === "loading"
+      ? "Loading stations…"
+      : stationsStatus === "unavailable"
+        ? "Charging stations could not be loaded."
+        : stationsStatus === "ready" && activeCar && onlyMatching && stations.length > 0 && shownStations.length === 0
+          ? `No ${activeCar.connectorType} chargers in this area.`
+          : stationsStatus === "ready" && stations.length === 0 && (viewport?.zoom ?? 0) >= EMPTY_NOTE_MIN_ZOOM
+            ? "No charging stations in this area yet."
+            : null;
 
   return (
     <div className="relative h-dvh overflow-hidden bg-bg text-ink">
@@ -132,25 +136,26 @@ export default function MapHome() {
         <MapControls map={map} mode={mode} />
       </div>
       {isDriver && (
-      <CarChip
-        cars={cars}
-        selectedId={activeCar?.id ?? null}
-        onSelect={pickCar}
-        onlyMatching={onlyMatching}
-        onOnlyMatching={setOnlyMatching}
-        className="absolute left-3 top-[3.75rem] z-20 md:left-24 md:top-[4.5rem]"
-      />
+        <CarChip
+          cars={cars}
+          selectedId={activeCar?.id ?? null}
+          onSelect={pickCar}
+          onlyMatching={onlyMatching}
+          onOnlyMatching={setOnlyMatching}
+          className="absolute left-3 top-[3.75rem] z-20 md:left-24 md:top-[4.5rem]"
+        />
       )}
       {stationNote && (
-        <p role="status" className="absolute left-3 top-[6.5rem] z-10 md:left-24 md:top-[7.25rem] flex h-9 items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 text-xs text-ink-secondary shadow-[var(--shadow-subtle)] backdrop-blur">
+        <p
+          role="status"
+          className="absolute left-3 top-[6.5rem] z-10 md:left-24 md:top-[7.25rem] flex h-9 items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 text-xs text-ink-secondary shadow-[var(--shadow-subtle)] backdrop-blur"
+        >
           {stationsStatus === "loading" ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <ZapOff className="size-3.5" aria-hidden />}
           {stationNote}
         </p>
       )}
 
-      {bookingStation && (
-        <BookingDialog station={bookingStation} onClose={() => setBookingStation(null)} onBooked={() => setBookingStation(null)} />
-      )}
+      {bookingStation && <BookingDialog station={bookingStation} onClose={() => setBookingStation(null)} onBooked={() => setBookingStation(null)} />}
 
       <MapPanel
         geoStatus={status}

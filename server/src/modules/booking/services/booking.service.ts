@@ -78,8 +78,7 @@ export const energyFromSoc = (batteryKwh: number, socCurrent: number, socTarget:
 export const tariffOf = (station: IStation): number => station.tariffPaisePerKwh ?? DEFAULT_TARIFF_PAISE_PER_KWH;
 
 /** Whole minutes to deliver this energy at the charger's power. Undefined when the power is not stated. */
-export const chargeMinutes = (energyKwh: number, powerKw?: number): number | undefined =>
-  powerKw !== undefined && powerKw > 0 ? Math.ceil((energyKwh / powerKw) * 60) : undefined;
+export const chargeMinutes = (energyKwh: number, powerKw?: number): number | undefined => (powerKw !== undefined && powerKw > 0 ? Math.ceil((energyKwh / powerKw) * 60) : undefined);
 
 /** The levels must be 0–100 with the target above the current one. */
 const assertSoc = (soc: SocRange): void => {
@@ -202,7 +201,11 @@ export class BookingService {
         holdsSlot: true,
         issues: [],
       });
-      await this._notify(station.ownerId.toString(), BOOKING_MESSAGES.NOTIFY_NEW_TITLE, `${car.nickname} wants ${chargerId} at ${station.name} on ${istText(startsAt)}. Confirm or reject it in Bookings.`);
+      await this._notify(
+        station.ownerId.toString(),
+        BOOKING_MESSAGES.NOTIFY_NEW_TITLE,
+        `${car.nickname} wants ${chargerId} at ${station.name} on ${istText(startsAt)}. Confirm or reject it in Bookings.`,
+      );
       return booking;
     } catch (e) {
       await this._wallet.refund(userId, amountPaise, bookingId);
@@ -244,7 +247,11 @@ export class BookingService {
     });
     if (!closed) throw new AppError(BOOKING_MESSAGES.CANNOT_CANCEL, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
     if (closed.ownerId) {
-      await this._notify(closed.ownerId.toString(), BOOKING_MESSAGES.NOTIFY_CANCELLED_TITLE, `${closed.carLabel} cancelled ${closed.chargerId ?? "the slot"} at ${closed.stationName} on ${istText(closed.startsAt)}.`);
+      await this._notify(
+        closed.ownerId.toString(),
+        BOOKING_MESSAGES.NOTIFY_CANCELLED_TITLE,
+        `${closed.carLabel} cancelled ${closed.chargerId ?? "the slot"} at ${closed.stationName} on ${istText(closed.startsAt)}.`,
+      );
     }
     return closed;
   }
@@ -256,7 +263,11 @@ export class BookingService {
     const updated = await this._bookings.requestCancellation(booking._id, text);
     if (!updated) throw new AppError(BOOKING_MESSAGES.CANCEL_ALREADY_REQUESTED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
     if (updated.ownerId) {
-      await this._notify(updated.ownerId.toString(), BOOKING_MESSAGES.NOTIFY_CANCEL_REQUEST_TITLE, `${updated.carLabel} asks to cancel ${updated.chargerId ?? "the slot"} at ${updated.stationName} on ${istText(updated.startsAt)}: ${text}`);
+      await this._notify(
+        updated.ownerId.toString(),
+        BOOKING_MESSAGES.NOTIFY_CANCEL_REQUEST_TITLE,
+        `${updated.carLabel} asks to cancel ${updated.chargerId ?? "the slot"} at ${updated.stationName} on ${istText(updated.startsAt)}: ${text}`,
+      );
     }
     return updated;
   }
@@ -273,7 +284,9 @@ export class BookingService {
     const closed = await this.close(booking, {
       status: "cancelled",
       note: approved
-        ? auto ? "The station did not answer before the slot started, so the cancellation was approved." : "Cancellation approved by the station."
+        ? auto
+          ? "The station did not answer before the slot started, so the cancellation was approved."
+          : "Cancellation approved by the station."
         : "Late cancellation not approved by the station. The booking fee is not refunded.",
       from: ["confirmed"],
       refundPaise: approved ? booking.amountPaise : energyPaise,
@@ -290,7 +303,9 @@ export class BookingService {
       await this._notify(
         closed.userId.toString(),
         approved ? BOOKING_MESSAGES.NOTIFY_CANCEL_APPROVED_TITLE : BOOKING_MESSAGES.NOTIFY_CANCEL_REJECTED_TITLE,
-        approved ? `${closed.stationName} approved your cancellation. Your booking fee is back in your wallet.` : `${closed.stationName} did not approve your late cancellation${note ? `: ${note}` : "."} The booking fee is not refunded.`,
+        approved
+          ? `${closed.stationName} approved your cancellation. Your booking fee is back in your wallet.`
+          : `${closed.stationName} did not approve your late cancellation${note ? `: ${note}` : "."} The booking fee is not refunded.`,
       );
     }
     return closed;
@@ -353,7 +368,11 @@ export class BookingService {
     }
     await this.payOut(done, 0, feePaise + consumedPaise, "");
     if (done.ownerId) {
-      await this._notify(done.ownerId.toString(), BOOKING_MESSAGES.NOTIFY_PAID_TITLE, `${done.carLabel} paid ${duePaise / 100} rupees for ${done.consumedKwh ?? 0} kWh at ${done.stationName}. The session is complete.`);
+      await this._notify(
+        done.ownerId.toString(),
+        BOOKING_MESSAGES.NOTIFY_PAID_TITLE,
+        `${done.carLabel} paid ${duePaise / 100} rupees for ${done.consumedKwh ?? 0} kWh at ${done.stationName}. The session is complete.`,
+      );
     }
     return done;
   }

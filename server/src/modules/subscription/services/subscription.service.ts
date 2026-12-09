@@ -4,7 +4,17 @@ import { SUBSCRIPTION_MESSAGES as M } from "../../../shared/constants/messages.j
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import { AGREEMENT_VERSION, RENEW_WINDOW_DAYS } from "../constants/subscription.constants.js";
-import type { IAdminOwnerSubscriptionDTO, ICommissionDTO, ICurrentSubscriptionDTO, IOwnerPlansDTO, IPaymentDTO, IPlanDTO, ISubscriptionDTO, ISubscriptionSummaryDTO, ISwitchRuleDTO } from "../dtos/subscription.dto.js";
+import type {
+  IAdminOwnerSubscriptionDTO,
+  ICommissionDTO,
+  ICurrentSubscriptionDTO,
+  IOwnerPlansDTO,
+  IPaymentDTO,
+  IPlanDTO,
+  ISubscriptionDTO,
+  ISubscriptionSummaryDTO,
+  ISwitchRuleDTO,
+} from "../dtos/subscription.dto.js";
 import { toCommissionDTO, toPaymentDTO, toPlanDTO, toSubscriptionDTO } from "../mappers/subscription.mapper.js";
 import type { IOwnerSubscription, ISubscriptionPayment, ISubscriptionPlan, PlanModel, SubscriptionStatus } from "../models/subscription.model.js";
 import type { SubscriptionRepository } from "../repositories/subscription.repository.js";
@@ -77,7 +87,7 @@ export class SubscriptionService {
     const planOf = (m: PlanModel) => plans.find((p) => p.planType === m) ?? null;
     const target = pending ?? active;
     const openPayment = target ? await this._repo.openPaymentFor(target._id) : null;
-    const nextRenewal = active?.planType === "fixed" ? active.expiryDate ?? null : null;
+    const nextRenewal = active?.planType === "fixed" ? (active.expiryDate ?? null) : null;
     return {
       active: active ? toSubscriptionDTO(active) : null,
       pending: pending ? toSubscriptionDTO(pending) : null,
@@ -264,7 +274,11 @@ export class SubscriptionService {
   private async settle(payment: ISubscriptionPayment, result: PaymentOutcome): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
     const ownerId = payment.ownerId.toString();
     if (result.outcome === "failed") {
-      const failed = await this._repo.settlePayment(payment._id, { status: "failed", failureReason: result.reason, ...(result.providerPaymentId ? { providerPaymentId: result.providerPaymentId } : {}) });
+      const failed = await this._repo.settlePayment(payment._id, {
+        status: "failed",
+        failureReason: result.reason,
+        ...(result.providerPaymentId ? { providerPaymentId: result.providerPaymentId } : {}),
+      });
       return { payment: toPaymentDTO(failed ?? payment), subscription: null };
     }
 
@@ -299,7 +313,11 @@ export class SubscriptionService {
       if (!extended) throw conflict(M.NOT_PENDING);
       activated = extended;
     }
-    await this._notify(ownerId, M.NOTIFY_ACTIVE_TITLE, `Your fixed plan is paid until ${periodEnd.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}.`);
+    await this._notify(
+      ownerId,
+      M.NOTIFY_ACTIVE_TITLE,
+      `Your fixed plan is paid until ${periodEnd.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}.`,
+    );
     return { payment: toPaymentDTO(settled), subscription: toSubscriptionDTO(activated) };
   }
 

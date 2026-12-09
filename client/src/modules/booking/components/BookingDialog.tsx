@@ -165,7 +165,9 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow">Book a slot</p>
-            <h2 id="booking-title" className="truncate text-lg font-semibold">{station.name}</h2>
+            <h2 id="booking-title" className="truncate text-lg font-semibold">
+              {station.name}
+            </h2>
             {station.address && <p className="truncate text-sm text-ink-secondary">{station.address}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Close booking" className="focus-ring grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-hover">
@@ -175,35 +177,68 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
 
         {cars && cars.length === 0 && (
           <p className="text-sm text-ink-secondary">
-            Add your car first, with its charging connector and battery size. <Link to={APP_ROUTES.USER.CARS} className="font-semibold underline">Add a car</Link>
+            Add your car first, with its charging connector and battery size.{" "}
+            <Link to={APP_ROUTES.USER.CARS} className="font-semibold underline">
+              Add a car
+            </Link>
           </p>
         )}
 
         {cars && cars.length > 0 && (
           <>
             <div className="grid gap-1.5">
-              <label htmlFor="booking-car" className="text-sm font-semibold">Car</label>
+              <label htmlFor="booking-car" className="text-sm font-semibold">
+                Car
+              </label>
               <Select id="booking-car" value={carId} onChange={(e) => setCarId(e.target.value)} options={cars.map((c) => ({ value: c.id, label: `${c.nickname} · ${c.connectorType}` }))} />
             </div>
 
             <div className="grid gap-2">
               <p className="text-sm font-semibold">Charging requirements</p>
-              {car?.batteryKwh !== undefined && <p className="text-xs text-ink-muted">{car.nickname} · {car.batteryKwh} kWh battery</p>}
+              {car?.batteryKwh !== undefined && (
+                <p className="text-xs text-ink-muted">
+                  {car.nickname} · {car.batteryKwh} kWh battery
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1.5">
-                  <label htmlFor="booking-soc-current" className="text-xs text-ink-muted">Current battery level (%)</label>
-                  <Input id="booking-soc-current" inputMode="numeric" value={socCurrent} onChange={(e) => setSocCurrent(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="30" error={socError ?? undefined} />
+                  <label htmlFor="booking-soc-current" className="text-xs text-ink-muted">
+                    Current battery level (%)
+                  </label>
+                  <Input
+                    id="booking-soc-current"
+                    inputMode="numeric"
+                    value={socCurrent}
+                    onChange={(e) => setSocCurrent(e.target.value.replace(/[^0-9.]/g, ""))}
+                    placeholder="30"
+                    error={socError ?? undefined}
+                  />
                 </div>
                 <div className="grid gap-1.5">
-                  <label htmlFor="booking-soc-target" className="text-xs text-ink-muted">Desired battery level (%)</label>
-                  <Input id="booking-soc-target" inputMode="numeric" value={socTarget} onChange={(e) => setSocTarget(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="80" error={socError ?? undefined} />
+                  <label htmlFor="booking-soc-target" className="text-xs text-ink-muted">
+                    Desired battery level (%)
+                  </label>
+                  <Input
+                    id="booking-soc-target"
+                    inputMode="numeric"
+                    value={socTarget}
+                    onChange={(e) => setSocTarget(e.target.value.replace(/[^0-9.]/g, ""))}
+                    placeholder="80"
+                    error={socError ?? undefined}
+                  />
                 </div>
               </div>
-              {socError && <p role="alert" className="text-xs text-ink-secondary">{socError}</p>}
+              {socError && (
+                <p role="alert" className="text-xs text-ink-secondary">
+                  {socError}
+                </p>
+              )}
             </div>
 
             <div className="grid gap-1.5">
-              <label htmlFor="booking-charger" className="text-sm font-semibold">Charger</label>
+              <label htmlFor="booking-charger" className="text-sm font-semibold">
+                Charger
+              </label>
               {fitting.length === 0 ? (
                 <p className="text-sm text-ink-secondary">This station has no charger that fits {car?.connectorType ?? "your car"}.</p>
               ) : (
@@ -217,7 +252,9 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
             </div>
 
             <div className="grid gap-1.5">
-              <label htmlFor="booking-date" className="text-sm font-semibold">Day</label>
+              <label htmlFor="booking-date" className="text-sm font-semibold">
+                Day
+              </label>
               <Input id="booking-date" type="date" value={date} min={today} max={maxDate} onChange={(e) => e.target.value && setDate(e.target.value)} />
             </div>
 
@@ -249,30 +286,63 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
             </div>
 
             <div className="grid gap-2 rounded-2xl border border-line p-4 text-sm">
-              {quoteError && <p role="alert" className="text-ink-secondary">{quoteError}</p>}
+              {quoteError && (
+                <p role="alert" className="text-ink-secondary">
+                  {quoteError}
+                </p>
+              )}
               {!quote && !quoteError && <p className="text-ink-secondary">{socValid ? "Working out the estimate…" : "Enter your battery levels to see the estimate."}</p>}
               {quote && (
                 <>
                   <p className="eyebrow">Estimated charging cost</p>
-                  <div className="flex justify-between"><span className="text-ink-secondary">Battery</span><span>{quote.socCurrent}% → {quote.socTarget}% of {quote.batteryKwh} kWh</span></div>
-                  <div className="flex justify-between"><span className="text-ink-secondary">Estimated energy required</span><span>{quote.energyKwh} kWh</span></div>
-                  <div className="flex justify-between"><span className="text-ink-secondary">Station tariff</span><span>{formatRupees(quote.tariffPaisePerKwh)}/kWh</span></div>
-                  <div className="flex justify-between border-t border-line pt-2 font-semibold"><span>Estimated charging cost</span><span>{formatRupees(quote.estimatedCostPaise)}</span></div>
-                  <p className="text-xs text-ink-muted">Illustrative calculation before charging losses. You pay the final charging cost after charging, on the energy the station actually delivers.</p>
+                  <div className="flex justify-between">
+                    <span className="text-ink-secondary">Battery</span>
+                    <span>
+                      {quote.socCurrent}% → {quote.socTarget}% of {quote.batteryKwh} kWh
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-secondary">Estimated energy required</span>
+                    <span>{quote.energyKwh} kWh</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-secondary">Station tariff</span>
+                    <span>{formatRupees(quote.tariffPaisePerKwh)}/kWh</span>
+                  </div>
+                  <div className="flex justify-between border-t border-line pt-2 font-semibold">
+                    <span>Estimated charging cost</span>
+                    <span>{formatRupees(quote.estimatedCostPaise)}</span>
+                  </div>
+                  <p className="text-xs text-ink-muted">
+                    Illustrative calculation before charging losses. You pay the final charging cost after charging, on the energy the station actually delivers.
+                  </p>
                   {quote.estimatedMinutes !== undefined && quote.estimatedMinutes > 60 && (
-                    <p className="text-xs text-ink-secondary">At this charger that takes about {quote.estimatedMinutes} minutes, and your slot is 60 minutes. Pick a faster charger, or a lower target level, to finish in time.</p>
+                    <p className="text-xs text-ink-secondary">
+                      At this charger that takes about {quote.estimatedMinutes} minutes, and your slot is 60 minutes. Pick a faster charger, or a lower target level, to finish in time.
+                    </p>
                   )}
-                  <div className="flex justify-between border-t border-line pt-2 font-semibold"><span>Pay now: booking fee (1 hour)</span><span>{formatRupees(quote.amountPaise)}</span></div>
-                  <p className="text-xs text-ink-muted">The booking fee is refunded if you cancel free up to 3 hours before the slot, or if the station rejects the booking. After that, the station owner must approve a cancellation.</p>
+                  <div className="flex justify-between border-t border-line pt-2 font-semibold">
+                    <span>Pay now: booking fee (1 hour)</span>
+                    <span>{formatRupees(quote.amountPaise)}</span>
+                  </div>
+                  <p className="text-xs text-ink-muted">
+                    The booking fee is refunded if you cancel free up to 3 hours before the slot, or if the station rejects the booking. After that, the station owner must approve a cancellation.
+                  </p>
                 </>
               )}
               <div className="flex items-center justify-between gap-3 pt-1 text-ink-secondary">
-                <span className="inline-flex items-center gap-2"><Wallet className="size-4" aria-hidden /> Wallet</span>
+                <span className="inline-flex items-center gap-2">
+                  <Wallet className="size-4" aria-hidden /> Wallet
+                </span>
                 <span>{balancePaise === null ? "…" : formatRupees(balancePaise)}</span>
               </div>
               {quote && balancePaise !== null && !canPay && (
                 <p className="text-sm text-ink-secondary">
-                  Not enough money for this slot. <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">Add money</Link> and come back.
+                  Not enough money for this slot.{" "}
+                  <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">
+                    Add money
+                  </Link>{" "}
+                  and come back.
                 </p>
               )}
             </div>
@@ -287,7 +357,11 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
       <ConfirmDialog
         open={confirming}
         title="Request this slot?"
-        description={quote && hour !== null ? `The ${formatRupees(quote.amountPaise)} booking fee will be taken from your wallet for ${slotLabel(hour)} on ${new Date(istMs(date, hour)).toLocaleDateString("en-IN", DAY_LABEL)}. The station confirms the booking, and the fee is refunded if it is rejected. The charging cost (about ${formatRupees(quote.estimatedCostPaise)}) is charged after charging, on the energy actually delivered.` : undefined}
+        description={
+          quote && hour !== null
+            ? `The ${formatRupees(quote.amountPaise)} booking fee will be taken from your wallet for ${slotLabel(hour)} on ${new Date(istMs(date, hour)).toLocaleDateString("en-IN", DAY_LABEL)}. The station confirms the booking, and the fee is refunded if it is rejected. The charging cost (about ${formatRupees(quote.estimatedCostPaise)}) is charged after charging, on the energy actually delivered.`
+            : undefined
+        }
         confirmLabel="Pay and request"
         cancelLabel="Not now"
         busy={busy}

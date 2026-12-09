@@ -2,11 +2,11 @@
 
 Three kinds of tests, each in its own place:
 
-| Kind | What it checks | Tools | Where |
-|---|---|---|---|
-| Unit | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest | `server/src/**/*.unit.test.ts`, `client/src/**/*.test.ts(x)` |
-| Integration | The real Express app over HTTP against a real, throwaway MongoDB: routes, status codes, response shapes, database changes. | Vitest + Supertest (newer files), `fetch` (older files) | `server/src/modules/<module>/*.test.ts` |
-| End-to-end | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews. | Playwright | `e2e/tests/*.spec.ts` |
+| Kind        | What it checks                                                                                                                           | Tools                                                   | Where                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| Unit        | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest                                                  | `server/src/**/*.unit.test.ts`, `client/src/**/*.test.ts(x)` |
+| Integration | The real Express app over HTTP against a real, throwaway MongoDB: routes, status codes, response shapes, database changes.               | Vitest + Supertest (newer files), `fetch` (older files) | `server/src/modules/<module>/*.test.ts`                      |
+| End-to-end  | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews.                          | Playwright                                              | `e2e/tests/*.spec.ts`                                        |
 
 ## Before you start
 
@@ -58,3 +58,29 @@ npm run report            # open the last HTML report
   It gives you the app, `createAccount`, `signIn` (a Supertest agent that keeps cookies) and `lastEmailTo`.
 - New business logic: write the failing test first (red), make it pass with the least code (green), then tidy up (refactor).
 - A user journey across pages: a Playwright spec. Find elements the way a person does: by role and visible name.
+
+## Code quality checks
+
+Run from the repository root (`npm install` there once; it also turns on the Git hook):
+
+| Command                                                                  | What it does                                                        |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `npm run lint` / `npm run lint:fix`                                      | ESLint over client, server and e2e. `lint:fix` repairs what it can. |
+| `npm run format:check` / `npm run format`                                | Prettier: check formatting, or rewrite files to match.              |
+| `npm run typecheck`                                                      | `tsc` for client, server and e2e, no output files.                  |
+| `npm run check`                                                          | All three of the above: what CI's first job runs.                   |
+| `npm test`, `test:unit`, `test:integration`, `test:coverage`, `test:e2e` | The test suites from the sections above.                            |
+
+The same `lint`, `lint:fix`, `format`, `format:check` and `typecheck` scripts also exist inside `client/`, `server/` and `e2e/`.
+
+**Before every commit** Husky runs lint-staged on the files you staged: ESLint (fixing what it can), then Prettier. A commit with
+a remaining lint error is refused. The browser tests are never part of the hook. To skip it in an emergency: `git commit --no-verify`
+(CI will still catch the problem).
+
+**On every push and pull request** `.github/workflows/ci.yml` runs: lint + format + typecheck, unit tests (server and client),
+integration tests (against a throwaway MongoDB container), coverage reports (uploaded as an artifact), and, once those pass, the
+Playwright end-to-end tests. Nothing is deployed and no real secrets are used.
+
+Notes: ESLint uses its own TypeScript 6 (installed at the repo root) because `typescript-eslint` does not yet support the apps'
+TypeScript 7; the apps themselves are untouched. Warnings (for example React's "impure function during render" advice) do not fail
+the build; errors do.

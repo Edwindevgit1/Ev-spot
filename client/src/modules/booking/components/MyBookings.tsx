@@ -56,7 +56,9 @@ export function MyBookings() {
       notify.success("Payment received. Your charging session is complete.");
     } catch (e) {
       notify.error(parseApiError(e).message);
-      getWallet().then((w) => setBalancePaise(w.balancePaise)).catch(() => undefined);
+      getWallet()
+        .then((w) => setBalancePaise(w.balancePaise))
+        .catch(() => undefined);
     } finally {
       setPayingId(null);
     }
@@ -72,7 +74,9 @@ export function MyBookings() {
     try {
       const updated = await cancelBooking(toCancel.id, late ? reason.trim() : undefined);
       setBookings((list) => list?.map((b) => (b.id === updated.id ? updated : b)) ?? null);
-      notify.success(updated.status === "cancelled" ? "Booking cancelled. The money is back in your wallet." : "Cancellation requested. The station will decide, and you are refunded if they approve.");
+      notify.success(
+        updated.status === "cancelled" ? "Booking cancelled. The money is back in your wallet." : "Cancellation requested. The station will decide, and you are refunded if they approve.",
+      );
       setToCancel(null);
     } catch (e) {
       notify.error(parseApiError(e).message);
@@ -85,8 +89,16 @@ export function MyBookings() {
 
   return (
     <div className="grid gap-4">
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
-      {bookings && bookings.length === 0 && <Card><p className="text-sm text-ink-secondary">No bookings yet. Open a charging station on the map and choose Book a slot.</p></Card>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
+      {bookings && bookings.length === 0 && (
+        <Card>
+          <p className="text-sm text-ink-secondary">No bookings yet. Open a charging station on the map and choose Book a slot.</p>
+        </Card>
+      )}
 
       <ul className="grid gap-3">
         {bookings?.map((b) => {
@@ -100,7 +112,10 @@ export function MyBookings() {
                   <div className="min-w-0 grid gap-0.5">
                     <p className="font-mono text-xs text-ink-muted">{b.reference}</p>
                     <p className="truncate font-semibold">{b.stationName}</p>
-                    <p className="truncate text-sm text-ink-secondary">{b.carLabel}{b.chargerId && ` · ${b.chargerId}${b.chargerType ? ` (${b.chargerType})` : ""}`}</p>
+                    <p className="truncate text-sm text-ink-secondary">
+                      {b.carLabel}
+                      {b.chargerId && ` · ${b.chargerId}${b.chargerType ? ` (${b.chargerType})` : ""}`}
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs font-semibold">
                     <span className="rounded-full border border-line px-2.5 py-0.5">{BOOKING_STATUS_LABEL[b.status]}</span>
@@ -109,9 +124,20 @@ export function MyBookings() {
                 </div>
 
                 <dl className="grid gap-2 text-sm sm:grid-cols-3">
-                  <div><dt className="text-ink-muted">Charging slot</dt><dd>{istDate(b.startsAt)}, {istTime(b.startsAt)} – {istTime(b.endsAt)}</dd></div>
-                  <div><dt className="text-ink-muted">Booking fee paid</dt><dd>{formatRupees(b.amountPaise)}</dd></div>
-                  <div><dt className="text-ink-muted">Booked on</dt><dd>{istDate(b.bookedAt)}</dd></div>
+                  <div>
+                    <dt className="text-ink-muted">Charging slot</dt>
+                    <dd>
+                      {istDate(b.startsAt)}, {istTime(b.startsAt)} – {istTime(b.endsAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted">Booking fee paid</dt>
+                    <dd>{formatRupees(b.amountPaise)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted">Booked on</dt>
+                    <dd>{istDate(b.bookedAt)}</dd>
+                  </div>
                 </dl>
 
                 <p className="text-xs text-ink-muted">
@@ -124,12 +150,16 @@ export function MyBookings() {
                 {b.status === "awaiting_payment" && (
                   <div className="grid gap-2 rounded-xl border border-line bg-accent-tint p-3 text-sm">
                     <p>
-                      <span className="font-semibold">Pay {formatRupees(b.energyDuePaise ?? 0)} to complete your session.</span>{" "}
-                      {b.consumedKwh} kWh was delivered at {formatRupees(b.tariffPaisePerKwh)}/kWh.
+                      <span className="font-semibold">Pay {formatRupees(b.energyDuePaise ?? 0)} to complete your session.</span> {b.consumedKwh} kWh was delivered at{" "}
+                      {formatRupees(b.tariffPaisePerKwh)}/kWh.
                     </p>
                     {balancePaise !== null && balancePaise < (b.energyDuePaise ?? 0) && (
                       <p className="text-ink-secondary">
-                        Your wallet has {formatRupees(balancePaise)}. <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">Add money</Link> to pay.
+                        Your wallet has {formatRupees(balancePaise)}.{" "}
+                        <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">
+                          Add money
+                        </Link>{" "}
+                        to pay.
                       </p>
                     )}
                     <div>
@@ -141,11 +171,15 @@ export function MyBookings() {
                 )}
                 {b.status === "pending" && <p className="text-sm text-ink-secondary">Waiting for the station to confirm. Your booking fee is refunded if it is rejected.</p>}
                 {(b.status === "rejected" || b.status === "cancelled") && b.statusNote && (
-                  <p className="text-sm text-ink-secondary"><span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : "Cancelled:"}</span> {b.statusNote}</p>
+                  <p className="text-sm text-ink-secondary">
+                    <span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : "Cancelled:"}</span> {b.statusNote}
+                  </p>
                 )}
                 {b.cancellation && (
                   <div className="rounded-xl border border-line p-3 text-sm text-ink-secondary">
-                    <p><span className="font-semibold text-ink">Your cancellation request:</span> {b.cancellation.reason}</p>
+                    <p>
+                      <span className="font-semibold text-ink">Your cancellation request:</span> {b.cancellation.reason}
+                    </p>
                     {open && <p className="mt-1">Waiting for the station to decide. The booking fee is refunded only if they approve.</p>}
                     {b.cancellation.decision && (
                       <p className="mt-1">
@@ -161,13 +195,22 @@ export function MyBookings() {
                 {canCancel && (
                   <div className="grid gap-1">
                     <div>
-                      <Button variant="outline" size="sm" onClick={() => { setReason(""); setToCancel(b); }}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setReason("");
+                          setToCancel(b);
+                        }}
+                      >
                         {isFree(b) ? "Cancel booking" : "Request cancellation"}
                       </Button>
                     </div>
                     {b.status === "confirmed" && (
                       <p className="text-xs text-ink-muted">
-                        {isFree(b) ? `Free cancellation until ${istDateTime(b.freeCancelUntil)}. After that the station must approve.` : "This slot is within 3 hours, so the station must approve and you give a reason."}
+                        {isFree(b)
+                          ? `Free cancellation until ${istDateTime(b.freeCancelUntil)}. After that the station must approve.`
+                          : "This slot is within 3 hours, so the station must approve and you give a reason."}
                       </p>
                     )}
                   </div>
@@ -197,7 +240,9 @@ export function MyBookings() {
       >
         {late && (
           <div>
-            <label htmlFor="cancel-reason" className="mb-1 block text-sm font-semibold">Reason for the station owner (required)</label>
+            <label htmlFor="cancel-reason" className="mb-1 block text-sm font-semibold">
+              Reason for the station owner (required)
+            </label>
             <Textarea id="cancel-reason" rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
         )}

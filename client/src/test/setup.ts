@@ -1,9 +1,9 @@
 // Adds DOM matchers such as toBeInTheDocument() to expect(), and unmounts rendered components after each test.
-import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
 
 afterEach(() => {
-  cleanup()
-  sessionStorage.clear()
-})
+  cleanup();
+  sessionStorage.clear();
+});

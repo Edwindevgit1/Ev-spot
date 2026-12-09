@@ -91,7 +91,10 @@ export function AdminSidebar({ name, email, onLogout }: Props) {
 
   return (
     <>
-      <aside aria-label="Admin sidebar" className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-[color-mix(in_oklab,var(--cream)_15%,transparent)] bg-[var(--forest)] text-[var(--cream)] md:block">
+      <aside
+        aria-label="Admin sidebar"
+        className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-[color-mix(in_oklab,var(--cream)_15%,transparent)] bg-[var(--forest)] text-[var(--cream)] md:block"
+      >
         {panel}
       </aside>
 
@@ -117,7 +120,12 @@ export function AdminSidebar({ name, email, onLogout }: Props) {
               exit={{ x: "-100%" }}
               transition={{ type: "tween", duration: 0.2 }}
             >
-              <button type="button" aria-label="Close menu" onClick={() => setDrawer(false)} className={cn("absolute right-3 top-4 grid size-9 place-items-center rounded-full hover:bg-[color-mix(in_oklab,var(--cream)_15%,transparent)]", ring)}>
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setDrawer(false)}
+                className={cn("absolute right-3 top-4 grid size-9 place-items-center rounded-full hover:bg-[color-mix(in_oklab,var(--cream)_15%,transparent)]", ring)}
+              >
                 <X className="size-4" />
               </button>
               {panel}

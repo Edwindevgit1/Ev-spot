@@ -139,14 +139,24 @@ export default function OwnerSubscription() {
   return (
     <div className="grid max-w-5xl gap-8">
       <PageHeading eyebrow="Station owner" title="Subscription plans" description="Choose how you pay EV Spot: a fixed monthly fee, or a share of each paid charging session." />
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
-      {!current && !loadError && <p className="text-sm text-ink-secondary" aria-live="polite">Loading your subscription…</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
+      {!current && !loadError && (
+        <p className="text-sm text-ink-secondary" aria-live="polite">
+          Loading your subscription…
+        </p>
+      )}
 
       {current && (
         <Card className="grid gap-4" aria-label="Current plan">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-xl bg-accent-tint text-ink-secondary"><CalendarClock className="size-5" aria-hidden /></span>
+              <span className="grid size-10 place-items-center rounded-xl bg-accent-tint text-ink-secondary">
+                <CalendarClock className="size-5" aria-hidden />
+              </span>
               <div>
                 <p className="text-sm text-ink-muted">Your plan</p>
                 <p className="text-xl font-semibold">{active ? MODEL_LABEL[active.model] : "No active plan"}</p>
@@ -176,7 +186,9 @@ export default function OwnerSubscription() {
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
               You chose the {MODEL_LABEL[pending.model].toLowerCase()}, but it is not active yet.{" "}
               {pending.model === "fixed" ? "It starts when your payment is verified." : "It starts when you accept the terms."}
-              <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => open(pending.model)}>Continue</Button>
+              <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => open(pending.model)}>
+                Continue
+              </Button>
             </p>
           )}
 
@@ -211,7 +223,18 @@ export default function OwnerSubscription() {
 
                 {plan ? (
                   <>
-                    <p className="text-3xl font-semibold">{model === "fixed" ? <>{formatRupees(plan.monthlyAmountPaise ?? 0)}<span className="text-base font-normal text-ink-muted"> / month</span></> : <>{plan.commissionPercent}%<span className="text-base font-normal text-ink-muted"> of each paid session</span></>}</p>
+                    <p className="text-3xl font-semibold">
+                      {model === "fixed" ? (
+                        <>
+                          {formatRupees(plan.monthlyAmountPaise ?? 0)}
+                          <span className="text-base font-normal text-ink-muted"> / month</span>
+                        </>
+                      ) : (
+                        <>
+                          {plan.commissionPercent}%<span className="text-base font-normal text-ink-muted"> of each paid session</span>
+                        </>
+                      )}
+                    </p>
                     <p className="text-sm text-ink-secondary">
                       {model === "fixed"
                         ? "Pay one monthly amount. There are no commissions on the charging payments you receive."
@@ -219,7 +242,10 @@ export default function OwnerSubscription() {
                     </p>
                     <ul className="grid gap-2 text-sm text-ink-secondary">
                       {plan.terms.slice(0, 4).map((t) => (
-                        <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-[var(--status-available)]" aria-hidden />{t}</li>
+                        <li key={t} className="flex items-start gap-2">
+                          <Check className="mt-0.5 size-4 shrink-0 text-[var(--status-available)]" aria-hidden />
+                          {t}
+                        </li>
                       ))}
                     </ul>
                   </>
@@ -228,11 +254,7 @@ export default function OwnerSubscription() {
                 )}
 
                 <div className="mt-auto grid gap-2 pt-2">
-                  <Button
-                    variant={model === "fixed" ? "primary" : "outline"}
-                    disabled={!plan || !rule.allowed || busy}
-                    onClick={() => open(model)}
-                  >
+                  <Button variant={model === "fixed" ? "primary" : "outline"} disabled={!plan || !rule.allowed || busy} onClick={() => open(model)}>
                     {isCurrent ? "Current plan" : model === "fixed" ? "Subscribe" : "Select Plan"}
                   </Button>
                   {plan && !rule.allowed && !isCurrent && rule.reason && <p className="text-xs text-ink-muted">{rule.reason}</p>}
@@ -245,13 +267,21 @@ export default function OwnerSubscription() {
 
       <Card className="grid gap-4">
         <div role="tablist" aria-label="History" className="flex flex-wrap gap-2">
-          {([["payments", "Subscription payments"], ["commissions", "Commission deductions"]] as const).map(([value, label]) => (
+          {(
+            [
+              ["payments", "Subscription payments"],
+              ["commissions", "Commission deductions"],
+            ] as const
+          ).map(([value, label]) => (
             <button
               key={value}
               role="tab"
               aria-selected={tab === value}
               onClick={() => setTab(value)}
-              className={cn("h-9 rounded-full px-4 text-sm font-semibold transition-colors", tab === value ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink")}
+              className={cn(
+                "h-9 rounded-full px-4 text-sm font-semibold transition-colors",
+                tab === value ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink",
+              )}
             >
               {label}
             </button>
@@ -266,14 +296,25 @@ export default function OwnerSubscription() {
               {payments?.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
                   <div>
-                    <p className="font-semibold">{formatRupees(p.amountPaise)} · {p.kind === "renewal" ? "Renewal" : "New subscription"}</p>
+                    <p className="font-semibold">
+                      {formatRupees(p.amountPaise)} · {p.kind === "renewal" ? "Renewal" : "New subscription"}
+                    </p>
                     <p className="text-xs text-ink-muted">
                       {formatDateTime(p.paidAt ?? p.createdAt)}
                       {p.status === "paid" && p.periodEnd ? ` · covers until ${formatDate(p.periodEnd)}` : ""}
                       {p.failureReason ? ` · ${p.failureReason}` : ""}
                     </p>
                   </div>
-                  <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", p.status === "paid" ? "bg-[var(--status-available-bg)] text-[var(--status-available)]" : p.status === "failed" ? "bg-[var(--status-offline-bg)] text-[var(--status-offline)]" : "bg-[var(--status-busy-bg)] text-[var(--status-busy)]")}>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                      p.status === "paid"
+                        ? "bg-[var(--status-available-bg)] text-[var(--status-available)]"
+                        : p.status === "failed"
+                          ? "bg-[var(--status-offline-bg)] text-[var(--status-offline)]"
+                          : "bg-[var(--status-busy-bg)] text-[var(--status-busy)]",
+                    )}
+                  >
                     {p.status === "paid" ? "Paid" : p.status === "failed" ? "Failed" : "Awaiting payment"}
                   </span>
                 </li>
@@ -292,12 +333,16 @@ export default function OwnerSubscription() {
               </dl>
             )}
             {!commissions && !loadError && <p className="text-sm text-ink-secondary">Loading…</p>}
-            {commissions?.length === 0 && <p className="text-sm text-ink-secondary">No commission has been deducted yet. It appears here for each completed, paid session while you are on the commission plan.</p>}
+            {commissions?.length === 0 && (
+              <p className="text-sm text-ink-secondary">No commission has been deducted yet. It appears here for each completed, paid session while you are on the commission plan.</p>
+            )}
             <ul className="grid gap-2">
               {commissions?.map((c) => (
                 <li key={c.id} className="grid gap-1 rounded-xl border border-line p-3 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
                   <div>
-                    <p className="font-semibold">BKG-{c.bookingId.slice(-8).toUpperCase()} · {formatRupees(c.grossPaise)} paid</p>
+                    <p className="font-semibold">
+                      BKG-{c.bookingId.slice(-8).toUpperCase()} · {formatRupees(c.grossPaise)} paid
+                    </p>
                     <p className="text-xs text-ink-muted">
                       {formatDateTime(c.createdAt)} · {c.commissionPercent}% commission
                       {c.refundedPaise > 0 ? ` · ${formatRupees(c.refundedPaise)} refunded to the driver` : ""}
@@ -334,7 +379,10 @@ export default function OwnerSubscription() {
         {confirmPlan && (
           <ul className="grid gap-1.5 text-xs text-ink-secondary">
             {confirmPlan.terms.map((t) => (
-              <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />{t}</li>
+              <li key={t} className="flex items-start gap-2">
+                <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                {t}
+              </li>
             ))}
           </ul>
         )}
@@ -360,7 +408,9 @@ export default function OwnerSubscription() {
         {current?.testPaymentsEnabled ? (
           <>
             <p className="text-xs text-ink-muted">Test mode: no money moves. The payment is signed and verified by the server exactly like a real one.</p>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => pay("failure")}>Simulate a failed payment</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => pay("failure")}>
+              Simulate a failed payment
+            </Button>
           </>
         ) : (
           <p className="text-xs text-ink-muted">Online checkout is not connected yet, so this payment cannot be completed here.</p>

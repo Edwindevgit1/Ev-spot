@@ -66,7 +66,10 @@ export class BookingRepository {
 
   /** Bookings at these stations, newest first, with the customer filled in. */
   async listForStations(stationIds: Types.ObjectId[]): Promise<IBooking[]> {
-    return await Booking.find({ stationId: { $in: stationIds } }).sort({ createdAt: -1 }).limit(500).populate("userId", CUSTOMER_FIELDS);
+    return await Booking.find({ stationId: { $in: stationIds } })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .populate("userId", CUSTOMER_FIELDS);
   }
 
   async findForStations(bookingId: string, stationIds: Types.ObjectId[]): Promise<IBooking | null> {

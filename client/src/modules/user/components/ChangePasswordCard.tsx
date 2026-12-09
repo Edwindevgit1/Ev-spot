@@ -56,19 +56,29 @@ export function ChangePasswordCard() {
       if (parsedError.code === "CURRENT_PASSWORD_WRONG") {
         setFieldErrors({ current: parsedError.message });
         setWrongCurrent(true);
-      }
-      else setError(parsedError.errors ? Object.values(parsedError.errors)[0] ?? parsedError.message : parsedError.message);
+      } else setError(parsedError.errors ? (Object.values(parsedError.errors)[0] ?? parsedError.message) : parsedError.message);
     } finally {
       setBusy(false);
     }
   };
 
   // Forgot the current password: the emailed-code flow replaces this form until it is done or cancelled.
-  if (forgot) return <SetPasswordCard mode="forgot" onCancel={() => { setForgot(false); close(); }} />;
+  if (forgot)
+    return (
+      <SetPasswordCard
+        mode="forgot"
+        onCancel={() => {
+          setForgot(false);
+          close();
+        }}
+      />
+    );
 
   const field = (id: string, label: string, value: string, set: (v: string) => void, key: string, auto: string, placeholder?: string) => (
     <FormItem>
-      <FormLabel htmlFor={id} required>{label}</FormLabel>
+      <FormLabel htmlFor={id} required>
+        {label}
+      </FormLabel>
       <FormControl>
         <Input
           id={id}
@@ -117,7 +127,17 @@ export function ChangePasswordCard() {
               <span>{error}</span>
             </div>
           )}
-          {field("cur-pw", "Current password", current, (v) => { setCurrent(v); setWrongCurrent(false); }, "current", "current-password")}
+          {field(
+            "cur-pw",
+            "Current password",
+            current,
+            (v) => {
+              setCurrent(v);
+              setWrongCurrent(false);
+            },
+            "current",
+            "current-password",
+          )}
           {wrongCurrent ? (
             <div role="alert" className="grid gap-2 rounded-lg border border-offline/40 bg-offline-bg p-3 text-sm">
               <span className="flex items-center gap-2 text-offline">
@@ -135,8 +155,12 @@ export function ChangePasswordCard() {
           {field("chg-pw", "New password", password, setPassword, "password", "new-password", "At least 8 characters")}
           {field("chg-pw2", "Re-enter new password", confirmPassword, setConfirmPassword, "confirmPassword", "new-password", "Re-enter your password")}
           <div className="flex gap-2">
-            <Button type="submit" variant="primary" isLoading={busy} loadingText="Saving">Update password</Button>
-            <Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
+            <Button type="submit" variant="primary" isLoading={busy} loadingText="Saving">
+              Update password
+            </Button>
+            <Button type="button" variant="ghost" onClick={close} disabled={busy}>
+              Cancel
+            </Button>
           </div>
         </Form>
       )}

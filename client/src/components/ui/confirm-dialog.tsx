@@ -46,14 +46,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", 
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-[100] grid place-items-center p-4">
-          <motion.div
-            className="absolute inset-0 bg-black/50"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !busy && onCancel()}
-            aria-hidden
-          />
+          <motion.div className="absolute inset-0 bg-black/50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => !busy && onCancel()} aria-hidden />
           <motion.div
             ref={dialogRef}
             role="alertdialog"
@@ -65,7 +58,9 @@ export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", 
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.15 }}
           >
-            <h2 id={titleId} className="text-xl">{title}</h2>
+            <h2 id={titleId} className="text-xl">
+              {title}
+            </h2>
             {description && <p className="mt-2 text-sm text-ink-secondary">{description}</p>}
             {children && <div className="mt-4 grid gap-2">{children}</div>}
             <div className="mt-6 flex justify-end gap-3">

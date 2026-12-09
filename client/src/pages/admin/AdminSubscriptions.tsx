@@ -57,8 +57,16 @@ const FILTERS: { value: OwnerFilter; label: string }[] = [
 ];
 
 const paymentBadge = (status: SubscriptionPayment["status"]) =>
-  cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", status === "paid" ? "bg-[var(--status-available-bg)] text-[var(--status-available)]" : status === "failed" ? "bg-[var(--status-offline-bg)] text-[var(--status-offline)]" : "bg-[var(--status-busy-bg)] text-[var(--status-busy)]");
-const tabClass = (on: boolean) => cn("h-9 rounded-full px-4 text-sm font-semibold transition-colors", on ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink");
+  cn(
+    "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+    status === "paid"
+      ? "bg-[var(--status-available-bg)] text-[var(--status-available)]"
+      : status === "failed"
+        ? "bg-[var(--status-offline-bg)] text-[var(--status-offline)]"
+        : "bg-[var(--status-busy-bg)] text-[var(--status-busy)]",
+  );
+const tabClass = (on: boolean) =>
+  cn("h-9 rounded-full px-4 text-sm font-semibold transition-colors", on ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink");
 
 /** Admin: set the two plans' prices, switch them on or off, and follow who is on which plan and what it earns. */
 export default function AdminSubscriptions() {
@@ -94,26 +102,38 @@ export default function AdminSubscriptions() {
   return (
     <div className="grid gap-8">
       <PageHeading eyebrow="Admin" title="Subscriptions" description="Set what station owners pay, and follow the money from monthly plans and commissions." />
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
 
       <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label="Active" value={summary ? String(summary.counts.active) : "—"} hint={summary ? `${summary.byModel.fixed} fixed · ${summary.byModel.commission} commission` : ""} />
         <Stat label="Pending" value={summary ? String(summary.counts.pending) : "—"} hint="Chosen, not yet paid or accepted" />
         <Stat label="Expired" value={summary ? String(summary.counts.expired) : "—"} hint="Fixed months that ran out" />
         <Stat label="Fixed plan revenue" value={summary ? formatRupees(summary.fixedRevenuePaise) : "—"} hint={summary ? `${summary.fixedPaymentCount} verified payments` : ""} />
-        <Stat label="Commission earned" value={summary ? formatRupees(summary.commissionEarnedPaise) : "—"} hint={summary ? `on ${formatRupees(summary.commissionGrossPaise)} of charging, ${summary.commissionCount} sessions` : ""} />
+        <Stat
+          label="Commission earned"
+          value={summary ? formatRupees(summary.commissionEarnedPaise) : "—"}
+          hint={summary ? `on ${formatRupees(summary.commissionGrossPaise)} of charging, ${summary.commissionCount} sessions` : ""}
+        />
       </section>
 
       <section aria-label="Plans" className="grid gap-4 md:grid-cols-2">
         {!plans && !loadError && <p className="text-sm text-ink-secondary">Loading plans…</p>}
-        {plans?.map((p) => <PlanEditor key={`${p.model}-${p.version}-${p.enabled}`} plan={p} onSaved={load} />)}
+        {plans?.map((p) => (
+          <PlanEditor key={`${p.model}-${p.version}-${p.enabled}`} plan={p} onSaved={load} />
+        ))}
       </section>
 
       <Card className="grid gap-4">
         <h2 className="text-xl">Owners and their plans</h2>
         <div role="tablist" aria-label="Filter owners by subscription status" className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
-            <button key={f.value} role="tab" aria-selected={filter === f.value} onClick={() => setFilter(f.value)} className={tabClass(filter === f.value)}>{f.label}</button>
+            <button key={f.value} role="tab" aria-selected={filter === f.value} onClick={() => setFilter(f.value)} className={tabClass(filter === f.value)}>
+              {f.label}
+            </button>
           ))}
         </div>
         {!owners && !loadError && <p className="text-sm text-ink-secondary">Loading owners…</p>}
@@ -147,8 +167,15 @@ export default function AdminSubscriptions() {
 
       <Card className="grid gap-4">
         <div role="tablist" aria-label="Transaction history" className="flex flex-wrap gap-2">
-          {([["payments", "Subscription payments"], ["commissions", "Commission transactions"]] as const).map(([value, label]) => (
-            <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={tabClass(tab === value)}>{label}</button>
+          {(
+            [
+              ["payments", "Subscription payments"],
+              ["commissions", "Commission transactions"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={tabClass(tab === value)}>
+              {label}
+            </button>
           ))}
         </div>
         {tab === "payments" && (
@@ -158,8 +185,13 @@ export default function AdminSubscriptions() {
               {payments?.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
                   <div>
-                    <p className="font-semibold">{p.ownerName ?? "Owner"} · {formatRupees(p.amountPaise)} · {p.kind === "renewal" ? "Renewal" : "New"}</p>
-                    <p className="text-xs text-ink-muted">{formatDateTime(p.paidAt ?? p.createdAt)} · {p.providerOrderId}{p.failureReason ? ` · ${p.failureReason}` : ""}</p>
+                    <p className="font-semibold">
+                      {p.ownerName ?? "Owner"} · {formatRupees(p.amountPaise)} · {p.kind === "renewal" ? "Renewal" : "New"}
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      {formatDateTime(p.paidAt ?? p.createdAt)} · {p.providerOrderId}
+                      {p.failureReason ? ` · ${p.failureReason}` : ""}
+                    </p>
                   </div>
                   <span className={paymentBadge(p.status)}>{p.status === "paid" ? "Paid" : p.status === "failed" ? "Failed" : "Awaiting payment"}</span>
                 </li>
@@ -169,12 +201,16 @@ export default function AdminSubscriptions() {
         )}
         {tab === "commissions" && (
           <>
-            {commissions?.length === 0 && <p className="text-sm text-ink-secondary">No commission has been earned yet. It is recorded when a driver pays for a completed session at a commission-plan owner's station.</p>}
+            {commissions?.length === 0 && (
+              <p className="text-sm text-ink-secondary">No commission has been earned yet. It is recorded when a driver pays for a completed session at a commission-plan owner's station.</p>
+            )}
             <ul className="grid gap-2">
               {commissions?.map((c) => (
                 <li key={c.id} className="grid gap-1 rounded-xl border border-line p-3 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
                   <div>
-                    <p className="font-semibold">{c.ownerName ?? "Owner"} · BKG-{c.bookingId.slice(-8).toUpperCase()}</p>
+                    <p className="font-semibold">
+                      {c.ownerName ?? "Owner"} · BKG-{c.bookingId.slice(-8).toUpperCase()}
+                    </p>
                     <p className="text-xs text-ink-muted">
                       {formatDateTime(c.createdAt)} · {formatRupees(c.grossPaise)} paid × {c.commissionPercent}%
                       {c.refundedPaise > 0 ? ` · ${formatRupees(c.refundedPaise)} refunded (${c.status === "reversed" ? "reversed" : "adjusted"})` : ""}
@@ -265,14 +301,41 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => Promise<void
         {isFixed ? "Owners pay this amount each month and pay no commission on charging payments." : "Owners pay no monthly fee. The platform keeps this percentage of each paid charging transaction."}
       </p>
 
-      <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
-        <label htmlFor={id} className="text-sm font-semibold">{isFixed ? "Monthly amount (₹)" : "Commission (%)"}</label>
+      <form
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+        noValidate
+      >
+        <label htmlFor={id} className="text-sm font-semibold">
+          {isFixed ? "Monthly amount (₹)" : "Commission (%)"}
+        </label>
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-[10rem] flex-1">
-            <Input id={id} inputMode="decimal" value={text} error={!!error} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} onChange={(e) => { setText(e.target.value.replace(/[^\d.]/g, "")); setError(null); }} placeholder={isFixed ? "e.g. 999" : "e.g. 10"} />
-            {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[var(--status-offline)]">{error}</p>}
+            <Input
+              id={id}
+              inputMode="decimal"
+              value={text}
+              error={!!error}
+              aria-invalid={!!error}
+              aria-describedby={error ? `${id}-error` : undefined}
+              onChange={(e) => {
+                setText(e.target.value.replace(/[^\d.]/g, ""));
+                setError(null);
+              }}
+              placeholder={isFixed ? "e.g. 999" : "e.g. 10"}
+            />
+            {error && (
+              <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[var(--status-offline)]">
+                {error}
+              </p>
+            )}
           </div>
-          <Button type="submit" isLoading={saving} disabled={saving || unchanged}>Save price</Button>
+          <Button type="submit" isLoading={saving} disabled={saving || unchanged}>
+            Save price
+          </Button>
         </div>
       </form>
 
@@ -282,7 +345,13 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => Promise<void
           disabled={toggling || (!plan.enabled && unpriced)}
           onChange={toggle}
           label={plan.enabled ? "Available to owners" : "Disabled"}
-          description={unpriced && !plan.enabled ? "Save a price first to enable this plan." : plan.enabled ? "Turn off to stop new owners from choosing it. Owners already on it keep it." : "Turn on to let owners choose it."}
+          description={
+            unpriced && !plan.enabled
+              ? "Save a price first to enable this plan."
+              : plan.enabled
+                ? "Turn off to stop new owners from choosing it. Owners already on it keep it."
+                : "Turn on to let owners choose it."
+          }
         />
       </div>
     </Card>

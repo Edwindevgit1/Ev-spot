@@ -32,7 +32,13 @@ const userSchema = new Schema<IUser>(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, maxlength: 16 },
     // Google-only accounts have no password. Everything else still needs one.
-    passwordHash: { type: String, select: false, required: function (this: IUser) { return !this.googleId; } },
+    passwordHash: {
+      type: String,
+      select: false,
+      required: function (this: IUser) {
+        return !this.googleId;
+      },
+    },
     googleId: { type: String, unique: true, sparse: true },
     role: { type: String, enum: ROLES, required: true, default: "user" },
     ownerStatus: { type: String, enum: ["pending", "approved", "rejected"] },

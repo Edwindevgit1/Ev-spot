@@ -27,7 +27,10 @@ async function driverBooking(page: Page) {
 /** The owner's detail page for that booking. */
 async function ownerBookingDetail(page: Page) {
   await page.goto("/owner/bookings");
-  await page.getByRole("link", { name: /View details of booking/ }).first().click();
+  await page
+    .getByRole("link", { name: /View details of booking/ })
+    .first()
+    .click();
   await expect(page.getByText("Next step")).toBeVisible();
 }
 

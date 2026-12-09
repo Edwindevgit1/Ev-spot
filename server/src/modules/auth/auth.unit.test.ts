@@ -11,8 +11,7 @@ import { OTP_LENGTH, OtpService } from "./services/otp/otp.service.js";
 import { changePasswordSchema, loginSchema, registerSchema, resetPasswordSchema, verifyEmailSchema } from "./validations/auth.validations.js";
 
 /** The message Zod gives for one field, or undefined when that field is valid. */
-const fieldError = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, field: string) =>
-  result.error?.issues.find((i) => i.path[1] === field)?.message;
+const fieldError = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, field: string) => result.error?.issues.find((i) => i.path[1] === field)?.message;
 
 describe("registerSchema: sign-up input", () => {
   const valid = { name: "Asha Driver", email: "asha@example.test", password: "correct horse 9" };
@@ -78,7 +77,13 @@ describe("other auth schemas", () => {
     expect(loginSchema.safeParse({ body: { email: "a@b.test", password: "x".repeat(1025) } }).success).toBe(false);
   });
 
-  it.each([["123456", true], [" 012345 ", true], ["12345", false], ["1234567", false], ["12345a", false]])("verification code %j valid: %s", (code, ok) => {
+  it.each([
+    ["123456", true],
+    [" 012345 ", true],
+    ["12345", false],
+    ["1234567", false],
+    ["12345a", false],
+  ])("verification code %j valid: %s", (code, ok) => {
     expect(verifyEmailSchema.safeParse({ body: { email: "a@b.test", code } }).success).toBe(ok);
   });
 

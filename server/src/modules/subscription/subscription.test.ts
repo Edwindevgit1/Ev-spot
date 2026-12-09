@@ -37,12 +37,14 @@ afterAll(async () => {
 });
 
 const tokens = new TokenService(jwtConfig);
-const as = (id: string, role: "user" | "owner" | "admin") => (path: string, method = "GET", body?: unknown) =>
-  fetch(base + path, {
-    method,
-    headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
-    body: body ? JSON.stringify(body) : undefined,
-  }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
+const as =
+  (id: string, role: "user" | "owner" | "admin") =>
+  (path: string, method = "GET", body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
 
 let admin: any, owner: any, owner2: any, pendingOwner: any, driver: any;
 let A: ReturnType<typeof as>, O: ReturnType<typeof as>, O2: ReturnType<typeof as>, D: ReturnType<typeof as>;
@@ -104,7 +106,13 @@ describe("subscriptions", () => {
   it("starts with both plans disabled and unpriced, so owners see none", async () => {
     const admin1 = await A("/admin/subscriptions/plans");
     assert.equal(admin1.status, 200);
-    assert.deepEqual(admin1.json.data.plans.map((p: any) => [p.model, p.enabled, p.monthlyAmountPaise, p.commissionPercent]), [["commission", false, null, null], ["fixed", false, null, null]]);
+    assert.deepEqual(
+      admin1.json.data.plans.map((p: any) => [p.model, p.enabled, p.monthlyAmountPaise, p.commissionPercent]),
+      [
+        ["commission", false, null, null],
+        ["fixed", false, null, null],
+      ],
+    );
     const owners = await O("/owner/subscription/plans");
     assert.deepEqual(owners.json.data.plans, []);
     assert.equal((await O("/owner/subscription/select", "POST", { model: "fixed" })).status, 400);
@@ -173,7 +181,10 @@ describe("subscriptions", () => {
 
     // retry and succeed
     const retry = await O("/owner/subscription/fixed/pay", "POST", { subscriptionId: subId });
-    const ok = await O(`/owner/subscription/payments/${retry.json.data.payment.id}/verify`, "POST", { providerPaymentId: "pay_real_1", signature: sign(retry.json.data.payment.providerOrderId, "pay_real_1") });
+    const ok = await O(`/owner/subscription/payments/${retry.json.data.payment.id}/verify`, "POST", {
+      providerPaymentId: "pay_real_1",
+      signature: sign(retry.json.data.payment.providerOrderId, "pay_real_1"),
+    });
     assert.equal(ok.status, 200, JSON.stringify(ok.json));
     assert.equal(ok.json.data.subscription.status, "active");
     assert.equal(ok.json.data.payment.status, "paid");
@@ -188,7 +199,10 @@ describe("subscriptions", () => {
     assert.ok(days >= 28 && days <= 31);
 
     // the same verification again, or the webhook after it, changes nothing
-    const again = await O(`/owner/subscription/payments/${retry.json.data.payment.id}/verify`, "POST", { providerPaymentId: "pay_real_1", signature: sign(retry.json.data.payment.providerOrderId, "pay_real_1") });
+    const again = await O(`/owner/subscription/payments/${retry.json.data.payment.id}/verify`, "POST", {
+      providerPaymentId: "pay_real_1",
+      signature: sign(retry.json.data.payment.providerOrderId, "pay_real_1"),
+    });
     assert.equal(again.status, 200);
     assert.equal(await SubscriptionPayment.countDocuments({ status: "paid" }), 1);
     assert.equal(await OwnerSubscription.countDocuments({ ownerId: owner._id, status: "active" }), 1);
@@ -199,7 +213,8 @@ describe("subscriptions", () => {
     assert.equal(sub, null);
     const { paymentId, orderId } = await subscribeFixed(O2);
     const body = JSON.stringify({ event: "payment.captured", orderId, paymentId: "pay_hook_1" });
-    const post = (sig: string | undefined, b = body) => fetch(base + "/webhooks/payments", { method: "POST", headers: { "content-type": "application/json", ...(sig ? { "x-signature": sig } : {}) }, body: b });
+    const post = (sig: string | undefined, b = body) =>
+      fetch(base + "/webhooks/payments", { method: "POST", headers: { "content-type": "application/json", ...(sig ? { "x-signature": sig } : {}) }, body: b });
     assert.equal((await post(undefined)).status, 401);
     assert.equal((await post("nope")).status, 401);
     assert.equal((await O2("/owner/subscription/current")).json.data.active, null);
@@ -326,9 +341,18 @@ describe("subscriptions", () => {
 
   it("commission: charging payments are split, recorded once, and the owner is credited only the net", async () => {
     const station = await Station.create({
-      code: "EVS-000777", ownerId: owner._id, name: "Hub", address: "Road", latitude: 9.9, longitude: 76.2,
+      code: "EVS-000777",
+      ownerId: owner._id,
+      name: "Hub",
+      address: "Road",
+      latitude: 9.9,
+      longitude: 76.2,
       connectors: [{ type: "CCS2", powerKw: 50 }],
-      status: "available", providerType: "station_owner", reviewStatus: "approved", blocked: false, tariffPaisePerKwh: 1000,
+      status: "available",
+      providerType: "station_owner",
+      reviewStatus: "approved",
+      blocked: false,
+      tariffPaisePerKwh: 1000,
     });
     const svcSplit = new CommissionService(new SubscriptionRepository());
     const bookingId = new mongoose.Types.ObjectId();
@@ -449,7 +473,17 @@ describe("subscriptions", () => {
   });
 
   it("the database refuses a second active subscription for one owner", async () => {
-    await assert.rejects(OwnerSubscription.create({ ownerId: owner._id, planType: "commission", status: "active", pricing: { planVersion: 1, commissionPercent: 5 }, paymentStatus: "not_required", renewalStatus: "not_applicable" }), /E11000/);
+    await assert.rejects(
+      OwnerSubscription.create({
+        ownerId: owner._id,
+        planType: "commission",
+        status: "active",
+        pricing: { planVersion: 1, commissionPercent: 5 },
+        paymentStatus: "not_required",
+        renewalStatus: "not_applicable",
+      }),
+      /E11000/,
+    );
   });
 
   it("admin views: summary, owners, histories, with revenue and commission totals", async () => {

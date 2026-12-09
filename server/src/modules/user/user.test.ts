@@ -35,8 +35,13 @@ async function signedIn(role: "user" | "owner", phone?: string) {
   const u = await User.create({ name: "Test Person", email, passwordHash: "x", role, phone, emailVerified: true });
   const id = u._id.toString();
   const token = new TokenService(jwtConfig).generateAccessToken({ userId: id, role });
-  return Object.assign((path: string, method = "GET", body?: unknown) =>
-    fetch(base + path, { method, headers: { "content-type": "application/json", cookie: `ev_${id}_access=${token}`, "x-session-role": id }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: (await r.json()) as any })), { email });
+  return Object.assign(
+    (path: string, method = "GET", body?: unknown) =>
+      fetch(base + path, { method, headers: { "content-type": "application/json", cookie: `ev_${id}_access=${token}`, "x-session-role": id }, body: body ? JSON.stringify(body) : undefined }).then(
+        async (r) => ({ status: r.status, json: (await r.json()) as any }),
+      ),
+    { email },
+  );
 }
 
 describe("user profile", () => {
@@ -92,7 +97,10 @@ describe("notifications", () => {
     await Notification.create({ userId: u!._id, title: "Second", body: "b" });
 
     const list = await call("/user/notifications");
-    assert.deepEqual(list.json.data.notifications.map((n: { title: string }) => n.title), ["Second", "First"]);
+    assert.deepEqual(
+      list.json.data.notifications.map((n: { title: string }) => n.title),
+      ["Second", "First"],
+    );
     assert.equal(list.json.data.unreadCount, 2);
 
     const id = list.json.data.notifications[0].id;

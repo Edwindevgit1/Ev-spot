@@ -11,16 +11,7 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
  * Colours come from the theme tokens, so a Card follows light, dark and forest screens.
  */
 export function Card({ tone = "default", className, ...props }: CardProps) {
-  return (
-    <div
-      className={cn(
-        "rounded-2xl border border-line p-5 shadow-[var(--shadow-subtle)] sm:p-6",
-        tone === "tint" ? "bg-accent-tint" : "bg-surface",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <div className={cn("rounded-2xl border border-line p-5 shadow-[var(--shadow-subtle)] sm:p-6", tone === "tint" ? "bg-accent-tint" : "bg-surface", className)} {...props} />;
 }
 
 /** A small icon tile for the top of a Card. */

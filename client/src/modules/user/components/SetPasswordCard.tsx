@@ -78,7 +78,7 @@ export function SetPasswordCard({ mode = "set", onCancel }: { mode?: "set" | "fo
       onCancel?.();
     } catch (err) {
       const parsedError = parseApiError(err, AUTH_MESSAGES.GENERIC);
-      setError(parsedError.errors ? Object.values(parsedError.errors)[0] ?? parsedError.message : parsedError.message);
+      setError(parsedError.errors ? (Object.values(parsedError.errors)[0] ?? parsedError.message) : parsedError.message);
     } finally {
       setBusy(false);
     }
@@ -112,7 +112,11 @@ export function SetPasswordCard({ mode = "set", onCancel }: { mode?: "set" | "fo
           <Button variant="primary" isLoading={busy} loadingText="Sending" leftIcon={!busy ? <Mail className="size-4" /> : undefined} onClick={sendCode}>
             Email me a code
           </Button>
-          {onCancel && <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>}
+          {onCancel && (
+            <Button variant="ghost" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          )}
         </div>
       ) : (
         <Form onSubmit={submit} className="space-y-3">
@@ -130,7 +134,9 @@ export function SetPasswordCard({ mode = "set", onCancel }: { mode?: "set" | "fo
             <FormMessage error={fieldErrors.code} />
           </FormItem>
           <FormItem>
-            <FormLabel htmlFor="set-pw-new" required>New password</FormLabel>
+            <FormLabel htmlFor="set-pw-new" required>
+              New password
+            </FormLabel>
             <FormControl>
               <Input
                 id="set-pw-new"
@@ -151,7 +157,9 @@ export function SetPasswordCard({ mode = "set", onCancel }: { mode?: "set" | "fo
             <FormMessage error={fieldErrors.password} />
           </FormItem>
           <FormItem>
-            <FormLabel htmlFor="set-pw-confirm" required>Re-enter new password</FormLabel>
+            <FormLabel htmlFor="set-pw-confirm" required>
+              Re-enter new password
+            </FormLabel>
             <FormControl>
               <Input
                 id="set-pw-confirm"

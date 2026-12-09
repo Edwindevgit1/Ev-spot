@@ -1,0 +1,29 @@
+name: Set up Node and install dependencies
+description: Installs Node (with the npm cache) and runs `npm ci` in each folder given. EV Spot has four separate npm packages, so each CI job names the ones it needs.
+
+inputs:
+  packages:
+    description: 'Space-separated folders to run `npm ci` in ("." is the repo root, which holds ESLint, Prettier and Husky).'
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          client/package-lock.json
+          server/package-lock.json
+          e2e/package-lock.json
+    - name: Install dependencies
+      shell: bash
+      run: |
+        for dir in ${{ inputs.packages }}; do
+          echo "::group::npm ci in $dir"
+          (cd "$dir" && npm ci)
+          echo "::endgroup::"
+        done

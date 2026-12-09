@@ -41,7 +41,10 @@ export function CarChip({ cars, selectedId, onSelect, onlyMatching, onOnlyMatchi
     return (
       <Link
         to={APP_ROUTES.USER.CARS}
-        className={cn("inline-flex h-9 items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 text-xs font-semibold shadow-[var(--shadow-subtle)] backdrop-blur hover:bg-surface-hover", className)}
+        className={cn(
+          "inline-flex h-9 items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 text-xs font-semibold shadow-[var(--shadow-subtle)] backdrop-blur hover:bg-surface-hover",
+          className,
+        )}
       >
         <Plus className="size-3.5" aria-hidden /> Add your car
       </Link>
@@ -86,12 +89,7 @@ export function CarChip({ cars, selectedId, onSelect, onlyMatching, onOnlyMatchi
           </ul>
           <label className="flex items-center justify-between gap-3 px-1 text-sm">
             Only chargers that fit this car
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--sage)]"
-              checked={onlyMatching}
-              onChange={(e) => onOnlyMatching(e.target.checked)}
-            />
+            <input type="checkbox" className="size-4 accent-[var(--sage)]" checked={onlyMatching} onChange={(e) => onOnlyMatching(e.target.checked)} />
           </label>
           <Link to={APP_ROUTES.USER.CARS} className="inline-flex items-center gap-2 rounded-xl px-1 py-1 text-sm font-semibold hover:underline" onClick={() => setOpen(false)}>
             <Settings2 className="size-4" aria-hidden /> Manage my cars

@@ -121,7 +121,16 @@ export default function VerifyEmail() {
             autoFocus
           />
 
-          <Button type="submit" variant="primary" size="md" fullWidth isLoading={busy} loadingText="Verifying" rightIcon={!busy ? <ArrowRight className="size-4" /> : undefined} disabled={code.length !== CODE_LENGTH}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            fullWidth
+            isLoading={busy}
+            loadingText="Verifying"
+            rightIcon={!busy ? <ArrowRight className="size-4" /> : undefined}
+            disabled={code.length !== CODE_LENGTH}
+          >
             {isReset ? "Verify code" : "Verify email"}
           </Button>
         </form>
@@ -147,11 +156,7 @@ export default function VerifyEmail() {
         <div className="mt-1 text-center">
           <button
             type="button"
-            onClick={() =>
-              isReset
-                ? navigate(APP_ROUTES.PUBLIC.FORGOT_PASSWORD, { replace: true, state: { email, from } })
-                : navigate(APP_ROUTES.PUBLIC.SIGNUP, { replace: true })
-            }
+            onClick={() => (isReset ? navigate(APP_ROUTES.PUBLIC.FORGOT_PASSWORD, { replace: true, state: { email, from } }) : navigate(APP_ROUTES.PUBLIC.SIGNUP, { replace: true }))}
             className="focus-ring inline-flex min-h-9 cursor-pointer items-center rounded px-2 text-sm text-ink-secondary transition-colors hover:text-ink"
           >
             Use a different email

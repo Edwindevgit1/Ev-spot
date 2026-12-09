@@ -15,7 +15,9 @@ export class OtpService implements IOtpService {
 
   generate(): string {
     // randomInt is uniform, unlike Math.random. Leading zeros are kept, so the code is always 6 characters.
-    return randomInt(0, 10 ** OTP_LENGTH).toString().padStart(OTP_LENGTH, "0");
+    return randomInt(0, 10 ** OTP_LENGTH)
+      .toString()
+      .padStart(OTP_LENGTH, "0");
   }
 
   hash(subject: string, code: string): string {

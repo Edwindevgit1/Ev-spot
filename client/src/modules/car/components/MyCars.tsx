@@ -84,13 +84,19 @@ export function MyCars() {
 
   return (
     <div className="grid gap-5">
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
 
       {cars && cars.length === 0 && editing !== "new" && (
         <Card className="grid gap-3">
           <p className="text-sm text-ink-secondary">Add your car with its charging connector. We will find the nearest chargers that work with it.</p>
           <div>
-            <Button leftIcon={<Plus className="size-4" />} onClick={() => setEditing("new")}>Add your car</Button>
+            <Button leftIcon={<Plus className="size-4" />} onClick={() => setEditing("new")}>
+              Add your car
+            </Button>
           </div>
         </Card>
       )}
@@ -108,7 +114,9 @@ export function MyCars() {
                     <p className="truncate font-semibold">{car.nickname}</p>
                     {car.registrationNumber && <p className="font-mono text-sm text-ink-secondary">{car.registrationNumber}</p>}
                     <p className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-secondary">
-                      <span className="inline-flex items-center gap-1.5"><BatteryCharging className="size-4" aria-hidden /> {car.connectorType}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <BatteryCharging className="size-4" aria-hidden /> {car.connectorType}
+                      </span>
                       {car.batteryKwh !== undefined && <span className="text-ink-muted">{car.batteryKwh} kWh battery</span>}
                     </p>
                   </div>
@@ -116,8 +124,12 @@ export function MyCars() {
                     <Button size="sm" leftIcon={<MapPin className="size-4" />} onClick={() => findChargers(car)} aria-expanded={open}>
                       {open ? "Hide chargers" : "Find chargers"}
                     </Button>
-                    <Button size="sm" variant="outline" leftIcon={<Pencil className="size-4" />} onClick={() => setEditing(car.id)}>Edit</Button>
-                    <Button size="sm" variant="ghost" leftIcon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(car)}>Remove</Button>
+                    <Button size="sm" variant="outline" leftIcon={<Pencil className="size-4" />} onClick={() => setEditing(car.id)}>
+                      Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" leftIcon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(car)}>
+                      Remove
+                    </Button>
                   </div>
                 </div>
 
@@ -125,9 +137,7 @@ export function MyCars() {
                   <div className="grid gap-3 border-t border-line pt-4" aria-live="polite">
                     {nearbyBusy && <p className="text-sm text-ink-secondary">Looking for {car.connectorType} chargers near you…</p>}
                     {nearbyError && !nearbyBusy && <p className="text-sm text-ink-secondary">{nearbyError}</p>}
-                    {nearby && nearby.length === 0 && (
-                      <p className="text-sm text-ink-secondary">No approved stations with a {car.connectorType} connector yet.</p>
-                    )}
+                    {nearby && nearby.length === 0 && <p className="text-sm text-ink-secondary">No approved stations with a {car.connectorType} connector yet.</p>}
                     {nearby && nearby.length > 0 && (
                       <ul className="grid gap-3">
                         {nearby.map((f) => {
@@ -149,7 +159,9 @@ export function MyCars() {
                       </ul>
                     )}
                     {!location.current && location.status !== "denied" && !nearbyError && !nearbyBusy && (
-                      <p className="inline-flex items-center gap-2 text-xs text-ink-muted"><LocateFixed className="size-3.5" aria-hidden /> Using your location</p>
+                      <p className="inline-flex items-center gap-2 text-xs text-ink-muted">
+                        <LocateFixed className="size-3.5" aria-hidden /> Using your location
+                      </p>
                     )}
                   </div>
                 )}
@@ -160,11 +172,15 @@ export function MyCars() {
       })}
 
       {editing === "new" ? (
-        <Card><CarForm onSaved={onSaved} onCancel={() => setEditing(null)} /></Card>
+        <Card>
+          <CarForm onSaved={onSaved} onCancel={() => setEditing(null)} />
+        </Card>
       ) : (
         (!cars || cars.length < 10) && (
           <div>
-            <Button variant="outline" leftIcon={<Plus className="size-4" />} onClick={() => setEditing("new")}>Add a car</Button>
+            <Button variant="outline" leftIcon={<Plus className="size-4" />} onClick={() => setEditing("new")}>
+              Add a car
+            </Button>
           </div>
         )
       )}

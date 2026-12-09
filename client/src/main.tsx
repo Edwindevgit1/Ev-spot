@@ -17,7 +17,7 @@ createRoot(document.getElementById("root")!).render(
         <ThemeProvider>
           <AuthInitializer>
             <App />
-          <AppToaster />
+            <AppToaster />
           </AuthInitializer>
         </ThemeProvider>
       </Provider>

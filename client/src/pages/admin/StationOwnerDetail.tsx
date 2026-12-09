@@ -39,7 +39,9 @@ export default function StationOwnerDetail() {
     return (
       <div className="grid gap-6">
         {backLink}
-        <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
       </div>
     );
   }
@@ -47,7 +49,9 @@ export default function StationOwnerDetail() {
     return (
       <div className="grid gap-6">
         {backLink}
-        <p role="status" className="text-sm text-ink-secondary">Loading owner…</p>
+        <p role="status" className="text-sm text-ink-secondary">
+          Loading owner…
+        </p>
       </div>
     );
   }
@@ -61,24 +65,38 @@ export default function StationOwnerDetail() {
 
       <div className="flex flex-wrap items-center gap-3">
         {owner.blocked && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><Ban className="size-3.5" aria-hidden /> Blocked</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+            <Ban className="size-3.5" aria-hidden /> Blocked
+          </span>
         )}
         {owner.ownerStatus === "approved" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-available-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-available)]"><BadgeCheck className="size-3.5" aria-hidden /> Approved</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-available-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-available)]">
+            <BadgeCheck className="size-3.5" aria-hidden /> Approved
+          </span>
         )}
         {owner.ownerStatus === "pending" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-busy-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-busy)]"><Clock className="size-3.5" aria-hidden /> Pending</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-busy-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-busy)]">
+            <Clock className="size-3.5" aria-hidden /> Pending
+          </span>
         )}
         {owner.ownerStatus === "rejected" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><XCircle className="size-3.5" aria-hidden /> Rejected</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+            <XCircle className="size-3.5" aria-hidden /> Rejected
+          </span>
         )}
       </div>
 
       <Card className="grid gap-3">
         <p className="text-lg font-semibold">Owner</p>
-        <p className="flex items-center gap-2 break-all text-sm text-ink-secondary"><Mail className="size-4 shrink-0" aria-hidden />{owner.email}</p>
+        <p className="flex items-center gap-2 break-all text-sm text-ink-secondary">
+          <Mail className="size-4 shrink-0" aria-hidden />
+          {owner.email}
+        </p>
         {owner.phone ? (
-          <p className="flex items-center gap-2 text-sm text-ink-secondary"><Phone className="size-4 shrink-0" aria-hidden />{owner.phone}</p>
+          <p className="flex items-center gap-2 text-sm text-ink-secondary">
+            <Phone className="size-4 shrink-0" aria-hidden />
+            {owner.phone}
+          </p>
         ) : (
           <p className="text-sm text-ink-muted">No phone number on the account.</p>
         )}
@@ -87,9 +105,7 @@ export default function StationOwnerDetail() {
       <Card className="grid gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-lg font-semibold">Stations</p>
-          <p className="text-sm font-semibold text-ink-muted">
-            {stations.length === 0 ? "No stations listed" : `${stations.length} ${stations.length === 1 ? "station" : "stations"}`}
-          </p>
+          <p className="text-sm font-semibold text-ink-muted">{stations.length === 0 ? "No stations listed" : `${stations.length} ${stations.length === 1 ? "station" : "stations"}`}</p>
         </div>
 
         {stations.length > 0 && (
@@ -108,12 +124,19 @@ export default function StationOwnerDetail() {
                         <ChevronRight className="size-4 shrink-0" aria-hidden />
                       </p>
                       {s.code && <p className="font-mono text-xs text-ink-secondary">{s.code}</p>}
-                      <p className="flex items-start gap-2 break-words text-sm text-ink-secondary"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />{s.address}</p>
-                      <p className="text-xs text-ink-muted">{PROVIDER_LABEL[s.providerType]} · listed {formatDate(s.createdAt)}</p>
+                      <p className="flex items-start gap-2 break-words text-sm text-ink-secondary">
+                        <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        {s.address}
+                      </p>
+                      <p className="text-xs text-ink-muted">
+                        {PROVIDER_LABEL[s.providerType]} · listed {formatDate(s.createdAt)}
+                      </p>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       {s.blocked && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><Ban className="size-3.5" aria-hidden /> Blocked</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+                          <Ban className="size-3.5" aria-hidden /> Blocked
+                        </span>
                       )}
                       <ReviewStatusBadge status={s.reviewStatus} />
                       <StatusBadge status={s.status} />

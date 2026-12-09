@@ -19,8 +19,6 @@ export const notify = {
    */
   sequence: (messages: string[]) => {
     pending.forEach(clearTimeout);
-    pending = messages.map((message, i) =>
-      setTimeout(() => toast.error(message, { id: "validation", duration: SEQUENCE_STEP_MS - 300 }), i * SEQUENCE_STEP_MS),
-    );
+    pending = messages.map((message, i) => setTimeout(() => toast.error(message, { id: "validation", duration: SEQUENCE_STEP_MS - 300 }), i * SEQUENCE_STEP_MS));
   },
 };

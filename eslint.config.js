@@ -1,0 +1,69 @@
+// ESLint for the whole repository (client/, server/, e2e/). One config, run from the repo root: `npm run lint`.
+//
+// Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' TypeScript 7:
+// type errors are the job of `tsc` (`npm run typecheck`), style is the job of Prettier. ESLint looks for bugs and
+// bad patterns: unused code, unsafe comparisons, broken React hook rules.
+import js from "@eslint/js";
+import prettier from "eslint-config-prettier";
+import reactHooks from "eslint-plugin-react-hooks";
+import reactRefresh from "eslint-plugin-react-refresh";
+import globals from "globals";
+import tseslint from "typescript-eslint";
+
+export default tseslint.config(
+  // Generated output and dependencies are never linted.
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/playwright-report/**", "**/test-results/**", "**/blob-report/**", "**/.vite/**", "client/public/**"] },
+
+  // Every JS/TS file: ESLint's recommended rules, then typescript-eslint's.
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    rules: {
+      // Unused variables, parameters and imports. A leading underscore marks "intentionally unused".
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_", ignoreRestSiblings: true }],
+      // Problematic patterns.
+      eqeqeq: ["error", "always", { null: "ignore" }],
+      "no-var": "error",
+      "prefer-const": "error",
+      "no-throw-literal": "error",
+      "no-implicit-coercion": ["error", { allow: ["!!"] }],
+      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description", "ts-ignore": true, "ts-nocheck": true }],
+    },
+  },
+
+  // Server: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
+  {
+    files: ["server/**/*.ts"],
+    languageOptions: { globals: globals.node },
+    rules: { "no-console": "warn" },
+  },
+  { files: ["server/src/scripts/**", "server/src/test/**", "server/src/shared/config/env.ts", "server/src/modules/notifications/services/mail/console.mailer.ts"], rules: { "no-console": "off" } },
+
+  // Client: browser + React.
+  {
+    files: ["client/**/*.{ts,tsx}"],
+    languageOptions: { globals: globals.browser },
+    plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
+    rules: {
+      // Carried over from the existing oxlint config (client/.oxlintrc.json).
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
+      // What oxlint also reported (Date.now() during render, setState inside effects). Warnings: they are advice, not breakage.
+      "react-hooks/purity": "warn",
+      "react-hooks/set-state-in-effect": "warn",
+      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+    },
+  },
+  // Config files that run in Node.
+  { files: ["client/vite.config.ts", "client/vitest.config.ts", "server/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"], languageOptions: { globals: globals.node } },
+
+  // Tests: mocks and HTTP bodies are loosely typed on purpose, and Playwright's `use` callback is not a React hook.
+  {
+    files: ["**/*.test.{ts,tsx}", "**/*.spec.ts", "e2e/**/*.ts", "**/test/**/*.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off", "react-hooks/rules-of-hooks": "off", "no-console": "off" },
+  },
+
+  // Last: turns off every ESLint rule that Prettier already decides, so the two tools never fight.
+  prettier,
+);

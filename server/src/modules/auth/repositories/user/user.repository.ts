@@ -32,5 +32,4 @@ export class UserRepository extends BaseRepository<IUser> implements IUserReposi
   async existsByEmail(email: string): Promise<boolean> {
     return (await User.exists({ email })) !== null;
   }
-
 }

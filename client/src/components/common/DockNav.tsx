@@ -169,7 +169,10 @@ function UnreadDot() {
   const { unreadCount } = useNotifications();
   if (!unreadCount) return null;
   return (
-    <span className="absolute -right-1 -top-1 z-10 grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] font-bold leading-5 text-[var(--cream)] ring-2 ring-[var(--forest)]" aria-hidden>
+    <span
+      className="absolute -right-1 -top-1 z-10 grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] font-bold leading-5 text-[var(--cream)] ring-2 ring-[var(--forest)]"
+      aria-hidden
+    >
       {unreadCount > 9 ? "9+" : unreadCount}
     </span>
   );
@@ -178,7 +181,14 @@ function UnreadDot() {
 function BellItem({ mouseX, open, onToggle }: { mouseX: MotionValue<number>; open: boolean; onToggle: () => void }) {
   const { unreadCount } = useNotifications();
   return (
-    <button type="button" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"} aria-haspopup="dialog" aria-expanded={open} onClick={onToggle} className={cn("relative rounded-full", ring)}>
+    <button
+      type="button"
+      aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cn("relative rounded-full", ring)}
+    >
       <Bubble mouseX={mouseX} active={open} label="Notifications" showTip={!open} icon={<Bell className="size-full" strokeWidth={1.75} />} />
       <UnreadDot />
     </button>
@@ -216,13 +226,7 @@ function AccountItem({ mouseX, open, onToggle }: { mouseX: MotionValue<number>; 
         active={open}
         label={label}
         showTip={!open}
-        icon={
-          user ? (
-            <span className="display text-[1.1em] font-semibold leading-none">{user.name.trim().charAt(0).toUpperCase()}</span>
-          ) : (
-            <UserRound className="size-full" strokeWidth={1.75} />
-          )
-        }
+        icon={user ? <span className="display text-[1.1em] font-semibold leading-none">{user.name.trim().charAt(0).toUpperCase()}</span> : <UserRound className="size-full" strokeWidth={1.75} />}
       />
     </button>
   );
@@ -255,14 +259,26 @@ function AccountPanel({ open, onLogout }: { open: boolean; onLogout: () => void 
                 </div>
               </div>
               <dl className="mt-3 grid gap-2 border-t border-line pt-3 text-sm text-ink-secondary">
-                <div className="flex items-center gap-2"><Mail className="size-4 shrink-0" /><dd className="break-all">{user.email}</dd></div>
-                {user.phone && <div className="flex items-center gap-2"><Phone className="size-4 shrink-0" /><dd>{user.phone}</dd></div>}
+                <div className="flex items-center gap-2">
+                  <Mail className="size-4 shrink-0" />
+                  <dd className="break-all">{user.email}</dd>
+                </div>
+                {user.phone && (
+                  <div className="flex items-center gap-2">
+                    <Phone className="size-4 shrink-0" />
+                    <dd>{user.phone}</dd>
+                  </div>
+                )}
                 {user.role === "owner" && user.ownerStatus === "pending" && (
-                  <p role="status" className="rounded-xl bg-accent-tint px-3 py-2 text-xs">Owner account pending admin review.</p>
+                  <p role="status" className="rounded-xl bg-accent-tint px-3 py-2 text-xs">
+                    Owner account pending admin review.
+                  </p>
                 )}
               </dl>
               <div className="mt-3 grid gap-1 border-t border-line pt-3">
-                <PanelLink to={APP_ROUTES.USER.PROFILE} icon={<UserRound className="size-4" />}>View full profile</PanelLink>
+                <PanelLink to={APP_ROUTES.USER.PROFILE} icon={<UserRound className="size-4" />}>
+                  View full profile
+                </PanelLink>
                 <button type="button" onClick={onLogout} className="focus-ring flex min-h-10 items-center gap-2 rounded-xl px-3 text-left text-sm font-medium hover:bg-surface-hover">
                   <LogOut className="size-4" /> Log out
                 </button>
@@ -271,8 +287,12 @@ function AccountPanel({ open, onLogout }: { open: boolean; onLogout: () => void 
           ) : (
             <div className="grid gap-1">
               <p className="px-3 pb-2 text-sm text-ink-secondary">Sign in to see your account.</p>
-              <PanelLink to={APP_ROUTES.PUBLIC.LOGIN} icon={<LogIn className="size-4" />}>Log in</PanelLink>
-              <PanelLink to={APP_ROUTES.PUBLIC.SIGNUP} icon={<UserRoundPlus className="size-4" />}>Sign up</PanelLink>
+              <PanelLink to={APP_ROUTES.PUBLIC.LOGIN} icon={<LogIn className="size-4" />}>
+                Log in
+              </PanelLink>
+              <PanelLink to={APP_ROUTES.PUBLIC.SIGNUP} icon={<UserRoundPlus className="size-4" />}>
+                Sign up
+              </PanelLink>
             </div>
           )}
           <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
@@ -302,19 +322,36 @@ function MobileDock({ open, onToggle, showBell, bellOpen, onBell }: { open: bool
   const marker = <motion.span layoutId="dock-mobile-marker" transition={{ type: "spring", stiffness: 380, damping: 32 }} className="absolute inset-0 rounded-full bg-[var(--sage)]" aria-hidden />;
   return (
     <nav aria-label="Site" className="dock-bar flex items-center gap-1 p-1 md:hidden">
-      <Link to={APP_ROUTES.PUBLIC.HOME} aria-current={homeActive ? "page" : undefined} className={cn(item, ring, homeActive ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}>
+      <Link
+        to={APP_ROUTES.PUBLIC.HOME}
+        aria-current={homeActive ? "page" : undefined}
+        className={cn(item, ring, homeActive ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}
+      >
         {homeActive && marker}
         <Home className="relative size-4" strokeWidth={1.75} />
         <span className={cn("relative", showBell && "sr-only")}>Home</span>
       </Link>
       {showBell && (
-        <button type="button" aria-label="Notifications" aria-expanded={bellOpen} aria-haspopup="dialog" onClick={onBell} className={cn(item, ring, "px-3", bellOpen ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}>
+        <button
+          type="button"
+          aria-label="Notifications"
+          aria-expanded={bellOpen}
+          aria-haspopup="dialog"
+          onClick={onBell}
+          className={cn(item, ring, "px-3", bellOpen ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}
+        >
           {bellOpen && marker}
           <Bell className="relative size-4" strokeWidth={1.75} />
           <UnreadDot />
         </button>
       )}
-      <button type="button" aria-expanded={open} aria-haspopup="dialog" onClick={onToggle} className={cn(item, ring, open ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={onToggle}
+        className={cn(item, ring, open ? "text-[var(--forest)]" : "text-[color-mix(in_oklab,var(--cream)_85%,transparent)]")}
+      >
         {open && marker}
         <UserRound className="relative size-4" strokeWidth={1.75} />
         <span className="relative">{user ? "Profile" : "Account"}</span>

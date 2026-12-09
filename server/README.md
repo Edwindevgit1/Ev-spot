@@ -3,17 +3,17 @@
 The EV Spot backend, as a **modular monolith**: a single Express process, a single database connection, one `package.json`.
 Each business module owns its own routes, controllers, services, repositories and models. Modules talk to each other only through their public entry point, never by importing another module's internal files.
 
-| Module | Responsibilities | Status |
-|---|---|---|
-| `auth` | Registration, login, JWT, OTP | Built: sign up with an emailed 6-digit code, verify, resend, log in, refresh, log out, current user, admin sign-in |
-| `users` | Profiles, account details, roles | Planned (the `User` model is still in `auth`) |
-| `stations` | Station details, chargers, pricing, availability | Planned |
-| `discovery` | Nearby search, distance, filters | Planned |
-| `favorites` | Saved stations | Planned |
-| `booking` | Booking requests, reservation status, cancellation | Planned |
-| `reviews` | Ratings and feedback | Planned |
-| `admin` | Approvals and management | Planned |
-| `notifications` | Booking updates, OTP emails, alerts | Built: verification code emails (SMTP, or printed to the terminal in development). Booking and other alerts planned |
+| Module          | Responsibilities                                   | Status                                                                                                              |
+| --------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `auth`          | Registration, login, JWT, OTP                      | Built: sign up with an emailed 6-digit code, verify, resend, log in, refresh, log out, current user, admin sign-in  |
+| `users`         | Profiles, account details, roles                   | Planned (the `User` model is still in `auth`)                                                                       |
+| `stations`      | Station details, chargers, pricing, availability   | Planned                                                                                                             |
+| `discovery`     | Nearby search, distance, filters                   | Planned                                                                                                             |
+| `favorites`     | Saved stations                                     | Planned                                                                                                             |
+| `booking`       | Booking requests, reservation status, cancellation | Planned                                                                                                             |
+| `reviews`       | Ratings and feedback                               | Planned                                                                                                             |
+| `admin`         | Approvals and management                           | Planned                                                                                                             |
+| `notifications` | Booking updates, OTP emails, alerts                | Built: verification code emails (SMTP, or printed to the terminal in development). Booking and other alerts planned |
 
 Planned modules get their folder when their first file is written, so the tree only shows what exists.
 
@@ -60,6 +60,7 @@ src/
 Request flow inside a module: `route -> middleware -> controller -> service -> repository -> model`.
 
 SOLID, as the code applies it:
+
 - **Single responsibility:** each layer does one job. Controllers do HTTP, services do business rules, repositories do database access.
 - **Open/closed:** a feature is added by new files and a registration line, not by editing other features. Swapping an implementation means writing a new class behind an existing interface.
 - **Liskov:** every implementation honours its interface (`IUserRepository`, `ITokenService`, `IPasswordHasher`, `IAuthService`, ...), so callers never check which one they got.
@@ -82,18 +83,18 @@ Every response is `{ success, message, data? }`. Errors are `{ success: false, m
 `code` is a stable string (`EMAIL_TAKEN`, `INVALID_CREDENTIALS`, `VALIDATION`, ...). `errors` maps field names to messages.
 Tokens travel only in httpOnly cookies, never in JSON.
 
-| Method | Path | Notes |
-|---|---|---|
-| POST | `/auth/signup` | `{ name, email, password, role: "user" \| "owner" }`. Stores the sign-up as pending (no account yet) and emails a code. Returns `{ email }`, no session. The account is created when the code is verified; owners then start `ownerStatus: "pending"`. |
-| POST | `/auth/verify-email` | `{ email, code }`. The 6-digit code, valid 10 minutes, 5 wrong guesses lock it. Returns no session. |
-| POST | `/auth/resend-code` | `{ email }`. New code. At most one every 30 seconds (`RESEND_COOLDOWN`). Silent for unknown or verified emails. |
-| POST | `/auth/login` | `{ email, password }`. Until the code is verified there is no account, so this returns 401 `INVALID_CREDENTIALS`, and no cookies. |
-| POST | `/auth/refresh` | Rotates the refresh token. Reuse of an old token revokes all sessions. |
-| POST | `/auth/logout` | Revokes the session, clears cookies. |
-| GET | `/auth/me` | Current user, needs the access cookie. |
-| POST | `/auth/admin/login` | Only role `admin` gets a session. Anyone else gets the same `INVALID_CREDENTIALS` and no cookies. 5 attempts per 15 minutes. |
-| GET | `/auth/admin/me` | 200 only for an admin. Re-reads the account, so a demoted admin loses access at once. 403 otherwise. |
-| GET | `/health` | |
+| Method | Path                 | Notes                                                                                                                                                                                                                                                  |
+| ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/auth/signup`       | `{ name, email, password, role: "user" \| "owner" }`. Stores the sign-up as pending (no account yet) and emails a code. Returns `{ email }`, no session. The account is created when the code is verified; owners then start `ownerStatus: "pending"`. |
+| POST   | `/auth/verify-email` | `{ email, code }`. The 6-digit code, valid 10 minutes, 5 wrong guesses lock it. Returns no session.                                                                                                                                                    |
+| POST   | `/auth/resend-code`  | `{ email }`. New code. At most one every 30 seconds (`RESEND_COOLDOWN`). Silent for unknown or verified emails.                                                                                                                                        |
+| POST   | `/auth/login`        | `{ email, password }`. Until the code is verified there is no account, so this returns 401 `INVALID_CREDENTIALS`, and no cookies.                                                                                                                      |
+| POST   | `/auth/refresh`      | Rotates the refresh token. Reuse of an old token revokes all sessions.                                                                                                                                                                                 |
+| POST   | `/auth/logout`       | Revokes the session, clears cookies.                                                                                                                                                                                                                   |
+| GET    | `/auth/me`           | Current user, needs the access cookie.                                                                                                                                                                                                                 |
+| POST   | `/auth/admin/login`  | Only role `admin` gets a session. Anyone else gets the same `INVALID_CREDENTIALS` and no cookies. 5 attempts per 15 minutes.                                                                                                                           |
+| GET    | `/auth/admin/me`     | 200 only for an admin. Re-reads the account, so a demoted admin loses access at once. 403 otherwise.                                                                                                                                                   |
+| GET    | `/health`            |                                                                                                                                                                                                                                                        |
 
 Data: collections `auth_users` and `auth_sessions` in MongoDB. Only the auth feature's repositories touch them.
 Email: codes go out through SMTP (`SMTP_HOST` and related variables, required in production). In development, when `SMTP_HOST` is empty, the mail is printed to the terminal instead.

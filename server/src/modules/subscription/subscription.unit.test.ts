@@ -64,7 +64,13 @@ describe("SignedPaymentGateway: payment signatures", () => {
     const signature = gateway.sign("order_1", "pay_1");
     expect(gateway.verifyPayment("order_2", "pay_1", signature)).toBe(false);
     expect(gateway.verifyPayment("order_1", "pay_2", signature)).toBe(false);
-    expect(gateway.verifyPayment("order_1", "pay_1", signature.replace(/.$/, (c) => (c === "0" ? "1" : "0")))).toBe(false);
+    expect(
+      gateway.verifyPayment(
+        "order_1",
+        "pay_1",
+        signature.replace(/.$/, (c) => (c === "0" ? "1" : "0")),
+      ),
+    ).toBe(false);
     expect(gateway.verifyPayment("order_1", "pay_1", "")).toBe(false);
   });
 
@@ -200,7 +206,13 @@ describe("SubscriptionService: renewal window and payment checks", () => {
     const service = new SubscriptionService(repo as never, gateway, vi.fn(), findOwner, options.testPayments ?? true);
     return { service, repo, gateway, findOwner };
   }
-  const activeFixed = (expiresInDays: number) => ({ _id: id(), ownerId: new mongoose.Types.ObjectId(ownerId), planType: "fixed", expiryDate: new Date(NOW.getTime() + expiresInDays * DAY_MS), pricing: { monthlyAmountPaise: 49_900 } });
+  const activeFixed = (expiresInDays: number) => ({
+    _id: id(),
+    ownerId: new mongoose.Types.ObjectId(ownerId),
+    planType: "fixed",
+    expiryDate: new Date(NOW.getTime() + expiresInDays * DAY_MS),
+    pricing: { monthlyAmountPaise: 49_900 },
+  });
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });

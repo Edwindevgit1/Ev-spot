@@ -32,12 +32,14 @@ afterAll(async () => {
 });
 
 const tokens = new TokenService(jwtConfig);
-const as = (id: string, role: "user" | "owner" | "admin") => (path: string, method = "GET", body?: unknown) =>
-  fetch(base + path, {
-    method,
-    headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
-    body: body ? JSON.stringify(body) : undefined,
-  }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
+const as =
+  (id: string, role: "user" | "owner" | "admin") =>
+  (path: string, method = "GET", body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
 
 const IST = 330 * 60_000;
 /** The ISO time of an IST hour, `daysAhead` days from today. */
@@ -47,7 +49,15 @@ const slot = (daysAhead: number, hour: number) => {
 };
 
 // State shared by the steps below, which run in order.
-let owner: any, otherOwner: any, a: any, b: any, c: any, stationId = "", carA = "", carB = "", carC = "";
+let owner: any,
+  otherOwner: any,
+  a: any,
+  b: any,
+  c: any,
+  stationId = "",
+  carA = "",
+  carB = "",
+  carC = "";
 const callA = () => as(a.id, "user");
 const callB = () => as(b.id, "user");
 const callOwner = () => as(owner.id, "owner");
@@ -73,9 +83,22 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     owner = await User.create({ name: "Olive Owner", email: "olive@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543230", emailVerified: true });
     otherOwner = await User.create({ name: "Other Owner", email: "other-owner@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543231", emailVerified: true });
     const station = await Station.create({
-      code: "EVS-000900", ownerId: owner._id, name: "Marine Drive Hub", address: "Marine Drive", latitude: 9.98, longitude: 76.28,
-      connectors: [{ type: "CCS2", powerKw: 50 }, { type: "CCS2", powerKw: 22 }, { type: "Type 2", powerKw: 7 }],
-      status: "available", providerType: "station_owner", reviewStatus: "approved", blocked: false, tariffPaisePerKwh: 1200,
+      code: "EVS-000900",
+      ownerId: owner._id,
+      name: "Marine Drive Hub",
+      address: "Marine Drive",
+      latitude: 9.98,
+      longitude: 76.28,
+      connectors: [
+        { type: "CCS2", powerKw: 50 },
+        { type: "CCS2", powerKw: 22 },
+        { type: "Type 2", powerKw: 7 },
+      ],
+      status: "available",
+      providerType: "station_owner",
+      reviewStatus: "approved",
+      blocked: false,
+      tariffPaisePerKwh: 1200,
     });
     stationId = station.id;
     a = await User.create({ name: "Asha Driver", email: "asha@example.test", passwordHash: "x", role: "user", phone: "9876543240", emailVerified: true });
@@ -165,7 +188,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal(d.customer.id, a.id);
     assert.deepEqual([d.vehicle.registrationNumber, d.vehicle.batteryKwh, d.vehicle.connectorType], ["KL-07-AB-1234", 40.5, "CCS2"]);
     assert.deepEqual([d.booking.chargerId, d.booking.chargerType, d.booking.durationMinutes, d.booking.energyKwh], ["EVS-000900-C1", "DC", 60, 20.25]);
-    assert.deepEqual([d.payment.amountPaise, d.payment.bookingFeePaise, d.payment.estimatedCostPaise, d.payment.method, d.payment.status, d.payment.refundStatus], [3000, 3000, 24300, "wallet", "paid", "none"]);
+    assert.deepEqual(
+      [d.payment.amountPaise, d.payment.bookingFeePaise, d.payment.estimatedCostPaise, d.payment.method, d.payment.status, d.payment.refundStatus],
+      [3000, 3000, 24300, "wallet", "paid", "none"],
+    );
     assert.deepEqual(d.charging, { socCurrent: 30, socTarget: 80, estimatedEnergyKwh: 20.25, tariffPaisePerKwh: 1200, estimatedCostPaise: 24300, batteryKwh: 40.5 });
     assert.ok(d.payment.transactionId, "names the wallet transaction that paid");
     assert.equal(d.cancellationOpen, false);
@@ -259,7 +285,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal(w.totals.earningsPaise, 25200);
     assert.equal(w.totals.creditsPaise, 25200);
     assert.equal(w.totals.debitsPaise, 0);
-    assert.deepEqual(w.transactions.map((t: any) => [t.type, t.direction, t.amountPaise]), [["earning", "credit", 25200]]);
+    assert.deepEqual(
+      w.transactions.map((t: any) => [t.type, t.direction, t.amountPaise]),
+      [["earning", "credit", 25200]],
+    );
     assert.ok(w.transactions[0].bookingId);
     assert.equal((await callA()("/owner/wallet")).status, 403, "a driver has no owner wallet");
     assert.equal((await callOwner()("/wallet")).status, 403, "an owner cannot use the driver wallet");
@@ -302,7 +331,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal((await callOwner()(`/owner/bookings/${completed.id}/issues`, "POST", { kind: "charger_malfunction", note: "" })).status, 400);
     const r = await callOwner()(`/owner/bookings/${completed.id}/issues`, "POST", { kind: "charger_malfunction", note: "Cable was damaged." });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.data.booking.issues.map((i: any) => [i.kind, i.note]), [["charger_malfunction", "Cable was damaged."]]);
+    assert.deepEqual(
+      r.json.data.booking.issues.map((i: any) => [i.kind, i.note]),
+      [["charger_malfunction", "Cable was damaged."]],
+    );
     assert.equal(await Notification.countDocuments({ userId: b._id, title: "An issue was reported on your booking" }), 1);
     assert.equal((await callOwner()(`/owner/bookings/${pending.id}/issues`, "POST", { kind: "other", note: "Not yet" })).status, 409);
   });
@@ -355,7 +387,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const approved = await callOwner()(`/owner/bookings/${id}/cancellation/approve`, "PATCH");
     assert.equal(approved.status, 200);
     const d = approved.json.data.booking;
-    assert.deepEqual([d.status, d.cancellation.decision, d.payment.status, d.payment.refundStatus, d.payment.refundedPaise, d.cancellationOpen], ["cancelled", "approved", "refunded", "full", 3000, false]);
+    assert.deepEqual(
+      [d.status, d.cancellation.decision, d.payment.status, d.payment.refundStatus, d.payment.refundedPaise, d.cancellationOpen],
+      ["cancelled", "approved", "refunded", "full", 3000, false],
+    );
     assert.equal(await balance(callA()), before, "the booking fee is refunded");
     assert.equal(await ownerBalance(), earned, "the station earns nothing when it approves");
     assert.equal((await callOwner()(`/owner/bookings/${id}/cancellation/approve`, "PATCH")).status, 409, "nothing left to decide");
@@ -374,7 +409,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const rejected = await callOwner()(`/owner/bookings/${id}/cancellation/reject`, "PATCH", { note: "Too late to resell the slot." });
     assert.equal(rejected.status, 200);
     const d = rejected.json.data.booking;
-    assert.deepEqual([d.status, d.cancellation.decision, d.cancellation.decisionNote, d.payment.status, d.payment.refundStatus, d.payment.refundedPaise, d.payment.ownerEarnedPaise], ["cancelled", "rejected", "Too late to resell the slot.", "paid", "none", 0, 3000]);
+    assert.deepEqual(
+      [d.status, d.cancellation.decision, d.cancellation.decisionNote, d.payment.status, d.payment.refundStatus, d.payment.refundedPaise, d.payment.ownerEarnedPaise],
+      ["cancelled", "rejected", "Too late to resell the slot.", "paid", "none", 0, 3000],
+    );
     assert.equal(await balance(callA()), before - FEE, "the 30 rupee booking fee is lost");
     assert.equal(await ownerBalance(), earned + FEE, "the station keeps the booking fee");
     const mine = (await callA()("/bookings")).json.data.bookings.find((x: any) => x.id === id);
@@ -398,7 +436,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const r = await callOwner()(`/owner/bookings/${id}/cancel`, "PATCH", { reason: "The charger is being repaired." });
     assert.equal(r.status, 200);
     const d = r.json.data.booking;
-    assert.deepEqual([d.status, d.statusNote, d.payment.status, d.payment.refundStatus, d.payment.refundedPaise], ["cancelled", "Cancelled by the station: The charger is being repaired.", "refunded", "full", 3000]);
+    assert.deepEqual(
+      [d.status, d.statusNote, d.payment.status, d.payment.refundStatus, d.payment.refundedPaise],
+      ["cancelled", "Cancelled by the station: The charger is being repaired.", "refunded", "full", 3000],
+    );
     assert.ok(d.timeline.cancelledAt);
     assert.equal(await balance(callA()), before, "the driver gets the booking fee back");
     assert.equal(await ownerBalance(), earned, "the station earns nothing from a booking it cancels");
@@ -427,7 +468,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal(await balance(callA()), before, "refunded in full");
     // A cancelled booking no longer shows an open request.
     assert.equal((await callOwner()("/owner/bookings")).json.data.bookings.find((x: any) => x.id === id).cancellationRequested, false);
-    assert.equal(await Notification.countDocuments({ userId: a._id, title: "Your cancellation was approved" }) >= 1, true);
+    assert.equal((await Notification.countDocuments({ userId: a._id, title: "Your cancellation was approved" })) >= 1, true);
   });
 
   it("approves a late cancellation by itself when the owner does not answer before the slot begins", async () => {
@@ -504,7 +545,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const w = (await callA()("/wallet")).json.data;
     assert.equal(w.totals.topUpsPaise, 100000);
     assert.equal(w.totals.earningsPaise, 0);
-    assert.equal(w.totals.refundsPaise, w.refunds.reduce((sum: number, t: any) => sum + t.amountPaise, 0));
+    assert.equal(
+      w.totals.refundsPaise,
+      w.refunds.reduce((sum: number, t: any) => sum + t.amountPaise, 0),
+    );
     assert.equal(w.balancePaise, w.totals.creditsPaise - w.totals.debitsPaise);
     const o = (await callOwner()("/owner/wallet")).json.data;
     assert.equal(o.balancePaise, 25200 + FEE + 15000 + FEE, "earnings from the paid sessions, the kept fee, and the zero-energy session");

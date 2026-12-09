@@ -9,14 +9,7 @@ import { Input } from "../../components/ui/form";
 import { PageHeading } from "../../components/ui/page-heading";
 import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
-import {
-  approveStationOwner,
-  blockStationOwner,
-  getStationOwners,
-  rejectStationOwner,
-  unblockStationOwner,
-  type StationOwner,
-} from "../../services/admin.service";
+import { approveStationOwner, blockStationOwner, getStationOwners, rejectStationOwner, unblockStationOwner, type StationOwner } from "../../services/admin.service";
 import { parseApiError } from "../../utils/apiError";
 
 type ConfirmAction = { owner: StationOwner; action: "reject" | "block" | "unblock" };
@@ -120,7 +113,7 @@ export default function StationOwners() {
   /** Matches the name or the email, ignoring case and surrounding spaces. */
   const term = query.trim().toLowerCase();
   const byStatus = owners?.filter((o) => inFilter(o, filter)) ?? null;
-  const shown = term ? byStatus?.filter((o) => o.name.toLowerCase().includes(term) || o.email.toLowerCase().includes(term)) ?? null : byStatus;
+  const shown = term ? (byStatus?.filter((o) => o.name.toLowerCase().includes(term) || o.email.toLowerCase().includes(term)) ?? null) : byStatus;
 
   return (
     <div className="grid gap-8">
@@ -129,7 +122,11 @@ export default function StationOwners() {
         title="Station owners"
         description={owners ? (pending ? `${pending} waiting for review.` : "No owners waiting for review.") : "People who list charging stations on EV Spot."}
       />
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
       {owners && owners.length > 0 && (
         <div role="tablist" aria-label="Filter station owners by status" className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
@@ -158,9 +155,15 @@ export default function StationOwners() {
           leftIcon={<Search className="size-4" aria-hidden />}
         />
       )}
-      {owners && owners.length === 0 && <Card><p className="text-sm text-ink-secondary">No station owners have signed up yet.</p></Card>}
+      {owners && owners.length === 0 && (
+        <Card>
+          <p className="text-sm text-ink-secondary">No station owners have signed up yet.</p>
+        </Card>
+      )}
       {owners && owners.length > 0 && shown && shown.length === 0 && (
-        <Card><p className="text-sm text-ink-secondary">{term ? `No owners match “${query.trim()}”.` : "No owners in this group."}</p></Card>
+        <Card>
+          <p className="text-sm text-ink-secondary">{term ? `No owners match “${query.trim()}”.` : "No owners in this group."}</p>
+        </Card>
       )}
       <ul className="grid gap-3">
         {shown?.map((o) => (
@@ -171,33 +174,59 @@ export default function StationOwners() {
                   <span className="truncate">{o.name}</span>
                   <ChevronRight className="size-4 shrink-0" aria-hidden />
                 </Link>
-                <p className="flex items-center gap-2 text-sm text-ink-secondary"><Mail className="size-4 shrink-0" /><span className="break-all">{o.email}</span></p>
-                {o.phone && <p className="flex items-center gap-2 text-sm text-ink-secondary"><Phone className="size-4 shrink-0" />{o.phone}</p>}
+                <p className="flex items-center gap-2 text-sm text-ink-secondary">
+                  <Mail className="size-4 shrink-0" />
+                  <span className="break-all">{o.email}</span>
+                </p>
+                {o.phone && (
+                  <p className="flex items-center gap-2 text-sm text-ink-secondary">
+                    <Phone className="size-4 shrink-0" />
+                    {o.phone}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                {o.blocked && <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><Ban className="size-3.5" /> Blocked</span>}
+                {o.blocked && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+                    <Ban className="size-3.5" /> Blocked
+                  </span>
+                )}
                 {o.ownerStatus === "approved" && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-available-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-available)]"><BadgeCheck className="size-3.5" /> Approved</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-available-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-available)]">
+                    <BadgeCheck className="size-3.5" /> Approved
+                  </span>
                 )}
                 {o.ownerStatus === "rejected" && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><XCircle className="size-3.5" /> Rejected</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+                    <XCircle className="size-3.5" /> Rejected
+                  </span>
                 )}
                 {o.ownerStatus === "pending" && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-busy-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-busy)]"><Clock className="size-3.5" /> Pending</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-busy-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-busy)]">
+                    <Clock className="size-3.5" /> Pending
+                  </span>
                 )}
 
                 {o.blocked ? (
-                  <Button size="sm" isLoading={busy === o.id} disabled={busy !== null} onClick={() => setConfirm({ owner: o, action: "unblock" })}>Unblock</Button>
+                  <Button size="sm" isLoading={busy === o.id} disabled={busy !== null} onClick={() => setConfirm({ owner: o, action: "unblock" })}>
+                    Unblock
+                  </Button>
                 ) : (
                   <>
                     {o.ownerStatus === "approved" && (
-                      <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirm({ owner: o, action: "block" })}>Block</Button>
+                      <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirm({ owner: o, action: "block" })}>
+                        Block
+                      </Button>
                     )}
                     {o.ownerStatus === "pending" && (
-                      <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirm({ owner: o, action: "reject" })}>Reject</Button>
+                      <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirm({ owner: o, action: "reject" })}>
+                        Reject
+                      </Button>
                     )}
                     {o.ownerStatus !== "approved" && (
-                      <Button size="sm" isLoading={busy === o.id} disabled={busy !== null} onClick={() => approve(o.id)}>Approve</Button>
+                      <Button size="sm" isLoading={busy === o.id} disabled={busy !== null} onClick={() => approve(o.id)}>
+                        Approve
+                      </Button>
                     )}
                   </>
                 )}

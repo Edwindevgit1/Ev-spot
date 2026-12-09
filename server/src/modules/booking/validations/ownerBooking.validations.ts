@@ -36,5 +36,8 @@ export const completeBookingSchema = z.object({
 
 /** An optional note with the decision on a cancellation request. */
 export const cancellationDecisionSchema = z.object({
-  body: z.object({ note: z.string().trim().max(MAX_REASON_LENGTH, `Keep the note under ${MAX_REASON_LENGTH} characters.`).optional() }).strict().optional(),
+  body: z
+    .object({ note: z.string().trim().max(MAX_REASON_LENGTH, `Keep the note under ${MAX_REASON_LENGTH} characters.`).optional() })
+    .strict()
+    .optional(),
 });

@@ -6,16 +6,7 @@ import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { searchPlaces } from "../../map/services/geocode.service";
 import type { LatLng } from "../../map/types/map.types";
-import {
-  addMyStation,
-  CONNECTOR_TYPES,
-  updateMyStation,
-  type ConnectorType,
-  type NewStation,
-  type OwnerStation,
-  type ProviderType,
-  type StationStatus,
-} from "../services/station.service";
+import { addMyStation, CONNECTOR_TYPES, updateMyStation, type ConnectorType, type NewStation, type OwnerStation, type ProviderType, type StationStatus } from "../services/station.service";
 
 /** The map is loaded only when the form is open. */
 const LocationPicker = lazy(() => import("./LocationPicker"));
@@ -57,9 +48,7 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
   /** The price per kWh in rupees, as typed. Sent to the server in paise. */
   const [tariff, setTariff] = useState(station ? String(station.tariffPaisePerKwh / 100) : "10");
   const [connectors, setConnectors] = useState<ConnectorRow[]>(
-    station?.connectors.length
-      ? station.connectors.map((c) => ({ type: c.type, powerKw: c.powerKw !== undefined ? String(c.powerKw) : "" }))
-      : [emptyRow()],
+    station?.connectors.length ? station.connectors.map((c) => ({ type: c.type, powerKw: c.powerKw !== undefined ? String(c.powerKw) : "" })) : [emptyRow()],
   );
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
@@ -79,8 +68,7 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
     setErrors((e) => ({ ...e, latitude: undefined, longitude: undefined }));
   };
 
-  const setConnector = (index: number, patch: Partial<ConnectorRow>) =>
-    setConnectors((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const setConnector = (index: number, patch: Partial<ConnectorRow>) => setConnectors((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
 
   /** Fills the coordinates from the address, using the same place search as the map. */
   const findLocation = async () => {
@@ -141,9 +129,7 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
     };
     setBusy(true);
     try {
-      const saved = station
-        ? await updateMyStation(station.id, station.blocked ? payload : { ...payload, status })
-        : await addMyStation(payload);
+      const saved = station ? await updateMyStation(station.id, station.blocked ? payload : { ...payload, status }) : await addMyStation(payload);
       notify.success(editing ? "Station updated." : "Station added.");
       onSaved(saved);
     } catch (err) {
@@ -161,7 +147,9 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
   return (
     <Form onSubmit={submit} noValidate className="grid gap-4">
       <FormItem>
-        <FormLabel htmlFor="station-name" required>Station name</FormLabel>
+        <FormLabel htmlFor="station-name" required>
+          Station name
+        </FormLabel>
         <FormControl>
           <Input id="station-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Marine Drive Charger" error={errors.name} />
         </FormControl>
@@ -169,7 +157,9 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
       </FormItem>
 
       <FormItem>
-        <FormLabel htmlFor="station-address" required>Address</FormLabel>
+        <FormLabel htmlFor="station-address" required>
+          Address
+        </FormLabel>
         <FormControl>
           <Input id="station-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town, state" error={errors.address} />
         </FormControl>
@@ -182,7 +172,9 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
       </FormItem>
 
       <FormItem>
-        <FormLabel htmlFor="station-provider" required>Provider type</FormLabel>
+        <FormLabel htmlFor="station-provider" required>
+          Provider type
+        </FormLabel>
         <FormControl>
           <Select id="station-provider" value={providerType} onChange={(e) => setProviderType(e.target.value as ProviderType)} options={PROVIDER_OPTIONS} />
         </FormControl>
@@ -190,7 +182,9 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
       </FormItem>
 
       <FormItem>
-        <FormLabel htmlFor="station-tariff" required>Price per kWh (₹)</FormLabel>
+        <FormLabel htmlFor="station-tariff" required>
+          Price per kWh (₹)
+        </FormLabel>
         <FormControl>
           <Input id="station-tariff" inputMode="decimal" value={tariff} onChange={(e) => setTariff(e.target.value)} placeholder="12" error={errors.tariff} />
         </FormControl>
@@ -204,20 +198,24 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
           <LocationPicker value={pinned} onPick={pickLocation} />
         </Suspense>
         <div className="grid grid-cols-2 gap-3">
-        <FormItem>
-          <FormLabel htmlFor="station-lat" required>Latitude</FormLabel>
-          <FormControl>
-            <Input id="station-lat" inputMode="decimal" value={latitude} onChange={(e) => setLatitude(e.target.value)} placeholder="9.9816" error={errors.latitude} />
-          </FormControl>
-          <FormMessage error={errors.latitude} />
-        </FormItem>
-        <FormItem>
-          <FormLabel htmlFor="station-lng" required>Longitude</FormLabel>
-          <FormControl>
-            <Input id="station-lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} placeholder="76.2791" error={errors.longitude} />
-          </FormControl>
-          <FormMessage error={errors.longitude} />
-        </FormItem>
+          <FormItem>
+            <FormLabel htmlFor="station-lat" required>
+              Latitude
+            </FormLabel>
+            <FormControl>
+              <Input id="station-lat" inputMode="decimal" value={latitude} onChange={(e) => setLatitude(e.target.value)} placeholder="9.9816" error={errors.latitude} />
+            </FormControl>
+            <FormMessage error={errors.latitude} />
+          </FormItem>
+          <FormItem>
+            <FormLabel htmlFor="station-lng" required>
+              Longitude
+            </FormLabel>
+            <FormControl>
+              <Input id="station-lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} placeholder="76.2791" error={errors.longitude} />
+            </FormControl>
+            <FormMessage error={errors.longitude} />
+          </FormItem>
         </div>
       </fieldset>
 
@@ -226,13 +224,22 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
         {connectors.map((c, i) => (
           <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-start gap-2">
             <FormItem>
-              <FormLabel htmlFor={`connector-type-${i}`} className="sr-only">Connector type</FormLabel>
+              <FormLabel htmlFor={`connector-type-${i}`} className="sr-only">
+                Connector type
+              </FormLabel>
               <FormControl>
-                <Select id={`connector-type-${i}`} value={c.type} onChange={(e) => setConnector(i, { type: e.target.value as ConnectorType })} options={CONNECTOR_TYPES.map((t) => ({ value: t, label: t }))} />
+                <Select
+                  id={`connector-type-${i}`}
+                  value={c.type}
+                  onChange={(e) => setConnector(i, { type: e.target.value as ConnectorType })}
+                  options={CONNECTOR_TYPES.map((t) => ({ value: t, label: t }))}
+                />
               </FormControl>
             </FormItem>
             <FormItem>
-              <FormLabel htmlFor={`connector-kw-${i}`} className="sr-only">Power in kW</FormLabel>
+              <FormLabel htmlFor={`connector-kw-${i}`} className="sr-only">
+                Power in kW
+              </FormLabel>
               <FormControl>
                 <Input id={`connector-kw-${i}`} inputMode="decimal" placeholder="kW" value={c.powerKw} onChange={(e) => setConnector(i, { powerKw: e.target.value })} error={errors[`connector${i}`]} />
               </FormControl>
@@ -265,8 +272,12 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
       )}
 
       <div className="flex justify-end gap-3">
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-        <Button type="submit" isLoading={busy} disabled={busy}>{editing ? "Save changes" : "Add station"}</Button>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" isLoading={busy} disabled={busy}>
+          {editing ? "Save changes" : "Add station"}
+        </Button>
       </div>
     </Form>
   );

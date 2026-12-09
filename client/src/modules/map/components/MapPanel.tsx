@@ -41,35 +41,53 @@ export function MapPanel({ geoStatus, origin, destination, route, routeLoading, 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-4 pb-6 sm:p-6 md:pl-24">
       <div className="grid w-full max-w-sm gap-3">
-      {above}
-      <Card className="pointer-events-auto grid w-full gap-3 !p-4 backdrop-blur" aria-live="polite">
-        {!destination ? (
-          <p className="flex items-center gap-2 text-sm text-ink-secondary">
-            <Navigation className="size-4 shrink-0" /> Tap the map to plan a drive there.
-          </p>
-        ) : (
-          <>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="eyebrow">Drive</p>
-                {routeLoading && <p className="flex items-center gap-2 text-sm"><LoaderCircle className="size-4 animate-spin" /> Finding route…</p>}
-                {route && <p className="text-lg font-semibold">{mins(route.durationSeconds)} <span className="text-sm font-normal text-ink-secondary">· {km(route.distanceMeters)}</span></p>}
-                {routeError && <p className="text-sm text-ink-secondary">{routeError}</p>}
-                {!origin && !routeLoading && <p className="text-sm text-ink-secondary">Share your location to get directions.</p>}
+        {above}
+        <Card className="pointer-events-auto grid w-full gap-3 !p-4 backdrop-blur" aria-live="polite">
+          {!destination ? (
+            <p className="flex items-center gap-2 text-sm text-ink-secondary">
+              <Navigation className="size-4 shrink-0" /> Tap the map to plan a drive there.
+            </p>
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="eyebrow">Drive</p>
+                  {routeLoading && (
+                    <p className="flex items-center gap-2 text-sm">
+                      <LoaderCircle className="size-4 animate-spin" /> Finding route…
+                    </p>
+                  )}
+                  {route && (
+                    <p className="text-lg font-semibold">
+                      {mins(route.durationSeconds)} <span className="text-sm font-normal text-ink-secondary">· {km(route.distanceMeters)}</span>
+                    </p>
+                  )}
+                  {routeError && <p className="text-sm text-ink-secondary">{routeError}</p>}
+                  {!origin && !routeLoading && <p className="text-sm text-ink-secondary">Share your location to get directions.</p>}
+                </div>
+                <button type="button" onClick={onClear} aria-label="Clear destination" className="focus-ring grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-hover">
+                  <X className="size-4" />
+                </button>
               </div>
-              <button type="button" onClick={onClear} aria-label="Clear destination" className="focus-ring grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-hover">
-                <X className="size-4" />
-              </button>
-            </div>
-            {origin && (
-              <a href={googleMapsDirectionsUrl(origin, destination)} target="_blank" rel="noreferrer" className="focus-ring inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline">
-                Open in Google Maps <ExternalLink className="size-3.5" />
-              </a>
-            )}
-          </>
-        )}
-        {note && <p role="status" className="flex items-center gap-2 border-t border-line pt-3 text-xs text-ink-secondary">{geoStatus === "locating" ? <LoaderCircle className="size-3.5 animate-spin" /> : <MapPinOff className="size-3.5" />}{note}</p>}
-      </Card>
+              {origin && (
+                <a
+                  href={googleMapsDirectionsUrl(origin, destination)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="focus-ring inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"
+                >
+                  Open in Google Maps <ExternalLink className="size-3.5" />
+                </a>
+              )}
+            </>
+          )}
+          {note && (
+            <p role="status" className="flex items-center gap-2 border-t border-line pt-3 text-xs text-ink-secondary">
+              {geoStatus === "locating" ? <LoaderCircle className="size-3.5 animate-spin" /> : <MapPinOff className="size-3.5" />}
+              {note}
+            </p>
+          )}
+        </Card>
       </div>
 
       <div className="pointer-events-auto mb-24 grid gap-2 sm:mb-20">

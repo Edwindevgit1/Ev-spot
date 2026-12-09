@@ -12,16 +12,7 @@ interface WordmarkProps {
 export function Wordmark({ label, className, size = "md" }: WordmarkProps) {
   return (
     <div className={cn("text-center", className)}>
-      <p
-        className={cn(
-          "display text-ink",
-          size === "sm" && "text-3xl",
-          size === "md" && "text-5xl",
-          size === "xl" && "text-[clamp(4rem,17vw,11rem)]",
-        )}
-      >
-        EV Spot
-      </p>
+      <p className={cn("display text-ink", size === "sm" && "text-3xl", size === "md" && "text-5xl", size === "xl" && "text-[clamp(4rem,17vw,11rem)]")}>EV Spot</p>
       {label && <p className="eyebrow mt-1.5 text-primary!">{label}</p>}
     </div>
   );

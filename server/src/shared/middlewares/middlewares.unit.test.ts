@@ -16,7 +16,14 @@ const DRIVER_ID = "64b7f0c2a1b2c3d4e5f6a7b8";
 const OTHER_ID = "64b7f0c2a1b2c3d4e5f6a7b9";
 
 /** A minimal Express request: headers (lower-case names), cookies and an optional signed-in user. */
-function fakeRequest({ headers = {}, cookies = {}, user, body, query = {}, params = {} }: { headers?: Record<string, string>; cookies?: Record<string, string>; user?: Request["user"]; body?: unknown; query?: object; params?: object } = {}): Request {
+function fakeRequest({
+  headers = {},
+  cookies = {},
+  user,
+  body,
+  query = {},
+  params = {},
+}: { headers?: Record<string, string>; cookies?: Record<string, string>; user?: Request["user"]; body?: unknown; query?: object; params?: object } = {}): Request {
   return { get: (name: string) => headers[name.toLowerCase()], cookies, user, body, query, params } as unknown as Request;
 }
 
@@ -191,7 +198,11 @@ describe("validateRequest: user input validation", () => {
   });
 
   it("passes errors that are not validation errors on unchanged", async () => {
-    const boom = z.object({ body: z.any().transform(() => { throw new Error("boom"); }) });
+    const boom = z.object({
+      body: z.any().transform(() => {
+        throw new Error("boom");
+      }),
+    });
     expect((await run(validateRequest(boom), fakeRequest({ body: {} })))?.message).toBe("boom");
   });
 });

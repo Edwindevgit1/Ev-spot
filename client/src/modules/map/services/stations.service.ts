@@ -20,8 +20,7 @@ interface StationDto {
 
 const STATUSES: readonly ChargerStatus[] = ["available", "busy", "offline"];
 
-const isValid = (s: StationDto): boolean =>
-  Number.isFinite(s.latitude) && Number.isFinite(s.longitude) && Math.abs(s.latitude) <= 90 && Math.abs(s.longitude) <= 180 && !!(s.id ?? s._id);
+const isValid = (s: StationDto): boolean => Number.isFinite(s.latitude) && Number.isFinite(s.longitude) && Math.abs(s.latitude) <= 90 && Math.abs(s.longitude) <= 180 && !!(s.id ?? s._id);
 
 /** Stations inside a bounding box. Entries without a usable id or position are dropped, not guessed. */
 export async function fetchStations(bounds: MapBounds, signal?: AbortSignal): Promise<Station[]> {

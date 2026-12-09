@@ -7,16 +7,8 @@ const twoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-
 const modelParam = z.object({ model: z.enum(PLAN_MODELS, { error: M.PLAN_UNAVAILABLE }) });
 const id = z.string().regex(/^[a-f\d]{24}$/i, M.NOT_FOUND);
 
-const rupees = z
-  .number({ error: M.AMOUNT_INVALID })
-  .gt(0, M.AMOUNT_INVALID)
-  .max(MAX_MONTHLY_RUPEES, M.AMOUNT_INVALID)
-  .refine(twoDecimals, M.AMOUNT_INVALID);
-const percent = z
-  .number({ error: M.PERCENT_INVALID })
-  .gt(0, M.PERCENT_INVALID)
-  .max(100, M.PERCENT_INVALID)
-  .refine(twoDecimals, M.PERCENT_INVALID);
+const rupees = z.number({ error: M.AMOUNT_INVALID }).gt(0, M.AMOUNT_INVALID).max(MAX_MONTHLY_RUPEES, M.AMOUNT_INVALID).refine(twoDecimals, M.AMOUNT_INVALID);
+const percent = z.number({ error: M.PERCENT_INVALID }).gt(0, M.PERCENT_INVALID).max(100, M.PERCENT_INVALID).refine(twoDecimals, M.PERCENT_INVALID);
 
 /** The admin sends rupees; the server works in paise. Unknown fields are refused. */
 export const updatePlanSchema = z.object({

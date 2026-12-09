@@ -59,7 +59,11 @@ export function MapSearch({ onSelect, className }: { onSelect: (p: Place) => voi
       onBlur={(e) => !root.current?.contains(e.relatedTarget as Node | null) && setResult(null)}
       onKeyDown={(e) => e.key === "Escape" && setResult(null)}
     >
-      <form onSubmit={submit} role="search" className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface/90 pl-4 pr-1.5 shadow-[var(--shadow-elevated)] backdrop-blur focus-within:border-line-hover">
+      <form
+        onSubmit={submit}
+        role="search"
+        className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface/90 pl-4 pr-1.5 shadow-[var(--shadow-elevated)] backdrop-blur focus-within:border-line-hover"
+      >
         {loading ? <LoaderCircle className="size-4 shrink-0 animate-spin text-ink-secondary" aria-hidden /> : <Search className="size-4 shrink-0 text-ink-secondary" aria-hidden />}
         <input
           value={query}

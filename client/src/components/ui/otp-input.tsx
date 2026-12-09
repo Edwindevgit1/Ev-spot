@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import React, { useId, useRef } from 'react';
-import { cn } from '../../lib/utils';
+import React, { useId, useRef } from "react";
+import { cn } from "../../lib/utils";
 
 export interface OtpInputProps {
   /** Number of boxes. */
@@ -20,7 +20,7 @@ export interface OtpInputProps {
  * One box per digit. Entry is sequential: typing, pasting and backspace always keep the digits packed
  * from the left, so `value` never has gaps. Works with paste of a full code and with SMS autofill.
  */
-export const OtpInput: React.FC<OtpInputProps> = ({ length = 6, value, onChange, label = 'Verification code', invalid = false, disabled = false, autoFocus = false }) => {
+export const OtpInput: React.FC<OtpInputProps> = ({ length = 6, value, onChange, label = "Verification code", invalid = false, disabled = false, autoFocus = false }) => {
   const uid = useId();
   const refs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -45,12 +45,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({ length = 6, value, onChange,
           id={i === 0 ? `${uid}-otp` : undefined}
           type="text"
           inputMode="numeric"
-          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={`Digit ${i + 1} of ${length}`}
           aria-invalid={invalid || undefined}
           disabled={disabled}
           autoFocus={autoFocus && i === value.length && i < length}
-          value={value[i] ?? ''}
+          value={value[i] ?? ""}
           onFocus={(e) => {
             // Keep focus at the first empty box: boxes after a gap cannot be filled.
             if (i > value.length) {
@@ -61,13 +61,13 @@ export const OtpInput: React.FC<OtpInputProps> = ({ length = 6, value, onChange,
             }
           }}
           onChange={(e) => {
-            const digit = e.target.value.replace(/\D/g, '').slice(-1);
+            const digit = e.target.value.replace(/\D/g, "").slice(-1);
             if (!digit) return;
             setAt(i, digit);
             if (i < length - 1) focusBox(i + 1);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Backspace') {
+            if (e.key === "Backspace") {
               e.preventDefault();
               if (value[i] !== undefined) {
                 onChange(value.slice(0, i) + value.slice(i + 1));
@@ -75,26 +75,26 @@ export const OtpInput: React.FC<OtpInputProps> = ({ length = 6, value, onChange,
                 onChange(value.slice(0, i - 1) + value.slice(i));
                 focusBox(i - 1);
               }
-            } else if (e.key === 'ArrowLeft') {
+            } else if (e.key === "ArrowLeft") {
               e.preventDefault();
               focusBox(i - 1);
-            } else if (e.key === 'ArrowRight') {
+            } else if (e.key === "ArrowRight") {
               e.preventDefault();
               focusBox(Math.min(i + 1, value.length));
             }
           }}
           onPaste={(e) => {
             e.preventDefault();
-            const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, length);
+            const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, length);
             if (!digits) return;
             onChange(digits);
             focusBox(Math.min(digits.length, length - 1));
           }}
           className={cn(
-            'h-14 w-11 rounded-xl border bg-surface text-center font-sans text-xl font-semibold tabular-nums text-ink shadow-xs outline-none transition-colors sm:h-14 sm:w-12',
-            'focus:border-ink focus:outline-2 focus:outline-offset-2 focus:outline-active',
-            'disabled:cursor-not-allowed disabled:opacity-60',
-            invalid ? 'border-offline' : 'border-input-line',
+            "h-14 w-11 rounded-xl border bg-surface text-center font-sans text-xl font-semibold tabular-nums text-ink shadow-xs outline-none transition-colors sm:h-14 sm:w-12",
+            "focus:border-ink focus:outline-2 focus:outline-offset-2 focus:outline-active",
+            "disabled:cursor-not-allowed disabled:opacity-60",
+            invalid ? "border-offline" : "border-input-line",
           )}
         />
       ))}

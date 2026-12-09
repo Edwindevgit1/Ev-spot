@@ -10,8 +10,7 @@ export async function createGoogleTileSession(apiKey: string, signal?: AbortSign
   return ((await res.json()) as { session: string }).session;
 }
 
-export const googleTileUrl = (apiKey: string, session: string) =>
-  `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${session}&key=${encodeURIComponent(apiKey)}`;
+export const googleTileUrl = (apiKey: string, session: string) => `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${session}&key=${encodeURIComponent(apiKey)}`;
 
 /** Deep link that opens the same trip in the Google Maps app or site. Needs no key. */
 export const googleMapsDirectionsUrl = (from: [number, number], to: [number, number]) =>

@@ -15,11 +15,7 @@ export default function AdminDashboard() {
   const user = useAppSelector((s) => s.auth.user);
   return (
     <div className="grid gap-10">
-      <PageHeading
-        eyebrow="Admin"
-        title="Admin dashboard"
-        description={`Signed in as ${user?.name} (${user?.email}). Approvals, users, pricing and revenue will live here.`}
-      />
+      <PageHeading eyebrow="Admin" title="Admin dashboard" description={`Signed in as ${user?.name} (${user?.email}). Approvals, users, pricing and revenue will live here.`} />
       <div className="grid gap-4 sm:grid-cols-2">
         {AREAS.map(({ Icon, title }) => (
           <Card key={title}>

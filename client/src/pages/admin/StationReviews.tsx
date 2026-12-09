@@ -63,22 +63,14 @@ export default function StationReviews() {
     // Only switching between "searching" and browsing reloads; typing narrows the list already loaded.
   }, [listFilter]);
 
-  const shown = term
-    ? stations?.filter((s) =>
-        [s.code, s.name, s.address, s.owner.name, s.owner.email].some((field) => field?.toLowerCase().includes(term)),
-      ) ?? null
-    : stations;
+  const shown = term ? (stations?.filter((s) => [s.code, s.name, s.address, s.owner.name, s.owner.email].some((field) => field?.toLowerCase().includes(term))) ?? null) : stations;
 
   const decide = async (id: string, decision: Decision, noteText?: string) => {
     setBusy(id);
     try {
       const updated = await reviewStation(id, decision, noteText);
       // Keep the station in view only while it still matches the filter.
-      setStations((list) =>
-        list
-          ?.map((s) => (s.id === updated.id ? updated : s))
-          .filter((s) => listFilter === "all" || s.reviewStatus === listFilter) ?? null,
-      );
+      setStations((list) => list?.map((s) => (s.id === updated.id ? updated : s)).filter((s) => listFilter === "all" || s.reviewStatus === listFilter) ?? null);
       notify.success(decision === "approved" ? "Station approved." : "Owner notified.");
       setNoting(null);
       setNote("");
@@ -123,11 +115,7 @@ export default function StationReviews() {
 
   return (
     <div className="grid gap-8">
-      <PageHeading
-        eyebrow="Admin"
-        title="Station reviews"
-        description="Each station profile is reviewed before drivers can see it. Owners are told the decision by notification."
-      />
+      <PageHeading eyebrow="Admin" title="Station reviews" description="Each station profile is reviewed before drivers can see it. Owners are told the decision by notification." />
 
       <Input
         type="search"
@@ -154,12 +142,20 @@ export default function StationReviews() {
         ))}
       </div>
 
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
       {stations && stations.length === 0 && (
-        <Card><p className="text-sm text-ink-secondary">Nothing here right now.</p></Card>
+        <Card>
+          <p className="text-sm text-ink-secondary">Nothing here right now.</p>
+        </Card>
       )}
       {stations && stations.length > 0 && shown && shown.length === 0 && (
-        <Card><p className="text-sm text-ink-secondary">No stations match “{query.trim()}”.</p></Card>
+        <Card>
+          <p className="text-sm text-ink-secondary">No stations match “{query.trim()}”.</p>
+        </Card>
       )}
 
       <ul className="grid gap-4">
@@ -173,7 +169,10 @@ export default function StationReviews() {
                     <ChevronRight className="size-4 shrink-0" aria-hidden />
                   </Link>
                   {s.code && <p className="font-mono text-xs text-ink-secondary">{s.code}</p>}
-                  <p className="flex items-center gap-2 break-words text-sm text-ink-secondary"><MapPin className="size-4 shrink-0" aria-hidden />{s.address}</p>
+                  <p className="flex items-center gap-2 break-words text-sm text-ink-secondary">
+                    <MapPin className="size-4 shrink-0" aria-hidden />
+                    {s.address}
+                  </p>
                   <p className="text-xs text-ink-muted">
                     {s.latitude.toFixed(5)}, {s.longitude.toFixed(5)} · {PROVIDER_LABEL[s.providerType]} · {s.owner.name} ({s.owner.email})
                   </p>
@@ -215,10 +214,22 @@ export default function StationReviews() {
 
               {noting?.id === s.id ? (
                 <div className="grid gap-3">
-                  <label htmlFor={`note-${s.id}`} className="text-sm font-semibold">{NOTE_COPY[noting.decision].prompt}</label>
+                  <label htmlFor={`note-${s.id}`} className="text-sm font-semibold">
+                    {NOTE_COPY[noting.decision].prompt}
+                  </label>
                   <Textarea id={`note-${s.id}`} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
                   <div className="flex justify-end gap-3">
-                    <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => { setNoting(null); setNote(""); }}>Cancel</Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setNoting(null);
+                        setNote("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
                     <Button size="sm" isLoading={busy === s.id} disabled={busy !== null} onClick={submitNote}>
                       {NOTE_COPY[noting.decision].button}
                     </Button>
@@ -228,17 +239,41 @@ export default function StationReviews() {
                 <div className="flex flex-wrap justify-end gap-3">
                   {/* A station still on its first review is not live for drivers, so there is nothing to block yet. */}
                   {(s.blocked || s.reviewHistory.some((h) => h.decision === "approved")) && (
-                    <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setBlockReason(""); setConfirmBlock({ station: s, action: s.blocked ? "unblock" : "block" }); }}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setBlockReason("");
+                        setConfirmBlock({ station: s, action: s.blocked ? "unblock" : "block" });
+                      }}
+                    >
                       {s.blocked ? "Unblock" : "Block"}
                     </Button>
                   )}
                   {s.reviewStatus !== "needs_correction" && (
-                    <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting({ id: s.id, decision: "needs_correction" }); setNote(""); }}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setNoting({ id: s.id, decision: "needs_correction" });
+                        setNote("");
+                      }}
+                    >
                       Ask for correction
                     </Button>
                   )}
                   {s.reviewStatus !== "rejected" && s.reviewStatus !== "approved" && (
-                    <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting({ id: s.id, decision: "rejected" }); setNote(""); }}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setNoting({ id: s.id, decision: "rejected" });
+                        setNote("");
+                      }}
+                    >
                       Reject
                     </Button>
                   )}
@@ -267,11 +302,16 @@ export default function StationReviews() {
         busy={busy !== null}
         confirmDisabled={confirmBlock?.action === "block" && blockReason.trim().length < 3}
         onConfirm={toggleBlock}
-        onCancel={() => { setConfirmBlock(null); setBlockReason(""); }}
+        onCancel={() => {
+          setConfirmBlock(null);
+          setBlockReason("");
+        }}
       >
         {confirmBlock?.action === "block" && (
           <>
-            <label htmlFor="block-reason" className="text-sm font-semibold">Why is this station blocked? The owner will see this reason.</label>
+            <label htmlFor="block-reason" className="text-sm font-semibold">
+              Why is this station blocked? The owner will see this reason.
+            </label>
             <Textarea id="block-reason" value={blockReason} maxLength={500} onChange={(e) => setBlockReason(e.target.value)} />
           </>
         )}

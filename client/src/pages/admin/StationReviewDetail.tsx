@@ -125,7 +125,9 @@ export default function StationReviewDetail() {
     return (
       <div className="grid gap-6">
         {backLink}
-        <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
       </div>
     );
   }
@@ -133,7 +135,9 @@ export default function StationReviewDetail() {
     return (
       <div className="grid gap-6">
         {backLink}
-        <p role="status" className="text-sm text-ink-secondary">Loading station…</p>
+        <p role="status" className="text-sm text-ink-secondary">
+          Loading station…
+        </p>
       </div>
     );
   }
@@ -152,16 +156,46 @@ export default function StationReviewDetail() {
           <p className="text-lg font-semibold">Decision</p>
           <div className="flex flex-nowrap items-center gap-3">
             {station.reviewStatus !== "approved" && station.reviewStatus !== "rejected" && (
-              <Button size="sm" isLoading={busy === "approved"} disabled={busy !== null} onClick={() => decide("approved")}>Approve</Button>
+              <Button size="sm" isLoading={busy === "approved"} disabled={busy !== null} onClick={() => decide("approved")}>
+                Approve
+              </Button>
             )}
             {station.reviewStatus !== "needs_correction" && (
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("needs_correction"); setNote(""); }}>Ask for correction</Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => {
+                  setNoting("needs_correction");
+                  setNote("");
+                }}
+              >
+                Ask for correction
+              </Button>
             )}
             {station.reviewStatus !== "rejected" && station.reviewStatus !== "approved" && (
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setNoting("rejected"); setNote(""); }}>Reject</Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => {
+                  setNoting("rejected");
+                  setNote("");
+                }}
+              >
+                Reject
+              </Button>
             )}
             {(station.blocked || station.reviewHistory.some((h) => h.decision === "approved")) && (
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => { setBlockReason(""); setBlockDialog(station.blocked ? "unblock" : "block"); }}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => {
+                  setBlockReason("");
+                  setBlockDialog(station.blocked ? "unblock" : "block");
+                }}
+              >
                 {station.blocked ? "Unblock" : "Block"}
               </Button>
             )}
@@ -182,11 +216,16 @@ export default function StationReviewDetail() {
         busy={busy !== null}
         confirmDisabled={blockDialog === "block" && blockReason.trim().length < 3}
         onConfirm={toggleBlock}
-        onCancel={() => { setBlockDialog(null); setBlockReason(""); }}
+        onCancel={() => {
+          setBlockDialog(null);
+          setBlockReason("");
+        }}
       >
         {blockDialog === "block" && (
           <>
-            <label htmlFor="detail-block-reason" className="text-sm font-semibold">Why is this station blocked? The owner will see this reason.</label>
+            <label htmlFor="detail-block-reason" className="text-sm font-semibold">
+              Why is this station blocked? The owner will see this reason.
+            </label>
             <Textarea id="detail-block-reason" value={blockReason} maxLength={500} onChange={(e) => setBlockReason(e.target.value)} />
           </>
         )}
@@ -201,7 +240,10 @@ export default function StationReviewDetail() {
         busy={busy !== null}
         confirmDisabled={note.trim().length === 0}
         onConfirm={submitNote}
-        onCancel={() => { setNoting(null); setNote(""); }}
+        onCancel={() => {
+          setNoting(null);
+          setNote("");
+        }}
       >
         <Textarea id="detail-note" aria-label="Note for the owner" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
       </ConfirmDialog>
@@ -213,9 +255,7 @@ export default function StationReviewDetail() {
         ) : (
           <StatusBadge status={station.status} />
         )}
-        {station.blocked && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">Blocked · hidden from drivers</span>
-        )}
+        {station.blocked && <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">Blocked · hidden from drivers</span>}
       </div>
       {station.blocked && station.blockReason && (
         <p className="rounded-xl border border-line p-3 text-sm text-ink-secondary">
@@ -223,7 +263,6 @@ export default function StationReviewDetail() {
           {station.blockReason}
         </p>
       )}
-
 
       <div className="grid gap-6">
         <div className="grid gap-6">
@@ -260,9 +299,15 @@ export default function StationReviewDetail() {
             <p className="text-lg font-semibold">Owner</p>
             <p className="font-semibold">{station.owner.name}</p>
             <p className="text-sm text-ink-secondary">{PROVIDER_LABEL[station.providerType]}</p>
-            <p className="flex items-center gap-2 break-all text-sm text-ink-secondary"><Mail className="size-4 shrink-0" aria-hidden />{station.owner.email}</p>
+            <p className="flex items-center gap-2 break-all text-sm text-ink-secondary">
+              <Mail className="size-4 shrink-0" aria-hidden />
+              {station.owner.email}
+            </p>
             {station.owner.phone ? (
-              <p className="flex items-center gap-2 text-sm text-ink-secondary"><Phone className="size-4 shrink-0" aria-hidden />{station.owner.phone}</p>
+              <p className="flex items-center gap-2 text-sm text-ink-secondary">
+                <Phone className="size-4 shrink-0" aria-hidden />
+                {station.owner.phone}
+              </p>
             ) : (
               <p className="text-sm text-ink-muted">No phone number on the account.</p>
             )}
@@ -289,7 +334,9 @@ export default function StationReviewDetail() {
               const last = i === station.reviewHistory.length - 1;
               return (
                 <li key={`${h.reviewedAt}-${i}`} className="grid grid-cols-[9rem_1rem_minmax(0,1fr)_auto] items-start gap-x-4 text-sm">
-                  <time dateTime={h.reviewedAt} className="pt-0.5 text-ink-muted tabular-nums">{formatTimelineDate(h.reviewedAt)}</time>
+                  <time dateTime={h.reviewedAt} className="pt-0.5 text-ink-muted tabular-nums">
+                    {formatTimelineDate(h.reviewedAt)}
+                  </time>
                   <div className={cn("relative flex justify-center pt-1.5", !last && "pb-6")}>
                     <span className={cn("size-2.5 rounded-full", DECISION_DOT[h.decision])} aria-hidden />
                     {!last && <span className="absolute bottom-0 top-4 w-px bg-line" aria-hidden />}
@@ -298,11 +345,7 @@ export default function StationReviewDetail() {
                     <p className="font-semibold">{DECISION_LABEL[h.decision]}</p>
                     <p className="break-words text-ink-secondary">{h.note ? h.note : "No note."}</p>
                   </div>
-                  {i === 0 ? (
-                    <span className="rounded-full bg-[var(--status-available-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-available)]">Latest</span>
-                  ) : (
-                    <span />
-                  )}
+                  {i === 0 ? <span className="rounded-full bg-[var(--status-available-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-available)]">Latest</span> : <span />}
                 </li>
               );
             })}

@@ -102,7 +102,12 @@ export function UserSidebar() {
             >
               <div className="mb-3 flex items-center justify-between px-2 pt-1">
                 <p className="text-[10px] font-bold uppercase tracking-[0.18em] opacity-80">Menu</p>
-                <button type="button" aria-label="Close menu" onClick={() => setDrawer(false)} className={cn("grid size-9 place-items-center rounded-full hover:bg-[color-mix(in_oklab,var(--cream)_15%,transparent)]", ring)}>
+                <button
+                  type="button"
+                  aria-label="Close menu"
+                  onClick={() => setDrawer(false)}
+                  className={cn("grid size-9 place-items-center rounded-full hover:bg-[color-mix(in_oklab,var(--cream)_15%,transparent)]", ring)}
+                >
                   <X className="size-4" />
                 </button>
               </div>
@@ -123,7 +128,9 @@ export function UserSidebar() {
                     <Icon className="size-4" strokeWidth={1.75} />
                     {label}
                     {to === APP_ROUTES.USER.NOTIFICATIONS && unreadCount > 0 && (
-                      <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] leading-5 text-[var(--cream)]">{unreadCount > 9 ? "9+" : unreadCount}</span>
+                      <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] leading-5 text-[var(--cream)]">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
                     )}
                   </NavLink>
                 ))}
@@ -177,7 +184,10 @@ function Bubble({ mouseY, active, label, badge = 0, children }: { mouseY: Motion
         {children}
       </motion.div>
       {badge > 0 && (
-        <span className="absolute -right-1 -top-1 z-10 grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] font-bold leading-5 text-[var(--cream)] ring-2 ring-[var(--forest)]" aria-hidden>
+        <span
+          className="absolute -right-1 -top-1 z-10 grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] font-bold leading-5 text-[var(--cream)] ring-2 ring-[var(--forest)]"
+          aria-hidden
+        >
           {badge > 9 ? "9+" : badge}
         </span>
       )}

@@ -1,10 +1,10 @@
-'use client';
+"use client";
 
-import React, { forwardRef, useId } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Check, AlertCircle, Eye, EyeOff } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { motionTransitions } from '../../lib/motion-tokens';
+import React, { forwardRef, useId } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ChevronDown, Check, AlertCircle, Eye, EyeOff } from "lucide-react";
+import { cn } from "../../lib/utils";
+import { motionTransitions } from "../../lib/motion-tokens";
 
 /* ==========================================================================
    1. Form Root & Layout Items
@@ -14,105 +14,68 @@ export interface FormProps extends React.FormHTMLAttributes<HTMLFormElement> {
   onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void;
 }
 
-export const Form = forwardRef<HTMLFormElement, FormProps>(
-  ({ className, onSubmit, ...props }, ref) => (
-    <form
-      ref={ref}
-      onSubmit={onSubmit}
-      className={cn('space-y-4 w-full', className)}
-      noValidate
-      {...props}
-    />
-  )
-);
-Form.displayName = 'Form';
+export const Form = forwardRef<HTMLFormElement, FormProps>(({ className, onSubmit, ...props }, ref) => (
+  <form ref={ref} onSubmit={onSubmit} className={cn("space-y-4 w-full", className)} noValidate {...props} />
+));
+Form.displayName = "Form";
 
 export interface FormItemProps extends React.HTMLAttributes<HTMLDivElement> {
   error?: string;
 }
 
-export const FormItem = forwardRef<HTMLDivElement, FormItemProps>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('space-y-1.5 w-full', className)} {...props} />
-  )
-);
-FormItem.displayName = 'FormItem';
+export const FormItem = forwardRef<HTMLDivElement, FormItemProps>(({ className, ...props }, ref) => <div ref={ref} className={cn("space-y-1.5 w-full", className)} {...props} />);
+FormItem.displayName = "FormItem";
 
 export interface FormLabelProps extends React.LabelHTMLAttributes<HTMLLabelElement> {
   required?: boolean;
 }
 
-export const FormLabel = forwardRef<HTMLLabelElement, FormLabelProps>(
-  ({ className, required, children, ...props }, ref) => (
-    <label
-      ref={ref}
-      className={cn(
-        'block text-[0.6875rem] font-bold uppercase tracking-[0.15em] text-ink-muted select-none',
-        className
-      )}
-      {...props}
-    >
-      {children}
-      {required && <span className="text-offline ml-1" aria-hidden="true">*</span>}
-    </label>
-  )
-);
-FormLabel.displayName = 'FormLabel';
+export const FormLabel = forwardRef<HTMLLabelElement, FormLabelProps>(({ className, required, children, ...props }, ref) => (
+  <label ref={ref} className={cn("block text-[0.6875rem] font-bold uppercase tracking-[0.15em] text-ink-muted select-none", className)} {...props}>
+    {children}
+    {required && (
+      <span className="text-offline ml-1" aria-hidden="true">
+        *
+      </span>
+    )}
+  </label>
+));
+FormLabel.displayName = "FormLabel";
 
-export const FormControl = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('relative', className)} {...props} />
-  )
-);
-FormControl.displayName = 'FormControl';
+export const FormControl = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => <div ref={ref} className={cn("relative", className)} {...props} />);
+FormControl.displayName = "FormControl";
 
-export const FormDescription = forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
-  ({ className, ...props }, ref) => (
-    <p
-      ref={ref}
-      className={cn('text-xs text-ink-muted leading-relaxed', className)}
-      {...props}
-    />
-  )
-);
-FormDescription.displayName = 'FormDescription';
+export const FormDescription = forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(({ className, ...props }, ref) => (
+  <p ref={ref} className={cn("text-xs text-ink-muted leading-relaxed", className)} {...props} />
+));
+FormDescription.displayName = "FormDescription";
 
 export interface FormMessageProps extends React.HTMLAttributes<HTMLParagraphElement> {
   error?: string | null;
 }
 
-export const FormMessage = forwardRef<HTMLParagraphElement, FormMessageProps>(
-  ({ className, error, children, ...props }, ref) => {
-    const message = error || children;
-    return (
-      <AnimatePresence>
-        {message ? (
-          <motion.div
-            initial={{ opacity: 0, y: -4, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
-            exit={{ opacity: 0, y: -4, height: 0 }}
-            transition={motionTransitions.springSnappy}
-            className="overflow-hidden"
-          >
-            <p
-              ref={ref}
-              role="alert"
-              className={cn(
-                'text-xs text-offline flex items-center gap-1.5 pt-0.5 font-medium',
-                className
-              )}
-              {...props}
-            >
-              <AlertCircle className="w-3 h-3 shrink-0" />
-              <span>{message}</span>
-            </p>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    );
-  }
-);
-FormMessage.displayName = 'FormMessage';
+export const FormMessage = forwardRef<HTMLParagraphElement, FormMessageProps>(({ className, error, children, ...props }, ref) => {
+  const message = error || children;
+  return (
+    <AnimatePresence>
+      {message ? (
+        <motion.div
+          initial={{ opacity: 0, y: -4, height: 0 }}
+          animate={{ opacity: 1, y: 0, height: "auto" }}
+          exit={{ opacity: 0, y: -4, height: 0 }}
+          transition={motionTransitions.springSnappy}
+          className="overflow-hidden"
+        >
+          <p ref={ref} role="alert" className={cn("text-xs text-offline flex items-center gap-1.5 pt-0.5 font-medium", className)} {...props}>
+            <AlertCircle className="w-3 h-3 shrink-0" />
+            <span>{message}</span>
+          </p>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+});
+FormMessage.displayName = "FormMessage";
 
 /* ==========================================================================
    2. Input Component
@@ -129,75 +92,49 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   showPasswordToggle?: boolean;
 }
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(
-  (
-    {
-      className,
-      type = 'text',
-      leftIcon,
-      rightIcon,
-      error,
-      showPasswordToggle = false,
-      disabled,
-      ...props
-    },
-    ref
-  ) => {
-    const [showPassword, setShowPassword] = React.useState(false);
-    const isPassword = type === 'password';
-    const computedType = isPassword && showPassword ? 'text' : type;
+export const Input = forwardRef<HTMLInputElement, InputProps>(({ className, type = "text", leftIcon, rightIcon, error, showPasswordToggle = false, disabled, ...props }, ref) => {
+  const [showPassword, setShowPassword] = React.useState(false);
+  const isPassword = type === "password";
+  const computedType = isPassword && showPassword ? "text" : type;
 
-    return (
-      <div className="relative w-full flex items-center">
-        {leftIcon && (
-          <div className="absolute left-3 text-ink-muted pointer-events-none flex items-center justify-center">
-            {leftIcon}
-          </div>
+  return (
+    <div className="relative w-full flex items-center">
+      {leftIcon && <div className="absolute left-3 text-ink-muted pointer-events-none flex items-center justify-center">{leftIcon}</div>}
+
+      <input
+        ref={ref}
+        type={computedType}
+        disabled={disabled}
+        className={cn(
+          "w-full h-12 px-3.5 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-xl border transition-colors duration-300",
+          "border-input-line hover:border-ink-muted",
+          "focus:bg-surface focus:border-primary focus:outline-none focus-ring",
+          leftIcon && "pl-9",
+          (rightIcon || (isPassword && showPasswordToggle)) && "pr-9",
+          error && "border-offline focus:border-offline",
+          disabled && "opacity-30 cursor-not-allowed bg-surface-raised",
+          className,
         )}
+        {...props}
+      />
 
-        <input
-          ref={ref}
-          type={computedType}
-          disabled={disabled}
-          className={cn(
-            'w-full h-12 px-3.5 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-xl border transition-colors duration-300',
-            'border-input-line hover:border-ink-muted',
-            'focus:bg-surface focus:border-primary focus:outline-none focus-ring',
-            leftIcon && 'pl-9',
-            (rightIcon || (isPassword && showPasswordToggle)) && 'pr-9',
-            error && 'border-offline focus:border-offline',
-            disabled && 'opacity-30 cursor-not-allowed bg-surface-raised',
-            className
-          )}
-          {...props}
-        />
-
-        {isPassword && showPasswordToggle ? (
-          <button
-            type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            tabIndex={-1}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-1 grid size-10 place-items-center text-ink-muted hover:text-ink transition-colors focus-ring rounded-lg cursor-pointer"
-          >
-            {showPassword ? (
-              <EyeOff className="w-3.5 h-3.5" />
-            ) : (
-              <Eye className="w-3.5 h-3.5" />
-            )}
-          </button>
-        ) : (
-          rightIcon && (
-            <div className="absolute right-3 text-ink-muted pointer-events-none flex items-center justify-center">
-              {rightIcon}
-            </div>
-          )
-        )}
-      </div>
-    );
-  }
-);
-Input.displayName = 'Input';
+      {isPassword && showPasswordToggle ? (
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          tabIndex={-1}
+          aria-label={showPassword ? "Hide password" : "Show password"}
+          className="absolute right-1 grid size-10 place-items-center text-ink-muted hover:text-ink transition-colors focus-ring rounded-lg cursor-pointer"
+        >
+          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+        </button>
+      ) : (
+        rightIcon && <div className="absolute right-3 text-ink-muted pointer-events-none flex items-center justify-center">{rightIcon}</div>
+      )}
+    </div>
+  );
+});
+Input.displayName = "Input";
 
 /* ==========================================================================
    3. Textarea Component
@@ -207,26 +144,24 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
   error?: string | boolean;
 }
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, error, disabled, ...props }, ref) => {
-    return (
-      <textarea
-        ref={ref}
-        disabled={disabled}
-        className={cn(
-          'w-full min-h-[96px] p-3 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-xl border transition-colors duration-300 resize-y',
-          'border-input-line hover:border-ink-muted',
-          'focus:bg-surface focus:border-primary focus:outline-none focus-ring leading-relaxed',
-          error && 'border-offline focus:border-offline',
-          disabled && 'opacity-30 cursor-not-allowed bg-surface-raised',
-          className
-        )}
-        {...props}
-      />
-    );
-  }
-);
-Textarea.displayName = 'Textarea';
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(({ className, error, disabled, ...props }, ref) => {
+  return (
+    <textarea
+      ref={ref}
+      disabled={disabled}
+      className={cn(
+        "w-full min-h-[96px] p-3 text-sm text-ink placeholder:text-ink-muted bg-surface rounded-xl border transition-colors duration-300 resize-y",
+        "border-input-line hover:border-ink-muted",
+        "focus:bg-surface focus:border-primary focus:outline-none focus-ring leading-relaxed",
+        error && "border-offline focus:border-offline",
+        disabled && "opacity-30 cursor-not-allowed bg-surface-raised",
+        className,
+      )}
+      {...props}
+    />
+  );
+});
+Textarea.displayName = "Textarea";
 
 /* ==========================================================================
    4. Select Component
@@ -243,134 +178,100 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   error?: string | boolean;
 }
 
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, options = [], children, error, disabled, ...props }, ref) => {
-    return (
-      <div className="relative w-full flex items-center">
-        <select
-          ref={ref}
-          disabled={disabled}
-          className={cn(
-            'w-full h-12 pl-3.5 pr-8 text-sm text-ink bg-surface rounded-xl border appearance-none transition-colors duration-300 cursor-pointer',
-            'border-input-line hover:border-ink-muted',
-            'focus:bg-surface focus:border-primary focus:outline-none focus-ring',
-            error && 'border-offline focus:border-offline',
-            disabled && 'opacity-30 cursor-not-allowed bg-surface-raised',
-            className
-          )}
-          {...props}
-        >
-          {options.length > 0
-            ? options.map((opt) => (
-                <option
-                  key={opt.value}
-                  value={opt.value}
-                  disabled={opt.disabled}
-                  className="bg-surface text-ink"
-                >
-                  {opt.label}
-                </option>
-              ))
-            : children}
-        </select>
-        <div className="absolute right-3 text-ink-muted pointer-events-none flex items-center justify-center">
-          <ChevronDown className="w-3.5 h-3.5" />
-        </div>
+export const Select = forwardRef<HTMLSelectElement, SelectProps>(({ className, options = [], children, error, disabled, ...props }, ref) => {
+  return (
+    <div className="relative w-full flex items-center">
+      <select
+        ref={ref}
+        disabled={disabled}
+        className={cn(
+          "w-full h-12 pl-3.5 pr-8 text-sm text-ink bg-surface rounded-xl border appearance-none transition-colors duration-300 cursor-pointer",
+          "border-input-line hover:border-ink-muted",
+          "focus:bg-surface focus:border-primary focus:outline-none focus-ring",
+          error && "border-offline focus:border-offline",
+          disabled && "opacity-30 cursor-not-allowed bg-surface-raised",
+          className,
+        )}
+        {...props}
+      >
+        {options.length > 0
+          ? options.map((opt) => (
+              <option key={opt.value} value={opt.value} disabled={opt.disabled} className="bg-surface text-ink">
+                {opt.label}
+              </option>
+            ))
+          : children}
+      </select>
+      <div className="absolute right-3 text-ink-muted pointer-events-none flex items-center justify-center">
+        <ChevronDown className="w-3.5 h-3.5" />
       </div>
-    );
-  }
-);
-Select.displayName = 'Select';
+    </div>
+  );
+});
+Select.displayName = "Select";
 
 /* ==========================================================================
    5. Checkbox Component
    ========================================================================== */
 
-export interface CheckboxProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
+export interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   label?: React.ReactNode;
   description?: string;
 }
 
-export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className, label, description, checked, defaultChecked, disabled, id, onChange, ...props }, ref) => {
-    const generatedId = useId();
-    const inputId = id || generatedId;
-    const [isChecked, setIsChecked] = React.useState(defaultChecked || false);
+export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(({ className, label, description, checked, defaultChecked, disabled, id, onChange, ...props }, ref) => {
+  const generatedId = useId();
+  const inputId = id || generatedId;
+  const [isChecked, setIsChecked] = React.useState(defaultChecked || false);
 
-    const isControlled = checked !== undefined;
-    const currentChecked = isControlled ? checked : isChecked;
+  const isControlled = checked !== undefined;
+  const currentChecked = isControlled ? checked : isChecked;
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (!isControlled) {
-        setIsChecked(e.target.checked);
-      }
-      if (onChange) {
-        onChange(e);
-      }
-    };
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isControlled) {
+      setIsChecked(e.target.checked);
+    }
+    if (onChange) {
+      onChange(e);
+    }
+  };
 
-    return (
-      <div className={cn('flex items-start gap-2.5 select-none', disabled && 'opacity-30 cursor-not-allowed', className)}>
-        <div className="relative flex items-center justify-center mt-0.5">
-          <input
-            ref={ref}
-            id={inputId}
-            type="checkbox"
-            checked={currentChecked}
-            disabled={disabled}
-            onChange={handleChange}
-            className="peer sr-only"
-            {...props}
-          />
-          <div
-            onClick={(e) => {
-              if (!disabled) {
-                const input = document.getElementById(inputId) as HTMLInputElement;
-                if (input) input.click();
-              }
-              e.preventDefault();
-            }}
-            className={cn(
-              'w-4 h-4 rounded-[4px] border flex items-center justify-center transition-all duration-150 cursor-pointer focus-ring',
-              currentChecked
-                ? 'bg-primary border-primary text-on-primary'
-                : 'bg-surface border-input-line hover:border-ink-muted',
-              disabled && 'cursor-not-allowed'
-            )}
-          >
-            {currentChecked && (
-              <motion.div
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0, opacity: 0 }}
-                transition={motionTransitions.springSnappy}
-              >
-                <Check className="w-3 h-3 stroke-[3]" />
-              </motion.div>
-            )}
-          </div>
+  return (
+    <div className={cn("flex items-start gap-2.5 select-none", disabled && "opacity-30 cursor-not-allowed", className)}>
+      <div className="relative flex items-center justify-center mt-0.5">
+        <input ref={ref} id={inputId} type="checkbox" checked={currentChecked} disabled={disabled} onChange={handleChange} className="peer sr-only" {...props} />
+        <div
+          onClick={(e) => {
+            if (!disabled) {
+              const input = document.getElementById(inputId) as HTMLInputElement;
+              if (input) input.click();
+            }
+            e.preventDefault();
+          }}
+          className={cn(
+            "w-4 h-4 rounded-[4px] border flex items-center justify-center transition-all duration-150 cursor-pointer focus-ring",
+            currentChecked ? "bg-primary border-primary text-on-primary" : "bg-surface border-input-line hover:border-ink-muted",
+            disabled && "cursor-not-allowed",
+          )}
+        >
+          {currentChecked && (
+            <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={motionTransitions.springSnappy}>
+              <Check className="w-3 h-3 stroke-[3]" />
+            </motion.div>
+          )}
         </div>
-
-        {(label || description) && (
-          <label htmlFor={inputId} className="cursor-pointer text-left">
-            {label && (
-              <div className="text-xs font-medium text-ink leading-tight">
-                {label}
-              </div>
-            )}
-            {description && (
-              <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">
-                {description}
-              </div>
-            )}
-          </label>
-        )}
       </div>
-    );
-  }
-);
-Checkbox.displayName = 'Checkbox';
+
+      {(label || description) && (
+        <label htmlFor={inputId} className="cursor-pointer text-left">
+          {label && <div className="text-xs font-medium text-ink leading-tight">{label}</div>}
+          {description && <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">{description}</div>}
+        </label>
+      )}
+    </div>
+  );
+});
+Checkbox.displayName = "Checkbox";
 
 /* ==========================================================================
    6. RadioGroup & RadioGroupItem
@@ -393,16 +294,8 @@ export interface RadioGroupProps {
   children?: React.ReactNode;
 }
 
-export const RadioGroup: React.FC<RadioGroupProps> = ({
-  name,
-  value,
-  defaultValue,
-  options = [],
-  onChange,
-  className,
-  children,
-}) => {
-  const [selectedValue, setSelectedValue] = React.useState(defaultValue || '');
+export const RadioGroup: React.FC<RadioGroupProps> = ({ name, value, defaultValue, options = [], onChange, className, children }) => {
+  const [selectedValue, setSelectedValue] = React.useState(defaultValue || "");
   const isControlled = value !== undefined;
   const current = isControlled ? value : selectedValue;
 
@@ -416,7 +309,7 @@ export const RadioGroup: React.FC<RadioGroupProps> = ({
   };
 
   return (
-    <div role="radiogroup" className={cn('space-y-2', className)}>
+    <div role="radiogroup" className={cn("space-y-2", className)}>
       {options.length > 0
         ? options.map((opt) => (
             <RadioGroupItem
@@ -446,65 +339,31 @@ export interface RadioGroupItemProps {
   className?: string;
 }
 
-export const RadioGroupItem: React.FC<RadioGroupItemProps> = ({
-  name,
-  value,
-  checked = false,
-  disabled = false,
-  onChange,
-  label,
-  description,
-  className,
-}) => {
+export const RadioGroupItem: React.FC<RadioGroupItemProps> = ({ name, value, checked = false, disabled = false, onChange, label, description, className }) => {
   const id = useId();
 
   return (
-    <div className={cn('flex items-start gap-2.5 select-none', disabled && 'opacity-30 cursor-not-allowed', className)}>
+    <div className={cn("flex items-start gap-2.5 select-none", disabled && "opacity-30 cursor-not-allowed", className)}>
       <div className="relative flex items-center justify-center mt-0.5">
-        <input
-          id={id}
-          type="radio"
-          name={name}
-          value={value}
-          checked={checked}
-          disabled={disabled}
-          onChange={onChange}
-          className="peer sr-only"
-        />
+        <input id={id} type="radio" name={name} value={value} checked={checked} disabled={disabled} onChange={onChange} className="peer sr-only" />
         <div
           onClick={() => {
             if (!disabled && onChange) onChange();
           }}
           className={cn(
-            'w-4 h-4 rounded-full border flex items-center justify-center transition-all duration-150 cursor-pointer focus-ring',
-            checked
-              ? 'border-ink bg-surface'
-              : 'border-input-line bg-surface hover:border-ink-muted',
-            disabled && 'cursor-not-allowed'
+            "w-4 h-4 rounded-full border flex items-center justify-center transition-all duration-150 cursor-pointer focus-ring",
+            checked ? "border-ink bg-surface" : "border-input-line bg-surface hover:border-ink-muted",
+            disabled && "cursor-not-allowed",
           )}
         >
-          {checked && (
-            <motion.div
-              layoutId={`radio-dot-${name}`}
-              className="w-2 h-2 rounded-full bg-primary"
-              transition={motionTransitions.springSnappy}
-            />
-          )}
+          {checked && <motion.div layoutId={`radio-dot-${name}`} className="w-2 h-2 rounded-full bg-primary" transition={motionTransitions.springSnappy} />}
         </div>
       </div>
 
       {(label || description) && (
         <label htmlFor={id} className="cursor-pointer text-left">
-          {label && (
-            <div className="text-xs font-medium text-ink leading-tight">
-              {label}
-            </div>
-          )}
-          {description && (
-            <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">
-              {description}
-            </div>
-          )}
+          {label && <div className="text-xs font-medium text-ink leading-tight">{label}</div>}
+          {description && <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">{description}</div>}
         </label>
       )}
     </div>
@@ -525,15 +384,7 @@ export interface SwitchProps {
   className?: string;
 }
 
-export const Switch: React.FC<SwitchProps> = ({
-  checked,
-  defaultChecked = false,
-  disabled = false,
-  onChange,
-  label,
-  description,
-  className,
-}) => {
+export const Switch: React.FC<SwitchProps> = ({ checked, defaultChecked = false, disabled = false, onChange, label, description, className }) => {
   const [isOn, setIsOn] = React.useState(defaultChecked);
   const isControlled = checked !== undefined;
   const current = isControlled ? checked : isOn;
@@ -550,19 +401,11 @@ export const Switch: React.FC<SwitchProps> = ({
   };
 
   return (
-    <div className={cn('flex items-center justify-between gap-4 select-none', disabled && 'opacity-30 cursor-not-allowed', className)}>
+    <div className={cn("flex items-center justify-between gap-4 select-none", disabled && "opacity-30 cursor-not-allowed", className)}>
       {(label || description) && (
         <div className="text-left cursor-pointer" onClick={handleToggle}>
-          {label && (
-            <div className="text-xs font-medium text-ink leading-tight">
-              {label}
-            </div>
-          )}
-          {description && (
-            <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">
-              {description}
-            </div>
-          )}
+          {label && <div className="text-xs font-medium text-ink leading-tight">{label}</div>}
+          {description && <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">{description}</div>}
         </div>
       )}
 
@@ -573,20 +416,15 @@ export const Switch: React.FC<SwitchProps> = ({
         disabled={disabled}
         onClick={handleToggle}
         className={cn(
-          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 focus-ring',
-          current
-            ? 'bg-primary border-primary'
-            : 'bg-surface border-input-line',
-          disabled && 'cursor-not-allowed'
+          "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 focus-ring",
+          current ? "bg-primary border-primary" : "bg-surface border-input-line",
+          disabled && "cursor-not-allowed",
         )}
       >
         <motion.span
           animate={{ x: current ? 23 : 3 }}
           transition={motionTransitions.springSnappy}
-          className={cn(
-            'pointer-events-none block h-4 w-4 my-auto top-0 bottom-0 rounded-full shadow-xs',
-            current ? 'bg-on-primary' : 'bg-ink-muted'
-          )}
+          className={cn("pointer-events-none block h-4 w-4 my-auto top-0 bottom-0 rounded-full shadow-xs", current ? "bg-on-primary" : "bg-ink-muted")}
         />
       </button>
     </div>

@@ -12,7 +12,9 @@ import { formatStationCode, Station, StationCounter } from "../modules/station/m
 const db = new ConnectDB();
 await db.connect();
 try {
-  const missing = await Station.find({ $or: [{ code: { $exists: false } }, { code: null }] }, { _id: 1 }).sort({ createdAt: 1, _id: 1 }).lean();
+  const missing = await Station.find({ $or: [{ code: { $exists: false } }, { code: null }] }, { _id: 1 })
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
   let done = 0;
   for (const { _id } of missing) {
     const counter = await StationCounter.findOneAndUpdate({ _id: "station" }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after" });

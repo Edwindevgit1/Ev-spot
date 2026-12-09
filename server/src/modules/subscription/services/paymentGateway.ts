@@ -38,7 +38,9 @@ export class SignedPaymentGateway implements IPaymentGateway {
   }
 
   private hmac(data: string | Buffer): string {
-    return createHmac("sha256", this._secret ?? "").update(data).digest("hex");
+    return createHmac("sha256", this._secret ?? "")
+      .update(data)
+      .digest("hex");
   }
 
   sign(orderId: string, paymentId: string): string {

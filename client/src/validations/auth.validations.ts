@@ -4,12 +4,7 @@ import { FIELD_MESSAGES } from "../constants/messages";
 /** 10 to 15 digits, optionally starting with +. Spaces and dashes are removed before the check. Same rule as the server. */
 const PHONE_RE = /^\+?[0-9]{10,15}$/;
 
-const email = z
-  .string({ error: FIELD_MESSAGES.EMAIL_REQUIRED })
-  .trim()
-  .min(1, FIELD_MESSAGES.EMAIL_REQUIRED)
-  .max(254)
-  .email(FIELD_MESSAGES.EMAIL_INVALID);
+const email = z.string({ error: FIELD_MESSAGES.EMAIL_REQUIRED }).trim().min(1, FIELD_MESSAGES.EMAIL_REQUIRED).max(254).email(FIELD_MESSAGES.EMAIL_INVALID);
 
 const password = z
   .string({ error: FIELD_MESSAGES.PASSWORD_REQUIRED })
@@ -58,7 +53,10 @@ export const signUpFormSchema = ({ showPhone, requireConfirmPassword, requireTer
 
 /** The 6-digit code from the sign-up email. */
 export const verifyCodeSchema = z.object({
-  code: z.string({ error: FIELD_MESSAGES.CODE_INVALID }).trim().regex(/^\d{6}$/, FIELD_MESSAGES.CODE_INVALID),
+  code: z
+    .string({ error: FIELD_MESSAGES.CODE_INVALID })
+    .trim()
+    .regex(/^\d{6}$/, FIELD_MESSAGES.CODE_INVALID),
 });
 
 /** The "enter your email" step of a password reset. */

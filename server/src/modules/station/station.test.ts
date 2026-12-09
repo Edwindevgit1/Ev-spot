@@ -30,12 +30,14 @@ afterAll(async () => {
 });
 
 const tokens = new TokenService(jwtConfig);
-const as = (id: string, role: "user" | "owner" | "admin") => (path: string, method = "GET", body?: unknown) =>
-  fetch(base + path, {
-    method,
-    headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
-    body: body ? JSON.stringify(body) : undefined,
-  }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
+const as =
+  (id: string, role: "user" | "owner" | "admin") =>
+  (path: string, method = "GET", body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
 
 const station = {
   name: "Kochi Marina Charger",
@@ -55,7 +57,15 @@ describe("stations: owners list and add their own", () => {
   });
 
   it("lets a pending owner see an empty list but not add a station until approved", async () => {
-    const pending = await User.create({ name: "Pending Owner", email: "station-pending@example.test", passwordHash: "x", role: "owner", ownerStatus: "pending", phone: "9876543220", emailVerified: true });
+    const pending = await User.create({
+      name: "Pending Owner",
+      email: "station-pending@example.test",
+      passwordHash: "x",
+      role: "owner",
+      ownerStatus: "pending",
+      phone: "9876543220",
+      emailVerified: true,
+    });
     const call = as(pending.id, "owner");
     assert.deepEqual((await call("/stations")).json.data.stations, []);
     const r = await call("/stations", "POST", station);
@@ -78,7 +88,10 @@ describe("stations: owners list and add their own", () => {
     await as(other.id, "owner")("/stations", "POST", { ...station, name: "Someone Else's Charger" });
     const list = await call("/stations");
     assert.equal(list.status, 200);
-    assert.deepEqual(list.json.data.stations.map((s: { name: string }) => s.name), [station.name]);
+    assert.deepEqual(
+      list.json.data.stations.map((s: { name: string }) => s.name),
+      [station.name],
+    );
   });
 
   it("rejects bad input: unknown connector, out-of-range location, no connectors, unknown fields", async () => {
@@ -91,7 +104,16 @@ describe("stations: owners list and add their own", () => {
   });
 
   it("refuses a blocked owner's stations", async () => {
-    const blocked = await User.create({ name: "Blocked Owner", email: "station-blocked@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", blocked: true, phone: "9876543223", emailVerified: true });
+    const blocked = await User.create({
+      name: "Blocked Owner",
+      email: "station-blocked@example.test",
+      passwordHash: "x",
+      role: "owner",
+      ownerStatus: "approved",
+      blocked: true,
+      phone: "9876543223",
+      emailVerified: true,
+    });
     const r = await as(blocked.id, "owner")("/stations");
     assert.equal(r.status, 403);
     assert.equal(r.json.code, "ACCOUNT_BLOCKED");
@@ -228,7 +250,9 @@ describe("stations: admin reviews each station profile", () => {
 
   it("does not send a station back to pending for availability alone, or for re-saving the same details", async () => {
     const mine = await Station.findOne({ name: "Review Charger One" });
-    await (await adminCall())(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "approved" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${mine!.id}/review`, "PATCH", { decision: "approved" });
     const call = await ownerCall();
     const same = await call(`/stations/${mine!.id}`, "PATCH", { address: "Marine Drive, Ernakulam, Gate 2", connectors: [{ type: "CCS2", powerKw: 60 }, { type: "Type 2" }] });
     assert.equal(same.json.data.station.reviewStatus, "approved");
@@ -322,7 +346,10 @@ describe("stations: review notes history and admin block", () => {
     await admin(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
     const r = await admin(`/admin/stations/${id}`);
     const history = r.json.data.station.reviewHistory;
-    assert.deepEqual(history.map((h: { decision: string }) => h.decision), ["approved", "needs_correction", "needs_correction"]);
+    assert.deepEqual(
+      history.map((h: { decision: string }) => h.decision),
+      ["approved", "needs_correction", "needs_correction"],
+    );
     assert.equal(history[0].note, undefined, "approval has no note");
     assert.equal(history[1].note, "Second note: specs unclear.");
     assert.equal(history[2].note, "First note: photo missing.");
@@ -342,18 +369,26 @@ describe("stations: review notes history and admin block", () => {
     const mine = await Station.findOne({ name: "Review Charger One" });
     const names = async () => (await (await driverCall())(`/map/stations?bbox=${box}`)).json.data.map((s: { name: string }) => s.name);
     assert.ok((await names()).includes("Review Charger One"));
-    await (await adminCall())(`/admin/stations/${mine!.id}/block`, "PATCH", { reason: "Overcharging complaints" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${mine!.id}/block`, "PATCH", { reason: "Overcharging complaints" });
     assert.ok(!(await names()).includes("Review Charger One"), "blocked station is hidden");
-    await (await adminCall())(`/admin/stations/${mine!.id}/unblock`, "PATCH");
+    await (
+      await adminCall()
+    )(`/admin/stations/${mine!.id}/unblock`, "PATCH");
     assert.ok((await names()).includes("Review Charger One"), "unblocked station is back");
   });
 
   it("tells the owner the station is blocked, and reports the block to the owner's own list", async () => {
     const mine = await Station.findOne({ name: "Review Charger One" });
-    await (await adminCall())(`/admin/stations/${mine!.id}/block`, "PATCH", { reason: "Overcharging complaints" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${mine!.id}/block`, "PATCH", { reason: "Overcharging complaints" });
     const list = await (await ownerCall())("/stations");
     assert.equal(list.json.data.stations.find((s: { name: string }) => s.name === "Review Charger One").blocked, true);
-    await (await adminCall())(`/admin/stations/${mine!.id}/unblock`, "PATCH");
+    await (
+      await adminCall()
+    )(`/admin/stations/${mine!.id}/unblock`, "PATCH");
   });
 
   it("returns 404 when blocking an unknown station", async () => {
@@ -368,7 +403,9 @@ describe("stations: owner sends a station back for review", () => {
   it("sends a rejected station back to pending with its details unchanged and the note cleared", async () => {
     const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Resubmit Charger" });
     const id = created.json.data.station.id;
-    await (await adminCall())(`/admin/stations/${id}/review`, "PATCH", { decision: "needs_correction", note: "Add a clearer address." });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/review`, "PATCH", { decision: "needs_correction", note: "Add a clearer address." });
 
     const r = await (await ownerCall())(`/stations/${id}/resubmit`, "POST");
     assert.equal(r.status, 200);
@@ -376,7 +413,11 @@ describe("stations: owner sends a station back for review", () => {
     assert.equal(r.json.data.station.reviewNote, undefined, "the note is cleared on resubmit");
     assert.equal(r.json.data.station.name, "Resubmit Charger", "details are not changed");
     const admin = await (await adminCall())(`/admin/stations/${id}`);
-    assert.deepEqual(admin.json.data.station.reviewHistory.map((h: { decision: string }) => h.decision), ["needs_correction"], "the history keeps the correction request");
+    assert.deepEqual(
+      admin.json.data.station.reviewHistory.map((h: { decision: string }) => h.decision),
+      ["needs_correction"],
+      "the history keeps the correction request",
+    );
   });
 
   it("refuses to resubmit a station that is not rejected or needing correction", async () => {
@@ -403,7 +444,9 @@ describe("stations: a blocked station is suspended", () => {
   it("sets the station to suspended on block, and restores the owner's status on unblock", async () => {
     const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Suspend Charger", status: "busy" });
     const id = created.json.data.station.id;
-    await (await adminCall())(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
 
     const blocked = await (await adminCall())(`/admin/stations/${id}/block`, "PATCH", { reason: "Overcharging complaints" });
     assert.equal(blocked.json.data.station.status, "suspended");
@@ -416,8 +459,12 @@ describe("stations: a blocked station is suspended", () => {
   it("keeps a status the owner picks while blocked for after the unblock, and does not let it override suspended", async () => {
     const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Suspend Pick Charger", status: "available" });
     const id = created.json.data.station.id;
-    await (await adminCall())(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
-    await (await adminCall())(`/admin/stations/${id}/block`, "PATCH", { reason: "Overcharging complaints" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/block`, "PATCH", { reason: "Overcharging complaints" });
 
     const r = await (await ownerCall())(`/stations/${id}`, "PATCH", { status: "offline" });
     assert.equal(r.status, 200);
@@ -485,8 +532,12 @@ describe("stations: owner deletes their own station", () => {
   it("refuses to delete a blocked station until an admin unblocks it", async () => {
     const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Blocked Delete Charger" });
     const id = created.json.data.station.id;
-    await (await adminCall())(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
-    await (await adminCall())(`/admin/stations/${id}/block`, "PATCH", { reason: "Fake listing" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/review`, "PATCH", { decision: "approved" });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/block`, "PATCH", { reason: "Fake listing" });
     assert.equal((await (await ownerCall())(`/stations/${id}`, "DELETE")).status, 409);
     assert.ok(await Station.findById(id), "still there while blocked");
   });
@@ -504,7 +555,9 @@ describe("stations: a rejected application is closed", () => {
   it("refuses to edit or resubmit a rejected station, but a fresh application is accepted", async () => {
     const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Closed Charger" });
     const id = created.json.data.station.id;
-    await (await adminCall())(`/admin/stations/${id}/review`, "PATCH", { decision: "rejected", note: "Not a charging site." });
+    await (
+      await adminCall()
+    )(`/admin/stations/${id}/review`, "PATCH", { decision: "rejected", note: "Not a charging site." });
     const owner = await ownerCall();
 
     assert.equal((await owner(`/stations/${id}`, "PATCH", { name: "Closed Charger 2" })).status, 409, "no edit");
@@ -530,8 +583,14 @@ describe("stations: admin sees one owner with their stations", () => {
     assert.equal(r.status, 200);
     assert.equal(r.json.data.owner.email, "station-owner@example.test");
     assert.equal(r.json.data.owner.ownerStatus, "approved");
-    assert.ok(r.json.data.stations.some((s: { name: string }) => s.name === "Owner Page Charger"), "lists the owner's station");
-    assert.ok(r.json.data.stations.every((s: { ownerId?: unknown }) => s.ownerId === undefined), "no owner id leaks into the station list");
+    assert.ok(
+      r.json.data.stations.some((s: { name: string }) => s.name === "Owner Page Charger"),
+      "lists the owner's station",
+    );
+    assert.ok(
+      r.json.data.stations.every((s: { ownerId?: unknown }) => s.ownerId === undefined),
+      "no owner id leaks into the station list",
+    );
 
     assert.equal((await as(owner.id, "owner")(`/admin/owners/${owner.id}`)).status, 403);
   });

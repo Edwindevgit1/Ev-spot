@@ -38,7 +38,9 @@ export default function Home() {
       <section className="grid gap-6" aria-labelledby="how-it-works">
         <div className="grid gap-2">
           <p className="eyebrow">How it works</p>
-          <h2 id="how-it-works" className="text-2xl sm:text-3xl">Three steps from the road to the plug</h2>
+          <h2 id="how-it-works" className="text-2xl sm:text-3xl">
+            Three steps from the road to the plug
+          </h2>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           {STEPS.map(({ Icon, title, text }) => (

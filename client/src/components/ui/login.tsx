@@ -1,15 +1,15 @@
-'use client';
+"use client";
 
-import React, { useId, useState } from 'react';
-import { notify } from '../../lib/notify';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, ArrowRight, AlertCircle, BatteryCharging } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { motionTransitions } from '../../lib/motion-tokens';
-import { Button } from './button';
-import { Form, FormItem, FormLabel, FormControl, Input } from './form';
-import { loginSchema } from '../../validations/auth.validations';
-import { firstFieldErrors } from '../../utils/validation';
+import React, { useId, useState } from "react";
+import { notify } from "../../lib/notify";
+import { motion, AnimatePresence } from "framer-motion";
+import { Mail, Lock, ArrowRight, AlertCircle, BatteryCharging } from "lucide-react";
+import { cn } from "../../lib/utils";
+import { motionTransitions } from "../../lib/motion-tokens";
+import { Button } from "./button";
+import { Form, FormItem, FormLabel, FormControl, Input } from "./form";
+import { loginSchema } from "../../validations/auth.validations";
+import { firstFieldErrors } from "../../utils/validation";
 
 export interface LoginFormData {
   email: string;
@@ -37,7 +37,7 @@ export interface LoginProps {
   /** Show the Google sign-in button */
   showSocialLogins?: boolean;
   /** Callback when a social login provider is clicked */
-  onSocialLogin?: (provider: 'google') => void;
+  onSocialLogin?: (provider: "google") => void;
   /** Custom text for sign up link */
   signUpText?: string;
   /** Additional container styling */
@@ -45,8 +45,8 @@ export interface LoginProps {
 }
 
 export const Login: React.FC<LoginProps> = ({
-  title = 'Welcome back',
-  description = 'Log in to book chargers and manage your bookings',
+  title = "Welcome back",
+  description = "Log in to book chargers and manage your bookings",
   logo = (
     <div className="w-10 h-10 rounded-xl bg-surface-raised border border-line flex items-center justify-center text-ink shadow-xs">
       <BatteryCharging className="w-5 h-5 text-ink" />
@@ -63,8 +63,8 @@ export const Login: React.FC<LoginProps> = ({
   className,
 }) => {
   const uid = useId();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [validationErrors, setValidationErrors] = useState<{ email?: string; password?: string }>({});
 
   const validate = () => {
@@ -74,7 +74,7 @@ export const Login: React.FC<LoginProps> = ({
     setValidationErrors(errors);
     // Every validation message is shown as a toast, one at a time. The fields keep their red border.
     notify.sequence(Object.values(errors).filter((message): message is string => !!message));
-    const first = (['email', 'password'] as const).find((k) => errors[k]);
+    const first = (["email", "password"] as const).find((k) => errors[k]);
     if (first) requestAnimationFrame(() => document.getElementById(`${uid}-${first}`)?.focus());
     return !first;
   };
@@ -88,29 +88,15 @@ export const Login: React.FC<LoginProps> = ({
   };
 
   return (
-    <div
-      className={cn(
-        'w-full max-w-md mx-auto rounded-2xl border border-line bg-surface p-4 shadow-elevated relative overflow-hidden transition-all duration-300',
-        className
-      )}
-    >
+    <div className={cn("w-full max-w-md mx-auto rounded-2xl border border-line bg-surface p-4 shadow-elevated relative overflow-hidden transition-all duration-300", className)}>
       {/* Subtle top atmospheric glow */}
-      <div
-        className="hidden dark:block absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-24 bg-gradient-to-b from-white/5 to-transparent blur-2xl pointer-events-none"
-        aria-hidden="true"
-      />
+      <div className="hidden dark:block absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-24 bg-gradient-to-b from-white/5 to-transparent blur-2xl pointer-events-none" aria-hidden="true" />
 
       {/* Header */}
       <div className="flex flex-col items-center text-center mb-3 relative z-10">
         {logo && <div className="mb-2.5 [@media(max-height:799px)]:hidden">{logo}</div>}
-        <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">
-          {title}
-        </h2>
-        {description && (
-          <p className="text-sm text-ink-secondary mt-1.5 leading-relaxed max-w-xs [@media(max-height:799px)]:hidden">
-            {description}
-          </p>
-        )}
+        <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight">{title}</h2>
+        {description && <p className="text-sm text-ink-secondary mt-1.5 leading-relaxed max-w-xs [@media(max-height:799px)]:hidden">{description}</p>}
       </div>
 
       {/* Top Error Alert Banner */}
@@ -118,7 +104,7 @@ export const Login: React.FC<LoginProps> = ({
         {error && (
           <motion.div
             initial={{ opacity: 0, y: -6, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
+            animate={{ opacity: 1, y: 0, height: "auto" }}
             exit={{ opacity: 0, y: -6, height: 0 }}
             transition={motionTransitions.springSnappy}
             className="mb-3 overflow-hidden"
@@ -138,7 +124,7 @@ export const Login: React.FC<LoginProps> = ({
             <Button
               type="button"
               variant="secondary"
-              onClick={() => onSocialLogin?.('google')}
+              onClick={() => onSocialLogin?.("google")}
               className="w-full font-normal"
               leftIcon={
                 <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
@@ -152,9 +138,7 @@ export const Login: React.FC<LoginProps> = ({
 
           <div className="relative flex items-center justify-center my-2.5">
             <div className="border-t border-line w-full" />
-            <span className="bg-surface px-3 eyebrow absolute">
-              Or continue with
-            </span>
+            <span className="bg-surface px-3 eyebrow absolute">Or continue with</span>
           </div>
         </div>
       )}
@@ -163,7 +147,9 @@ export const Login: React.FC<LoginProps> = ({
       <Form onSubmit={handleSubmit} className="space-y-2.5">
         {/* Email Field */}
         <FormItem>
-          <FormLabel htmlFor={`${uid}-email`} required>Email</FormLabel>
+          <FormLabel htmlFor={`${uid}-email`} required>
+            Email
+          </FormLabel>
           <FormControl>
             <Input
               id={`${uid}-email`}
@@ -187,7 +173,9 @@ export const Login: React.FC<LoginProps> = ({
         {/* Password Field */}
         <FormItem>
           <div className="flex items-center justify-between">
-            <FormLabel htmlFor={`${uid}-password`} required>Password</FormLabel>
+            <FormLabel htmlFor={`${uid}-password`} required>
+              Password
+            </FormLabel>
             {onForgotPassword && (
               <button
                 type="button"
@@ -237,11 +225,7 @@ export const Login: React.FC<LoginProps> = ({
       {/* Secondary Action */}
       {onSignUpClick && (
         <div className="mt-3 text-center pt-1.5 border-t border-line">
-          <button
-            type="button"
-            onClick={onSignUpClick}
-            className="inline-flex min-h-9 items-center px-2 text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer"
-          >
+          <button type="button" onClick={onSignUpClick} className="inline-flex min-h-9 items-center px-2 text-sm text-ink-secondary hover:text-ink transition-colors focus-ring rounded cursor-pointer">
             {signUpText}
           </button>
         </div>

@@ -7,7 +7,7 @@ import type { IUserRepository } from "../../auth/interfaces/repository/IUserRepo
 import type { ICreateStationRequestDTO, IReviewStationRequestDTO, IUpdateStationRequestDTO } from "../dtos/station.dto.js";
 import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
 import type { IStationService } from "../interfaces/service/IStationService.js";
-import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type OwnerStatus, type ReviewStatus } from "../models/station.model.js";
+import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type ReviewStatus } from "../models/station.model.js";
 
 /** Availability and the price per kWh can change without a new review. Everything else an owner edits goes back to pending. */
 const NO_REVIEW_FIELDS = ["status", "tariffPaisePerKwh"];

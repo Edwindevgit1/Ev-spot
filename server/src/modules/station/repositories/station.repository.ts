@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { formatStationCode, Station, StationCounter, type ConnectorType, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
+import { formatStationCode, Station, StationCounter, type ConnectorType, type IStation, type ReviewStatus } from "../models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
 import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
@@ -45,9 +45,7 @@ export class StationRepository implements IStationRepository {
   }
 
   async findApprovedInBox(box: { west: number; south: number; east: number; north: number }, limit: number): Promise<IStation[]> {
-    const lng = box.west <= box.east
-      ? { longitude: { $gte: box.west, $lte: box.east } }
-      : { $or: [{ longitude: { $gte: box.west } }, { longitude: { $lte: box.east } }] };
+    const lng = box.west <= box.east ? { longitude: { $gte: box.west, $lte: box.east } } : { $or: [{ longitude: { $gte: box.west } }, { longitude: { $lte: box.east } }] };
     const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });
     return await Station.find({ reviewStatus: "approved", blocked: { $ne: true }, ownerId: { $nin: blockedOwners }, latitude: { $gte: box.south, $lte: box.north }, ...lng })
       .sort({ createdAt: -1 })
@@ -56,12 +54,7 @@ export class StationRepository implements IStationRepository {
 
   async findForReview(status?: ReviewStatus): Promise<(IStation & { ownerId: unknown })[]> {
     // Stations saved before reviews existed have no reviewStatus stored. They count as pending.
-    const filter: Record<string, unknown> =
-      status === "pending"
-        ? { $or: [{ reviewStatus: "pending" }, { reviewStatus: { $exists: false } }] }
-        : status
-          ? { reviewStatus: status }
-          : {};
+    const filter: Record<string, unknown> = status === "pending" ? { $or: [{ reviewStatus: "pending" }, { reviewStatus: { $exists: false } }] } : status ? { reviewStatus: status } : {};
     return (await Station.find(filter).sort({ createdAt: 1 }).populate("ownerId", "name email phone blocked")) as unknown as (IStation & { ownerId: unknown })[];
   }
 

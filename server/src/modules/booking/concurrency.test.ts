@@ -81,10 +81,7 @@ describe("simultaneous requests in the charging flow", () => {
     await ownerAgent.patch(`/owner/bookings/${id}/confirm`).expect(200);
     await ownerAgent.patch(`/owner/bookings/${id}/start`).expect(200);
 
-    const results = await Promise.all([
-      ownerAgent.patch(`/owner/bookings/${id}/complete`).send({ consumedKwh: 20 }),
-      ownerAgent.patch(`/owner/bookings/${id}/complete`).send({ consumedKwh: 25 }),
-    ]);
+    const results = await Promise.all([ownerAgent.patch(`/owner/bookings/${id}/complete`).send({ consumedKwh: 20 }), ownerAgent.patch(`/owner/bookings/${id}/complete`).send({ consumedKwh: 25 })]);
 
     expect(statuses(results)).toEqual([200, 409]);
     const saved = await Booking.findById(id);

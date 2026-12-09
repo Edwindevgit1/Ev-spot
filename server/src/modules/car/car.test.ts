@@ -46,7 +46,10 @@ describe("cars: add, list, edit, remove", () => {
     const { agent: asha } = await signedIn();
     const { agent: ravi } = await signedIn();
     await asha.post("/cars").send(nexon).expect(201);
-    await ravi.post("/cars").send({ ...nexon, nickname: "Ravi's Kona", registrationNumber: "KL-01-ZZ-9999" }).expect(201);
+    await ravi
+      .post("/cars")
+      .send({ ...nexon, nickname: "Ravi's Kona", registrationNumber: "KL-01-ZZ-9999" })
+      .expect(201);
 
     const list = await asha.get("/cars").expect(200);
     expect(list.body.data.cars.map((c: { nickname: string }) => c.nickname)).toEqual(["Nexon EV"]);
@@ -112,7 +115,11 @@ describe("cars: add, list, edit, remove", () => {
 
   it("allows at most 10 cars per driver", async () => {
     const { agent } = await signedIn();
-    for (let i = 0; i < 10; i++) await agent.post("/cars").send({ ...nexon, registrationNumber: `KL-07-AB-${1000 + i}` }).expect(201);
+    for (let i = 0; i < 10; i++)
+      await agent
+        .post("/cars")
+        .send({ ...nexon, registrationNumber: `KL-07-AB-${1000 + i}` })
+        .expect(201);
     const eleventh = await agent.post("/cars").send({ ...nexon, registrationNumber: "KL-07-AB-2000" });
     expect(eleventh.status).toBe(400);
     expect(await Car.countDocuments({ registrationNumber: "KL-07-AB-2000" })).toBe(0);

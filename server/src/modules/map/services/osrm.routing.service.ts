@@ -13,7 +13,10 @@ interface OsrmResponse {
 /** Talks to an OSRM server. OSRM wants lng,lat; the rest of the app uses lat,lng, so this is the only place that flips. */
 export class OsrmRoutingService implements IRoutingService {
   private _baseUrl: string;
-  constructor(baseUrl: string, private _timeoutMs = 8000) {
+  constructor(
+    baseUrl: string,
+    private _timeoutMs = 8000,
+  ) {
     this._baseUrl = baseUrl.replace(/\/$/, "");
   }
 

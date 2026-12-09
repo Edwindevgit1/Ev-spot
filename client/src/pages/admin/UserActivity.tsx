@@ -35,9 +35,18 @@ export function UserActivity({ userId }: { userId: string }) {
     let cancelled = false;
     setError(null);
     const onError = (e: unknown) => !cancelled && setError(parseApiError(e).message);
-    if (tab === "cars") getUserCars(userId).then((c) => !cancelled && setCars(c)).catch(onError);
-    if (tab === "bookings") getUserBookings(userId).then((b) => !cancelled && setBookings(b)).catch(onError);
-    if (tab === "transactions") getUserTransactions(userId).then((w) => !cancelled && setWallet(w)).catch(onError);
+    if (tab === "cars")
+      getUserCars(userId)
+        .then((c) => !cancelled && setCars(c))
+        .catch(onError);
+    if (tab === "bookings")
+      getUserBookings(userId)
+        .then((b) => !cancelled && setBookings(b))
+        .catch(onError);
+    if (tab === "transactions")
+      getUserTransactions(userId)
+        .then((w) => !cancelled && setWallet(w))
+        .catch(onError);
     return () => {
       cancelled = true;
     };
@@ -62,11 +71,13 @@ export function UserActivity({ userId }: { userId: string }) {
         ))}
       </div>
 
-      {error && <p role="alert" className="text-sm text-ink-secondary">{error}</p>}
-
-      {tab === "cars" && (
-        <CarsView cars={cars} />
+      {error && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {error}
+        </p>
       )}
+
+      {tab === "cars" && <CarsView cars={cars} />}
       {tab === "bookings" && <BookingsView bookings={bookings} />}
       {tab === "transactions" && <TransactionsView wallet={wallet} />}
     </Card>
@@ -74,7 +85,12 @@ export function UserActivity({ userId }: { userId: string }) {
 }
 
 function CarsView({ cars }: { cars: AdminUserCar[] | null }) {
-  if (!cars) return <p role="status" className="text-sm text-ink-secondary">Loading cars…</p>;
+  if (!cars)
+    return (
+      <p role="status" className="text-sm text-ink-secondary">
+        Loading cars…
+      </p>
+    );
   if (cars.length === 0) return <p className="text-sm text-ink-secondary">No cars registered.</p>;
   return (
     <ul className="grid gap-3">
@@ -93,12 +109,19 @@ function CarsView({ cars }: { cars: AdminUserCar[] | null }) {
 }
 
 function BookingsView({ bookings }: { bookings: Booking[] | null }) {
-  if (!bookings) return <p role="status" className="text-sm text-ink-secondary">Loading bookings…</p>;
+  if (!bookings)
+    return (
+      <p role="status" className="text-sm text-ink-secondary">
+        Loading bookings…
+      </p>
+    );
   if (bookings.length === 0) return <p className="text-sm text-ink-secondary">No bookings yet.</p>;
   const paid = bookings.reduce((sum, b) => sum + b.amountPaise - b.refundedPaise, 0);
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-ink-secondary">{bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · {formatRupees(paid)} paid and not refunded</p>
+      <p className="text-sm text-ink-secondary">
+        {bookings.length} {bookings.length === 1 ? "booking" : "bookings"} · {formatRupees(paid)} paid and not refunded
+      </p>
       <ul className="grid gap-3">
         {bookings.map((b) => (
           <li key={b.id} className="grid gap-2 rounded-xl border border-line p-4">
@@ -115,7 +138,8 @@ function BookingsView({ bookings }: { bookings: Booking[] | null }) {
             </div>
             <p className="text-sm text-ink-secondary">
               {new Date(b.startsAt).toLocaleDateString("en-IN", DAY)}, {new Date(b.startsAt).toLocaleTimeString("en-IN", TIME)} – {new Date(b.endsAt).toLocaleTimeString("en-IN", TIME)}
-              {" · "}{b.energyKwh} kWh · {formatRupees(b.amountPaise)}
+              {" · "}
+              {b.energyKwh} kWh · {formatRupees(b.amountPaise)}
             </p>
           </li>
         ))}
@@ -125,14 +149,31 @@ function BookingsView({ bookings }: { bookings: Booking[] | null }) {
 }
 
 function TransactionsView({ wallet }: { wallet: AdminUserTransactions | null }) {
-  if (!wallet) return <p role="status" className="text-sm text-ink-secondary">Loading transactions…</p>;
+  if (!wallet)
+    return (
+      <p role="status" className="text-sm text-ink-secondary">
+        Loading transactions…
+      </p>
+    );
   return (
     <div className="grid gap-5">
       <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-line p-3"><dt className="text-ink-muted">Balance</dt><dd className="text-lg font-semibold">{formatRupees(wallet.balancePaise)}</dd></div>
-        <div className="rounded-xl border border-line p-3"><dt className="text-ink-muted">Total credits</dt><dd className="text-lg font-semibold">{formatRupees(wallet.totals.creditsPaise)}</dd></div>
-        <div className="rounded-xl border border-line p-3"><dt className="text-ink-muted">Total debits</dt><dd className="text-lg font-semibold">{formatRupees(wallet.totals.debitsPaise)}</dd></div>
-        <div className="rounded-xl border border-line p-3"><dt className="text-ink-muted">Refunds</dt><dd className="text-lg font-semibold">{formatRupees(wallet.totals.refundsPaise)}</dd></div>
+        <div className="rounded-xl border border-line p-3">
+          <dt className="text-ink-muted">Balance</dt>
+          <dd className="text-lg font-semibold">{formatRupees(wallet.balancePaise)}</dd>
+        </div>
+        <div className="rounded-xl border border-line p-3">
+          <dt className="text-ink-muted">Total credits</dt>
+          <dd className="text-lg font-semibold">{formatRupees(wallet.totals.creditsPaise)}</dd>
+        </div>
+        <div className="rounded-xl border border-line p-3">
+          <dt className="text-ink-muted">Total debits</dt>
+          <dd className="text-lg font-semibold">{formatRupees(wallet.totals.debitsPaise)}</dd>
+        </div>
+        <div className="rounded-xl border border-line p-3">
+          <dt className="text-ink-muted">Refunds</dt>
+          <dd className="text-lg font-semibold">{formatRupees(wallet.totals.refundsPaise)}</dd>
+        </div>
       </dl>
 
       {wallet.transactions.length === 0 ? (
@@ -150,7 +191,8 @@ function TransactionsView({ wallet }: { wallet: AdminUserTransactions | null }) 
                 </p>
               </div>
               <p className={cn("shrink-0 font-semibold", t.direction === "credit" && "text-[var(--status-available)]")}>
-                {t.direction === "credit" ? "+" : "−"}{formatRupees(t.amountPaise)}
+                {t.direction === "credit" ? "+" : "−"}
+                {formatRupees(t.amountPaise)}
               </p>
             </li>
           ))}

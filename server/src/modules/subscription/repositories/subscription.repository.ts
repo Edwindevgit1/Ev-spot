@@ -108,11 +108,16 @@ export class SubscriptionRepository {
   }
 
   async listPayments(filter: { ownerId?: string }, limit = 200): Promise<ISubscriptionPayment[]> {
-    return await SubscriptionPayment.find(filter.ownerId ? { ownerId: filter.ownerId } : {}).sort({ createdAt: -1 }).limit(limit);
+    return await SubscriptionPayment.find(filter.ownerId ? { ownerId: filter.ownerId } : {})
+      .sort({ createdAt: -1 })
+      .limit(limit);
   }
 
   async paidTotals(): Promise<{ totalPaise: number; count: number }> {
-    const [row] = await SubscriptionPayment.aggregate<{ total: number; count: number }>([{ $match: { status: "paid" } }, { $group: { _id: null, total: { $sum: "$amountPaise" }, count: { $sum: 1 } } }]);
+    const [row] = await SubscriptionPayment.aggregate<{ total: number; count: number }>([
+      { $match: { status: "paid" } },
+      { $group: { _id: null, total: { $sum: "$amountPaise" }, count: { $sum: 1 } } },
+    ]);
     return { totalPaise: row?.total ?? 0, count: row?.count ?? 0 };
   }
 
@@ -141,7 +146,9 @@ export class SubscriptionRepository {
   }
 
   async listCommissions(filter: { ownerId?: string }, limit = 200): Promise<ICommissionTransaction[]> {
-    return await CommissionTransaction.find(filter.ownerId ? { ownerId: filter.ownerId } : {}).sort({ createdAt: -1 }).limit(limit);
+    return await CommissionTransaction.find(filter.ownerId ? { ownerId: filter.ownerId } : {})
+      .sort({ createdAt: -1 })
+      .limit(limit);
   }
 
   async commissionTotals(ownerId?: string): Promise<{ grossPaise: number; commissionPaise: number; ownerNetPaise: number; count: number }> {

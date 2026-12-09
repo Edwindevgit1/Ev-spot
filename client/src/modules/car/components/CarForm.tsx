@@ -53,7 +53,9 @@ export function CarForm({ car, onSaved, onCancel }: Props) {
   return (
     <Form onSubmit={submit} noValidate className="grid gap-4">
       <FormItem>
-        <FormLabel htmlFor="car-nickname" required>Car name</FormLabel>
+        <FormLabel htmlFor="car-nickname" required>
+          Car name
+        </FormLabel>
         <FormControl>
           <Input id="car-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="Fortuner" maxLength={40} error={errors.nickname} />
         </FormControl>
@@ -61,7 +63,9 @@ export function CarForm({ car, onSaved, onCancel }: Props) {
       </FormItem>
 
       <FormItem>
-        <FormLabel htmlFor="car-registration" required>Registration number</FormLabel>
+        <FormLabel htmlFor="car-registration" required>
+          Registration number
+        </FormLabel>
         <FormControl>
           <Input
             id="car-registration"
@@ -77,7 +81,9 @@ export function CarForm({ car, onSaved, onCancel }: Props) {
       </FormItem>
 
       <FormItem>
-        <FormLabel htmlFor="car-battery" required>Battery capacity (kWh)</FormLabel>
+        <FormLabel htmlFor="car-battery" required>
+          Battery capacity (kWh)
+        </FormLabel>
         <FormControl>
           <Input id="car-battery" inputMode="decimal" value={batteryKwh} onChange={(e) => setBatteryKwh(e.target.value)} placeholder="40.5" error={errors.batteryKwh} />
         </FormControl>
@@ -86,7 +92,9 @@ export function CarForm({ car, onSaved, onCancel }: Props) {
       </FormItem>
 
       <FormItem>
-        <FormLabel htmlFor="car-connector" required>Connector type</FormLabel>
+        <FormLabel htmlFor="car-connector" required>
+          Connector type
+        </FormLabel>
         <FormControl>
           <Select
             id="car-connector"
@@ -100,8 +108,12 @@ export function CarForm({ car, onSaved, onCancel }: Props) {
       </FormItem>
 
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" isLoading={busy}>{car ? "Save car" : "Add car"}</Button>
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button type="submit" isLoading={busy}>
+          {car ? "Save car" : "Add car"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
       </div>
     </Form>
   );

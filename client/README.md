@@ -2,8 +2,8 @@
 
 The EV Spot frontend: one React + TypeScript + Vite app. Drivers and station owners use the public pages, and administrators use the area under `/admin`.
 
-| Dev URL | |
-|---|---|
+| Dev URL               |         |
+| --------------------- | ------- |
 | http://localhost:5173 | the app |
 
 ```bash
@@ -64,10 +64,10 @@ and status colours (available, busy, offline). Each `index.html` has a small scr
 
 ## EasyUI components (`src/components/ui`)
 
-| Component | Used by |
-|---|---|
+| Component           | Used by                                 |
+| ------------------- | --------------------------------------- |
 | Button, Form, Login | sign-in pages (user and admin), layouts |
-| Sign Up | sign-up page |
+| Sign Up             | sign-up page                            |
 
 Installed with `npx shadcn@latest add Surajmaurya1/easyui/<name>` into a scratch folder, reviewed, then adapted.
 Their markup, layout and spacing are EasyUI's. Changes:

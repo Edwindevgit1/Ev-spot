@@ -3,18 +3,7 @@ import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, type Styl
 import "maplibre-gl/dist/maplibre-gl.css";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CAMERA,
-  DEFAULT_3D_BEARING,
-  DEFAULT_CENTER,
-  DEFAULT_ZOOM,
-  MAX_PITCH_3D,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  MODE_TRANSITION_MS,
-  TERRAIN_EXAGGERATION,
-  USER_ZOOM,
-} from "../config/map.config";
+import { CAMERA, DEFAULT_3D_BEARING, DEFAULT_CENTER, DEFAULT_ZOOM, MAX_PITCH_3D, MAX_ZOOM, MIN_ZOOM, MODE_TRANSITION_MS, TERRAIN_EXAGGERATION, USER_ZOOM } from "../config/map.config";
 import { boundsFromMap, toLngLat } from "../lib/geo";
 import "../lib/workerSetup";
 import { CLICKABLE_LAYERS, installOverlays, setAccuracy, setRoute, setSelectedStation, setStations } from "../lib/overlays";
@@ -288,7 +277,13 @@ export function MapCanvas(props: Props) {
     if (!map || !focus) return;
     if (focus.bounds) {
       const { west, south, east, north } = focus.bounds;
-      map.fitBounds([[west, south], [east, north]], { padding: 70, maxZoom: 17, duration: 1800 });
+      map.fitBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        { padding: 70, maxZoom: 17, duration: 1800 },
+      );
     } else {
       map.flyTo({ center: toLngLat(focus.position), zoom: focus.zoom ?? 14, duration: 1800 });
     }

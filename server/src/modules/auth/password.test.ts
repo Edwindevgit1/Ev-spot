@@ -72,9 +72,14 @@ describe("forgot password -> verify code -> reset", () => {
   it("refuses a forged or reused reset token, and leaves the password alone", async () => {
     const account = await createAccount();
     await request(app).post("/auth/forgot-password").send({ email: account.email }).expect(200);
-    const { body } = await request(app).post("/auth/verify-reset-code").send({ email: account.email, code: resetCodeFor(account.email) }).expect(200);
+    const { body } = await request(app)
+      .post("/auth/verify-reset-code")
+      .send({ email: account.email, code: resetCodeFor(account.email) })
+      .expect(200);
 
-    const forged = await request(app).post("/auth/reset-password").send({ email: account.email, resetToken: "x".repeat(43), password: "attacker chosen 1" });
+    const forged = await request(app)
+      .post("/auth/reset-password")
+      .send({ email: account.email, resetToken: "x".repeat(43), password: "attacker chosen 1" });
     expect(forged.status).toBe(400);
     expect(forged.body.code).toBe("RESET_SESSION_INVALID");
 
@@ -88,7 +93,10 @@ describe("forgot password -> verify code -> reset", () => {
     const asha = await createAccount();
     const ravi = await createAccount();
     await request(app).post("/auth/forgot-password").send({ email: asha.email }).expect(200);
-    const { body } = await request(app).post("/auth/verify-reset-code").send({ email: asha.email, code: resetCodeFor(asha.email) }).expect(200);
+    const { body } = await request(app)
+      .post("/auth/verify-reset-code")
+      .send({ email: asha.email, code: resetCodeFor(asha.email) })
+      .expect(200);
 
     const res = await request(app).post("/auth/reset-password").send({ email: ravi.email, resetToken: body.data.resetToken, password: "hijacked pass 1" });
     expect(res.status).toBe(400);
@@ -98,7 +106,10 @@ describe("forgot password -> verify code -> reset", () => {
   it("applies the password rules to the new password", async () => {
     const account = await createAccount();
     await request(app).post("/auth/forgot-password").send({ email: account.email }).expect(200);
-    const { body } = await request(app).post("/auth/verify-reset-code").send({ email: account.email, code: resetCodeFor(account.email) }).expect(200);
+    const { body } = await request(app)
+      .post("/auth/verify-reset-code")
+      .send({ email: account.email, code: resetCodeFor(account.email) })
+      .expect(200);
 
     const res = await request(app).post("/auth/reset-password").send({ email: account.email, resetToken: body.data.resetToken, password: "short" });
     expect(res.status).toBe(400);

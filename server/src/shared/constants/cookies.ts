@@ -1,5 +1,3 @@
-import type { Role } from "../../modules/auth/models/user/user.model.js";
-
 /**
  * Each signed-in account keeps its own pair of session cookies, named after its key: the admin's key is "admin",
  * a driver's or owner's key is their account id (ev_<id>_access). Cookies are shared by every tab of a browser,

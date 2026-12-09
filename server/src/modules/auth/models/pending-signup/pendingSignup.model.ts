@@ -37,7 +37,12 @@ const pendingSignupSchema = new Schema<IPendingSignup>(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, maxlength: 16 },
-    passwordHash: { type: String, required: function (this: IPendingSignup) { return !this.googleId; } },
+    passwordHash: {
+      type: String,
+      required: function (this: IPendingSignup) {
+        return !this.googleId;
+      },
+    },
     googleId: { type: String },
     role: { type: String, enum: ["user", "owner"], required: true },
     otp: {

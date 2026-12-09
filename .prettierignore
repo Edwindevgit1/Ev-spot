@@ -1,0 +1,20 @@
+# Dependencies and generated output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+coverage/
+**/coverage/
+playwright-report/
+test-results/
+blob-report/
+.vite/
+**/.vite/
+
+# Lockfiles are written by npm, not people
+package-lock.json
+**/package-lock.json
+
+# Static assets
+client/public/

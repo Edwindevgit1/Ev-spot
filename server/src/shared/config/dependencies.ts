@@ -52,9 +52,7 @@ import { SubscriptionService } from "../../modules/subscription/services/subscri
 import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
 
 /** Tests read codes from this mailer. Production sends through SMTP. Development prints codes to the terminal (and sends if SMTP is set). */
-const smtp = env.SMTP_HOST
-  ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.SMTP_FROM })
-  : null;
+const smtp = env.SMTP_HOST ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.SMTP_FROM }) : null;
 // Development always prints the code to the terminal, even when SMTP sends the real email too.
 export const mailer: IMailer & Partial<MemoryMailer> = env.isTest ? new MemoryMailer() : new ConsoleMailer(smtp, !env.isProd);
 
@@ -68,10 +66,21 @@ const otpService = new OtpService(jwtConfig.accessSecret);
 
 const googleVerifier = new GoogleVerifier(env.GOOGLE_CLIENT_ID);
 
-const authService = new AuthService(userRepository, pendingSignupRepository, passwordResetRepository, sessionRepository, tokenService, passwordHasher, otpService, mailer, googleVerifier, jwtConfig.refreshExpiresInDays, (user) =>
-  user.role === "owner"
-    ? notificationService.notify(user._id.toString(), WELCOME_MESSAGES.OWNER_TITLE, WELCOME_MESSAGES.OWNER_BODY)
-    : notificationService.notify(user._id.toString(), WELCOME_MESSAGES.DRIVER_TITLE, WELCOME_MESSAGES.DRIVER_BODY),
+const authService = new AuthService(
+  userRepository,
+  pendingSignupRepository,
+  passwordResetRepository,
+  sessionRepository,
+  tokenService,
+  passwordHasher,
+  otpService,
+  mailer,
+  googleVerifier,
+  jwtConfig.refreshExpiresInDays,
+  (user) =>
+    user.role === "owner"
+      ? notificationService.notify(user._id.toString(), WELCOME_MESSAGES.OWNER_TITLE, WELCOME_MESSAGES.OWNER_BODY)
+      : notificationService.notify(user._id.toString(), WELCOME_MESSAGES.DRIVER_TITLE, WELCOME_MESSAGES.DRIVER_BODY),
 );
 
 const notificationService = new NotificationService(new NotificationRepository());
@@ -92,9 +101,7 @@ export const adminController = new AdminController(adminService);
 export const mapController = new MapController(routingService);
 const walletService = new WalletService(new WalletRepository(), !env.isProd);
 export const walletController = new WalletController(walletService);
-export const adminActivityController = new AdminActivityController(
-  new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()),
-);
+export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()));
 const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
 const subscriptionRepository = new SubscriptionRepository();
 // Outside production a fixed development secret lets payments be completed in test mode. Production must set its own.
@@ -103,13 +110,7 @@ const commissionService = new CommissionService(subscriptionRepository);
 export const subscriptionController = new SubscriptionController(new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd));
 const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify, commissionService);
 export const bookingController = new BookingController(bookingService);
-export const ownerBookingController = new OwnerBookingController(
-  new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify),
-);
-export const carController = new CarController(
-  new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)),
-);
+export const ownerBookingController = new OwnerBookingController(new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify));
+export const carController = new CarController(new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)));
 
-export const stationController = new StationController(
-  new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)),
-);
+export const stationController = new StationController(new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)));

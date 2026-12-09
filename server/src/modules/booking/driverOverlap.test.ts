@@ -47,8 +47,7 @@ async function world() {
 }
 
 const balance = async (agent: Agent) => (await agent.get("/wallet")).body.data.balancePaise as number;
-const book = (agent: Agent, stationId: string, carId: string, startsAt: string, chargerIndex: number) =>
-  agent.post("/bookings").send({ ...SOC, stationId, carId, startsAt, chargerIndex });
+const book = (agent: Agent, stationId: string, carId: string, startsAt: string, chargerIndex: number) => agent.post("/bookings").send({ ...SOC, stationId, carId, startsAt, chargerIndex });
 
 describe("one active booking per driver per hour", () => {
   it("refuses a second booking for the same hour on another charger, and charges nothing for it", async () => {

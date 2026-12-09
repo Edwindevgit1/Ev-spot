@@ -1,7 +1,6 @@
 import type { MailMessage } from "../interfaces/IMailer.js";
 
-const escapeHtml = (s: string): string =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The email that carries a password reset code. Plain text and HTML, so every mail client shows it. */
 export const passwordResetMail = (to: string, name: string, code: string, expiresInMinutes: number, kind: "reset" | "set" = "reset"): MailMessage => {

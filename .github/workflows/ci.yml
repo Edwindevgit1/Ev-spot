@@ -1,0 +1,177 @@
+# Code-quality pipeline. Runs on every push and every pull request.
+#
+#   quality ──┐
+#   unit ─────┼──> e2e        (the slow browser tests only start when the fast checks are green)
+#   integration ┘
+#   coverage                  (independent; uploads the HTML reports)
+#
+# Everything runs against throwaway data: a MongoDB service container that disappears with the job, and the
+# test-only secrets the test setup files set themselves. No deployment, no real secrets, no real payments.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same branch cancels the run that is still going for the old one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+  # Do not install Git hooks on the CI machine (`npm ci` at the root would run Husky's prepare script).
+  HUSKY: "0"
+
+jobs:
+  quality:
+    name: Lint, format and typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          packages: ". client server e2e"
+      - name: ESLint
+        run: npm run lint
+      - name: Prettier check
+        run: npm run format:check
+      - name: TypeScript (client, server, e2e)
+        run: npm run typecheck
+
+  unit:
+    name: Unit tests (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: server
+            command: npm run test:unit
+          - package: client
+            command: npm test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          packages: ${{ matrix.package }}
+      - name: Run unit tests
+        working-directory: ${{ matrix.package }}
+        run: ${{ matrix.command }}
+
+  integration:
+    name: Integration tests (server + MongoDB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # The tests expect a throwaway MongoDB on port 27018 and refuse any database whose name does not end in _test.
+      mongo:
+        image: mongo:8
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          packages: server
+      - name: Run integration tests
+        working-directory: server
+        run: npm run test:integration
+
+  coverage:
+    name: Test coverage reports
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          packages: "client server"
+      - name: Server coverage (unit + integration)
+        working-directory: server
+        run: npm run test:coverage
+      - name: Client coverage
+        working-directory: client
+        run: npm run test:coverage
+      - name: Show the totals in the run summary
+        if: ${{ !cancelled() }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            let out = "## Test coverage\n\n| Package | Statements | Branches | Functions | Lines |\n|---|---|---|---|---|\n";
+            for (const pkg of ["server", "client"]) {
+              try {
+                const t = JSON.parse(fs.readFileSync(`${pkg}/coverage/coverage-summary.json`, "utf8")).total;
+                out += `| ${pkg} | ${t.statements.pct}% | ${t.branches.pct}% | ${t.functions.pct}% | ${t.lines.pct}% |\n`;
+              } catch { out += `| ${pkg} | not generated | | | |\n`; }
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out);
+          '
+      - name: Upload coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-reports
+          path: |
+            server/coverage
+            client/coverage
+          if-no-files-found: warn
+          retention-days: 14
+
+  e2e:
+    name: End-to-end tests (Playwright)
+    needs: [quality, unit, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          packages: "client server e2e"
+      - name: Install the Chromium browser
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      # Playwright starts the test API (port 4101, database evspot_e2e_test) and the web app (port 5273) itself.
+      - name: Run end-to-end tests
+        working-directory: e2e
+        run: npm test
+      - name: Upload the Playwright report and failure traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14

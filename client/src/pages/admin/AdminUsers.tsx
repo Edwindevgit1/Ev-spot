@@ -11,16 +11,7 @@ import { useAppSelector } from "../../hooks/reduxHooks";
 import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
 import { ROLE_LABEL } from "../../modules/user/constants/roles";
-import {
-  blockAdmin,
-  blockUser,
-  getUsers,
-  makeAdmin,
-  removeAdmin,
-  unblockAdmin,
-  unblockUser,
-  type AdminUser,
-} from "../../services/admin.service";
+import { blockAdmin, blockUser, getUsers, makeAdmin, removeAdmin, unblockAdmin, unblockUser, type AdminUser } from "../../services/admin.service";
 import type { Role } from "../../types/auth.types";
 import { parseApiError } from "../../utils/apiError";
 
@@ -130,11 +121,7 @@ export default function AdminUsers() {
       if (from && day < from) return false;
       if (to && day > to) return false;
       if (!term) return true;
-      return (
-        u.name.toLowerCase().includes(term) ||
-        u.email.toLowerCase().includes(term) ||
-        (u.phone ?? "").toLowerCase().includes(term)
-      );
+      return u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term) || (u.phone ?? "").toLowerCase().includes(term);
     });
     // The server sends newest first.
     return sort === "newest" ? list : [...list].reverse();
@@ -201,14 +188,7 @@ export default function AdminUsers() {
   const exportCsv = () => {
     if (!filtered || filtered.length === 0) return;
     const header = ["Name", "Email", "Phone", "Registered", "Role", "Status"];
-    const rows = filtered.map((u) => [
-      u.name,
-      u.email,
-      u.phone,
-      formatDate(u.createdAt),
-      ROLE_LABEL[u.role],
-      u.blocked ? "Blocked" : "Active",
-    ]);
+    const rows = filtered.map((u) => [u.name, u.email, u.phone, formatDate(u.createdAt), ROLE_LABEL[u.role], u.blocked ? "Blocked" : "Active"]);
     const csv = [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -222,12 +202,12 @@ export default function AdminUsers() {
 
   return (
     <div className="grid gap-8">
-      <PageHeading
-        eyebrow="Admin"
-        title="Users"
-        description={users ? `${users.length} ${users.length === 1 ? "account" : "accounts"} on EV Spot.` : "Drivers, station owners and admins."}
-      />
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      <PageHeading eyebrow="Admin" title="Users" description={users ? `${users.length} ${users.length === 1 ? "account" : "accounts"} on EV Spot.` : "Drivers, station owners and admins."} />
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
 
       {users && users.length > 0 && (
         <>
@@ -287,9 +267,15 @@ export default function AdminUsers() {
         </>
       )}
 
-      {users && users.length === 0 && <Card><p className="text-sm text-ink-secondary">No accounts yet.</p></Card>}
+      {users && users.length === 0 && (
+        <Card>
+          <p className="text-sm text-ink-secondary">No accounts yet.</p>
+        </Card>
+      )}
       {users && users.length > 0 && filtered && filtered.length === 0 && (
-        <Card><p className="text-sm text-ink-secondary">No users match these filters.</p></Card>
+        <Card>
+          <p className="text-sm text-ink-secondary">No users match these filters.</p>
+        </Card>
       )}
 
       {pageUsers.length > 0 && (
@@ -298,10 +284,7 @@ export default function AdminUsers() {
             <li key={u.id}>
               <Card className="!p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <Link
-                    to={APP_ROUTES.ADMIN.USER_DETAIL.replace(":id", u.id)}
-                    className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg text-left hover:opacity-90"
-                  >
+                  <Link to={APP_ROUTES.ADMIN.USER_DETAIL.replace(":id", u.id)} className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg text-left hover:opacity-90">
                     <span className="grid min-w-0 gap-0.5">
                       <span className="truncate font-semibold">{u.name}</span>
                       <span className="break-all text-sm text-ink-secondary">{u.email}</span>
@@ -321,9 +304,15 @@ export default function AdminUsers() {
             Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, filtered.length)} of {filtered.length}
           </p>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
-            <span className="px-2 text-sm text-ink-secondary" aria-current="page">Page {currentPage} of {pageCount}</span>
-            <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+              Previous
+            </Button>
+            <span className="px-2 text-sm text-ink-secondary" aria-current="page">
+              Page {currentPage} of {pageCount}
+            </span>
+            <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>
+              Next
+            </Button>
           </div>
         </nav>
       )}

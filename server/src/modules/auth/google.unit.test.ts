@@ -17,7 +17,13 @@ function fakeGoogle(tokenInfo: object | false, userInfo: object | false = {}) {
   return fetchMock;
 }
 
-const failure = (p: Promise<unknown>) => p.then(() => { throw new Error("expected a failure"); }, (e: unknown) => e as AppError);
+const failure = (p: Promise<unknown>) =>
+  p.then(
+    () => {
+      throw new Error("expected a failure");
+    },
+    (e: unknown) => e as AppError,
+  );
 
 afterEach(() => vi.unstubAllGlobals());
 

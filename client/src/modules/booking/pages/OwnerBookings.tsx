@@ -34,13 +34,20 @@ const needsAction = (b: OwnerBookingRow): boolean => b.status === "pending" || b
 const nextHint = (b: OwnerBookingRow): string => {
   if (b.cancellationRequested) return "The driver asked to cancel. Approve or reject it.";
   switch (b.status) {
-    case "pending": return "Waiting for your answer: confirm or reject.";
-    case "confirmed": return "Confirmed. Start charging when the customer arrives.";
-    case "ongoing": return "Charging in progress. Complete it when it is finished.";
-    case "awaiting_payment": return "Waiting for the driver to pay for the energy.";
-    case "completed": return "Completed.";
-    case "cancelled": return "Cancelled.";
-    case "rejected": return "Rejected.";
+    case "pending":
+      return "Waiting for your answer: confirm or reject.";
+    case "confirmed":
+      return "Confirmed. Start charging when the customer arrives.";
+    case "ongoing":
+      return "Charging in progress. Complete it when it is finished.";
+    case "awaiting_payment":
+      return "Waiting for the driver to pay for the energy.";
+    case "completed":
+      return "Completed.";
+    case "cancelled":
+      return "Cancelled.";
+    case "rejected":
+      return "Rejected.";
   }
 };
 
@@ -52,7 +59,11 @@ export function BookingStatusBadge({ status }: { status: BookingStatus }) {
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold",
-        status === "pending" || status === "awaiting_payment" ? "bg-[var(--status-busy-bg)] text-[var(--status-busy)]" : status === "ongoing" || status === "confirmed" ? "bg-[var(--status-available-bg)] text-[var(--status-available)]" : "border border-line text-ink-secondary",
+        status === "pending" || status === "awaiting_payment"
+          ? "bg-[var(--status-busy-bg)] text-[var(--status-busy)]"
+          : status === "ongoing" || status === "confirmed"
+            ? "bg-[var(--status-available-bg)] text-[var(--status-available)]"
+            : "border border-line text-ink-secondary",
       )}
     >
       {BOOKING_STATUS_LABEL[status]}
@@ -88,7 +99,15 @@ export default function OwnerBookings() {
   /** Stations and chargers that appear in the bookings, for the two selects. */
   const stations = useMemo(() => [...new Map((bookings ?? []).map((b) => [b.stationId, b.stationName])).entries()], [bookings]);
   const chargers = useMemo(
-    () => [...new Set((bookings ?? []).filter((b) => stationId === "all" || b.stationId === stationId).map((b) => b.chargerId).filter((c): c is string => !!c))].sort(),
+    () =>
+      [
+        ...new Set(
+          (bookings ?? [])
+            .filter((b) => stationId === "all" || b.stationId === stationId)
+            .map((b) => b.chargerId)
+            .filter((c): c is string => !!c),
+        ),
+      ].sort(),
     [bookings, stationId],
   );
 
@@ -120,7 +139,11 @@ export default function OwnerBookings() {
         title="Bookings"
         description={bookings ? (pending ? `${pending} waiting for your answer.` : "Nothing is waiting for your answer.") : "Charging slots booked at your stations."}
       />
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
 
       {bookings && bookings.length > 0 && (
         <>
@@ -142,13 +165,29 @@ export default function OwnerBookings() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <select aria-label="Filter by station" className={selectClass} value={stationId} onChange={(e) => { setStationId(e.target.value); setChargerId("all"); }}>
+            <select
+              aria-label="Filter by station"
+              className={selectClass}
+              value={stationId}
+              onChange={(e) => {
+                setStationId(e.target.value);
+                setChargerId("all");
+              }}
+            >
               <option value="all">All stations</option>
-              {stations.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {stations.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
             <select aria-label="Filter by charger" className={selectClass} value={chargerId} onChange={(e) => setChargerId(e.target.value)}>
               <option value="all">All chargers</option>
-              {chargers.map((c) => <option key={c} value={c}>{c}</option>)}
+              {chargers.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </select>
             <label className="grid gap-1 text-xs text-ink-muted">
               Date from
@@ -159,12 +198,22 @@ export default function OwnerBookings() {
               <input type="date" className={selectClass} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
             </label>
           </div>
-          <p className="text-sm text-ink-secondary">{filtered.length} {filtered.length === 1 ? "booking" : "bookings"}</p>
+          <p className="text-sm text-ink-secondary">
+            {filtered.length} {filtered.length === 1 ? "booking" : "bookings"}
+          </p>
         </>
       )}
 
-      {bookings && bookings.length === 0 && <Card><p className="text-sm text-ink-secondary">No bookings yet. They appear here when drivers book a slot at one of your stations.</p></Card>}
-      {bookings && bookings.length > 0 && filtered.length === 0 && <Card><p className="text-sm text-ink-secondary">No bookings match these filters.</p></Card>}
+      {bookings && bookings.length === 0 && (
+        <Card>
+          <p className="text-sm text-ink-secondary">No bookings yet. They appear here when drivers book a slot at one of your stations.</p>
+        </Card>
+      )}
+      {bookings && bookings.length > 0 && filtered.length === 0 && (
+        <Card>
+          <p className="text-sm text-ink-secondary">No bookings match these filters.</p>
+        </Card>
+      )}
 
       <ul className="grid gap-3">
         {shown.map((b) => (
@@ -180,13 +229,39 @@ export default function OwnerBookings() {
               </div>
 
               <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div><dt className="text-ink-muted">Customer</dt><dd className="font-semibold">{b.customerName}</dd></div>
-                <div><dt className="text-ink-muted">Car</dt><dd>{b.carLabel}</dd></div>
-                <div><dt className="text-ink-muted">Station</dt><dd>{b.stationName}</dd></div>
-                <div><dt className="text-ink-muted">Charger</dt><dd>{b.chargerId ?? "—"}{b.chargerType && <span className="text-ink-muted"> · {b.chargerType}</span>}</dd></div>
-                <div><dt className="text-ink-muted">Date</dt><dd>{istDate(b.startsAt)}</dd></div>
-                <div><dt className="text-ink-muted">Time slot</dt><dd>{istTime(b.startsAt)} – {istTime(b.endsAt)}</dd></div>
-                <div><dt className="text-ink-muted">Amount</dt><dd>{formatRupees(b.amountPaise)}</dd></div>
+                <div>
+                  <dt className="text-ink-muted">Customer</dt>
+                  <dd className="font-semibold">{b.customerName}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Car</dt>
+                  <dd>{b.carLabel}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Station</dt>
+                  <dd>{b.stationName}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Charger</dt>
+                  <dd>
+                    {b.chargerId ?? "—"}
+                    {b.chargerType && <span className="text-ink-muted"> · {b.chargerType}</span>}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Date</dt>
+                  <dd>{istDate(b.startsAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Time slot</dt>
+                  <dd>
+                    {istTime(b.startsAt)} – {istTime(b.endsAt)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Amount</dt>
+                  <dd>{formatRupees(b.amountPaise)}</dd>
+                </div>
               </dl>
 
               <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -206,11 +281,19 @@ export default function OwnerBookings() {
 
       {filtered.length > PAGE_SIZE && (
         <nav aria-label="Bookings pages" className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink-secondary">Showing {start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} of {filtered.length}</p>
+          <p className="text-sm text-ink-secondary">
+            Showing {start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} of {filtered.length}
+          </p>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
-            <span className="px-2 text-sm text-ink-secondary" aria-current="page">Page {currentPage} of {pageCount}</span>
-            <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+            <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+              Previous
+            </Button>
+            <span className="px-2 text-sm text-ink-secondary" aria-current="page">
+              Page {currentPage} of {pageCount}
+            </span>
+            <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>
+              Next
+            </Button>
           </div>
         </nav>
       )}

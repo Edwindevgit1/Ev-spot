@@ -37,8 +37,7 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
   const rows = (await res.json()) as NominatimResult[];
   return rows.map((r) => {
     const [south, north, west, east] = (r.boundingbox ?? []).map(Number);
-    const raw: MapBounds | undefined =
-      [south, north, west, east].every((n) => Number.isFinite(n)) ? { south: south!, north: north!, west: west!, east: east! } : undefined;
+    const raw: MapBounds | undefined = [south, north, west, east].every((n) => Number.isFinite(n)) ? { south: south!, north: north!, west: west!, east: east! } : undefined;
     const position: [number, number] = [Number(r.lat), Number(r.lon)];
     return { id: String(r.place_id), label: r.display_name, position, bounds: usableBounds(raw, position), zoom: zoomForRank(r.place_rank) };
   });

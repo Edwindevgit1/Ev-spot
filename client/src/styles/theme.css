@@ -218,12 +218,28 @@
 }
 
 /* Auth screens use slightly shorter controls (44px) so the whole form fits a laptop screen without scrolling. */
-.auth-compact .h-12 { height: 2.5rem; }
-.auth-compact .h-14 { height: 2.75rem; }
+.auth-compact .h-12 {
+  height: 2.5rem;
+}
+.auth-compact .h-14 {
+  height: 2.75rem;
+}
 /* Very short screens: scale the whole column down so it is never cut off. */
-@media (max-height: 760px) { .auth-compact { zoom: 0.9; } }
-@media (max-height: 680px) { .auth-compact { zoom: 0.8; } }
-@media (max-height: 600px) { .auth-compact { zoom: 0.7; } }
+@media (max-height: 760px) {
+  .auth-compact {
+    zoom: 0.9;
+  }
+}
+@media (max-height: 680px) {
+  .auth-compact {
+    zoom: 0.8;
+  }
+}
+@media (max-height: 600px) {
+  .auth-compact {
+    zoom: 0.7;
+  }
+}
 
 /* The wordmark and hero heading: heavy, uppercase, tightly set. Geist only, no second display family. */
 @utility display {
@@ -259,8 +275,12 @@
 }
 
 @layer base {
-  html { color-scheme: light; }
-  html.dark { color-scheme: dark; }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
     background: var(--bg);
     color: var(--text-primary);
@@ -268,13 +288,27 @@
     letter-spacing: -0.011em;
     -webkit-font-smoothing: antialiased;
   }
-  h1 { font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; }
-  h2, h3 { font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
-  :focus-visible { outline: 2px solid var(--indicator-active); outline-offset: 2px; }
+  h1 {
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+  }
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+  }
+  :focus-visible {
+    outline: 2px solid var(--indicator-active);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -304,19 +338,30 @@
   box-shadow: var(--shadow-subtle);
 }
 @keyframes evmap-pulse {
-  to { box-shadow: 0 0 0 16px transparent; }
+  to {
+    box-shadow: 0 0 0 16px transparent;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .evmap-user { animation: none; }
+  .evmap-user {
+    animation: none;
+  }
 }
 
 /*
  * MapLibre chrome, restyled to the theme (modules/map). MapLibre's own stylesheet loads after this one
  * (the map chunk is lazy), so where the rules tie these selectors carry one extra class.
  */
-.maplibregl-map { font-family: inherit; }
-.maplibregl-canvas { outline: none; }
-.maplibregl-canvas:focus-visible { outline: 2px solid var(--indicator-active); outline-offset: -2px; }
+.maplibregl-map {
+  font-family: inherit;
+}
+.maplibregl-canvas {
+  outline: none;
+}
+.maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--indicator-active);
+  outline-offset: -2px;
+}
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
   margin: 0 12px 10px 0;
   border-radius: 9999px;
@@ -325,11 +370,18 @@
   box-shadow: var(--shadow-subtle);
   font-size: 10px;
 }
-.maplibregl-map .maplibregl-ctrl-attrib a { color: inherit; }
-.maplibregl-map .maplibregl-ctrl-attrib-button { background-color: transparent; }
-html.dark .maplibregl-map .maplibregl-ctrl-attrib-button { filter: invert(1); }
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.maplibregl-map .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
+}
+html.dark .maplibregl-map .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
 @media (max-width: 767px) {
   /* Leave room for the round buttons that sit above the attribution on phones. */
-  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib { margin-bottom: 8px; }
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+    margin-bottom: 8px;
+  }
 }
-

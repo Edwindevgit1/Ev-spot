@@ -14,22 +14,24 @@ const newPassword = z
   .refine((p) => Buffer.byteLength(p, "utf8") <= 72, FIELD_MESSAGES.PASSWORD_TOO_LONG);
 
 export const registerSchema = z.object({
-  body: z.object({
-    name: z.string({ error: FIELD_MESSAGES.NAME_REQUIRED }).trim().min(2, FIELD_MESSAGES.NAME_REQUIRED).max(80, FIELD_MESSAGES.NAME_TOO_LONG),
-    email,
-    password: newPassword,
-    // Anything but these two roles (including "admin") fails validation.
-    role: z.enum(["user", "owner"]).default("user"),
-    phone: z.string().trim().optional(),
-  }).superRefine((body, ctx) => {
-    // Owners must give a mobile number so the station can be contacted.
-    const digits = body.phone?.replace(/[\s-]/g, "");
-    if (body.role === "owner" && !digits) {
-      ctx.addIssue({ code: "custom", path: ["phone"], message: FIELD_MESSAGES.PHONE_REQUIRED });
-    } else if (digits && !PHONE_RE.test(digits)) {
-      ctx.addIssue({ code: "custom", path: ["phone"], message: FIELD_MESSAGES.PHONE_INVALID });
-    }
-  }),
+  body: z
+    .object({
+      name: z.string({ error: FIELD_MESSAGES.NAME_REQUIRED }).trim().min(2, FIELD_MESSAGES.NAME_REQUIRED).max(80, FIELD_MESSAGES.NAME_TOO_LONG),
+      email,
+      password: newPassword,
+      // Anything but these two roles (including "admin") fails validation.
+      role: z.enum(["user", "owner"]).default("user"),
+      phone: z.string().trim().optional(),
+    })
+    .superRefine((body, ctx) => {
+      // Owners must give a mobile number so the station can be contacted.
+      const digits = body.phone?.replace(/[\s-]/g, "");
+      if (body.role === "owner" && !digits) {
+        ctx.addIssue({ code: "custom", path: ["phone"], message: FIELD_MESSAGES.PHONE_REQUIRED });
+      } else if (digits && !PHONE_RE.test(digits)) {
+        ctx.addIssue({ code: "custom", path: ["phone"], message: FIELD_MESSAGES.PHONE_INVALID });
+      }
+    }),
 });
 
 export const loginSchema = z.object({
@@ -39,7 +41,10 @@ export const loginSchema = z.object({
   }),
 });
 
-const code = z.string({ error: FIELD_MESSAGES.CODE_INVALID }).trim().regex(/^\d{6}$/, FIELD_MESSAGES.CODE_INVALID);
+const code = z
+  .string({ error: FIELD_MESSAGES.CODE_INVALID })
+  .trim()
+  .regex(/^\d{6}$/, FIELD_MESSAGES.CODE_INVALID);
 
 export const verifyEmailSchema = z.object({
   body: z.object({ email, code }),

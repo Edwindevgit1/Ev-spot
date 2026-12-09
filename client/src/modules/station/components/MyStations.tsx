@@ -93,7 +93,11 @@ export function MyStations() {
         </Card>
       )}
 
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
       {stations && stations.length === 0 && !adding && (
         <Card>
           <p className="text-sm text-ink-secondary">No stations yet.{approved ? " Add your first charging station." : ""}</p>
@@ -106,7 +110,9 @@ export function MyStations() {
             <li key={s.id}>
               <Card className="grid gap-4">
                 <p className="text-lg font-semibold">Edit station</p>
-                <p className="text-sm text-ink-secondary">Changing the name, address, location, connectors or provider type sends this station back for review. Changing only its status or its price per kWh does not.</p>
+                <p className="text-sm text-ink-secondary">
+                  Changing the name, address, location, connectors or provider type sends this station back for review. Changing only its status or its price per kWh does not.
+                </p>
                 <StationForm
                   station={s}
                   onCancel={() => setEditingId(null)}
@@ -135,7 +141,12 @@ export function MyStations() {
                 {s.blocked && (
                   <p role="status" className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
                     An admin has blocked this station. Drivers cannot see it until it is unblocked.
-                    {s.blockReason && <span className="mt-1 block"><span className="font-semibold text-ink">Reason: </span>{s.blockReason}</span>}
+                    {s.blockReason && (
+                      <span className="mt-1 block">
+                        <span className="font-semibold text-ink">Reason: </span>
+                        {s.blockReason}
+                      </span>
+                    )}
                   </p>
                 )}
                 {s.reviewNote && (s.reviewStatus === "needs_correction" || s.reviewStatus === "rejected") && (
@@ -144,10 +155,10 @@ export function MyStations() {
                     {s.reviewNote}
                   </p>
                 )}
-                {s.reviewStatus === "rejected" && (
-                  <p className="text-sm text-ink-secondary">This application was rejected. It cannot be edited or sent again, so you can only delete it.</p>
-                )}
-                <p className="text-sm text-ink-secondary">Price: <span className="font-semibold text-ink">₹{s.tariffPaisePerKwh / 100} per kWh</span></p>
+                {s.reviewStatus === "rejected" && <p className="text-sm text-ink-secondary">This application was rejected. It cannot be edited or sent again, so you can only delete it.</p>}
+                <p className="text-sm text-ink-secondary">
+                  Price: <span className="font-semibold text-ink">₹{s.tariffPaisePerKwh / 100} per kWh</span>
+                </p>
                 <ul className="flex flex-wrap gap-2">
                   {s.connectors.map((c, i) => (
                     <li key={i} className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-secondary">
@@ -159,13 +170,7 @@ export function MyStations() {
                 </ul>
                 <div className="flex flex-wrap gap-2">
                   {s.reviewStatus !== "rejected" && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<Pencil className="size-4" />}
-                      disabled={!approved || adding || editingId !== null}
-                      onClick={() => setEditingId(s.id)}
-                    >
+                    <Button variant="outline" size="sm" leftIcon={<Pencil className="size-4" />} disabled={!approved || adding || editingId !== null} onClick={() => setEditingId(s.id)}>
                       Edit
                     </Button>
                   )}
@@ -180,12 +185,7 @@ export function MyStations() {
                     Delete
                   </Button>
                   {s.reviewStatus === "needs_correction" && (
-                    <Button
-                      size="sm"
-                      isLoading={resubmittingId === s.id}
-                      disabled={!approved || adding || editingId !== null || resubmittingId !== null}
-                      onClick={() => resubmit(s.id)}
-                    >
+                    <Button size="sm" isLoading={resubmittingId === s.id} disabled={!approved || adding || editingId !== null || resubmittingId !== null} onClick={() => resubmit(s.id)}>
                       Send for review again
                     </Button>
                   )}

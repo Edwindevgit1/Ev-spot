@@ -70,7 +70,13 @@ describe("distanceKm: straight-line distance", () => {
 });
 
 describe("CarService.nearbyStations: chargers that fit my car, nearest first", () => {
-  const station = (name: string, at: { lat: number; lng: number }, connectors: { type: string; powerKw?: number }[]) => ({ _id: new mongoose.Types.ObjectId(), name, latitude: at.lat, longitude: at.lng, connectors });
+  const station = (name: string, at: { lat: number; lng: number }, connectors: { type: string; powerKw?: number }[]) => ({
+    _id: new mongoose.Types.ObjectId(),
+    name,
+    latitude: at.lat,
+    longitude: at.lng,
+    connectors,
+  });
 
   function make(stations: ReturnType<typeof station>[], car: { connectorType: string } | null = { connectorType: "CCS2" }) {
     const cars = { findOwned: vi.fn().mockResolvedValue(car) };
@@ -88,7 +94,13 @@ describe("CarService.nearbyStations: chargers that fit my car, nearest first", (
   });
 
   it("reports the fastest matching connector's power, ignoring other connector types", async () => {
-    const { service } = make([station("Mixed", ALUVA, [{ type: "CCS2", powerKw: 30 }, { type: "Type 2", powerKw: 350 }, { type: "CCS2", powerKw: 60 }])]);
+    const { service } = make([
+      station("Mixed", ALUVA, [
+        { type: "CCS2", powerKw: 30 },
+        { type: "Type 2", powerKw: 350 },
+        { type: "CCS2", powerKw: 60 },
+      ]),
+    ]);
     const [only] = await service.nearbyStations("u1", "c1", KOCHI.lat, KOCHI.lng);
     expect(only?.connectorPowerKw).toBe(60);
   });

@@ -37,11 +37,7 @@ export class WalletService {
 
   async get(userId: string): Promise<{ wallet: IWallet; transactions: IWalletTransaction[]; refunds: IWalletTransaction[]; totals: WalletTotals }> {
     const wallet = await this._wallet.ensure(userId);
-    const [transactions, refunds, byType] = await Promise.all([
-      this._wallet.listTransactions(userId),
-      this._wallet.listRefunds(userId),
-      this._wallet.totalsByType(userId),
-    ]);
+    const [transactions, refunds, byType] = await Promise.all([this._wallet.listTransactions(userId), this._wallet.listRefunds(userId), this._wallet.totalsByType(userId)]);
     return { wallet, transactions, refunds, totals: totalsFrom(byType) };
   }
 

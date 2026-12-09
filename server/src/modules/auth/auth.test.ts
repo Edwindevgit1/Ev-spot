@@ -69,8 +69,7 @@ function codeFor(email: string): string {
   assert.ok(code, `no verification code was emailed to ${email}`);
   return code;
 }
-const verify = (c: ReturnType<typeof client>, email: string, code = codeFor(email)) =>
-  c.call("/auth/verify-email", { body: { email, code } });
+const verify = (c: ReturnType<typeof client>, email: string, code = codeFor(email)) => c.call("/auth/verify-email", { body: { email, code } });
 
 describe("response envelope", () => {
   it("wraps success as { success, message, data } and errors as { success:false, message, code }", async () => {

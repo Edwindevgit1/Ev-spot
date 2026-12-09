@@ -63,7 +63,12 @@ describe("sign-up form", () => {
 });
 
 describe("codes and password reset", () => {
-  it.each([["123456", true], [" 123456 ", true], ["12345", false], ["abcdef", false]])("code %j is valid: %s", (code, ok) => {
+  it.each([
+    ["123456", true],
+    [" 123456 ", true],
+    ["12345", false],
+    ["abcdef", false],
+  ])("code %j is valid: %s", (code, ok) => {
     expect(verifyCodeSchema.safeParse({ code }).success).toBe(ok);
   });
 

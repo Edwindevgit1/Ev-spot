@@ -62,7 +62,9 @@ describe("WalletService", () => {
     const txId = await service.pay("u1", 3_000, bookingId);
 
     expect(txId).toBe("tx-1");
-    expect(repo.record).toHaveBeenCalledWith(expect.objectContaining({ type: "booking", direction: "debit", amountPaise: 3_000, balanceAfterPaise: 7_000, bookingId, note: WALLET_MESSAGES.BOOKING_PAID_NOTE }));
+    expect(repo.record).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "booking", direction: "debit", amountPaise: 3_000, balanceAfterPaise: 7_000, bookingId, note: WALLET_MESSAGES.BOOKING_PAID_NOTE }),
+    );
   });
 
   it("refuses a payment the balance does not cover, and records nothing", async () => {

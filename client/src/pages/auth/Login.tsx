@@ -51,9 +51,7 @@ export default function Login() {
       <LoginCard
         isLoading={busy}
         onSocialLogin={() => google.start()}
-        onForgotPassword={(email) =>
-          navigate(APP_ROUTES.PUBLIC.FORGOT_PASSWORD, { state: { email, from: (location.state as { from?: string } | null)?.from } })
-        }
+        onForgotPassword={(email) => navigate(APP_ROUTES.PUBLIC.FORGOT_PASSWORD, { state: { email, from: (location.state as { from?: string } | null)?.from } })}
         onSignUpClick={() => navigate(APP_ROUTES.PUBLIC.SIGNUP, { state: location.state })}
         onSubmit={async ({ email, password }) => {
           setBusy(true);

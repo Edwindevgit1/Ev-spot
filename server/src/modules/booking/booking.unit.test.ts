@@ -163,7 +163,13 @@ describe("BookingService.quote", () => {
 
   it("picks the fastest charger that fits the car when none is asked for", async () => {
     const { service, stations, cars } = makeService();
-    stations.findApprovedById.mockResolvedValue(station([{ type: "CCS2", powerKw: 30 }, { type: "Type 2", powerKw: 150 }, { type: "CCS2", powerKw: 120 }]));
+    stations.findApprovedById.mockResolvedValue(
+      station([
+        { type: "CCS2", powerKw: 30 },
+        { type: "Type 2", powerKw: 150 },
+        { type: "CCS2", powerKw: 120 },
+      ]),
+    );
     cars.findOwned.mockResolvedValue(car("CCS2"));
 
     const q = await service.quote("u1", "s1", "c1", { current: 20, target: 80 });

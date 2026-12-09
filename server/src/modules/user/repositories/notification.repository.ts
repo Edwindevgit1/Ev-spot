@@ -11,7 +11,9 @@ export class NotificationRepository implements INotificationRepository {
   }
 
   async listForUser(userId: string, limit: number): Promise<INotification[]> {
-    return await Notification.find({ userId, createdAt: { $gte: oldestShown() } }).sort({ createdAt: -1 }).limit(limit);
+    return await Notification.find({ userId, createdAt: { $gte: oldestShown() } })
+      .sort({ createdAt: -1 })
+      .limit(limit);
   }
 
   async countUnread(userId: string): Promise<number> {

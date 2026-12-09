@@ -57,7 +57,7 @@ export default function ResetPassword() {
         navigate(APP_ROUTES.PUBLIC.FORGOT_PASSWORD, { replace: true, state: { email, from } });
         return;
       }
-      setError(parsedError.errors ? Object.values(parsedError.errors)[0] ?? parsedError.message : parsedError.message);
+      setError(parsedError.errors ? (Object.values(parsedError.errors)[0] ?? parsedError.message) : parsedError.message);
     } finally {
       setBusy(false);
     }
@@ -65,11 +65,7 @@ export default function ResetPassword() {
 
   return (
     <AuthLayout label="Reset your password">
-      <AuthCard
-        icon={<ShieldCheck className="size-5" aria-hidden />}
-        title="Choose a new password"
-        description="Use at least 8 characters. You will log in with it next."
-      >
+      <AuthCard icon={<ShieldCheck className="size-5" aria-hidden />} title="Choose a new password" description="Use at least 8 characters. You will log in with it next.">
         {error && (
           <div role="alert" className="mb-3 flex items-center gap-2 rounded-lg border border-offline/40 bg-offline-bg p-3 text-sm text-offline">
             <AlertCircle className="size-4 shrink-0" aria-hidden />
@@ -79,7 +75,9 @@ export default function ResetPassword() {
 
         <Form onSubmit={submit} className="space-y-3">
           <FormItem>
-            <FormLabel htmlFor="new-password" required>New password</FormLabel>
+            <FormLabel htmlFor="new-password" required>
+              New password
+            </FormLabel>
             <FormControl>
               <Input
                 id="new-password"
@@ -102,7 +100,9 @@ export default function ResetPassword() {
           </FormItem>
 
           <FormItem>
-            <FormLabel htmlFor="confirm-password" required>Re-enter new password</FormLabel>
+            <FormLabel htmlFor="confirm-password" required>
+              Re-enter new password
+            </FormLabel>
             <FormControl>
               <Input
                 id="confirm-password"

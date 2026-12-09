@@ -47,32 +47,30 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
             <UserAvatar name={user.name} className="size-14 rounded-2xl text-2xl" />
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold">{user.name}</p>
-              <span className="mt-1 inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
-                {ROLE_LABEL[user.role]}
-              </span>
+              <span className="mt-1 inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">{ROLE_LABEL[user.role]}</span>
             </div>
           </div>
           <nav aria-label="Profile sections" className="divide-y divide-line border-t border-line">
             <MenuRow icon={<UserRound className="size-4" />} title="Personal information" detail="Name, email and account type" onClick={() => setSection("personal")} />
-            {user.role === "user" && (
-              <MenuRow icon={<Wallet className="size-4" />} title="Wallet" detail="Add money and see your payments" onClick={() => setSection("wallet")} />
-            )}
-            {user.role === "user" && (
-              <MenuRow icon={<CalendarDays className="size-4" />} title="My bookings" detail="Your charging slots and their status" onClick={() => setSection("bookings")} />
-            )}
-            {user.role === "user" && (
-              <MenuRow icon={<Car className="size-4" />} title="My cars" detail="Your cars and the chargers that suit them" onClick={() => setSection("cars")} />
-            )}
+            {user.role === "user" && <MenuRow icon={<Wallet className="size-4" />} title="Wallet" detail="Add money and see your payments" onClick={() => setSection("wallet")} />}
+            {user.role === "user" && <MenuRow icon={<CalendarDays className="size-4" />} title="My bookings" detail="Your charging slots and their status" onClick={() => setSection("bookings")} />}
+            {user.role === "user" && <MenuRow icon={<Car className="size-4" />} title="My cars" detail="Your cars and the chargers that suit them" onClick={() => setSection("cars")} />}
+            {user.role === "owner" && <MenuRow icon={<Wallet className="size-4" />} title="Wallet" detail="Your earnings from bookings" onClick={() => navigate(APP_ROUTES.USER.OWNER_WALLET)} />}
             {user.role === "owner" && (
-              <MenuRow icon={<Wallet className="size-4" />} title="Wallet" detail="Your earnings from bookings" onClick={() => navigate(APP_ROUTES.USER.OWNER_WALLET)} />
+              <MenuRow
+                icon={<CalendarDays className="size-4" />}
+                title="Station bookings"
+                detail="Confirm, start and complete bookings at your stations"
+                onClick={() => navigate(APP_ROUTES.USER.OWNER_BOOKINGS)}
+              />
             )}
-            {user.role === "owner" && (
-              <MenuRow icon={<CalendarDays className="size-4" />} title="Station bookings" detail="Confirm, start and complete bookings at your stations" onClick={() => navigate(APP_ROUTES.USER.OWNER_BOOKINGS)} />
-            )}
-            {user.role === "owner" && (
-              <MenuRow icon={<Zap className="size-4" />} title="My stations" detail="Your charging stations and adding new ones" onClick={() => setSection("stations")} />
-            )}
-            <MenuRow icon={<KeyRound className="size-4" />} title="Password and security" detail={user.hasPassword ? "Change your password" : "Set a password for this account"} onClick={() => setSection("security")} />
+            {user.role === "owner" && <MenuRow icon={<Zap className="size-4" />} title="My stations" detail="Your charging stations and adding new ones" onClick={() => setSection("stations")} />}
+            <MenuRow
+              icon={<KeyRound className="size-4" />}
+              title="Password and security"
+              detail={user.hasPassword ? "Change your password" : "Set a password for this account"}
+              onClick={() => setSection("security")}
+            />
           </nav>
         </Card>
         <div>
@@ -80,7 +78,15 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
             Log out
           </Button>
         </div>
-        <LogoutDialog open={confirmOpen} busy={loggingOut} onCancel={() => setConfirmOpen(false)} onConfirm={async () => { setLoggingOut(true); await logout(); }} />
+        <LogoutDialog
+          open={confirmOpen}
+          busy={loggingOut}
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={async () => {
+            setLoggingOut(true);
+            await logout();
+          }}
+        />
       </div>
     );
   }
@@ -108,15 +114,22 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
               <UserAvatar name={user.name} className="size-14 rounded-2xl text-2xl" />
               <div className="min-w-0">
                 <p className="truncate text-lg font-semibold">{user.name}</p>
-                <span className="mt-1 inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
-                  {ROLE_LABEL[user.role]}
-                </span>
+                <span className="mt-1 inline-flex rounded-full bg-accent-tint px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">{ROLE_LABEL[user.role]}</span>
               </div>
             </div>
             <dl className="divide-y divide-line border-t border-line text-sm">
-              <div className="flex items-center justify-between gap-3 py-3"><dt className="eyebrow">Name</dt><dd>{user.name}</dd></div>
-              <div className="flex items-center justify-between gap-3 py-3"><dt className="eyebrow">Email</dt><dd className="break-all text-right">{user.email}</dd></div>
-              <div className="flex items-center justify-between gap-3 py-3"><dt className="eyebrow">Account type</dt><dd>{ROLE_LABEL[user.role]}</dd></div>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="eyebrow">Name</dt>
+                <dd>{user.name}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="eyebrow">Email</dt>
+                <dd className="break-all text-right">{user.email}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="eyebrow">Account type</dt>
+                <dd>{ROLE_LABEL[user.role]}</dd>
+              </div>
             </dl>
           </Card>
         </>
@@ -146,14 +159,6 @@ function MenuRow({ icon, title, detail, onClick }: { icon: React.ReactNode; titl
 
 function LogoutDialog({ open, busy, onCancel, onConfirm }: { open: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void | Promise<void> }) {
   return (
-    <ConfirmDialog
-      open={open}
-      title="Log out?"
-      description="You will need to log in again to see your account."
-      confirmLabel="Yes, log out"
-      busy={busy}
-      onCancel={onCancel}
-      onConfirm={onConfirm}
-    />
+    <ConfirmDialog open={open} title="Log out?" description="You will need to log in again to see your account." confirmLabel="Yes, log out" busy={busy} onCancel={onCancel} onConfirm={onConfirm} />
   );
 }

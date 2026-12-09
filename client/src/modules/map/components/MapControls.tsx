@@ -29,7 +29,10 @@ export function MapModeToggle({ mode, onChange }: { mode: MapMode; onChange: (m:
             type="button"
             aria-pressed={mode === m}
             onClick={() => onChange(m)}
-            className={cn("focus-ring relative h-9 min-w-14 rounded-full px-4 text-xs font-bold uppercase tracking-[0.14em] transition-colors", mode === m ? "text-on-primary" : "text-ink-secondary hover:text-ink")}
+            className={cn(
+              "focus-ring relative h-9 min-w-14 rounded-full px-4 text-xs font-bold uppercase tracking-[0.14em] transition-colors",
+              mode === m ? "text-on-primary" : "text-ink-secondary hover:text-ink",
+            )}
           >
             {mode === m && <motion.span layoutId="map-mode-marker" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
             <span className="relative">{m.toUpperCase()}</span>

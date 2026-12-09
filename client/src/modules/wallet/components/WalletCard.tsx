@@ -26,10 +26,7 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = () =>
-    (isOwner ? getOwnerWallet() : getWallet())
-      .then(setWallet)
-      .catch((e) => setLoadError(parseApiError(e).message));
+  const load = () => (isOwner ? getOwnerWallet() : getWallet()).then(setWallet).catch((e) => setLoadError(parseApiError(e).message));
 
   useEffect(() => {
     load();
@@ -55,26 +52,38 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
 
   return (
     <div className="grid gap-5">
-      {loadError && <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
+      )}
 
       <Card className="grid gap-5">
         <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-accent-tint text-ink-secondary"><Wallet className="size-5" aria-hidden /></span>
+          <span className="grid size-10 place-items-center rounded-xl bg-accent-tint text-ink-secondary">
+            <Wallet className="size-5" aria-hidden />
+          </span>
           <div>
             <p className="text-sm text-ink-muted">{isOwner ? "Earnings balance" : "Wallet balance"}</p>
-            <p className="text-3xl font-semibold" aria-live="polite">{wallet ? formatRupees(wallet.balancePaise) : "—"}</p>
+            <p className="text-3xl font-semibold" aria-live="polite">
+              {wallet ? formatRupees(wallet.balancePaise) : "—"}
+            </p>
           </div>
         </div>
 
         {isOwner ? (
           <dl className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-line p-4">
-              <dt className="flex items-center gap-2 text-sm text-ink-muted"><ArrowDownLeft className="size-4" aria-hidden /> Total earnings</dt>
+              <dt className="flex items-center gap-2 text-sm text-ink-muted">
+                <ArrowDownLeft className="size-4" aria-hidden /> Total earnings
+              </dt>
               <dd className="mt-1 text-xl font-semibold text-[var(--status-available)]">{wallet ? formatRupees(wallet.totals.earningsPaise) : "—"}</dd>
               <dd className="text-xs text-ink-muted">Booking fees and energy sold</dd>
             </div>
             <div className="rounded-xl border border-line p-4">
-              <dt className="flex items-center gap-2 text-sm text-ink-muted"><ArrowUpRight className="size-4" aria-hidden /> Total withdrawn</dt>
+              <dt className="flex items-center gap-2 text-sm text-ink-muted">
+                <ArrowUpRight className="size-4" aria-hidden /> Total withdrawn
+              </dt>
               <dd className="mt-1 text-xl font-semibold">{wallet ? formatRupees(wallet.totals.debitsPaise) : "—"}</dd>
               <dd className="text-xs text-ink-muted">Withdrawals are not available yet</dd>
             </div>
@@ -82,12 +91,16 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
         ) : (
           <dl className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-line p-4">
-              <dt className="flex items-center gap-2 text-sm text-ink-muted"><ArrowDownLeft className="size-4" aria-hidden /> Total credits</dt>
+              <dt className="flex items-center gap-2 text-sm text-ink-muted">
+                <ArrowDownLeft className="size-4" aria-hidden /> Total credits
+              </dt>
               <dd className="mt-1 text-xl font-semibold text-[var(--status-available)]">{wallet ? formatRupees(wallet.totals.creditsPaise) : "—"}</dd>
               <dd className="text-xs text-ink-muted">{wallet ? `Added ${formatRupees(wallet.totals.topUpsPaise)} · refunded ${formatRupees(wallet.totals.refundsPaise)}` : ""}</dd>
             </div>
             <div className="rounded-xl border border-line p-4">
-              <dt className="flex items-center gap-2 text-sm text-ink-muted"><ArrowUpRight className="size-4" aria-hidden /> Total debits</dt>
+              <dt className="flex items-center gap-2 text-sm text-ink-muted">
+                <ArrowUpRight className="size-4" aria-hidden /> Total debits
+              </dt>
               <dd className="mt-1 text-xl font-semibold">{wallet ? formatRupees(wallet.totals.debitsPaise) : "—"}</dd>
               <dd className="text-xs text-ink-muted">Booking fees and energy used</dd>
             </div>
@@ -98,7 +111,9 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
           <p className="flex items-start gap-2 rounded-xl bg-accent-tint p-3 text-sm text-ink-secondary">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             You are paid when a charging session is completed (the booking fee plus the energy used), or when a late cancellation is not approved (the booking fee).{" "}
-            <Link to={APP_ROUTES.USER.OWNER_BOOKINGS} className="font-semibold underline">See bookings</Link>
+            <Link to={APP_ROUTES.USER.OWNER_BOOKINGS} className="font-semibold underline">
+              See bookings
+            </Link>
           </p>
         )}
 
@@ -126,10 +141,14 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
               }}
             >
               <div className="min-w-[10rem] flex-1">
-                <label htmlFor="topup-amount" className="mb-1 block text-xs text-ink-muted">Other amount (₹10 to ₹10,000)</label>
+                <label htmlFor="topup-amount" className="mb-1 block text-xs text-ink-muted">
+                  Other amount (₹10 to ₹10,000)
+                </label>
                 <Input id="topup-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} placeholder="e.g. 300" />
               </div>
-              <Button type="submit" leftIcon={<Plus className="size-4" />} disabled={!typedValid || busy} isLoading={busy}>Add money</Button>
+              <Button type="submit" leftIcon={<Plus className="size-4" />} disabled={!typedValid || busy} isLoading={busy}>
+                Add money
+              </Button>
             </form>
             <p className="text-xs text-ink-muted">Test mode: money is added straight away, with no payment taken.</p>
           </div>
@@ -174,7 +193,8 @@ function TransactionList({ items }: { items: WalletTransaction[] }) {
             </div>
           </div>
           <p className={t.direction === "credit" ? "shrink-0 font-semibold text-[var(--status-available)]" : "shrink-0 font-semibold"}>
-            {t.direction === "credit" ? "+" : "−"}{formatRupees(t.amountPaise)}
+            {t.direction === "credit" ? "+" : "−"}
+            {formatRupees(t.amountPaise)}
           </p>
         </li>
       ))}

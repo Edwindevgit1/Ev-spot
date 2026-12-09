@@ -54,7 +54,15 @@ async function seed(): Promise<void> {
   const { admin, owner, driver, car, approvedStation, pendingStation, secondPendingStation } = E2E_SEED;
 
   await User.create({ name: admin.name, email: admin.email, passwordHash: await hasher.hash(admin.password), role: "admin", emailVerified: true });
-  const ownerDoc = await User.create({ name: owner.name, email: owner.email, passwordHash: await hasher.hash(owner.password), role: "owner", ownerStatus: "approved", phone: owner.phone, emailVerified: true });
+  const ownerDoc = await User.create({
+    name: owner.name,
+    email: owner.email,
+    passwordHash: await hasher.hash(owner.password),
+    role: "owner",
+    ownerStatus: "approved",
+    phone: owner.phone,
+    emailVerified: true,
+  });
   const driverDoc = await User.create({ name: driver.name, email: driver.email, passwordHash: await hasher.hash(driver.password), role: "user", emailVerified: true });
 
   await Car.create({ userId: driverDoc._id, ...car });

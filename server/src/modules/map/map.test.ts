@@ -11,7 +11,23 @@ const osrm = createServer((req, res) => {
     res.statusCode = 400;
     return void res.end(JSON.stringify({ code: "NoRoute" }));
   }
-  res.end(JSON.stringify({ code: "Ok", routes: [{ distance: 1234, duration: 321, geometry: { coordinates: [[76.2, 9.9], [76.3, 10.0]] } }] }));
+  res.end(
+    JSON.stringify({
+      code: "Ok",
+      routes: [
+        {
+          distance: 1234,
+          duration: 321,
+          geometry: {
+            coordinates: [
+              [76.2, 9.9],
+              [76.3, 10.0],
+            ],
+          },
+        },
+      ],
+    }),
+  );
 }).listen(0);
 
 process.env.NODE_ENV = "test";
@@ -57,7 +73,10 @@ describe("map route", () => {
   it("returns the path as lat,lng with distance and duration", async () => {
     const r = await get("/map/route?from=9.9,76.2&to=10,76.3");
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.data.path, [[9.9, 76.2], [10.0, 76.3]]);
+    assert.deepEqual(r.json.data.path, [
+      [9.9, 76.2],
+      [10.0, 76.3],
+    ]);
     assert.equal(r.json.data.distanceMeters, 1234);
     assert.equal(r.json.data.durationSeconds, 321);
   });

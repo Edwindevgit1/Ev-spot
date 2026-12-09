@@ -30,8 +30,7 @@ export function padBounds(b: MapBounds, ratio: number): MapBounds {
   };
 }
 
-export const containsBounds = (outer: MapBounds, inner: MapBounds) =>
-  inner.west >= outer.west && inner.east <= outer.east && inner.south >= outer.south && inner.north <= outer.north;
+export const containsBounds = (outer: MapBounds, inner: MapBounds) => inner.west >= outer.west && inner.east <= outer.east && inner.south >= outer.south && inner.north <= outer.north;
 
 /** Parses "10.5, 76.2" style input so people can paste coordinates into the search box. */
 export function parseCoordinates(text: string): LatLng | null {

@@ -51,14 +51,12 @@ export default function ForgotPassword() {
 
   return (
     <AuthLayout label="Reset your password">
-      <AuthCard
-        icon={<KeyRound className="size-5" aria-hidden />}
-        title="Forgot your password?"
-        description="Enter your email and we will send you a 6-digit code."
-      >
+      <AuthCard icon={<KeyRound className="size-5" aria-hidden />} title="Forgot your password?" description="Enter your email and we will send you a 6-digit code.">
         <Form onSubmit={submit} className="space-y-3">
           <FormItem>
-            <FormLabel htmlFor="forgot-email" required>Email</FormLabel>
+            <FormLabel htmlFor="forgot-email" required>
+              Email
+            </FormLabel>
             <FormControl>
               <Input
                 id="forgot-email"

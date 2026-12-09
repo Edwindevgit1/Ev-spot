@@ -62,7 +62,10 @@ export class CarService implements ICarService {
     const stations = await this._stationsWithConnector(car.connectorType);
     return stations
       .map((station) => {
-        const powers = station.connectors.filter((c) => c.type === car.connectorType).map((c) => c.powerKw).filter((p): p is number => p !== undefined);
+        const powers = station.connectors
+          .filter((c) => c.type === car.connectorType)
+          .map((c) => c.powerKw)
+          .filter((p): p is number => p !== undefined);
         return {
           station,
           distanceKm: distanceKm(lat, lng, station.latitude, station.longitude),

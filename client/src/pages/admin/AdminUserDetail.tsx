@@ -38,7 +38,9 @@ export default function AdminUserDetail() {
     return (
       <div className="grid gap-6">
         {backLink}
-        <p role="alert" className="text-sm text-ink-secondary">{loadError}</p>
+        <p role="alert" className="text-sm text-ink-secondary">
+          {loadError}
+        </p>
       </div>
     );
   }
@@ -46,7 +48,9 @@ export default function AdminUserDetail() {
     return (
       <div className="grid gap-6">
         {backLink}
-        <p role="status" className="text-sm text-ink-secondary">Loading user…</p>
+        <p role="status" className="text-sm text-ink-secondary">
+          Loading user…
+        </p>
       </div>
     );
   }
@@ -58,41 +62,73 @@ export default function AdminUserDetail() {
 
       <div className="flex flex-wrap items-center gap-3">
         {user.superAdmin && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sage)] px-3 py-1 text-xs font-semibold text-[var(--forest)]"><Crown className="size-3.5" aria-hidden /> Super admin</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sage)] px-3 py-1 text-xs font-semibold text-[var(--forest)]">
+            <Crown className="size-3.5" aria-hidden /> Super admin
+          </span>
         )}
         {user.role === "admin" && !user.superAdmin && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><ShieldCheck className="size-3.5" aria-hidden /> Admin</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+            <ShieldCheck className="size-3.5" aria-hidden /> Admin
+          </span>
         )}
         {user.role === "owner" && user.ownerStatus === "approved" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-available-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-available)]"><BadgeCheck className="size-3.5" aria-hidden /> Approved</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-available-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-available)]">
+            <BadgeCheck className="size-3.5" aria-hidden /> Approved
+          </span>
         )}
         {user.role === "owner" && user.ownerStatus === "pending" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-busy-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-busy)]"><Clock className="size-3.5" aria-hidden /> Pending</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-busy-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-busy)]">
+            <Clock className="size-3.5" aria-hidden /> Pending
+          </span>
         )}
         {user.role === "owner" && user.ownerStatus === "rejected" && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><XCircle className="size-3.5" aria-hidden /> Rejected</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+            <XCircle className="size-3.5" aria-hidden /> Rejected
+          </span>
         )}
         {user.blocked && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><Ban className="size-3.5" aria-hidden /> Blocked</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+            <Ban className="size-3.5" aria-hidden /> Blocked
+          </span>
         )}
         {!user.emailVerified && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary"><MailWarning className="size-3.5" aria-hidden /> Email not verified</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-secondary">
+            <MailWarning className="size-3.5" aria-hidden /> Email not verified
+          </span>
         )}
       </div>
 
       <Card className="grid gap-3">
         <p className="text-lg font-semibold">Account</p>
-        <p className="flex items-center gap-2 break-all text-sm text-ink-secondary"><Mail className="size-4 shrink-0" aria-hidden />{user.email}</p>
+        <p className="flex items-center gap-2 break-all text-sm text-ink-secondary">
+          <Mail className="size-4 shrink-0" aria-hidden />
+          {user.email}
+        </p>
         {user.phone ? (
-          <p className="flex items-center gap-2 text-sm text-ink-secondary"><Phone className="size-4 shrink-0" aria-hidden />{user.phone}</p>
+          <p className="flex items-center gap-2 text-sm text-ink-secondary">
+            <Phone className="size-4 shrink-0" aria-hidden />
+            {user.phone}
+          </p>
         ) : (
           <p className="text-sm text-ink-muted">No phone number on the account.</p>
         )}
         <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-          <div><dt className="text-ink-muted">Role</dt><dd>{ROLE_LABEL[user.role]}</dd></div>
-          <div><dt className="text-ink-muted">Joined</dt><dd>{formatDate(user.createdAt)}</dd></div>
-          <div><dt className="text-ink-muted">Email</dt><dd>{user.emailVerified ? "Verified" : "Not verified"}</dd></div>
-          <div><dt className="text-ink-muted">Access</dt><dd>{user.blocked ? "Blocked" : "Active"}</dd></div>
+          <div>
+            <dt className="text-ink-muted">Role</dt>
+            <dd>{ROLE_LABEL[user.role]}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted">Joined</dt>
+            <dd>{formatDate(user.createdAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted">Email</dt>
+            <dd>{user.emailVerified ? "Verified" : "Not verified"}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted">Access</dt>
+            <dd>{user.blocked ? "Blocked" : "Active"}</dd>
+          </div>
         </dl>
       </Card>
 

@@ -136,11 +136,9 @@ export const getAdminPlans = async (): Promise<Plan[]> => data(await api.get<Api
 /** The admin types rupees; the server stores paise. */
 export const savePlanPrice = async (model: PlanModel, price: { monthlyAmountRupees?: number; commissionPercent?: number }): Promise<Plan> =>
   data(await api.put<ApiEnvelope<{ plan: Plan }>>(A.subscriptionPlan(model), price)).plan;
-export const setPlanEnabled = async (model: PlanModel, enabled: boolean): Promise<Plan> =>
-  data(await api.patch<ApiEnvelope<{ plan: Plan }>>(A.subscriptionPlanEnabled(model), { enabled })).plan;
+export const setPlanEnabled = async (model: PlanModel, enabled: boolean): Promise<Plan> => data(await api.patch<ApiEnvelope<{ plan: Plan }>>(A.subscriptionPlanEnabled(model), { enabled })).plan;
 export const getAdminSummary = async (): Promise<SubscriptionSummary> => data(await api.get<ApiEnvelope<SubscriptionSummary>>(A.SUBSCRIPTION_SUMMARY));
-export const getAdminOwnerSubscriptions = async (): Promise<AdminOwnerSubscription[]> =>
-  data(await api.get<ApiEnvelope<{ owners: AdminOwnerSubscription[] }>>(A.SUBSCRIPTION_OWNERS)).owners;
+export const getAdminOwnerSubscriptions = async (): Promise<AdminOwnerSubscription[]> => data(await api.get<ApiEnvelope<{ owners: AdminOwnerSubscription[] }>>(A.SUBSCRIPTION_OWNERS)).owners;
 export const getAdminPayments = async (): Promise<SubscriptionPayment[]> => data(await api.get<ApiEnvelope<{ payments: SubscriptionPayment[] }>>(A.SUBSCRIPTION_PAYMENTS)).payments;
 export const getAdminCommissions = async (): Promise<CommissionRecord[]> => data(await api.get<ApiEnvelope<{ commissions: CommissionRecord[] }>>(A.SUBSCRIPTION_COMMISSIONS)).commissions;
 

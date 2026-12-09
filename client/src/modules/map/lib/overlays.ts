@@ -25,7 +25,6 @@ const ROUTE_LINE = "route-line";
 const ACCURACY = "accuracy-circle";
 const STATUSES: ChargerStatus[] = ["available", "busy", "offline"];
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
-const FONT = ["Noto Sans Bold"];
 
 /** Adds sources, images and layers. Call after every style load (a new style starts without them). */
 export function installOverlays(map: MapLibreMap, o: MapPalette["overlay"]) {
@@ -111,11 +110,7 @@ export function setSelectedStation(map: MapLibreMap, id: string | null) {
 
 export function setRoute(map: MapLibreMap, route: DrivingRoute | null) {
   const src = map.getSource(SRC.route) as GeoJSONSource | undefined;
-  src?.setData(
-    route
-      ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: route.path.map(toLngLat) } }
-      : EMPTY,
-  );
+  src?.setData(route ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: route.path.map(toLngLat) } } : EMPTY);
 }
 
 /** Draws the accuracy circle. Its pixel radius is recomputed per zoom from metres, so it stays true to the ground. */

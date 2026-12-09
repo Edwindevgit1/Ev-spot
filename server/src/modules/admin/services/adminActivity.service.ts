@@ -36,11 +36,7 @@ export class AdminActivityService {
 
   async transactions(userId: string): Promise<{ balancePaise: number; totals: WalletTotals; transactions: IWalletTransaction[] }> {
     await this.assertUser(userId);
-    const [balancePaise, byType, transactions] = await Promise.all([
-      this._wallet.balanceOf(userId),
-      this._wallet.totalsByType(userId),
-      this._wallet.listTransactions(userId, 200),
-    ]);
+    const [balancePaise, byType, transactions] = await Promise.all([this._wallet.balanceOf(userId), this._wallet.totalsByType(userId), this._wallet.listTransactions(userId, 200)]);
     return { balancePaise, totals: totalsFrom(byType), transactions };
   }
 }

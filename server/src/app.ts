@@ -41,7 +41,14 @@ export default class App {
     // Only the configured web origins may call with cookies. Everything else is refused.
     this.app.use(cors({ origin: env.clientOrigins, credentials: true }));
     // The raw bytes are kept for webhooks: a signature is computed over exactly what the gateway sent.
-    this.app.use(express.json({ limit: "10kb", verify: (req, _res, buf) => { (req as { rawBody?: Buffer }).rawBody = buf; } }));
+    this.app.use(
+      express.json({
+        limit: "10kb",
+        verify: (req, _res, buf) => {
+          (req as { rawBody?: Buffer }).rawBody = buf;
+        },
+      }),
+    );
     this.app.use(cookieParser());
   }
 

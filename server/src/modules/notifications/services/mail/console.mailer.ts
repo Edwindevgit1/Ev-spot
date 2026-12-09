@@ -13,9 +13,7 @@ export class ConsoleMailer implements IMailer {
   async send(message: MailMessage): Promise<void> {
     if (this._echo) {
       const status = this._next ? "sent by SMTP" : "NOT sent (no SMTP_HOST set)";
-      console.log(
-        `\n========== EMAIL ${status} ==========\nTo: ${message.to}\nSubject: ${message.subject}\n${message.text}\n`,
-      );
+      console.log(`\n========== EMAIL ${status} ==========\nTo: ${message.to}\nSubject: ${message.subject}\n${message.text}\n`);
     }
     if (this._next) await this._next.send(message);
   }

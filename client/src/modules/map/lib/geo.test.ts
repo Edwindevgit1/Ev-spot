@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import { boundsFromMap, containsBounds, padBounds, parseCoordinates, toLngLat } from "./geo";
 
 /** Just enough of MapLibre's bounds object for boundsFromMap. */
-const mapBounds = (west: number, south: number, east: number, north: number) =>
-  ({ getWest: () => west, getSouth: () => south, getEast: () => east, getNorth: () => north }) as LngLatBounds;
+const mapBounds = (west: number, south: number, east: number, north: number) => ({ getWest: () => west, getSouth: () => south, getEast: () => east, getNorth: () => north }) as LngLatBounds;
 
 describe("parseCoordinates: pasting a location into the map search", () => {
   it.each([

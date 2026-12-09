@@ -1,10 +1,10 @@
-import tailwindcss from '@tailwindcss/vite'
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
 
 // Where /api/* is proxied. The monolithic server (../server) on 4001 by default; the end-to-end tests point this at
 // their own test server instead, so they never touch the development database.
-const API = process.env.EVSPOT_API_URL ?? 'http://localhost:4001'
+const API = process.env.EVSPOT_API_URL ?? "http://localhost:4001";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -16,20 +16,20 @@ export default defineConfig({
     proxy: {
       // /api/auth/* goes straight to the monolithic server (../../server, port 4001).
       // Same origin in the browser, so httpOnly cookies just work.
-      '/api/auth': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, '/auth') },
+      "/api/auth": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
       // Feature modules on the same server: user (profile, notifications), admin, map (routing).
-      '/api/user': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, '/user') },
-      '/api/admin': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, '/admin') },
-      '/api/map': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, '/map') },
+      "/api/user": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, "/user") },
+      "/api/admin": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, "/admin") },
+      "/api/map": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, "/map") },
       // Owner stations: list and add (the signed-in owner's own).
-      '/api/stations': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/stations/, '/stations') },
+      "/api/stations": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/stations/, "/stations") },
       // A driver's cars: list, add, edit, remove and find nearby chargers.
-      '/api/cars': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, '/cars') },
+      "/api/cars": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, "/cars") },
       // Driver wallet (balance, add money) and bookings (price, slots, booking, cancel).
-      '/api/wallet': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/wallet/, '/wallet') },
+      "/api/wallet": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/wallet/, "/wallet") },
       // Station owners: the bookings at their own stations, and their wallet (/api/owner/wallet).
-      '/api/owner': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/owner/, '/owner') },
-      '/api/bookings': { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/bookings/, '/bookings') },
+      "/api/owner": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/owner/, "/owner") },
+      "/api/bookings": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/bookings/, "/bookings") },
     },
   },
-})
+});

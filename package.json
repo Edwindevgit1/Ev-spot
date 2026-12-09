@@ -1,0 +1,46 @@
+{
+  "name": "ev-spot",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "EV Spot repository root: shared code-quality tooling (ESLint, Prettier, Husky, lint-staged). The apps are client/, server/ and e2e/, each with its own package.json.",
+  "scripts": {
+    "prepare": "husky",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --prefix client && npm run typecheck --prefix server && npm run typecheck --prefix e2e",
+    "test": "npm test --prefix server && npm test --prefix client",
+    "test:unit": "npm run test:unit --prefix server && npm test --prefix client",
+    "test:integration": "npm run test:integration --prefix server",
+    "test:coverage": "npm run test:coverage --prefix server && npm run test:coverage --prefix client",
+    "test:e2e": "npm test --prefix e2e",
+    "check": "npm run lint && npm run format:check && npm run typecheck"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs}": [
+      "eslint --fix --no-warn-ignored",
+      "prettier --write --ignore-unknown"
+    ],
+    "*.{json,css,md,yml,yaml,html}": [
+      "prettier --write --ignore-unknown"
+    ]
+  }
+}

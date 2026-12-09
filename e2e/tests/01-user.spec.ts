@@ -65,7 +65,10 @@ test("the driver manages their profile: personal details, a new car and money in
   await page.getByRole("button", { name: "Back to profile" }).click();
 
   await page.getByRole("button", { name: /My cars/ }).click();
-  await page.getByRole("button", { name: /Add (a|your) car/ }).first().click();
+  await page
+    .getByRole("button", { name: /Add (a|your) car/ })
+    .first()
+    .click();
   await page.getByRole("textbox", { name: "Car name", exact: true }).fill("Meera's Tiago");
   await page.getByRole("textbox", { name: "Registration number", exact: true }).fill("KL-01-MN-4242");
   await page.locator("#car-battery").fill("24");

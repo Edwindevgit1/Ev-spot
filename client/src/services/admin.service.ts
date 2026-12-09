@@ -162,11 +162,7 @@ export const unblockStation = async (id: string): Promise<StationForReview> => {
 };
 
 /** Approves a station profile, or asks for a correction or rejects it with a note. The owner is told by notification. */
-export const reviewStation = async (
-  id: string,
-  decision: "approved" | "rejected" | "needs_correction",
-  note?: string,
-): Promise<StationForReview> => {
+export const reviewStation = async (id: string, decision: "approved" | "rejected" | "needs_correction", note?: string): Promise<StationForReview> => {
   const response = await api.patch<ApiEnvelope<{ station: StationForReview }>>(API_ROUTES.ADMIN.reviewStation(id), {
     decision,
     ...(note ? { note } : {}),
