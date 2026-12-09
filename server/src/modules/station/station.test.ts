@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { after, before, describe, it } from "node:test";
+import { afterAll, beforeAll, describe, it } from "vitest";
 import mongoose from "mongoose";
 
 process.env.NODE_ENV = "test";
@@ -16,14 +16,14 @@ const { TokenService } = await import("../auth/services/auth/token.service.js");
 
 let base = "";
 let server: import("node:http").Server;
-before(async () => {
+beforeAll(async () => {
   await mongoose.connect(env.MONGODB_URI);
   await mongoose.connection.dropDatabase();
   await mongoose.syncIndexes();
   server = new App().app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(async () => {
+afterAll(async () => {
   server.close();
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -207,6 +207,17 @@ describe("stations: admin reviews each station profile", () => {
     assert.equal(r.status, 200);
     assert.equal(r.json.data.station.reviewStatus, "approved");
     assert.equal(r.json.data.station.reviewNote, undefined);
+  });
+
+  it("answers a review with the full admin view (owner and decision history), which the review page shows next", async () => {
+    // Regression: the review page read station.owner.name from this answer, and went blank when it was missing.
+    const created = await (await ownerCall())("/stations", "POST", { ...station, name: "Review Charger History" });
+    const r = await (await adminCall())(`/admin/stations/${created.json.data.station.id}/review`, "PATCH", { decision: "needs_correction", note: "Add the charger's power." });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.station.reviewStatus, "needs_correction");
+    assert.equal(r.json.data.station.owner.email, "station-owner@example.test");
+    assert.equal(r.json.data.station.reviewHistory[0].decision, "needs_correction");
+    assert.equal(r.json.data.station.reviewHistory[0].note, "Add the charger's power.");
   });
 
   it("sends an approved station back to pending when its details change", async () => {

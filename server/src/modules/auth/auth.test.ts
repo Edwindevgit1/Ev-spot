@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { after, before, describe, it } from "node:test";
+import { afterAll, beforeAll, describe, it } from "vitest";
 import mongoose from "mongoose";
 
 process.env.NODE_ENV = "test";
@@ -21,14 +21,14 @@ const { mailer } = await import("../../shared/config/dependencies.js");
 let base = "";
 let server: import("node:http").Server;
 
-before(async () => {
+beforeAll(async () => {
   await mongoose.connect(env.MONGODB_URI);
   await mongoose.connection.dropDatabase();
   await mongoose.syncIndexes();
   server = new App().app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(async () => {
+afterAll(async () => {
   server.close();
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -380,7 +380,7 @@ describe("login, me, refresh, logout", () => {
 describe("admin login", () => {
   const admin = { email: "admin@example.test", password: "an admin passphrase 1" };
 
-  before(async () => {
+  beforeAll(async () => {
     await User.create({ name: "Admin", email: admin.email, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(admin.password), role: "admin", emailVerified: true });
   });
 

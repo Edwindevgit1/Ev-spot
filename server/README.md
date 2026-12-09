@@ -21,12 +21,13 @@ Planned modules get their folder when their first file is written, so the tree o
 cp .env.example .env     # then set JWT_ACCESS_SECRET (see the comment in the file)
 npm install
 npm run dev              # http://localhost:4001
-npm test                 # needs MongoDB, see below
+npm test                 # unit + integration tests; integration needs MongoDB, see below
 npm run build && npm start
 ```
 
-Tests use `MONGODB_URI` (default `mongodb://127.0.0.1:27018/evspot_auth_test`) and **drop that database**.
-Point it at a throwaway MongoDB, never at real data.
+Integration tests use a throwaway MongoDB on `127.0.0.1:27018`, one database per test file (`evspot_<module>_test`), and **drop that database**.
+Point `MONGODB_URI` only at a throwaway MongoDB, never at real data: the test setup refuses any database whose name does not end in `_test`, and any non-local host.
+See [../TESTING.md](../TESTING.md) for unit, integration, coverage and end-to-end commands.
 
 ## Structure
 
@@ -52,7 +53,7 @@ src/
       models/           Mongoose schemas and the IUser / ISession types
       dtos/ + mappers/  request/response shapes; controllers return DTOs, never documents
       validations/      Zod schemas ({ body, query, params })
-      auth.test.ts      the module's tests
+      auth.test.ts      the module's integration tests (*.unit.test.ts: its unit tests)
   scripts/               create-admin (runs outside the HTTP server)
 ```
 

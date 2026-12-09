@@ -8,10 +8,15 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/modules/auth/auth.test.ts src/modules/user/user.test.ts src/modules/map/map.test.ts src/modules/admin/admin.test.ts src/modules/station/station.test.ts src/modules/booking/booking.test.ts src/modules/subscription/subscription.test.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "admin:create": "tsx src/scripts/create-admin.ts",
     "stations:backfill-codes": "tsx src/scripts/backfill-station-codes.ts",
-    "superadmin:grant": "tsx src/scripts/grant-super-admin.ts"
+    "superadmin:grant": "tsx src/scripts/grant-super-admin.ts",
+    "e2e:server": "tsx src/test/e2eServer.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -35,8 +40,12 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
+    "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "pino-pretty": "^13.2.0",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

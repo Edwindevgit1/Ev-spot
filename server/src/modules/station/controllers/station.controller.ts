@@ -94,7 +94,9 @@ export class StationController {
   });
 
   review = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const station = await this._stationService.reviewStation(String(req.params.id), req.body as IReviewStationRequestDTO);
-    ResponseHelper.success<IStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.REVIEWED, { station: toStationDTO(station) });
+    await this._stationService.reviewStation(String(req.params.id), req.body as IReviewStationRequestDTO);
+    // The admin's review page shows the answer as it is, so it gets the same admin view as block and unblock: owner and history included.
+    const station = await this._stationService.getForReview(String(req.params.id));
+    ResponseHelper.success<IAdminStationResponseWrapperDTO>(res, StatusCode.OK, STATION_MESSAGES.REVIEWED, { station: toAdminStationDTO(station) });
   });
 }

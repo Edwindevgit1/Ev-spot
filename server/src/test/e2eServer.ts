@@ -1,0 +1,116 @@
+/*
+ * The API server for the Playwright end-to-end tests (../e2e). Started by Playwright; not part of the app or its build.
+ *
+ * - Runs the real, unchanged Express app (src/app.ts) on port 4101, against a throwaway local MongoDB database.
+ * - NODE_ENV=test: emails go to memory (nothing is sent), rate limits are off, and wallet top-ups and subscription
+ *   payments run in their built-in test mode. No real money and no real payment gateway are involved.
+ * - Seeds known test accounts and stations (see E2E_SEED, mirrored in e2e/support/seed.ts).
+ * - Adds two test-only routes in front of the app, never inside it:
+ *     GET  /__e2e/last-code?email=...  the 6-digit code the app "emailed" to that address
+ *     POST /__e2e/reset                drop the database and seed it again
+ */
+process.env.NODE_ENV = "test";
+process.env.PORT = process.env.E2E_API_PORT ?? "4101";
+process.env.MONGODB_URI = process.env.E2E_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_e2e_test";
+process.env.JWT_ACCESS_SECRET = "e2e-only-secret-e2e-only-secret-e2e-only";
+process.env.CLIENT_URL = process.env.E2E_WEB_URL ?? "http://localhost:5273";
+process.env.BCRYPT_SALT_ROUNDS = "4";
+process.env.LOG_LEVEL ??= "warn";
+// Never reach out to real third parties from the test server, whatever server/.env says.
+process.env.SMTP_HOST = "";
+process.env.GOOGLE_CLIENT_ID = "";
+process.env.PAYMENT_GATEWAY_SECRET = "e2e-payment-gateway-test-secret";
+
+const { assertTestDatabase } = await import("./testDatabase.js");
+assertTestDatabase(process.env.MONGODB_URI);
+
+const { default: express } = await import("express");
+const { default: mongoose } = await import("mongoose");
+const { default: App } = await import("../app.js");
+const { env } = await import("../shared/config/env.js");
+const { mailer } = await import("../shared/config/dependencies.js");
+const { User } = await import("../modules/auth/models/user/user.model.js");
+const { BcryptPasswordHasher } = await import("../modules/auth/services/auth/bcryptPasswordHasher.js");
+const { Car } = await import("../modules/car/models/car.model.js");
+const { Station, formatStationCode } = await import("../modules/station/models/station.model.js");
+const { WalletRepository } = await import("../modules/wallet/repositories/wallet.repository.js");
+const { WalletService } = await import("../modules/wallet/services/wallet.service.js");
+
+/** Known test data. The e2e tests read the same values from e2e/support/seed.ts. */
+export const E2E_SEED = {
+  admin: { name: "E2E Admin", email: "admin@evspot-e2e.test", password: "e2e admin pass 1" },
+  owner: { name: "E2E Owner", email: "owner@evspot-e2e.test", password: "e2e owner pass 1", phone: "9876500001" },
+  driver: { name: "E2E Driver", email: "driver@evspot-e2e.test", password: "e2e driver pass 1", walletRupees: 1000 },
+  car: { nickname: "E2E Nexon", registrationNumber: "KL-07-EE-2026", batteryKwh: 40, connectorType: "CCS2" as const },
+  approvedStation: { name: "E2E Marine Drive Hub", address: "Marine Drive, Kochi, Kerala", latitude: 9.9816, longitude: 76.2791, tariffPaisePerKwh: 1200 },
+  pendingStation: { name: "E2E Fort Kochi Point", address: "Beach Road, Fort Kochi, Kerala", latitude: 9.9658, longitude: 76.2421 },
+  secondPendingStation: { name: "E2E Kakkanad Plaza", address: "Infopark Road, Kakkanad, Kerala", latitude: 10.0159, longitude: 76.3419 },
+};
+
+async function seed(): Promise<void> {
+  await mongoose.connection.dropDatabase();
+  await mongoose.syncIndexes();
+  const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
+  const { admin, owner, driver, car, approvedStation, pendingStation, secondPendingStation } = E2E_SEED;
+
+  await User.create({ name: admin.name, email: admin.email, passwordHash: await hasher.hash(admin.password), role: "admin", emailVerified: true });
+  const ownerDoc = await User.create({ name: owner.name, email: owner.email, passwordHash: await hasher.hash(owner.password), role: "owner", ownerStatus: "approved", phone: owner.phone, emailVerified: true });
+  const driverDoc = await User.create({ name: driver.name, email: driver.email, passwordHash: await hasher.hash(driver.password), role: "user", emailVerified: true });
+
+  await Car.create({ userId: driverDoc._id, ...car });
+  // Through the real wallet service, in its test top-up mode.
+  await new WalletService(new WalletRepository(), true).topUp(driverDoc._id.toString(), driver.walletRupees);
+
+  await Station.create({
+    ...approvedStation,
+    code: formatStationCode(990001),
+    ownerId: ownerDoc._id,
+    connectors: [{ type: "CCS2", powerKw: 50 }],
+    providerType: "station_owner",
+    reviewStatus: "approved",
+    reviewHistory: [{ decision: "approved", note: "", reviewedAt: new Date() }],
+  });
+  await Station.create({
+    ...pendingStation,
+    code: formatStationCode(990002),
+    ownerId: ownerDoc._id,
+    connectors: [{ type: "Type 2", powerKw: 22 }],
+    providerType: "house_owner",
+    reviewStatus: "pending",
+  });
+  await Station.create({
+    ...secondPendingStation,
+    code: formatStationCode(990003),
+    ownerId: ownerDoc._id,
+    connectors: [{ type: "CCS2", powerKw: 30 }],
+    providerType: "station_owner",
+    reviewStatus: "pending",
+  });
+}
+
+await mongoose.connect(env.MONGODB_URI);
+await seed();
+
+const server = express();
+server.get("/__e2e/last-code", (req, res) => {
+  const email = String(req.query.email ?? "").toLowerCase();
+  const code = mailer.lastTo?.(email)?.text.match(/code is: (\d{6})/)?.[1];
+  if (!code) return res.status(404).json({ success: false, message: `No code was emailed to ${email}.` });
+  res.json({ success: true, data: { code } });
+});
+server.post("/__e2e/reset", async (_req, res) => {
+  await seed();
+  res.json({ success: true });
+});
+server.use(new App().app);
+
+const http = server.listen(env.PORT, () => console.log(`[e2e] API on http://localhost:${env.PORT}, database ${mongoose.connection.name}`));
+
+const shutdown = async () => {
+  http.close();
+  await mongoose.connection.dropDatabase().catch(() => undefined);
+  await mongoose.disconnect();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
