@@ -45,6 +45,18 @@ export class SubscriptionController {
     ResponseHelper.success(res, StatusCode.CREATED, M.PAYMENT_ORDER_CREATED, { payment });
   });
 
+  payFromWallet = catchAsync(async (req: Request, res: Response) => {
+    ResponseHelper.success(res, StatusCode.CREATED, M.PAID_FROM_WALLET, await this._service.payFromWallet(owner(req), (req.body as { subscriptionId: string }).subscriptionId));
+  });
+
+  renewFromWallet = catchAsync(async (req: Request, res: Response) => {
+    ResponseHelper.success(res, StatusCode.CREATED, M.PAID_FROM_WALLET, await this._service.renewFromWallet(owner(req)));
+  });
+
+  cancel = catchAsync(async (req: Request, res: Response) => {
+    ResponseHelper.success(res, StatusCode.OK, M.CANCELLED, await this._service.cancel(owner(req)));
+  });
+
   renew = catchAsync(async (req: Request, res: Response) => {
     ResponseHelper.success(res, StatusCode.CREATED, M.PAYMENT_ORDER_CREATED, { payment: await this._service.renew(owner(req)) });
   });
@@ -77,8 +89,12 @@ export class SubscriptionController {
   });
 
   adminOwners = catchAsync(async (req: Request, res: Response) => {
-    const status = (req.query as { status?: SubscriptionStatus | "none" }).status;
+    const status = (req.query as { status?: SubscriptionStatus | "none" | "cancelled" }).status;
     ResponseHelper.success(res, StatusCode.OK, M.OWNERS_FETCHED, { owners: await this._service.owners(status) });
+  });
+
+  adminRevenue = catchAsync(async (_req: Request, res: Response) => {
+    ResponseHelper.success(res, StatusCode.OK, M.REVENUE_FETCHED, await this._service.revenue());
   });
 
   adminSummary = catchAsync(async (_req: Request, res: Response) => {

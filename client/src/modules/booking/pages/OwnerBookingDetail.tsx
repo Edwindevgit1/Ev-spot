@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
+import { RestrictedBadge } from "../../subscription/components/OwnerAccess";
+import { useOwnerAccess } from "../../subscription/components/useOwnerAccess";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Input, Select, Textarea } from "../../../components/ui/form";
@@ -136,6 +138,7 @@ export default function OwnerBookingDetail() {
   const [b, setB] = useState<Detail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const access = useOwnerAccess();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [reason, setReason] = useState("");
   const [issueKind, setIssueKind] = useState<IssueKind>("charger_malfunction");
@@ -243,7 +246,8 @@ export default function OwnerBookingDetail() {
                   Accept this booking? {b.customer.name} has paid the {formatRupees(p.amountPaise)} booking fee. If you reject it, the fee is refunded.
                 </p>
                 <div className="flex flex-wrap gap-3">
-                  <Button isLoading={busy} onClick={() => run(() => confirmOwnerBooking(b.id), "Booking confirmed.")}>
+                  {access && !access.receiveBookings && <RestrictedBadge />}
+                  <Button isLoading={busy} disabled={access?.receiveBookings !== true} onClick={() => run(() => confirmOwnerBooking(b.id), "Booking confirmed.")}>
                     Confirm booking
                   </Button>
                   <Button
@@ -302,7 +306,8 @@ export default function OwnerBookingDetail() {
                   {ended ? "The slot has ended, so charging can no longer be started for it." : "Start charging when the customer arrives. You do not need to wait for the slot time."}
                 </p>
                 <div className="flex flex-wrap gap-3">
-                  <Button disabled={!canStart || busy} onClick={() => setDialog("start")}>
+                  {access && !access.startSessions && <RestrictedBadge />}
+                  <Button disabled={!canStart || busy || access?.startSessions !== true} onClick={() => setDialog("start")}>
                     Start charging
                   </Button>
                   <Button

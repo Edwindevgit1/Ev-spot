@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { formatStationCode, Station, StationCounter, type ConnectorType, type IStation, type ReviewStatus } from "../models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
+import { liveSubscriptionOwnerIds, ownerHasLiveSubscription } from "../../subscription/services/ownerAccess.js";
 import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {
@@ -19,35 +20,41 @@ export class StationRepository implements IStationRepository {
     return (await Station.findById(stationId).populate("ownerId", "name email phone blocked")) as unknown as (IStation & { ownerId: unknown }) | null;
   }
 
-  /**
-   * Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line.
-   * Stations of a blocked owner are left out while the owner is blocked; unblocking brings them back.
-   */
-  /** One approved, unblocked station (its owner not blocked either). Null otherwise. */
+  /** One approved, unblocked station whose owner is not blocked and has a live subscription. Null otherwise. */
   async findApprovedById(stationId: string): Promise<IStation | null> {
     if (!mongoose.isValidObjectId(stationId)) return null;
     const station = await Station.findOne({ _id: stationId, reviewStatus: "approved", blocked: { $ne: true }, status: { $ne: "suspended" } });
     if (!station) return null;
     const ownerBlocked = await User.exists({ _id: station.ownerId, blocked: true });
-    return ownerBlocked ? null : station;
+    return ownerBlocked || !(await ownerHasLiveSubscription(station.ownerId)) ? null : station;
   }
 
-  /** Approved, unblocked stations (owner not blocked either) that have a connector of this type. Used for a driver's car. */
+  /** Approved, unblocked stations (owner not blocked, owner subscribed) that have a connector of this type. Used for a driver's car. */
   async findApprovedWithConnector(type: ConnectorType): Promise<IStation[]> {
     const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });
     return await Station.find({
       reviewStatus: "approved",
       blocked: { $ne: true },
       status: { $ne: "suspended" },
-      ownerId: { $nin: blockedOwners },
+      ownerId: { $in: await liveSubscriptionOwnerIds(), $nin: blockedOwners },
       "connectors.type": type,
     });
   }
 
+  /**
+   * Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line.
+   * Stations of a blocked owner, or of an owner without a live subscription, are left out.
+   */
   async findApprovedInBox(box: { west: number; south: number; east: number; north: number }, limit: number): Promise<IStation[]> {
     const lng = box.west <= box.east ? { longitude: { $gte: box.west, $lte: box.east } } : { $or: [{ longitude: { $gte: box.west } }, { longitude: { $lte: box.east } }] };
     const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });
-    return await Station.find({ reviewStatus: "approved", blocked: { $ne: true }, ownerId: { $nin: blockedOwners }, latitude: { $gte: box.south, $lte: box.north }, ...lng })
+    return await Station.find({
+      reviewStatus: "approved",
+      blocked: { $ne: true },
+      ownerId: { $in: await liveSubscriptionOwnerIds(), $nin: blockedOwners },
+      latitude: { $gte: box.south, $lte: box.north },
+      ...lng,
+    })
       .sort({ createdAt: -1 })
       .limit(limit);
   }

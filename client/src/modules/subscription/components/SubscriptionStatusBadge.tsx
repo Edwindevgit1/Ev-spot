@@ -2,13 +2,15 @@ import { BadgeCheck, Ban, Clock, CircleX } from "lucide-react";
 import { cn } from "../../../lib/utils";
 import type { SubscriptionStatus } from "../services/subscription.service";
 
-export type DisplayStatus = SubscriptionStatus | "disabled";
+/** "cancelled": an active fixed plan the owner cancelled. It runs to the end of its month. */
+export type DisplayStatus = SubscriptionStatus | "cancelled" | "disabled";
 
 const STYLE = {
   active: { label: "Active", Icon: BadgeCheck, style: "bg-[var(--status-available-bg)] text-[var(--status-available)]" },
   pending: { label: "Pending", Icon: Clock, style: "bg-[var(--status-busy-bg)] text-[var(--status-busy)]" },
   expired: { label: "Expired", Icon: CircleX, style: "bg-[var(--status-offline-bg)] text-[var(--status-offline)]" },
   ended: { label: "Ended", Icon: CircleX, style: "border border-line text-ink-secondary" },
+  cancelled: { label: "Cancelled", Icon: Ban, style: "border border-line text-ink-secondary" },
   disabled: { label: "Disabled", Icon: Ban, style: "border border-line text-ink-secondary" },
 } as const;
 

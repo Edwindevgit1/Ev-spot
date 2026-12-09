@@ -27,6 +27,8 @@ export interface Subscription {
   startDate: string | null;
   expiryDate: string | null;
   agreementAcceptedAt: string | null;
+  /** Set when a fixed plan was cancelled: it runs to the end of its paid month and does not renew. */
+  cancelledAt: string | null;
   endedAt: string | null;
   endedReason: string | null;
   createdAt: string;
@@ -73,7 +75,16 @@ export interface SwitchRule {
   reason?: string;
 }
 
+/** What a station owner may do now. Everything is restricted without a live subscription. */
+export interface OwnerAccess {
+  receiveBookings: boolean;
+  startSessions: boolean;
+  receivePayouts: boolean;
+  showOnMap: boolean;
+}
+
 export interface CurrentSubscription {
+  access: OwnerAccess;
   active: Subscription | null;
   pending: Subscription | null;
   openPayment: SubscriptionPayment | null;
@@ -99,7 +110,8 @@ export interface AdminOwnerSubscription {
 }
 
 export interface SubscriptionSummary {
-  counts: { active: number; pending: number; expired: number; ended: number };
+  /** Active excludes cancelled fixed plans, which are counted under cancelled until their month ends. */
+  counts: { active: number; pending: number; expired: number; ended: number; cancelled: number };
   byModel: { fixed: number; commission: number };
   fixedRevenuePaise: number;
   fixedPaymentCount: number;
@@ -127,6 +139,16 @@ export const acceptCommission = async (subscriptionId: string): Promise<Subscrip
   data(await api.post<ApiEnvelope<{ subscription: Subscription }>>(R.COMMISSION_ACCEPT, { subscriptionId, accept: true })).subscription;
 export const startFixedPayment = async (subscriptionId: string): Promise<SubscriptionPayment> =>
   data(await api.post<ApiEnvelope<{ payment: SubscriptionPayment }>>(R.FIXED_PAY, { subscriptionId })).payment;
+/** Cancels the owner's active plan (or pending selection). Returns the new subscription state. */
+export const cancelSubscription = async (): Promise<CurrentSubscription> => data(await api.post<ApiEnvelope<CurrentSubscription>>(R.CANCEL));
+/** Pays the pending fixed selection from the owner's wallet. The plan is active when this returns. */
+export const payFixedFromWallet = async (subscriptionId: string): Promise<void> => {
+  await api.post<ApiEnvelope<unknown>>(R.PAY_FROM_WALLET, { subscriptionId });
+};
+/** Pays the next month of the active fixed plan from the owner's wallet. */
+export const renewFromWallet = async (): Promise<void> => {
+  await api.post<ApiEnvelope<unknown>>(R.RENEW_FROM_WALLET);
+};
 export const startRenewal = async (): Promise<SubscriptionPayment> => data(await api.post<ApiEnvelope<{ payment: SubscriptionPayment }>>(R.RENEW)).payment;
 export const completeTestPayment = async (paymentId: string, outcome: "success" | "failure"): Promise<{ payment: SubscriptionPayment; subscription: Subscription | null }> =>
   data(await api.post<ApiEnvelope<{ payment: SubscriptionPayment; subscription: Subscription | null }>>(R.paymentTest(paymentId), { outcome }));
@@ -137,6 +159,24 @@ export const getAdminPlans = async (): Promise<Plan[]> => data(await api.get<Api
 export const savePlanPrice = async (model: PlanModel, price: { monthlyAmountRupees?: number; commissionPercent?: number }): Promise<Plan> =>
   data(await api.put<ApiEnvelope<{ plan: Plan }>>(A.subscriptionPlan(model), price)).plan;
 export const setPlanEnabled = async (model: PlanModel, enabled: boolean): Promise<Plan> => data(await api.patch<ApiEnvelope<{ plan: Plan }>>(A.subscriptionPlanEnabled(model), { enabled })).plan;
+/** One paid subscription payment, as the platform's revenue. */
+export interface RevenueEntry {
+  id: string;
+  paymentId: string;
+  ownerId: string;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  planType: PlanModel;
+  kind: "initial" | "renewal";
+  amountPaise: number;
+  createdAt: string;
+}
+export interface RevenueWallet {
+  balancePaise: number;
+  count: number;
+  entries: RevenueEntry[];
+}
+export const getAdminRevenue = async (): Promise<RevenueWallet> => data(await api.get<ApiEnvelope<RevenueWallet>>(A.SUBSCRIPTION_REVENUE));
 export const getAdminSummary = async (): Promise<SubscriptionSummary> => data(await api.get<ApiEnvelope<SubscriptionSummary>>(A.SUBSCRIPTION_SUMMARY));
 export const getAdminOwnerSubscriptions = async (): Promise<AdminOwnerSubscription[]> => data(await api.get<ApiEnvelope<{ owners: AdminOwnerSubscription[] }>>(A.SUBSCRIPTION_OWNERS)).owners;
 export const getAdminPayments = async (): Promise<SubscriptionPayment[]> => data(await api.get<ApiEnvelope<{ payments: SubscriptionPayment[] }>>(A.SUBSCRIPTION_PAYMENTS)).payments;

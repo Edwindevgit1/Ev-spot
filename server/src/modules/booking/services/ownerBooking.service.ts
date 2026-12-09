@@ -1,6 +1,6 @@
 import type { Types } from "mongoose";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
-import { BOOKING_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages.js";
+import { BOOKING_MESSAGES, SUBSCRIPTION_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { StationRepository } from "../../station/repositories/station.repository.js";
@@ -19,7 +19,14 @@ export class OwnerBookingService {
     private _stations: StationRepository,
     private _bookingService: BookingService,
     private _notify: Notify,
+    /** True while the owner has a live subscription. Without one the owner cannot accept bookings or start sessions. */
+    private _hasLiveSubscription: (ownerId: string) => Promise<boolean>,
   ) {}
+
+  /** Receiving bookings and starting sessions are restricted without a live subscription. */
+  private async assertLiveSubscription(ownerId: string): Promise<void> {
+    if (!(await this._hasLiveSubscription(ownerId))) throw new AppError(SUBSCRIPTION_MESSAGES.REQUIRED, StatusCode.FORBIDDEN, ERROR_CODES.SUBSCRIPTION_REQUIRED);
+  }
 
   private async stationIds(ownerId: string): Promise<Types.ObjectId[]> {
     return (await this._stations.findByOwner(ownerId)).map((s) => s._id as Types.ObjectId);
@@ -41,6 +48,7 @@ export class OwnerBookingService {
 
   /** Accepts a pending reservation. */
   async confirm(ownerId: string, bookingId: string): Promise<IBooking> {
+    await this.assertLiveSubscription(ownerId);
     const booking = await this.get(ownerId, bookingId);
     if (booking.status !== "pending") throw conflict(BOOKING_MESSAGES.NOT_PENDING);
     if (booking.startsAt.getTime() <= Date.now()) throw conflict(BOOKING_MESSAGES.SLOT_ENDED);
@@ -69,6 +77,7 @@ export class OwnerBookingService {
 
   /** The car has arrived and charging begins. Allowed any time after confirmation until the slot ends, if the charger is free. */
   async start(ownerId: string, bookingId: string): Promise<IBooking> {
+    await this.assertLiveSubscription(ownerId);
     const booking = await this.get(ownerId, bookingId);
     if (booking.status !== "confirmed") throw conflict(BOOKING_MESSAGES.NOT_CONFIRMED);
     if (isCancellationOpen(booking)) throw conflict(BOOKING_MESSAGES.CANCEL_OPEN);

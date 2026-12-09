@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, it } from "vitest";
 import mongoose from "mongoose";
+import { subscribeOwner } from "../../test/integration.js";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
@@ -76,6 +77,8 @@ describe("stations: owners list and add their own", () => {
   it("lets an approved owner add a station and see only their own", async () => {
     const owner = await User.create({ name: "Kochi Owner", email: "station-owner@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543221", emailVerified: true });
     const other = await User.create({ name: "Other Owner", email: "station-other@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543222", emailVerified: true });
+    await subscribeOwner(owner._id);
+    await subscribeOwner(other._id);
     const call = as(owner.id, "owner");
 
     const created = await call("/stations", "POST", station);

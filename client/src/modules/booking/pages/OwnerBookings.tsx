@@ -12,6 +12,8 @@ import { formatRupees } from "../../wallet/services/wallet.service";
 import { istDate, istDay, istTime } from "../constants/format";
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, type BookingStatus } from "../services/booking.service";
 import { getOwnerBookings, type OwnerBookingRow } from "../services/ownerBooking.service";
+import { RestrictedNotice } from "../../subscription/components/OwnerAccess";
+import { useOwnerAccess } from "../../subscription/components/useOwnerAccess";
 
 const PAGE_SIZE = 10;
 
@@ -73,6 +75,7 @@ export function BookingStatusBadge({ status }: { status: BookingStatus }) {
 
 /** Every booking at the owner's stations, with filters. Open one to see its details and act on it. */
 export default function OwnerBookings() {
+  const access = useOwnerAccess();
   const [bookings, setBookings] = useState<OwnerBookingRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -139,6 +142,7 @@ export default function OwnerBookings() {
         title="Bookings"
         description={bookings ? (pending ? `${pending} waiting for your answer.` : "Nothing is waiting for your answer.") : "Charging slots booked at your stations."}
       />
+      {access && !access.receiveBookings && <RestrictedNotice message="Receiving charging bookings is restricted. Your stations are hidden from drivers until you have an active subscription." />}
       {loadError && (
         <p role="alert" className="text-sm text-ink-secondary">
           {loadError}

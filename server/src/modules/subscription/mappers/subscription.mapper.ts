@@ -25,6 +25,7 @@ export const toSubscriptionDTO = (s: IOwnerSubscription): ISubscriptionDTO => ({
   startDate: iso(s.startDate),
   expiryDate: iso(s.expiryDate),
   agreementAcceptedAt: iso(s.agreementAcceptedAt),
+  cancelledAt: iso(s.cancelledAt),
   endedAt: iso(s.endedAt),
   endedReason: s.endedReason ?? null,
   createdAt: s.createdAt.toISOString(),

@@ -22,7 +22,7 @@ export const updatePlanSchema = z.object({
 
 export const setEnabledSchema = z.object({ params: modelParam, body: z.object({ enabled: z.boolean({ error: "Enabled must be true or false." }) }).strict() });
 
-export const adminOwnersQuerySchema = z.object({ query: z.object({ status: z.enum([...SUBSCRIPTION_STATUSES, "none"]).optional() }) });
+export const adminOwnersQuerySchema = z.object({ query: z.object({ status: z.enum([...SUBSCRIPTION_STATUSES, "cancelled", "none"]).optional() }) });
 
 export const selectPlanSchema = z.object({ body: z.object({ model: z.enum(PLAN_MODELS, { error: M.PLAN_UNAVAILABLE }) }).strict() });
 export const acceptCommissionSchema = z.object({ body: z.object({ subscriptionId: id, accept: z.boolean({ error: M.AGREEMENT_REQUIRED }) }).strict() });

@@ -54,5 +54,11 @@ export const topUpWallet = async (amountRupees: number): Promise<number> => {
   return res.data.data!.balancePaise;
 };
 
+/** Owners add money the same way, for paying plans. Returns the new balance in paise. */
+export const topUpOwnerWallet = async (amountRupees: number): Promise<number> => {
+  const res = await api.post<ApiEnvelope<{ balancePaise: number }>>(API_ROUTES.OWNER_WALLET_TOPUP, { amountRupees });
+  return res.data.data!.balancePaise;
+};
+
 /** Formats paise as rupees, e.g. 40500 -> ₹405.00 */
 export const formatRupees = (paise: number): string => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(paise / 100);

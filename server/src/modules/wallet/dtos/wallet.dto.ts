@@ -1,6 +1,6 @@
 export interface IWalletTransactionDTO {
   id: string;
-  type: "topup" | "booking" | "refund" | "earning";
+  type: "topup" | "booking" | "refund" | "earning" | "subscription";
   direction: "credit" | "debit";
   amountPaise: number;
   balanceAfterPaise: number;

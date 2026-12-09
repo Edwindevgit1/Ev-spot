@@ -21,18 +21,18 @@ function makeWallet(topUpEnabled = true) {
 }
 
 describe("totalsFrom: wallet totals", () => {
-  it("counts top-ups, refunds and earnings as credits, and booking payments as debits", () => {
-    expect(totalsFrom({ topup: 50_000, refund: 3_000, earning: 2_000, booking: 25_200 })).toEqual({
+  it("counts top-ups, refunds and earnings as credits, and booking and plan payments as debits", () => {
+    expect(totalsFrom({ topup: 50_000, refund: 3_000, earning: 2_000, booking: 25_200, subscription: 4_000 })).toEqual({
       topUpsPaise: 50_000,
       refundsPaise: 3_000,
       earningsPaise: 2_000,
       creditsPaise: 55_000,
-      debitsPaise: 25_200,
+      debitsPaise: 29_200,
     });
   });
 
   it("is all zeros for a new wallet", () => {
-    expect(totalsFrom({ topup: 0, refund: 0, earning: 0, booking: 0 })).toEqual({ topUpsPaise: 0, refundsPaise: 0, earningsPaise: 0, creditsPaise: 0, debitsPaise: 0 });
+    expect(totalsFrom({ topup: 0, refund: 0, earning: 0, booking: 0, subscription: 0 })).toEqual({ topUpsPaise: 0, refundsPaise: 0, earningsPaise: 0, creditsPaise: 0, debitsPaise: 0 });
   });
 });
 

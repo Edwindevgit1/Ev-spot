@@ -48,6 +48,7 @@ import { SubscriptionController } from "../../modules/subscription/controllers/s
 import { SubscriptionRepository } from "../../modules/subscription/repositories/subscription.repository.js";
 import { CommissionService } from "../../modules/subscription/services/commission.service.js";
 import { SignedPaymentGateway } from "../../modules/subscription/services/paymentGateway.js";
+import { ownerHasLiveSubscription } from "../../modules/subscription/services/ownerAccess.js";
 import { SubscriptionService } from "../../modules/subscription/services/subscription.service.js";
 import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
 
@@ -107,10 +108,14 @@ const subscriptionRepository = new SubscriptionRepository();
 // Outside production a fixed development secret lets payments be completed in test mode. Production must set its own.
 const paymentGateway = new SignedPaymentGateway(env.PAYMENT_GATEWAY_SECRET ?? (env.isProd ? undefined : "evspot-development-payment-secret"));
 const commissionService = new CommissionService(subscriptionRepository);
-export const subscriptionController = new SubscriptionController(new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd));
+export const subscriptionController = new SubscriptionController(
+  new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd, walletService),
+);
 const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify, commissionService);
 export const bookingController = new BookingController(bookingService);
-export const ownerBookingController = new OwnerBookingController(new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify));
+export const ownerBookingController = new OwnerBookingController(
+  new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify, (id) => ownerHasLiveSubscription(id)),
+);
 export const carController = new CarController(new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)));
 
 export const stationController = new StationController(new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)));

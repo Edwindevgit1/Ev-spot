@@ -1,5 +1,7 @@
 import { CalendarClock, Check, CreditCard, Info, Percent, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
+import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
@@ -8,12 +10,13 @@ import { PageHeading } from "../../../components/ui/page-heading";
 import { notify } from "../../../lib/notify";
 import { cn } from "../../../lib/utils";
 import { parseApiError } from "../../../utils/apiError";
-import { formatRupees } from "../../wallet/services/wallet.service";
+import { formatRupees, getOwnerWallet } from "../../wallet/services/wallet.service";
+import { OwnerAccessCard } from "../components/OwnerAccess";
 import { SubscriptionStatusBadge } from "../components/SubscriptionStatusBadge";
 import {
   MODEL_LABEL,
   acceptCommission,
-  completeTestPayment,
+  cancelSubscription,
   formatDate,
   formatDateTime,
   getCurrentSubscription,
@@ -21,8 +24,8 @@ import {
   getOwnerPlans,
   getSubscriptionHistory,
   selectPlan,
-  startFixedPayment,
-  startRenewal,
+  payFixedFromWallet,
+  renewFromWallet,
   type CommissionRecord,
   type CurrentSubscription,
   type Plan,
@@ -31,7 +34,7 @@ import {
   type SubscriptionPayment,
 } from "../services/subscription.service";
 
-type Flow = { step: "confirm"; model: PlanModel } | { step: "pay"; payment: SubscriptionPayment; renewal: boolean };
+type Flow = { step: "confirm"; model: PlanModel };
 type HistoryTab = "payments" | "commissions";
 
 const planPrice = (s: Subscription) => (s.model === "fixed" ? `${formatRupees(s.pricing.monthlyAmountPaise ?? 0)} / month` : `${s.pricing.commissionPercent}% commission`);
@@ -42,6 +45,9 @@ export default function OwnerSubscription() {
   const [current, setCurrent] = useState<CurrentSubscription | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [flow, setFlow] = useState<Flow | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  /** The owner's wallet balance in paise. Plans are paid from it. Null until loaded. */
+  const [walletPaise, setWalletPaise] = useState<number | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<HistoryTab>("payments");
@@ -52,7 +58,8 @@ export default function OwnerSubscription() {
 
   const load = useCallback(async () => {
     try {
-      const [p, h, c] = await Promise.all([getOwnerPlans(), getSubscriptionHistory(), getOwnerCommissions()]);
+      const [p, h, c, w] = await Promise.all([getOwnerPlans(), getSubscriptionHistory(), getOwnerCommissions(), getOwnerWallet()]);
+      setWalletPaise(w.balancePaise);
       setPlans(p.plans);
       setCurrent(p.current);
       setPayments(h.payments);
@@ -91,8 +98,10 @@ export default function OwnerSubscription() {
         setFlow(null);
         await refresh();
       } else {
-        // The plan is not active yet. It activates only when the payment is verified.
-        setFlow({ step: "pay", payment: await startFixedPayment(sub.id), renewal: false });
+        // Paid from the owner's wallet. The plan activates at once.
+        await payFixedFromWallet(sub.id);
+        notify.success("Paid from your wallet. Your plan is active.");
+        setFlow(null);
         await refresh();
       }
     } catch (e) {
@@ -107,7 +116,9 @@ export default function OwnerSubscription() {
   const renew = async () => {
     setBusy(true);
     try {
-      setFlow({ step: "pay", payment: await startRenewal(), renewal: true });
+      await renewFromWallet();
+      notify.success("Renewed from your wallet.");
+      await refresh();
     } catch (e) {
       notify.error(parseApiError(e).message);
     } finally {
@@ -115,14 +126,12 @@ export default function OwnerSubscription() {
     }
   };
 
-  const pay = async (outcome: "success" | "failure") => {
-    if (flow?.step !== "pay") return;
+  const cancelPlan = async () => {
     setBusy(true);
     try {
-      const result = await completeTestPayment(flow.payment.id, outcome);
-      if (result.payment.status === "paid") notify.success(flow.renewal ? "Payment received. Your plan is renewed." : "Payment verified. Your plan is active.");
-      else notify.error("Payment failed. Your plan was not activated. You can try again.");
-      setFlow(null);
+      await cancelSubscription();
+      notify.success(active ? "Plan cancelled." : "Selection cancelled.");
+      setCancelOpen(false);
       await refresh();
     } catch (e) {
       notify.error(parseApiError(e).message);
@@ -135,10 +144,13 @@ export default function OwnerSubscription() {
   const pending = current?.pending ?? null;
   const planOf = (m: PlanModel) => plans?.find((p) => p.model === m) ?? null;
   const confirmPlan = flow?.step === "confirm" ? planOf(flow.model) : null;
+  /** A fixed plan needs its monthly amount in the wallet. Commission needs no money up front. */
+  const canAfford = (plan: Plan | null) => plan?.model !== "fixed" || (walletPaise !== null && walletPaise >= (plan.monthlyAmountPaise ?? 0));
 
   return (
     <div className="grid max-w-5xl gap-8">
       <PageHeading eyebrow="Station owner" title="Subscription plans" description="Choose how you pay EV Spot: a fixed monthly fee, or a share of each paid charging session." />
+      <OwnerAccessCard access={current?.access ?? null} />
       {loadError && (
         <p role="alert" className="text-sm text-ink-secondary">
           {loadError}
@@ -186,9 +198,33 @@ export default function OwnerSubscription() {
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
               You chose the {MODEL_LABEL[pending.model].toLowerCase()}, but it is not active yet.{" "}
               {pending.model === "fixed" ? "It starts when your payment is verified." : "It starts when you accept the terms."}
-              <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => open(pending.model)}>
-                Continue
+              <span className="ml-auto flex gap-2">
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => setCancelOpen(true)}>
+                  Cancel selection
+                </Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => open(pending.model)}>
+                  Continue
+                </Button>
+              </span>
+            </p>
+          )}
+
+          {active && !active.cancelledAt && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              <Button variant="outline" disabled={busy} onClick={() => setCancelOpen(true)}>
+                Cancel plan
               </Button>
+              <p className="text-xs text-ink-muted">
+                {active.model === "fixed"
+                  ? `Runs until ${formatDate(active.expiryDate)}, then stops. It does not renew and is not refunded.`
+                  : "Ends straight away with no fee. You can then choose another plan."}
+              </p>
+            </div>
+          )}
+          {active?.cancelledAt && (
+            <p className="flex items-start gap-2 rounded-xl bg-accent-tint p-3 text-sm text-ink-secondary">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+              Cancelled. It runs until {formatDate(active.expiryDate)} and will not renew. You can choose a plan once it ends.
             </p>
           )}
 
@@ -203,6 +239,14 @@ export default function OwnerSubscription() {
         </Card>
       )}
 
+      {walletPaise !== null && (
+        <p className="-mt-4 text-sm text-ink-secondary">
+          Wallet balance <span className="font-semibold text-ink">{formatRupees(walletPaise)}</span>. Plans are paid from your wallet.{" "}
+          <Link className="underline" to={APP_ROUTES.USER.OWNER_WALLET}>
+            Add money
+          </Link>
+        </p>
+      )}
       {plans && current && (
         <section aria-label="Available plans" className="grid gap-4 md:grid-cols-2">
           {(["fixed", "commission"] as const).map((model) => {
@@ -360,19 +404,36 @@ export default function OwnerSubscription() {
       </Card>
 
       <ConfirmDialog
+        open={cancelOpen}
+        title={active ? "Cancel your plan?" : "Cancel this selection?"}
+        description={
+          active?.model === "commission"
+            ? "The commission plan ends straight away with no fee. Your stations are hidden from drivers until you choose a plan."
+            : active
+              ? `Your monthly plan keeps running until ${formatDate(active.expiryDate)}. It will not renew, and the fee is not refunded.`
+              : "Your selection is dropped. Nothing is charged."
+        }
+        confirmLabel={active ? "Cancel plan" : "Cancel selection"}
+        cancelLabel="Keep it"
+        busy={busy}
+        onConfirm={cancelPlan}
+        onCancel={() => setCancelOpen(false)}
+      />
+
+      <ConfirmDialog
         open={flow?.step === "confirm"}
         title={flow?.step === "confirm" ? (flow.model === "fixed" ? "Subscribe to the fixed monthly plan?" : "Select the commission plan?") : ""}
         description={
           flow?.step === "confirm" && confirmPlan
             ? flow.model === "fixed"
-              ? `You will pay ${formatRupees(confirmPlan.monthlyAmountPaise ?? 0)} now for one month. The plan starts only after the payment is verified.`
+              ? `${formatRupees(confirmPlan.monthlyAmountPaise ?? 0)} is taken from your wallet now, for one month. The plan starts straight away.`
               : `The platform will keep ${confirmPlan.commissionPercent}% of each paid charging transaction. The plan starts when you accept these terms.`
             : undefined
         }
-        confirmLabel={flow?.step === "confirm" && flow.model === "fixed" ? "Continue to payment" : "Accept and activate"}
+        confirmLabel={flow?.step === "confirm" && flow.model === "fixed" ? "Pay from wallet" : "Accept and activate"}
         cancelLabel="Not now"
         busy={busy}
-        confirmDisabled={flow?.step === "confirm" && flow.model === "commission" && !accepted}
+        confirmDisabled={(flow?.step === "confirm" && flow.model === "commission" && !accepted) || (flow?.step === "confirm" && flow.model === "fixed" && !canAfford(confirmPlan))}
         onConfirm={confirmChoice}
         onCancel={() => setFlow(null)}
       >
@@ -389,32 +450,16 @@ export default function OwnerSubscription() {
         {flow?.step === "confirm" && flow.model === "commission" && (
           <Checkbox checked={accepted} onChange={(e) => setAccepted(e.target.checked)} label={`I accept the ${confirmPlan?.commissionPercent ?? ""}% commission terms`} />
         )}
-        {flow?.step === "confirm" && current?.active?.model === "commission" && flow.model === "fixed" && (
-          <p className="text-xs text-ink-muted">Your commission plan stays in place until the payment is verified.</p>
+        {flow?.step === "confirm" && flow.model === "fixed" && confirmPlan && walletPaise !== null && !canAfford(confirmPlan) && (
+          <p className="text-xs text-ink-secondary">
+            Your wallet has {formatRupees(walletPaise)}. Add {formatRupees((confirmPlan.monthlyAmountPaise ?? 0) - walletPaise)} on your{" "}
+            <Link className="underline" to={APP_ROUTES.USER.OWNER_WALLET}>
+              wallet page
+            </Link>{" "}
+            first.
+          </p>
         )}
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        open={flow?.step === "pay"}
-        title={flow?.step === "pay" && flow.renewal ? "Renew your plan" : "Pay for your plan"}
-        description={flow?.step === "pay" ? `Amount due: ${formatRupees(flow.payment.amountPaise)}. Order ${flow.payment.providerOrderId}.` : undefined}
-        confirmLabel={flow?.step === "pay" ? `Pay ${formatRupees(flow.payment.amountPaise)}` : "Pay"}
-        cancelLabel="Pay later"
-        busy={busy}
-        confirmDisabled={!current?.testPaymentsEnabled}
-        onConfirm={() => pay("success")}
-        onCancel={() => setFlow(null)}
-      >
-        {current?.testPaymentsEnabled ? (
-          <>
-            <p className="text-xs text-ink-muted">Test mode: no money moves. The payment is signed and verified by the server exactly like a real one.</p>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => pay("failure")}>
-              Simulate a failed payment
-            </Button>
-          </>
-        ) : (
-          <p className="text-xs text-ink-muted">Online checkout is not connected yet, so this payment cannot be completed here.</p>
-        )}
+        {flow?.step === "confirm" && current?.active?.model === "commission" && flow.model === "fixed" && <p className="text-xs text-ink-muted">Your commission plan ends once this plan is paid.</p>}
       </ConfirmDialog>
     </div>
   );

@@ -6,13 +6,15 @@ import { Input, Switch } from "../../components/ui/form";
 import { PageHeading } from "../../components/ui/page-heading";
 import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
-import { SubscriptionStatusBadge } from "../../modules/subscription/components/SubscriptionStatusBadge";
+import { SubscriptionStatusBadge, type DisplayStatus } from "../../modules/subscription/components/SubscriptionStatusBadge";
 import {
   MODEL_LABEL,
   formatDate,
   formatDateTime,
   getAdminCommissions,
   getAdminOwnerSubscriptions,
+  getAdminRevenue,
+  type RevenueWallet,
   getAdminPayments,
   getAdminPlans,
   getAdminSummary,
@@ -29,7 +31,7 @@ import {
 import { formatRupees } from "../../modules/wallet/services/wallet.service";
 import { parseApiError } from "../../utils/apiError";
 
-type OwnerFilter = "all" | SubscriptionStatus | "none";
+type OwnerFilter = "all" | SubscriptionStatus | "cancelled" | "none";
 type HistoryTab = "payments" | "commissions";
 
 const hasTwoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
@@ -53,6 +55,7 @@ const FILTERS: { value: OwnerFilter; label: string }[] = [
   { value: "active", label: "Active" },
   { value: "pending", label: "Pending" },
   { value: "expired", label: "Expired" },
+  { value: "cancelled", label: "Cancelled" },
   { value: "none", label: "No plan" },
 ];
 
@@ -75,14 +78,16 @@ export default function AdminSubscriptions() {
   const [owners, setOwners] = useState<AdminOwnerSubscription[] | null>(null);
   const [payments, setPayments] = useState<SubscriptionPayment[] | null>(null);
   const [commissions, setCommissions] = useState<CommissionRecord[] | null>(null);
+  const [revenue, setRevenue] = useState<RevenueWallet | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<OwnerFilter>("all");
   const [tab, setTab] = useState<HistoryTab>("payments");
 
   const load = useCallback(async () => {
     try {
-      const [p, s, o, pay, c] = await Promise.all([getAdminPlans(), getAdminSummary(), getAdminOwnerSubscriptions(), getAdminPayments(), getAdminCommissions()]);
+      const [p, s, o, pay, c, rev] = await Promise.all([getAdminPlans(), getAdminSummary(), getAdminOwnerSubscriptions(), getAdminPayments(), getAdminCommissions(), getAdminRevenue()]);
       setPlans(p);
+      setRevenue(rev);
       setSummary(s);
       setOwners(o);
       setPayments(pay);
@@ -97,7 +102,9 @@ export default function AdminSubscriptions() {
     load();
   }, [load]);
 
-  const shown = owners?.filter((o) => (filter === "all" ? true : filter === "none" ? !o.subscription : o.subscription?.status === filter)) ?? null;
+  /** Cancelled is an active fixed plan the owner cancelled, so it is shown apart from active. */
+  const statusOf = (o: AdminOwnerSubscription): DisplayStatus | undefined => (o.subscription?.status === "active" && o.subscription.cancelledAt ? "cancelled" : o.subscription?.status);
+  const shown = owners?.filter((o) => (filter === "all" ? true : filter === "none" ? !o.subscription : statusOf(o) === filter)) ?? null;
 
   return (
     <div className="grid gap-8">
@@ -108,8 +115,37 @@ export default function AdminSubscriptions() {
         </p>
       )}
 
-      <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <section aria-label="Revenue wallet" className="grid gap-4">
+        <Card className="grid gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-sm text-ink-muted">Revenue wallet</p>
+              <p className="text-3xl font-semibold">{revenue ? formatRupees(revenue.balancePaise) : "—"}</p>
+            </div>
+            <p className="text-sm text-ink-secondary">{revenue ? `${revenue.count} subscription payments, from owners' wallets and the gateway.` : ""}</p>
+          </div>
+          {revenue && revenue.entries.length === 0 && <p className="text-sm text-ink-secondary">No subscription revenue yet.</p>}
+          {revenue && revenue.entries.length > 0 && (
+            <ul className="grid gap-2">
+              {revenue.entries.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
+                  <div>
+                    <p className="font-semibold">{e.ownerName ?? "Unknown owner"}</p>
+                    <p className="text-xs text-ink-muted">
+                      {MODEL_LABEL[e.planType]} · {e.kind === "initial" ? "first month" : "renewal"} · {formatDateTime(e.createdAt)}
+                    </p>
+                  </div>
+                  <p className="font-semibold">+{formatRupees(e.amountPaise)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </section>
+
+      <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Stat label="Active" value={summary ? String(summary.counts.active) : "—"} hint={summary ? `${summary.byModel.fixed} fixed · ${summary.byModel.commission} commission` : ""} />
+        <Stat label="Cancelled" value={summary ? String(summary.counts.cancelled) : "—"} hint="Fixed plans running to month end" />
         <Stat label="Pending" value={summary ? String(summary.counts.pending) : "—"} hint="Chosen, not yet paid or accepted" />
         <Stat label="Expired" value={summary ? String(summary.counts.expired) : "—"} hint="Fixed months that ran out" />
         <Stat label="Fixed plan revenue" value={summary ? formatRupees(summary.fixedRevenuePaise) : "—"} hint={summary ? `${summary.fixedPaymentCount} verified payments` : ""} />
@@ -155,7 +191,7 @@ export default function AdminSubscriptions() {
                       {o.subscription.model === "fixed" && o.subscription.expiryDate ? ` · until ${formatDate(o.subscription.expiryDate)}` : ""}
                     </p>
                   </div>
-                  <SubscriptionStatusBadge status={o.subscription.status} />
+                  <SubscriptionStatusBadge status={statusOf(o) ?? o.subscription.status} />
                 </div>
               ) : (
                 <span className="text-xs text-ink-muted">No plan chosen</span>

@@ -49,7 +49,7 @@ export class WalletRepository {
       { $match: { userId: new Types.ObjectId(userId) } },
       { $group: { _id: "$type", total: { $sum: "$amountPaise" } } },
     ]);
-    const totals: Record<WalletTxnType, number> = { topup: 0, booking: 0, refund: 0, earning: 0 };
+    const totals: Record<WalletTxnType, number> = { topup: 0, booking: 0, refund: 0, earning: 0, subscription: 0 };
     for (const r of rows) totals[r._id] = r.total;
     return totals;
   }

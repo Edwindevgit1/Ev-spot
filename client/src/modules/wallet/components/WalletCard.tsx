@@ -7,7 +7,7 @@ import { Card } from "../../../components/ui/card";
 import { Input } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
-import { formatRupees, getOwnerWallet, getWallet, topUpWallet, type WalletInfo, type WalletTransaction } from "../services/wallet.service";
+import { formatRupees, getOwnerWallet, getWallet, topUpOwnerWallet, topUpWallet, type WalletInfo, type WalletTransaction } from "../services/wallet.service";
 
 const QUICK_AMOUNTS = [100, 200, 500];
 const DATE_TIME: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" };
@@ -36,7 +36,7 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
   const addMoney = async (rupees: number) => {
     setBusy(true);
     try {
-      await topUpWallet(rupees);
+      await (isOwner ? topUpOwnerWallet(rupees) : topUpWallet(rupees));
       notify.success(`${formatRupees(rupees * 100)} added to your wallet.`);
       setAmount("");
       await load();
@@ -123,7 +123,7 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
           </p>
         )}
 
-        {!isOwner && wallet?.topUpEnabled && (
+        {wallet?.topUpEnabled && (
           <div className="grid gap-3">
             <p className="text-sm font-semibold">Add money</p>
             <div className="flex flex-wrap gap-2">

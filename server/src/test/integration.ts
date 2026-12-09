@@ -9,7 +9,7 @@
  * - src/test/setup.ts refuses any database that is not a local *_test one.
  */
 import type { Application } from "express";
-import mongoose from "mongoose";
+import mongoose, { type Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, expect } from "vitest";
 
@@ -24,6 +24,28 @@ export interface AccountInput {
   ownerStatus?: "pending" | "approved" | "rejected";
   phone?: string;
   superAdmin?: boolean;
+  /** Owners only. Defaults to true: an approved owner with a live subscription, so their stations are bookable and on the map. */
+  subscribed?: boolean;
+}
+
+/**
+ * Gives an owner a live fixed subscription (paid month still running). A fixed plan leaves the commission service out,
+ * so the wallet amounts in a test stay exact.
+ */
+export async function subscribeOwner(ownerId: string | Types.ObjectId): Promise<void> {
+  const { OwnerSubscription } = await import("../modules/subscription/models/subscription.model.js");
+  const now = Date.now();
+  const DAY = 24 * 60 * 60 * 1000;
+  await OwnerSubscription.create({
+    ownerId,
+    planType: "fixed",
+    status: "active",
+    pricing: { planVersion: 1, monthlyAmountPaise: 50_000 },
+    paymentStatus: "paid",
+    renewalStatus: "scheduled",
+    startDate: new Date(now - DAY),
+    expiryDate: new Date(now + 365 * DAY),
+  });
 }
 
 let counter = 0;
@@ -66,6 +88,7 @@ export async function setupIntegration(dbName: string) {
       ...(input.phone && role !== "owner" ? { phone: input.phone } : {}),
       ...(input.superAdmin ? { superAdmin: true } : {}),
     });
+    if (role === "owner" && input.ownerStatus !== "pending" && input.ownerStatus !== "rejected" && input.subscribed !== false) await subscribeOwner(user._id);
     return { id: user._id.toString(), email: user.email, password, role };
   }
 

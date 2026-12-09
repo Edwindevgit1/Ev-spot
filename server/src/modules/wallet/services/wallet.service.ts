@@ -3,7 +3,7 @@ import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
 import { WALLET_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
-import type { IWallet, IWalletTransaction } from "../models/wallet.model.js";
+import type { IWallet, IWalletTransaction, WalletTxnType } from "../models/wallet.model.js";
 import type { WalletRepository } from "../repositories/wallet.repository.js";
 
 export interface WalletTotals {
@@ -16,12 +16,12 @@ export interface WalletTotals {
 }
 
 /** Totals over every transaction. Credits are everything that came in; debits are what bookings took out. */
-export const totalsFrom = (byType: Record<"topup" | "booking" | "refund" | "earning", number>): WalletTotals => ({
+export const totalsFrom = (byType: Record<WalletTxnType, number>): WalletTotals => ({
   topUpsPaise: byType.topup,
   refundsPaise: byType.refund,
   earningsPaise: byType.earning,
   creditsPaise: byType.topup + byType.refund + byType.earning,
-  debitsPaise: byType.booking,
+  debitsPaise: byType.booking + byType.subscription,
 });
 
 export class WalletService {
@@ -56,8 +56,15 @@ export class WalletService {
     return await this._wallet.record({ userId, type: "booking", direction: "debit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
   }
 
-  /** Gives money back for a booking that was cancelled or could not be saved. */
-  async refund(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId, note: string = WALLET_MESSAGES.BOOKING_REFUND_NOTE): Promise<string> {
+  /** Takes money for a subscription plan. Refuses, and takes nothing, when the balance is short. */
+  async spend(userId: string, amountPaise: number, note: string): Promise<string> {
+    const wallet = await this._wallet.debit(userId, amountPaise);
+    if (!wallet) throw new AppError(WALLET_MESSAGES.INSUFFICIENT, StatusCode.BAD_REQUEST, ERROR_CODES.INSUFFICIENT_BALANCE);
+    return await this._wallet.record({ userId, type: "subscription", direction: "debit", amountPaise, balanceAfterPaise: wallet.balancePaise, note });
+  }
+
+  /** Gives money back for a booking that was cancelled or could not be saved, or for a plan payment that could not be completed. */
+  async refund(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId | undefined, note: string = WALLET_MESSAGES.BOOKING_REFUND_NOTE): Promise<string> {
     const wallet = await this._wallet.credit(userId, amountPaise);
     return await this._wallet.record({ userId, type: "refund", direction: "credit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
   }

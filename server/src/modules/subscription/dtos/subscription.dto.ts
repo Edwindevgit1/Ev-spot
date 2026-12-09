@@ -1,3 +1,4 @@
+import type { IOwnerAccessDTO } from "../services/ownerAccess.js";
 import type { PlanModel, RenewalStatus, SubscriptionPaymentStatus, SubscriptionStatus } from "../models/subscription.model.js";
 
 /** Every amount in these DTOs is in paise, like the wallet. */
@@ -22,6 +23,8 @@ export interface ISubscriptionDTO {
   startDate: string | null;
   expiryDate: string | null;
   agreementAcceptedAt: string | null;
+  /** Set when a fixed plan was cancelled: it runs to the end of its paid month and does not renew. */
+  cancelledAt: string | null;
   endedAt: string | null;
   endedReason: string | null;
   createdAt: string;
@@ -69,6 +72,8 @@ export interface ISwitchRuleDTO {
 }
 
 export interface ICurrentSubscriptionDTO {
+  /** What the owner can do right now. Restricted unless the owner has a live subscription. */
+  access: IOwnerAccessDTO;
   active: ISubscriptionDTO | null;
   pending: ISubscriptionDTO | null;
   /** The unpaid payment of a pending fixed selection, or of an open renewal. */
@@ -97,11 +102,32 @@ export interface IAdminOwnerSubscriptionDTO {
 }
 
 export interface ISubscriptionSummaryDTO {
-  counts: { active: number; pending: number; expired: number; ended: number };
+  /** Active excludes cancelled fixed plans, which still run to their month end and are counted here. */
+  counts: { active: number; pending: number; expired: number; ended: number; cancelled: number };
   byModel: { fixed: number; commission: number };
   fixedRevenuePaise: number;
   fixedPaymentCount: number;
   commissionEarnedPaise: number;
   commissionGrossPaise: number;
   commissionCount: number;
+}
+
+/** One paid subscription payment, as the platform's revenue. */
+export interface IRevenueEntryDTO {
+  id: string;
+  paymentId: string;
+  ownerId: string;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  planType: PlanModel;
+  kind: "initial" | "renewal";
+  amountPaise: number;
+  createdAt: string;
+}
+
+export interface IRevenueDTO {
+  /** Everything subscription payments have brought in, in paise. */
+  balancePaise: number;
+  count: number;
+  entries: IRevenueEntryDTO[];
 }

@@ -1,7 +1,7 @@
 import mongoose, { type Document, Schema, type Types } from "mongoose";
 
-/** topup, booking and refund are the driver's. earning is money an owner is paid for a booking. */
-export const WALLET_TXN_TYPES = ["topup", "booking", "refund", "earning"] as const;
+/** topup, booking and refund are the driver's. earning is money an owner is paid for a booking. subscription is an owner paying a plan. */
+export const WALLET_TXN_TYPES = ["topup", "booking", "refund", "earning", "subscription"] as const;
 export type WalletTxnType = (typeof WALLET_TXN_TYPES)[number];
 
 /** One wallet per driver. The balance is in paise (1/100 rupee). */

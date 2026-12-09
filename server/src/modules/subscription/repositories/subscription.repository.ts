@@ -1,4 +1,5 @@
 import mongoose, { type Types } from "mongoose";
+import { RevenueEntry, type IRevenueEntry } from "../models/subscription.model.js";
 import { User, type IUser } from "../../auth/models/user/user.model.js";
 import {
   CommissionTransaction,
@@ -82,7 +83,10 @@ export class SubscriptionRepository {
 
   /** Marks fixed subscriptions inside the renewal window as due for renewal. */
   async markRenewalDue(now: Date, windowEnd: Date): Promise<void> {
-    await OwnerSubscription.updateMany({ planType: "fixed", status: "active", renewalStatus: "scheduled", expiryDate: { $gt: now, $lte: windowEnd } }, { $set: { renewalStatus: "due" } });
+    await OwnerSubscription.updateMany(
+      { planType: "fixed", status: "active", cancelledAt: null, renewalStatus: "scheduled", expiryDate: { $gt: now, $lte: windowEnd } },
+      { $set: { renewalStatus: "due" } },
+    );
   }
 
   // ---- payments
@@ -166,9 +170,35 @@ export class SubscriptionRepository {
     return Object.fromEntries(rows.map((r) => [r._id, r.n]));
   }
 
+  /** Active plans that are not cancelled. A cancelled fixed plan still runs to its month end, but counts as cancelled. */
   async activeByModel(): Promise<Record<string, number>> {
-    const rows = await OwnerSubscription.aggregate<{ _id: string; n: number }>([{ $match: { status: "active" } }, { $group: { _id: "$planType", n: { $sum: 1 } } }]);
+    const rows = await OwnerSubscription.aggregate<{ _id: string; n: number }>([{ $match: { status: "active", cancelledAt: null } }, { $group: { _id: "$planType", n: { $sum: 1 } } }]);
     return Object.fromEntries(rows.map((r) => [r._id, r.n]));
+  }
+
+  /** Active fixed plans the owner cancelled: they run to the end of the paid month and do not renew. */
+  async cancelledRunningCount(): Promise<number> {
+    return await OwnerSubscription.countDocuments({ status: "active", cancelledAt: { $ne: null } });
+  }
+
+  /** Records one payment's revenue. Returns false when this payment was already counted. */
+  async creditRevenue(data: Pick<IRevenueEntry, "paymentId" | "ownerId" | "subscriptionId" | "kind" | "planType" | "amountPaise">): Promise<boolean> {
+    try {
+      await RevenueEntry.create(data);
+      return true;
+    } catch (e) {
+      if ((e as { code?: number }).code === 11000) return false;
+      throw e;
+    }
+  }
+
+  async revenueTotals(): Promise<{ totalPaise: number; count: number }> {
+    const [row] = await RevenueEntry.aggregate<{ total: number; n: number }>([{ $group: { _id: null, total: { $sum: "$amountPaise" }, n: { $sum: 1 } } }]);
+    return { totalPaise: row?.total ?? 0, count: row?.n ?? 0 };
+  }
+
+  async listRevenueEntries(limit = 100): Promise<IRevenueEntry[]> {
+    return await RevenueEntry.find().sort({ createdAt: -1 }).limit(limit);
   }
 
   async listOwners(): Promise<IUser[]> {

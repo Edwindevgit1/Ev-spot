@@ -44,6 +44,7 @@ router.put(ROUTES.ADMIN.SUBSCRIPTION_PLAN, rateLimiter(60, 15 * 60_000), validat
 router.patch(ROUTES.ADMIN.SUBSCRIPTION_PLAN_ENABLED, rateLimiter(60, 15 * 60_000), validateRequest(setEnabledSchema), subscriptionController.setEnabled);
 router.get(ROUTES.ADMIN.SUBSCRIPTION_OWNERS, validateRequest(adminOwnersQuerySchema), subscriptionController.adminOwners);
 router.get(ROUTES.ADMIN.SUBSCRIPTION_SUMMARY, subscriptionController.adminSummary);
+router.get(ROUTES.ADMIN.SUBSCRIPTION_REVENUE, subscriptionController.adminRevenue);
 router.get(ROUTES.ADMIN.SUBSCRIPTION_PAYMENTS, subscriptionController.adminPayments);
 router.get(ROUTES.ADMIN.SUBSCRIPTION_COMMISSIONS, subscriptionController.adminCommissions);
 

@@ -65,6 +65,20 @@ async function seed(): Promise<void> {
   });
   const driverDoc = await User.create({ name: driver.name, email: driver.email, passwordHash: await hasher.hash(driver.password), role: "user", emailVerified: true });
 
+  // The seeded owner has a live fixed plan, so their stations are on the map and bookable, as for a paying owner.
+  const { OwnerSubscription } = await import("../modules/subscription/models/subscription.model.js");
+  const DAY = 24 * 60 * 60 * 1000;
+  await OwnerSubscription.create({
+    ownerId: ownerDoc._id,
+    planType: "fixed",
+    status: "active",
+    pricing: { planVersion: 1, monthlyAmountPaise: 50_000 },
+    paymentStatus: "paid",
+    renewalStatus: "scheduled",
+    startDate: new Date(Date.now() - DAY),
+    expiryDate: new Date(Date.now() + 365 * DAY),
+  });
+
   await Car.create({ userId: driverDoc._id, ...car });
   // Through the real wallet service, in its test top-up mode.
   await new WalletService(new WalletRepository(), true).topUp(driverDoc._id.toString(), driver.walletRupees);

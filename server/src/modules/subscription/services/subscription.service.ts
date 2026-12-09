@@ -12,6 +12,7 @@ import type {
   IPaymentDTO,
   IPlanDTO,
   ISubscriptionDTO,
+  IRevenueDTO,
   ISubscriptionSummaryDTO,
   ISwitchRuleDTO,
 } from "../dtos/subscription.dto.js";
@@ -19,6 +20,11 @@ import { toCommissionDTO, toPaymentDTO, toPlanDTO, toSubscriptionDTO } from "../
 import type { IOwnerSubscription, ISubscriptionPayment, ISubscriptionPlan, PlanModel, SubscriptionStatus } from "../models/subscription.model.js";
 import type { SubscriptionRepository } from "../repositories/subscription.repository.js";
 import type { IPaymentGateway } from "./paymentGateway.js";
+import { accessFor, ownerHasLiveSubscription } from "./ownerAccess.js";
+import type { WalletService } from "../../wallet/services/wallet.service.js";
+
+/** The payment provider recorded for a plan paid from the owner's wallet. */
+const WALLET_PROVIDER = "wallet";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export type Notify = (userId: string, title: string, body: string) => Promise<void>;
@@ -57,6 +63,8 @@ export class SubscriptionService {
     private _findOwner: FindOwner,
     /** Outside production an owner can complete or fail a payment from the app, with a real signature, without a hosted gateway. */
     private _testPayments: boolean,
+    /** Plans are paid from the owner's wallet; the money then goes to the platform's revenue. */
+    private _wallet?: WalletService,
   ) {}
 
   // ------------------------------------------------------------------ owner
@@ -70,6 +78,7 @@ export class SubscriptionService {
 
   /** The rules for moving to a model, given what the owner has now. */
   private switchRule(active: IOwnerSubscription | null, plan: ISubscriptionPlan | null, model: PlanModel): ISwitchRuleDTO {
+    if (active?.planType === model && active.cancelledAt) return { allowed: false, reason: M.CANCELLED_WAIT };
     if (active?.planType === model) return { allowed: false, reason: model === "fixed" ? "You are on this plan. Renew it when it is due." : M.ALREADY_ACTIVE };
     if (!isOffered(plan)) return { allowed: false, reason: M.PLAN_UNAVAILABLE };
     if (model === "commission" && active?.planType === "fixed" && active.expiryDate && active.expiryDate.getTime() > Date.now()) return { allowed: false, reason: M.SWITCH_BLOCKED };
@@ -87,8 +96,9 @@ export class SubscriptionService {
     const planOf = (m: PlanModel) => plans.find((p) => p.planType === m) ?? null;
     const target = pending ?? active;
     const openPayment = target ? await this._repo.openPaymentFor(target._id) : null;
-    const nextRenewal = active?.planType === "fixed" ? (active.expiryDate ?? null) : null;
+    const nextRenewal = active?.planType === "fixed" && !active.cancelledAt ? (active.expiryDate ?? null) : null;
     return {
+      access: accessFor(await ownerHasLiveSubscription(ownerId)),
       active: active ? toSubscriptionDTO(active) : null,
       pending: pending ? toSubscriptionDTO(pending) : null,
       openPayment: openPayment ? toPaymentDTO(openPayment) : null,
@@ -141,6 +151,30 @@ export class SubscriptionService {
       if (isDuplicateKey(e)) throw conflict(M.NOT_PENDING);
       throw e;
     }
+  }
+
+  /**
+   * Cancels what the owner has in flight. A commission plan ends at once, with no fee. A fixed plan is not refunded: it
+   * runs to the end of the paid month and does not renew. A pending selection is dropped. Then the owner can choose a plan.
+   */
+  async cancel(ownerId: string): Promise<ICurrentSubscriptionDTO> {
+    await this.sync();
+    const [active, pending] = await Promise.all([this._repo.findByStatus(ownerId, "active"), this._repo.findByStatus(ownerId, "pending")]);
+    if (!active && !pending) throw conflict(M.NOTHING_TO_CANCEL);
+    if (active?.planType === "fixed" && active.cancelledAt) throw conflict(M.ALREADY_CANCELLED);
+
+    const now = new Date();
+    if (active?.planType === "commission") {
+      const ended = await this._repo.transition(active._id, "active", { status: "ended", endedAt: now, endedReason: "Cancelled by the owner" });
+      if (!ended) throw conflict(M.NOTHING_TO_CANCEL);
+      await this._notify(ownerId, M.NOTIFY_CANCELLED_TITLE, M.NOTIFY_CANCELLED_BODY_COMMISSION);
+    } else if (active) {
+      const cancelled = await this._repo.transition(active._id, "active", { cancelledAt: now, renewalStatus: "not_applicable" });
+      if (!cancelled) throw conflict(M.NOTHING_TO_CANCEL);
+      await this._notify(ownerId, M.NOTIFY_CANCELLED_TITLE, M.NOTIFY_CANCELLED_BODY_FIXED);
+    }
+    if (pending) await this.endPending(ownerId, "Cancelled by the owner");
+    return await this.current(ownerId);
   }
 
   /** Abandons the owner's pending selection and fails any payment still open on it. */
@@ -202,6 +236,58 @@ export class SubscriptionService {
     }
   }
 
+  /** Pays the pending fixed selection from the owner's wallet. The plan activates at once. */
+  async payFromWallet(ownerId: string, subscriptionId: string): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
+    await this.assertEligibleOwner(ownerId);
+    await this.sync();
+    const { sub } = await this.loadPending(ownerId, subscriptionId, "fixed");
+    return await this.chargeWallet(ownerId, sub, "initial");
+  }
+
+  /** Pays the next month of the active fixed plan from the owner's wallet, at the price they agreed to. */
+  async renewFromWallet(ownerId: string): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
+    await this.assertEligibleOwner(ownerId);
+    await this.sync();
+    const active = await this._repo.findByStatus(ownerId, "active");
+    if (!active || active.planType !== "fixed" || !active.expiryDate) throw conflict(M.RENEW_NOT_ACTIVE);
+    if (active.cancelledAt) throw conflict(M.RENEW_CANCELLED);
+    if (active.expiryDate.getTime() - Date.now() > RENEW_WINDOW_DAYS * DAY_MS) throw conflict(M.RENEW_TOO_EARLY);
+    return await this.chargeWallet(ownerId, active, "renewal");
+  }
+
+  /**
+   * Takes the monthly amount from the owner's wallet, then settles the payment as paid, which activates or extends the
+   * plan and records the revenue. If the plan cannot be settled, the money goes back to the wallet.
+   */
+  private async chargeWallet(ownerId: string, sub: IOwnerSubscription, kind: "initial" | "renewal"): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
+    if (!this._wallet) throw new AppError(M.PAYMENTS_NOT_CONFIGURED, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.PAYMENTS_NOT_CONFIGURED);
+    const amountPaise = sub.pricing.monthlyAmountPaise!;
+    const paymentId = new mongoose.Types.ObjectId();
+    const reference = `wallet_${paymentId.toString()}`;
+    // Refuses, and takes nothing, when the balance is short.
+    await this._wallet.spend(ownerId, amountPaise, kind === "initial" ? M.WALLET_NOTE_INITIAL : M.WALLET_NOTE_RENEWAL);
+    try {
+      const payment = await this._repo.createPayment({
+        _id: paymentId,
+        ownerId: sub.ownerId,
+        subscriptionId: sub._id,
+        kind,
+        amountPaise,
+        status: "created",
+        provider: WALLET_PROVIDER,
+        providerOrderId: reference,
+      });
+      return await this.settle(payment, { outcome: "paid", providerPaymentId: reference });
+    } catch (e) {
+      const saved = await this._repo.findPayment(paymentId.toString());
+      // The payment was settled, so the plan is in place and the money stays with the platform.
+      if (saved?.status === "paid") throw e;
+      await this._repo.settlePayment(paymentId, { status: "failed", failureReason: M.WALLET_REFUND_NOTE }).catch(() => undefined);
+      await this._wallet.refund(ownerId, amountPaise, undefined, M.WALLET_REFUND_NOTE);
+      throw e;
+    }
+  }
+
   /** Starts (or returns the open) payment for a pending fixed selection. */
   async startPayment(ownerId: string, subscriptionId: string): Promise<IPaymentDTO> {
     await this.assertEligibleOwner(ownerId);
@@ -218,6 +304,7 @@ export class SubscriptionService {
     await this.sync();
     const active = await this._repo.findByStatus(ownerId, "active");
     if (!active || active.planType !== "fixed" || !active.expiryDate) throw conflict(M.RENEW_NOT_ACTIVE);
+    if (active.cancelledAt) throw conflict(M.RENEW_CANCELLED);
     if (active.expiryDate.getTime() - Date.now() > RENEW_WINDOW_DAYS * DAY_MS) throw conflict(M.RENEW_TOO_EARLY);
     return toPaymentDTO(await this.openOrCreatePayment(active, "renewal"));
   }
@@ -318,6 +405,8 @@ export class SubscriptionService {
       M.NOTIFY_ACTIVE_TITLE,
       `Your fixed plan is paid until ${periodEnd.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}.`,
     );
+    // The money is now the platform's. Recorded once per payment, so a repeated settle cannot count it twice.
+    await this._repo.creditRevenue({ paymentId: settled._id, ownerId: sub.ownerId, subscriptionId: sub._id, kind: payment.kind, planType: sub.planType, amountPaise: settled.amountPaise });
     return { payment: toPaymentDTO(settled), subscription: toSubscriptionDTO(activated) };
   }
 
@@ -353,12 +442,43 @@ export class SubscriptionService {
     return toPlanDTO(saved!);
   }
 
+  /** The platform's revenue wallet: what subscription payments have brought in, with the latest payments. */
+  async revenue(): Promise<IRevenueDTO> {
+    const [entries, totals] = await Promise.all([this._repo.listRevenueEntries(100), this._repo.revenueTotals()]);
+    const names = await this._repo.userNames(entries.map((e) => e.ownerId));
+    return {
+      balancePaise: totals.totalPaise,
+      count: totals.count,
+      entries: entries.map((e) => {
+        const who = names.get(e.ownerId.toString());
+        return {
+          id: e._id.toString(),
+          paymentId: e.paymentId.toString(),
+          ownerId: e.ownerId.toString(),
+          ownerName: who?.name ?? null,
+          ownerEmail: who?.email ?? null,
+          planType: e.planType,
+          kind: e.kind,
+          amountPaise: e.amountPaise,
+          createdAt: e.createdAt.toISOString(),
+        };
+      }),
+    };
+  }
+
   async summary(): Promise<ISubscriptionSummaryDTO> {
     await this.sync();
-    const [counts, revenue, commission, activeByModel] = await Promise.all([this._repo.statusCounts(), this._repo.paidTotals(), this._repo.commissionTotals(), this._repo.activeByModel()]);
+    const [counts, revenue, commission, activeByModel, cancelled] = await Promise.all([
+      this._repo.statusCounts(),
+      this._repo.paidTotals(),
+      this._repo.commissionTotals(),
+      this._repo.activeByModel(),
+      this._repo.cancelledRunningCount(),
+    ]);
     const n = (s: SubscriptionStatus) => counts[s] ?? 0;
     return {
-      counts: { active: n("active"), pending: n("pending"), expired: n("expired"), ended: n("ended") },
+      // A cancelled fixed plan is still status "active" until its month ends. It is shown as cancelled, not active.
+      counts: { active: n("active") - cancelled, pending: n("pending"), expired: n("expired"), ended: n("ended"), cancelled },
       byModel: { fixed: activeByModel.fixed ?? 0, commission: activeByModel.commission ?? 0 },
       fixedRevenuePaise: revenue.totalPaise,
       fixedPaymentCount: revenue.count,
@@ -369,7 +489,7 @@ export class SubscriptionService {
   }
 
   /** Every owner with their current (or latest) subscription. Owners who never chose a plan show none. */
-  async owners(status?: SubscriptionStatus | "none"): Promise<IAdminOwnerSubscriptionDTO[]> {
+  async owners(status?: SubscriptionStatus | "none" | "cancelled"): Promise<IAdminOwnerSubscriptionDTO[]> {
     await this.sync();
     const owners = await this._repo.listOwners();
     const subs = await this._repo.currentForOwners(owners.map((o) => o._id));
@@ -379,7 +499,8 @@ export class SubscriptionService {
       return { ownerId: o._id.toString(), name: o.name, email: o.email, blocked: !!o.blocked, ownerStatus: o.ownerStatus ?? null, subscription: sub ? toSubscriptionDTO(sub) : null };
     });
     if (!status) return rows;
-    return rows.filter((r) => (status === "none" ? !r.subscription : r.subscription?.status === status));
+    const shown = (r: (typeof rows)[number]) => (r.subscription?.status === "active" && r.subscription.cancelledAt ? "cancelled" : r.subscription?.status);
+    return rows.filter((r) => (status === "none" ? !r.subscription : shown(r) === status));
   }
 
   async adminPayments(): Promise<IPaymentDTO[]> {

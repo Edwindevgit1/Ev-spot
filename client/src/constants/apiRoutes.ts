@@ -14,6 +14,7 @@ export const API_ROUTES = {
   ownerBookingCancellation: (id: string, decision: "approve" | "reject") => `/owner/bookings/${id}/cancellation/${decision}`,
   /** A station owner's wallet: what they earned from bookings. */
   OWNER_WALLET: "/owner/wallet",
+  OWNER_WALLET_TOPUP: "/owner/wallet/topup",
   /** Station owners: plans, the current subscription, payments and commission deductions. */
   OWNER_SUBSCRIPTION: {
     PLANS: "/owner/subscription/plans",
@@ -24,6 +25,9 @@ export const API_ROUTES = {
     COMMISSION_ACCEPT: "/owner/subscription/commission/accept",
     FIXED_PAY: "/owner/subscription/fixed/pay",
     RENEW: "/owner/subscription/fixed/renew",
+    CANCEL: "/owner/subscription/cancel",
+    PAY_FROM_WALLET: "/owner/subscription/fixed/pay/wallet",
+    RENEW_FROM_WALLET: "/owner/subscription/fixed/renew/wallet",
     paymentVerify: (id: string) => `/owner/subscription/payments/${id}/verify`,
     /** Test mode only (not in production): completes or fails a payment with a genuinely signed result. */
     paymentTest: (id: string) => `/owner/subscription/payments/${id}/test`,
@@ -44,6 +48,7 @@ export const API_ROUTES = {
     subscriptionPlanEnabled: (model: string) => `/admin/subscriptions/plans/${model}/enabled`,
     SUBSCRIPTION_OWNERS: "/admin/subscriptions/owners",
     SUBSCRIPTION_SUMMARY: "/admin/subscriptions/summary",
+    SUBSCRIPTION_REVENUE: "/admin/subscriptions/revenue",
     SUBSCRIPTION_PAYMENTS: "/admin/subscriptions/payments",
     SUBSCRIPTION_COMMISSIONS: "/admin/subscriptions/commissions",
     OWNERS: "/admin/owners",

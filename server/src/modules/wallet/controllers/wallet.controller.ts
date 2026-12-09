@@ -21,12 +21,12 @@ export class WalletController {
     });
   });
 
-  /** A station owner's wallet: what they have earned from bookings. Owners cannot add money. */
+  /** A station owner's wallet: what they have earned from bookings, and what they pay plans from. */
   getOwner = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const { wallet, transactions, refunds, totals } = await this._wallet.get(req.user!.userId);
     ResponseHelper.success<IWalletResponseDTO>(res, StatusCode.OK, WALLET_MESSAGES.FETCHED, {
       balancePaise: wallet.balancePaise,
-      topUpEnabled: false,
+      topUpEnabled: this._wallet.topUpEnabled,
       totals,
       transactions: transactions.map(toTransactionDTO),
       refunds: refunds.map(toTransactionDTO),

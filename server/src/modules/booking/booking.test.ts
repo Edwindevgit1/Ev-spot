@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, it } from "vitest";
 import mongoose from "mongoose";
+import { subscribeOwner } from "../../test/integration.js";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
@@ -82,6 +83,8 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
   it("sets up an owner, a station with three chargers, and drivers with cars and money", async () => {
     owner = await User.create({ name: "Olive Owner", email: "olive@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543230", emailVerified: true });
     otherOwner = await User.create({ name: "Other Owner", email: "other-owner@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543231", emailVerified: true });
+    await subscribeOwner(owner._id);
+    await subscribeOwner(otherOwner._id);
     const station = await Station.create({
       code: "EVS-000900",
       ownerId: owner._id,
@@ -281,7 +284,8 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
   it("gives the owner a wallet of their earnings, and keeps the two wallets apart", async () => {
     const w = (await callOwner()("/owner/wallet")).json.data;
     assert.equal(w.balancePaise, 25200);
-    assert.equal(w.topUpEnabled, false);
+    // Test mode: owners can add money, to pay for a plan.
+    assert.equal(w.topUpEnabled, true);
     assert.equal(w.totals.earningsPaise, 25200);
     assert.equal(w.totals.creditsPaise, 25200);
     assert.equal(w.totals.debitsPaise, 0);

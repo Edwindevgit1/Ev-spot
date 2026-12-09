@@ -58,6 +58,8 @@ export interface IOwnerSubscription extends Document {
   /** Commission plan: when and which version of the terms the owner accepted. */
   agreementAcceptedAt?: Date;
   agreementVersion?: string;
+  /** Fixed plan: when the owner cancelled. It runs until the paid month ends and does not renew. */
+  cancelledAt?: Date;
   endedAt?: Date;
   endedReason?: string;
   createdAt: Date;
@@ -80,6 +82,7 @@ const subscriptionSchema = new Schema<IOwnerSubscription>(
     expiryDate: Date,
     agreementAcceptedAt: Date,
     agreementVersion: String,
+    cancelledAt: Date,
     endedAt: Date,
     endedReason: String,
   },
@@ -133,6 +136,36 @@ const paymentSchema = new Schema<ISubscriptionPayment>(
 );
 paymentSchema.index({ createdAt: -1 });
 export const SubscriptionPayment = mongoose.model<ISubscriptionPayment>("SubscriptionPayment", paymentSchema);
+
+/**
+ * Collection `revenue_entries`. The platform's revenue: one line per paid subscription payment, whether paid from the
+ * owner's wallet or through a gateway. `paymentId` is unique, so a payment is counted once. The revenue wallet's balance
+ * is the sum of these lines.
+ */
+export interface IRevenueEntry extends Document {
+  paymentId: Types.ObjectId;
+  ownerId: Types.ObjectId;
+  subscriptionId: Types.ObjectId;
+  kind: "initial" | "renewal";
+  planType: PlanModel;
+  amountPaise: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const revenueSchema = new Schema<IRevenueEntry>(
+  {
+    paymentId: { type: Schema.Types.ObjectId, ref: "SubscriptionPayment", required: true, unique: true },
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    subscriptionId: { type: Schema.Types.ObjectId, ref: "OwnerSubscription", required: true },
+    kind: { type: String, enum: ["initial", "renewal"], required: true },
+    planType: { type: String, enum: PLAN_MODELS, required: true },
+    amountPaise: { type: Number, required: true, min: 1 },
+  },
+  { timestamps: true, collection: "revenue_entries" },
+);
+revenueSchema.index({ createdAt: -1 });
+export const RevenueEntry = mongoose.model<IRevenueEntry>("RevenueEntry", revenueSchema);
 
 export interface ICommissionAdjustment {
   refundedPaise: number;
