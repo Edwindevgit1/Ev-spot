@@ -226,6 +226,19 @@ describe("stations: admin reviews each station profile", () => {
     assert.equal(busy.json.data.station.reviewStatus, "approved");
   });
 
+  it("gives every station a price per kWh: 10 rupees by default, chosen by the owner, and changing it needs no new review", async () => {
+    const mine = await Station.findOne({ name: "Review Charger One" });
+    const call = await ownerCall();
+    const listed = (await call("/stations")).json.data.stations.find((s: { name: string }) => s.name === "Review Charger One");
+    assert.equal(listed.tariffPaisePerKwh, 1000, "a station that sets none charges 10 rupees per kWh");
+    // Between 1 and 100 rupees, in whole paise.
+    for (const bad of [50, 10001, 12.5, "12"]) assert.equal((await call(`/stations/${mine!.id}`, "PATCH", { tariffPaisePerKwh: bad })).status, 400, `rejects ${bad}`);
+    const r = await call(`/stations/${mine!.id}`, "PATCH", { tariffPaisePerKwh: 1200 });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.station.tariffPaisePerKwh, 1200);
+    assert.equal(r.json.data.station.reviewStatus, "approved", "a new price does not send the station back for review");
+  });
+
   it("gives the admin one station with its owner's contact details", async () => {
     const mine = await Station.findOne({ name: "Review Charger One" });
     const r = await (await adminCall())(`/admin/stations/${mine!.id}`);

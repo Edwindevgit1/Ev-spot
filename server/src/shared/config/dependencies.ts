@@ -29,11 +29,21 @@ import { AdminController } from "../../modules/admin/controllers/admin.controlle
 import { AdminOwnerRepository } from "../../modules/admin/repositories/adminOwner.repository.js";
 import { AdminUserRepository } from "../../modules/admin/repositories/adminUser.repository.js";
 import { AdminService } from "../../modules/admin/services/admin.service.js";
+import { AdminActivityService } from "../../modules/admin/services/adminActivity.service.js";
+import { AdminActivityController } from "../../modules/admin/controllers/adminActivity.controller.js";
 import { MapController } from "../../modules/map/controllers/map.controller.js";
 import { OsrmRoutingService } from "../../modules/map/services/osrm.routing.service.js";
 import { CarController } from "../../modules/car/controllers/car.controller.js";
 import { CarRepository } from "../../modules/car/repositories/car.repository.js";
 import { CarService } from "../../modules/car/services/car.service.js";
+import { WalletController } from "../../modules/wallet/controllers/wallet.controller.js";
+import { WalletRepository } from "../../modules/wallet/repositories/wallet.repository.js";
+import { WalletService } from "../../modules/wallet/services/wallet.service.js";
+import { BookingController } from "../../modules/booking/controllers/booking.controller.js";
+import { BookingRepository } from "../../modules/booking/repositories/booking.repository.js";
+import { BookingService } from "../../modules/booking/services/booking.service.js";
+import { OwnerBookingController } from "../../modules/booking/controllers/ownerBooking.controller.js";
+import { OwnerBookingService } from "../../modules/booking/services/ownerBooking.service.js";
 import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
 
 /** Tests read codes from this mailer. Production sends through SMTP. Development prints codes to the terminal (and sends if SMTP is set). */
@@ -75,6 +85,17 @@ export const notificationController = new NotificationController(notificationSer
 export const userController = new UserController(userService);
 export const adminController = new AdminController(adminService);
 export const mapController = new MapController(routingService);
+const walletService = new WalletService(new WalletRepository(), !env.isProd);
+export const walletController = new WalletController(walletService);
+export const adminActivityController = new AdminActivityController(
+  new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()),
+);
+const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
+const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify);
+export const bookingController = new BookingController(bookingService);
+export const ownerBookingController = new OwnerBookingController(
+  new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify),
+);
 export const carController = new CarController(
   new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)),
 );

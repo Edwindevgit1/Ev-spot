@@ -1,5 +1,11 @@
 import mongoose, { type Document, Schema, type Types } from "mongoose";
 
+/** The price per kWh, in paise, for a station that has not set one: ₹10. */
+export const DEFAULT_TARIFF_PAISE_PER_KWH = 1000;
+/** What an owner can set: ₹1 to ₹100 per kWh. */
+export const MIN_TARIFF_PAISE_PER_KWH = 100;
+export const MAX_TARIFF_PAISE_PER_KWH = 10000;
+
 /** The connector types a station can offer. The map and the owner form both use this list. */
 export const CONNECTOR_TYPES = ["CCS2", "CCS1", "CHAdeMO", "Type 2", "Type 1", "GB/T", "Tesla"] as const;
 export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
@@ -44,6 +50,8 @@ export interface IStation extends Document {
   latitude: number;
   longitude: number;
   connectors: IStationConnector[];
+  /** What the station charges per kWh, in paise. Missing on stations saved before tariffs existed: they charge the default. */
+  tariffPaisePerKwh?: number;
   /** Availability for drivers. "suspended" while an admin has blocked the station. Changing it does not need a new review. */
   status: StationStatus;
   /** The owner's own status, kept while the station is blocked and restored on unblock. */
@@ -86,6 +94,7 @@ const stationSchema = new Schema<IStation>(
       required: true,
       validate: (v: unknown[]) => v.length >= 1 && v.length <= 6,
     },
+    tariffPaisePerKwh: { type: Number, min: MIN_TARIFF_PAISE_PER_KWH, max: MAX_TARIFF_PAISE_PER_KWH },
     status: { type: String, enum: STATION_STATUSES, default: "available" },
     statusBeforeBlock: { type: String, enum: OWNER_STATUSES },
     blockReason: { type: String, default: "", maxlength: 500 },

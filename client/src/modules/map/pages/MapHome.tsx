@@ -5,6 +5,7 @@ import { useAppSelector } from "../../../hooks/reduxHooks";
 import { listCars, type Car } from "../../car/services/car.service";
 import { UserSidebar } from "../../user";
 import { CarChip } from "../components/CarChip";
+import { BookingDialog } from "../../booking/components/BookingDialog";
 import { MapCanvas } from "../components/MapCanvas";
 import { MapControls, MapModeToggle } from "../components/MapControls";
 import { MapPanel } from "../components/MapPanel";
@@ -35,6 +36,8 @@ export default function MapHome() {
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
   const [selected, setSelected] = useState<Station | null>(null);
+  /** The station whose booking dialog is open. */
+  const [bookingStation, setBookingStation] = useState<Station | null>(null);
 
   const google = useGoogleTiles(basemap === "google");
   const { route, loading, error } = useDrivingRoute(current?.position ?? null, destination);
@@ -145,6 +148,10 @@ export default function MapHome() {
         </p>
       )}
 
+      {bookingStation && (
+        <BookingDialog station={bookingStation} onClose={() => setBookingStation(null)} onBooked={() => setBookingStation(null)} />
+      )}
+
       <MapPanel
         geoStatus={status}
         origin={current?.position ?? null}
@@ -163,6 +170,7 @@ export default function MapHome() {
               station={selected}
               directionsUrl={googleMapsDirectionsToUrl(selected.position, current?.position)}
               onClose={() => setSelected(null)}
+              onBook={isDriver ? () => setBookingStation(selected) : undefined}
             />
           )
         }

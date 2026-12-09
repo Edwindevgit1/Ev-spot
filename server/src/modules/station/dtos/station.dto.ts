@@ -7,6 +7,8 @@ export interface ICreateStationRequestDTO {
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
   providerType: ProviderType;
+  /** Price per kWh in paise. */
+  tariffPaisePerKwh?: number;
   status?: OwnerStatus;
 }
 
@@ -25,6 +27,8 @@ export interface IStationResponseDTO {
   latitude: number;
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
+  /** What the station charges per kWh, in paise. */
+  tariffPaisePerKwh: number;
   status: StationStatus;
   providerType: ProviderType;
   reviewStatus: ReviewStatus;
@@ -67,6 +71,8 @@ export interface IPublicStationDTO {
   latitude: number;
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
+  /** What the station charges per kWh, in paise. */
+  tariffPaisePerKwh: number;
   status: StationStatus;
 }
 

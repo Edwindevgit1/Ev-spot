@@ -22,6 +22,8 @@ export interface OwnerStation {
   latitude: number;
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
+  /** What the station charges per kWh, in paise. */
+  tariffPaisePerKwh: number;
   status: StationStatus;
   providerType: ProviderType;
   reviewStatus: ReviewStatus;
@@ -43,6 +45,8 @@ export interface NewStation {
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
   providerType: ProviderType;
+  /** Price per kWh, in paise. */
+  tariffPaisePerKwh?: number;
 }
 
 /** Any subset of a station's fields. The server changes only the ones sent. */

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { adminController, authMiddleware, stationController } from "../../../shared/config/dependencies.js";
+import { adminActivityController, adminController, authMiddleware, stationController } from "../../../shared/config/dependencies.js";
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
@@ -13,6 +13,10 @@ router.use(authMiddleware.authenticate, authMiddleware.authorize("admin"));
 router.get(ROUTES.ADMIN.OWNERS, adminController.listOwners);
 router.get(ROUTES.ADMIN.USERS, adminController.listUsers);
 router.get(ROUTES.ADMIN.USER, adminController.getUser);
+// A driver's cars, bookings and wallet transactions. Read only.
+router.get(ROUTES.ADMIN.USER_CARS, adminActivityController.cars);
+router.get(ROUTES.ADMIN.USER_BOOKINGS, adminActivityController.bookings);
+router.get(ROUTES.ADMIN.USER_TRANSACTIONS, adminActivityController.transactions);
 router.patch(ROUTES.ADMIN.BLOCK_USER, rateLimiter(60, 15 * 60_000), adminController.blockUser);
 router.patch(ROUTES.ADMIN.UNBLOCK_USER, rateLimiter(60, 15 * 60_000), adminController.unblockUser);
 

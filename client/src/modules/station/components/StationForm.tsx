@@ -54,6 +54,8 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
   const [longitude, setLongitude] = useState(station ? String(station.longitude) : "");
   const [status, setStatus] = useState<StationStatus>(station?.status ?? "available");
   const [providerType, setProviderType] = useState<ProviderType>(station?.providerType ?? "house_owner");
+  /** The price per kWh in rupees, as typed. Sent to the server in paise. */
+  const [tariff, setTariff] = useState(station ? String(station.tariffPaisePerKwh / 100) : "10");
   const [connectors, setConnectors] = useState<ConnectorRow[]>(
     station?.connectors.length
       ? station.connectors.map((c) => ({ type: c.type, powerKw: c.powerKw !== undefined ? String(c.powerKw) : "" }))
@@ -111,6 +113,10 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
     if (address.trim().length < 5 || address.trim().length > 200) e.address = "Enter the station address (5 to 200 characters).";
     if (latitude.trim() === "" || !Number.isFinite(lat) || lat < -90 || lat > 90) e.latitude = "Latitude must be between -90 and 90.";
     if (longitude.trim() === "" || !Number.isFinite(lng) || lng < -180 || lng > 180) e.longitude = "Longitude must be between -180 and 180.";
+    const rupees = Number(tariff);
+    if (tariff.trim() === "" || !Number.isFinite(rupees) || rupees < 1 || rupees > 100 || Math.abs(rupees * 100 - Math.round(rupees * 100)) > 1e-6) {
+      e.tariff = "Enter the price per kWh from ₹1 to ₹100, up to two decimals.";
+    }
     connectors.forEach((c, i) => {
       if (c.powerKw.trim() !== "" && !(Number(c.powerKw) > 0 && Number(c.powerKw) <= 500)) e[`connector${i}`] = "Power must be between 0 and 500 kW.";
     });
@@ -131,6 +137,7 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
       longitude: Number(longitude),
       connectors: connectors.map((c) => ({ type: c.type, ...(c.powerKw.trim() ? { powerKw: Number(c.powerKw) } : {}) })),
       providerType,
+      tariffPaisePerKwh: Math.round(Number(tariff) * 100),
     };
     setBusy(true);
     try {
@@ -180,6 +187,15 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
           <Select id="station-provider" value={providerType} onChange={(e) => setProviderType(e.target.value as ProviderType)} options={PROVIDER_OPTIONS} />
         </FormControl>
         <FormDescription>A house owner lists a charger at home. A commercial station owner runs a public site.</FormDescription>
+      </FormItem>
+
+      <FormItem>
+        <FormLabel htmlFor="station-tariff" required>Price per kWh (₹)</FormLabel>
+        <FormControl>
+          <Input id="station-tariff" inputMode="decimal" value={tariff} onChange={(e) => setTariff(e.target.value)} placeholder="12" error={errors.tariff} />
+        </FormControl>
+        <FormDescription>What drivers pay for the energy delivered. Changing it affects new bookings only, and does not need a new review.</FormDescription>
+        <FormMessage error={errors.tariff} />
       </FormItem>
 
       <fieldset className="grid gap-3">

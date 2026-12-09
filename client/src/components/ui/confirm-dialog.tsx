@@ -18,18 +18,29 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-/** Modal yes/cancel question. Escape or a click outside cancels; focus starts on Cancel so Enter is never destructive by accident. */
+/** Modal yes/cancel question. Escape or a click outside cancels; focus starts on the first field, or on Cancel so Enter is never destructive by accident. */
 export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", cancelLabel = "Cancel", busy = false, children, confirmDisabled = false, onConfirm, onCancel }: ConfirmDialogProps) {
   const titleId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Callers often pass a new onCancel on every render. Keeping the latest one in a ref means the effects below
+  // run only when the dialog opens or closes, so typing in a field never moves the focus away from it.
+  const latest = useRef({ busy, onCancel });
+  latest.current = { busy, onCancel };
+
+  // On open, focus the first field if the dialog has one, otherwise Cancel so Enter is never destructive by accident.
+  useEffect(() => {
+    if (!open) return;
+    const field = dialogRef.current?.querySelector<HTMLElement>("input, textarea, select");
+    (field ?? cancelRef.current)?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onCancel();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !latest.current.busy && latest.current.onCancel();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, busy, onCancel]);
+  }, [open]);
 
   return (
     <AnimatePresence>
@@ -44,6 +55,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel = "Yes", 
             aria-hidden
           />
           <motion.div
+            ref={dialogRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={titleId}

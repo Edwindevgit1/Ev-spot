@@ -7,6 +7,7 @@ import { PageHeading } from "../../components/ui/page-heading";
 import { ROLE_LABEL } from "../../modules/user/constants/roles";
 import { getUser, type AdminUser } from "../../services/admin.service";
 import { parseApiError } from "../../utils/apiError";
+import { UserActivity } from "./UserActivity";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, DATE_FORMAT) : "Not yet");
@@ -94,6 +95,13 @@ export default function AdminUserDetail() {
           <div><dt className="text-ink-muted">Access</dt><dd>{user.blocked ? "Blocked" : "Active"}</dd></div>
         </dl>
       </Card>
+
+      {user.role === "user" && (
+        <section aria-label="Driver activity" className="grid gap-3">
+          <p className="text-lg font-semibold">Activity</p>
+          <UserActivity userId={user.id} />
+        </section>
+      )}
 
       {user.role === "owner" && (
         <Card className="grid gap-3">

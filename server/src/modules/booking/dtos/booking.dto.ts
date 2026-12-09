@@ -1,0 +1,84 @@
+export interface IQuoteDTO {
+  /** The driver's car and what they asked for. */
+  batteryKwh: number;
+  socCurrent: number;
+  socTarget: number;
+  /** The estimated energy needed: battery × (target − current) ÷ 100. An estimate, before charging losses. */
+  energyKwh: number;
+  /** The station's price per kWh, in paise. */
+  tariffPaisePerKwh: number;
+  /** The estimated charging cost: energy × tariff. The final cost is on the energy actually delivered. */
+  estimatedCostPaise: number;
+  /** About how long that takes at this charger, in minutes. Absent when the charger's power is not stated. */
+  estimatedMinutes?: number;
+  /** The fixed fee for reserving the slot, paid when booking. */
+  bookingFeePaise: number;
+  /** What is paid now: only the booking fee. */
+  amountPaise: number;
+  /** The charger the price is for: its place in the station's connector list, and its ID. */
+  chargerIndex: number;
+  chargerId: string;
+}
+
+export type BookingStatusDTO = "pending" | "confirmed" | "ongoing" | "awaiting_payment" | "completed" | "cancelled" | "rejected";
+export type PaymentStatusDTO = "paid" | "partially_refunded" | "refunded";
+
+/** A late cancellation request and what the owner decided. */
+export interface ICancellationDTO {
+  reason: string;
+  requestedAt: string;
+  decision?: "approved" | "rejected";
+  decidedAt?: string;
+  decisionNote?: string;
+  /** True when nobody answered before the slot began and it was approved automatically. */
+  auto?: boolean;
+}
+
+export interface IBookingDTO {
+  id: string;
+  /** Short booking ID shown to the driver, e.g. BKG-1A2B3C4D. */
+  reference: string;
+  stationId: string;
+  stationName: string;
+  stationCode?: string;
+  carLabel: string;
+  chargerId?: string;
+  chargerType?: "AC" | "DC";
+  startsAt: string;
+  endsAt: string;
+  bookedAt: string;
+  /** Battery level when booking and the level wanted, in percent. */
+  socCurrent?: number;
+  socTarget?: number;
+  /** The estimated energy needed. */
+  energyKwh: number;
+  /** The station's price per kWh when booked, in paise. */
+  tariffPaisePerKwh: number;
+  bookingFeePaise: number;
+  /** The estimated charging cost: estimated energy × tariff. */
+  estimatedCostPaise: number;
+  /** Paid when booking: the booking fee. */
+  amountPaise: number;
+  /** What was used, and its price, once the session is completed. */
+  consumedKwh?: number;
+  consumedPaise?: number;
+  /** What the driver has to pay now, while the booking is awaiting payment. */
+  energyDuePaise?: number;
+  /** Total returned to the driver so far. */
+  refundedPaise: number;
+  paymentStatus: PaymentStatusDTO;
+  status: BookingStatusDTO;
+  /** The rejection reason, or who cancelled. */
+  statusNote?: string;
+  /** Until this moment a confirmed booking can be cancelled freely. After it, the owner must approve. */
+  freeCancelUntil: string;
+  cancellation?: ICancellationDTO;
+}
+
+export interface IBookingListDTO {
+  bookings: IBookingDTO[];
+}
+
+export interface IBookingWrapperDTO {
+  booking: IBookingDTO;
+}

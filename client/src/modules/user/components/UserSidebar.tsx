@@ -1,8 +1,9 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform, type MotionValue } from "framer-motion";
-import { Bell, Map, Menu, Monitor, Moon, Sun, UserRound, X, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, Map, Menu, Wallet, Monitor, Moon, Sun, UserRound, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
+import { useAppSelector } from "../../../hooks/reduxHooks";
 import { cn } from "../../../lib/utils";
 import { ThemeToggle } from "../../../theme/ThemeToggle";
 import { useTheme, type ThemeChoice } from "../../../theme/ThemeContext";
@@ -19,6 +20,11 @@ const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = 
   { to: APP_ROUTES.USER.NOTIFICATIONS, label: "Notifications", Icon: Bell },
   { to: APP_ROUTES.USER.PROFILE, label: "Profile", Icon: UserRound },
 ];
+/** Station owners also manage the bookings at their stations. */
+const OWNER_ITEMS: (typeof ITEMS)[number][] = [
+  { to: APP_ROUTES.USER.OWNER_BOOKINGS, label: "Bookings", Icon: CalendarDays },
+  { to: APP_ROUTES.USER.OWNER_WALLET, label: "Wallet", Icon: Wallet },
+];
 
 /**
  * Sidebar for signed-in users, in the same design as the top dock: a forest pill with round cream
@@ -26,6 +32,8 @@ const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = 
  * Desktop: a vertical dock on the left edge. Mobile: a menu button that opens a forest drawer.
  */
 export function UserSidebar() {
+  const isOwner = useAppSelector((s) => s.auth.user?.role === "owner");
+  const items = isOwner ? [...ITEMS.slice(0, 2), ...OWNER_ITEMS, ...ITEMS.slice(2)] : ITEMS;
   const [drawer, setDrawer] = useState(false);
   const mouseY = useMotionValue(Infinity);
   const { pathname } = useLocation();
@@ -51,7 +59,7 @@ export function UserSidebar() {
         onMouseLeave={() => mouseY.set(Infinity)}
         className="dock-bar fixed left-4 top-1/2 z-40 hidden w-16 -translate-y-1/2 flex-col items-start gap-4 px-3 py-4 md:flex"
       >
-        {ITEMS.map(({ to, label, Icon, end }) => (
+        {items.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end} aria-label={label} className={cn("rounded-full", ring)}>
             {({ isActive }) => (
               <Bubble mouseY={mouseY} active={isActive} label={label} badge={to === APP_ROUTES.USER.NOTIFICATIONS ? unreadCount : 0}>
@@ -98,7 +106,7 @@ export function UserSidebar() {
                 </button>
               </div>
               <nav aria-label="Account" className="grid gap-1.5">
-                {ITEMS.map(({ to, label, Icon, end }) => (
+                {items.map(({ to, label, Icon, end }) => (
                   <NavLink
                     key={to}
                     to={to}

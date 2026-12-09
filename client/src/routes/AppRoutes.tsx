@@ -9,6 +9,10 @@ import StationReviewDetail from "../pages/admin/StationReviewDetail";
 import StationOwnerDetail from "../pages/admin/StationOwnerDetail";
 import AdminUsers from "../pages/admin/AdminUsers";
 import AdminUserDetail from "../pages/admin/AdminUserDetail";
+import OwnerRoute from "./OwnerRoute";
+import OwnerBookings from "../modules/booking/pages/OwnerBookings";
+import OwnerBookingDetail from "../modules/booking/pages/OwnerBookingDetail";
+import OwnerWallet from "../modules/wallet/pages/OwnerWallet";
 import HomeRoute from "./HomeRoute";
 import NotFound from "../pages/NotFound";
 import { Notifications, Profile } from "../modules/user";
@@ -45,6 +49,14 @@ export default function AppRoutes() {
           <Route element={<ProtectedRoute />}>
             <Route path={APP_ROUTES.USER.PROFILE} element={<Profile />} />
             <Route path={APP_ROUTES.USER.CARS} element={<Profile initialSection="cars" />} />
+            <Route path={APP_ROUTES.USER.WALLET} element={<Profile initialSection="wallet" />} />
+            <Route path={APP_ROUTES.USER.BOOKINGS} element={<Profile initialSection="bookings" />} />
+            {/* Station owners manage the bookings at their stations. */}
+            <Route element={<OwnerRoute />}>
+              <Route path={APP_ROUTES.USER.OWNER_BOOKINGS} element={<OwnerBookings />} />
+              <Route path={APP_ROUTES.USER.OWNER_BOOKING_DETAIL} element={<OwnerBookingDetail />} />
+              <Route path={APP_ROUTES.USER.OWNER_WALLET} element={<OwnerWallet />} />
+            </Route>
             <Route path={APP_ROUTES.USER.NOTIFICATIONS} element={<Notifications />} />
           </Route>
         </Route>

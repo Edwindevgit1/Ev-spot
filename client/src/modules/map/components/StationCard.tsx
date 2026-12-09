@@ -9,10 +9,12 @@ interface Props {
   /** Opens driving directions to the station in Google Maps. */
   directionsUrl: string;
   onClose: () => void;
+  /** Drivers only: opens the booking dialog for this station. */
+  onBook?: () => void;
 }
 
 /** What a driver needs from a tapped pin: name, status, where it is and how to get there. */
-export function StationCard({ station, directionsUrl, onClose }: Props) {
+export function StationCard({ station, directionsUrl, onClose, onBook }: Props) {
   return (
     <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-label={`Charging station ${station.name}`}>
       <div className="flex items-start justify-between gap-3">
@@ -27,6 +29,9 @@ export function StationCard({ station, directionsUrl, onClose }: Props) {
 
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={station.status} />
+        {station.tariffPaisePerKwh !== undefined && (
+          <span className="inline-flex items-center rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-ink-secondary">₹{station.tariffPaisePerKwh / 100}/kWh</span>
+        )}
         {station.connectors?.map((c, i) => (
           <span key={`${c.type}-${i}`} className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 font-mono text-xs text-ink-secondary">
             <Zap className="size-3" aria-hidden />
@@ -42,7 +47,12 @@ export function StationCard({ station, directionsUrl, onClose }: Props) {
         </p>
       )}
 
-      <a href={directionsUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "primary", size: "sm" }) + " justify-self-start"}>
+      {onBook && (
+        <button type="button" onClick={onBook} className={buttonVariants({ variant: "primary", size: "sm" }) + " justify-self-start"}>
+          Book a slot
+        </button>
+      )}
+      <a href={directionsUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>
         <Navigation className="size-3.5" aria-hidden /> Directions in Google Maps
       </a>
     </Card>

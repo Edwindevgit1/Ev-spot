@@ -1,0 +1,141 @@
+import { API_ROUTES } from "../../../constants/apiRoutes";
+import api from "../../../services/api";
+import type { ApiEnvelope } from "../../../types/auth.types";
+
+/**
+ * pending: waiting for the station. confirmed: accepted. ongoing: charging now. awaiting_payment: charging is done and the
+ * driver must pay for the energy. completed: paid and done. cancelled by the driver. rejected by the station.
+ */
+export type BookingStatus = "pending" | "confirmed" | "ongoing" | "awaiting_payment" | "completed" | "cancelled" | "rejected";
+
+export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  ongoing: "Ongoing",
+  awaiting_payment: "Awaiting payment",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  rejected: "Rejected",
+};
+
+export type PaymentStatus = "paid" | "partially_refunded" | "refunded";
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partially_refunded: "Partly refunded", refunded: "Refunded" };
+
+/** A driver's request to cancel within 3 hours of the slot, and the owner's decision. */
+export interface Cancellation {
+  reason: string;
+  requestedAt: string;
+  decision?: "approved" | "rejected";
+  decidedAt?: string;
+  decisionNote?: string;
+  /** True when nobody answered before the slot began and it was approved automatically. */
+  auto?: boolean;
+}
+
+export interface Booking {
+  id: string;
+  reference: string;
+  stationId: string;
+  stationName: string;
+  stationCode?: string;
+  carLabel: string;
+  chargerId?: string;
+  chargerType?: "AC" | "DC";
+  startsAt: string;
+  endsAt: string;
+  bookedAt: string;
+  /** Battery level when booking and the level wanted, in percent. */
+  socCurrent?: number;
+  socTarget?: number;
+  /** The estimated energy needed: battery × (target − current) ÷ 100. */
+  energyKwh: number;
+  /** The station's price per kWh when booked, in paise. */
+  tariffPaisePerKwh: number;
+  /** The fixed fee for reserving the slot. */
+  bookingFeePaise: number;
+  /** The estimated charging cost: estimated energy × tariff. The final cost is on the energy actually delivered. */
+  estimatedCostPaise: number;
+  /** Paid when booking: the booking fee. */
+  amountPaise: number;
+  /** What was used, and its price, once the session is completed. */
+  consumedKwh?: number;
+  consumedPaise?: number;
+  /** What the driver has to pay now, while the booking is awaiting payment. */
+  energyDuePaise?: number;
+  /** Total returned to the driver so far. */
+  refundedPaise: number;
+  paymentStatus: PaymentStatus;
+  status: BookingStatus;
+  /** The rejection reason, or who cancelled. */
+  statusNote?: string;
+  /** Until this moment a confirmed booking can be cancelled freely. After it, the owner must approve. */
+  freeCancelUntil: string;
+  cancellation?: Cancellation;
+}
+
+/** True while a late cancellation request waits for the owner. */
+export const isCancellationOpen = (b: Pick<Booking, "cancellation">): boolean => !!b.cancellation && !b.cancellation.decision;
+
+export interface Quote {
+  batteryKwh: number;
+  socCurrent: number;
+  socTarget: number;
+  /** The estimated energy needed: battery × (target − current) ÷ 100. An estimate before charging losses. */
+  energyKwh: number;
+  /** The station's price per kWh, in paise. */
+  tariffPaisePerKwh: number;
+  /** Estimated energy × tariff. The final cost is on the energy actually delivered. */
+  estimatedCostPaise: number;
+  /** About how long that takes at this charger, in minutes. */
+  estimatedMinutes?: number;
+  bookingFeePaise: number;
+  /** Paid now: only the booking fee. */
+  amountPaise: number;
+  chargerIndex: number;
+  chargerId: string;
+}
+
+export const getBookings = async (): Promise<Booking[]> => {
+  const res = await api.get<ApiEnvelope<{ bookings: Booking[] }>>(API_ROUTES.BOOKINGS);
+  return res.data.data!.bookings;
+};
+
+/** The battery levels a driver gives, in percent. */
+export interface Soc {
+  current: number;
+  target: number;
+}
+
+/** The estimate for a car at a station: energy from the battery levels, priced at the station's tariff. */
+export const getQuote = async (stationId: string, carId: string, soc: Soc, chargerIndex?: number): Promise<Quote> => {
+  const res = await api.get<ApiEnvelope<Quote>>(API_ROUTES.BOOKING_QUOTE, {
+    params: { stationId, carId, socCurrent: soc.current, socTarget: soc.target, ...(chargerIndex !== undefined ? { chargerIndex } : {}) },
+  });
+  return res.data.data!;
+};
+
+/** ISO start times already booked on one charger between two instants. */
+export const getTakenStarts = async (stationId: string, chargerIndex: number, from: string, to: string): Promise<string[]> => {
+  const res = await api.get<ApiEnvelope<{ starts: string[] }>>(API_ROUTES.BOOKING_TAKEN, { params: { stationId, chargerIndex, from, to } });
+  return res.data.data!.starts;
+};
+
+export const createBooking = async (stationId: string, carId: string, startsAt: string, chargerIndex: number, soc: Soc): Promise<Booking> => {
+  const res = await api.post<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.BOOKINGS, { stationId, carId, startsAt, chargerIndex, socCurrent: soc.current, socTarget: soc.target });
+  return res.data.data!.booking;
+};
+
+/**
+ * Cancels a booking. Within 3 hours of a confirmed slot this only sends a request (with the reason) to the owner,
+ * and the returned booking is still confirmed, with `cancellation` set.
+ */
+export const cancelBooking = async (id: string, reason?: string): Promise<Booking> => {
+  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingCancel(id), reason ? { reason } : {});
+  return res.data.data!.booking;
+};
+
+/** The driver pays for the energy used from their wallet. The session is completed once they have. */
+export const payBooking = async (id: string): Promise<Booking> => {
+  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingPay(id));
+  return res.data.data!.booking;
+};

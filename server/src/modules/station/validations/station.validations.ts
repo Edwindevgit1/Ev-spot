@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONNECTOR_TYPES, PROVIDER_TYPES, OWNER_STATUSES, REVIEW_STATUSES } from "../models/station.model.js";
+import { CONNECTOR_TYPES, MAX_TARIFF_PAISE_PER_KWH, MIN_TARIFF_PAISE_PER_KWH, PROVIDER_TYPES, OWNER_STATUSES, REVIEW_STATUSES } from "../models/station.model.js";
 import { MAP_MESSAGES, STATION_MESSAGES } from "../../../shared/constants/messages.js";
 
 const connector = z
@@ -17,6 +17,13 @@ const stationBody = z
     longitude: z.number({ error: STATION_MESSAGES.LOCATION_INVALID }).min(-180, STATION_MESSAGES.LOCATION_INVALID).max(180, STATION_MESSAGES.LOCATION_INVALID),
     connectors: z.array(connector, { error: STATION_MESSAGES.CONNECTOR_INVALID }).min(1, STATION_MESSAGES.CONNECTOR_INVALID).max(6, STATION_MESSAGES.CONNECTOR_INVALID),
     providerType: z.enum(PROVIDER_TYPES, { error: STATION_MESSAGES.PROVIDER_INVALID }),
+    /** Price per kWh in paise. Left out, a new station charges the default. */
+    tariffPaisePerKwh: z
+      .number({ error: STATION_MESSAGES.TARIFF_INVALID })
+      .int(STATION_MESSAGES.TARIFF_INVALID)
+      .min(MIN_TARIFF_PAISE_PER_KWH, STATION_MESSAGES.TARIFF_INVALID)
+      .max(MAX_TARIFF_PAISE_PER_KWH, STATION_MESSAGES.TARIFF_INVALID)
+      .optional(),
     status: z.enum(OWNER_STATUSES, { error: STATION_MESSAGES.STATUS_INVALID }).optional(),
   })
   .strict();

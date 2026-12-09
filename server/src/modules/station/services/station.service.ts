@@ -7,10 +7,10 @@ import type { IUserRepository } from "../../auth/interfaces/repository/IUserRepo
 import type { ICreateStationRequestDTO, IReviewStationRequestDTO, IUpdateStationRequestDTO } from "../dtos/station.dto.js";
 import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
 import type { IStationService } from "../interfaces/service/IStationService.js";
-import type { IStation, OwnerStatus, ReviewStatus } from "../models/station.model.js";
+import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type OwnerStatus, type ReviewStatus } from "../models/station.model.js";
 
-/** Only availability can change without a new review. Everything else an owner edits goes back to pending. */
-const AVAILABILITY_FIELD = "status";
+/** Availability and the price per kWh can change without a new review. Everything else an owner edits goes back to pending. */
+const NO_REVIEW_FIELDS = ["status", "tariffPaisePerKwh"];
 
 /** Comparable form of a field value, so saved and incoming values match even when key order differs. */
 const comparable = (key: string, value: unknown): string => {
@@ -35,7 +35,7 @@ export class StationService implements IStationService {
 
   async addStation(ownerId: string, data: ICreateStationRequestDTO): Promise<IStation> {
     const owner = await this.assertApprovedOwner(ownerId);
-    return await this._stations.create({ ...data, ownerId: owner._id, reviewStatus: "pending", reviewNote: "" });
+    return await this._stations.create({ ...data, tariffPaisePerKwh: data.tariffPaisePerKwh ?? DEFAULT_TARIFF_PAISE_PER_KWH, ownerId: owner._id, reviewStatus: "pending", reviewNote: "" });
   }
 
   async updateStation(ownerId: string, stationId: string, data: IUpdateStationRequestDTO): Promise<IStation> {
@@ -52,7 +52,7 @@ export class StationService implements IStationService {
 
     // Saving the same details again does not send the station back for review.
     const detailsChanged = Object.entries(data).some(([key, value]) => {
-      if (key === AVAILABILITY_FIELD || value === undefined) return false;
+      if (NO_REVIEW_FIELDS.includes(key) || value === undefined) return false;
       return comparable(key, value) !== comparable(key, (current as unknown as Record<string, unknown>)[key]);
     });
     // While blocked the station shows as suspended, so a status the owner picks is kept for after the unblock.

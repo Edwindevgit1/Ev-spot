@@ -13,6 +13,13 @@ export const APP_ROUTES = {
     NOTIFICATIONS: "/notifications",
     /** The profile opened on the My cars section. */
     CARS: "/profile/cars",
+    WALLET: "/profile/wallet",
+    BOOKINGS: "/profile/bookings",
+    /** Station owners: bookings at their stations, and one booking's details. Replace :id with the booking id. */
+    OWNER_BOOKINGS: "/owner/bookings",
+    OWNER_BOOKING_DETAIL: "/owner/bookings/:id",
+    /** A station owner's wallet. */
+    OWNER_WALLET: "/owner/wallet",
   },
   /** Admin area. Same app, its own sign-in page and layout. */
   ADMIN: {

@@ -19,6 +19,11 @@ export default defineConfig({
       '/api/stations': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/stations/, '/stations') },
       // A driver's cars: list, add, edit, remove and find nearby chargers.
       '/api/cars': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, '/cars') },
+      // Driver wallet (balance, add money) and bookings (price, slots, booking, cancel).
+      '/api/wallet': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/wallet/, '/wallet') },
+      // Station owners: the bookings at their own stations, and their wallet (/api/owner/wallet).
+      '/api/owner': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/owner/, '/owner') },
+      '/api/bookings': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/bookings/, '/bookings') },
     },
   },
 })

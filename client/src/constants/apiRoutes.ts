@@ -2,6 +2,25 @@
 export const API_ROUTES = {
   STATIONS: "/stations",
   CARS: "/cars",
+  WALLET: "/wallet",
+  WALLET_TOPUP: "/wallet/topup",
+  BOOKINGS: "/bookings",
+  /** Station owners: bookings at their own stations. */
+  OWNER_BOOKINGS: "/owner/bookings",
+  ownerBooking: (id: string) => `/owner/bookings/${id}`,
+  ownerBookingAction: (id: string, action: "confirm" | "reject" | "cancel" | "start" | "complete") => `/owner/bookings/${id}/${action}`,
+  ownerBookingIssues: (id: string) => `/owner/bookings/${id}/issues`,
+  /** The owner's answer to a driver's late cancellation request. */
+  ownerBookingCancellation: (id: string, decision: "approve" | "reject") => `/owner/bookings/${id}/cancellation/${decision}`,
+  /** A station owner's wallet: what they earned from bookings. */
+  OWNER_WALLET: "/owner/wallet",
+  /** Price for one slot: ?stationId=&carId= */
+  BOOKING_QUOTE: "/bookings/quote",
+  /** Booked start times at a station: ?stationId=&from=&to= (ISO) */
+  BOOKING_TAKEN: "/bookings/taken",
+  bookingCancel: (id: string) => `/bookings/${id}/cancel`,
+  /** The driver pays for the energy used from their wallet. */
+  bookingPay: (id: string) => `/bookings/${id}/pay`,
   carById: (id: string) => `/cars/${id}`,
   /** Nearest approved stations with the car's connector. Needs ?lat=&lng= */
   carNearby: (id: string) => `/cars/${id}/nearby-stations`,
@@ -10,6 +29,9 @@ export const API_ROUTES = {
     /** Every account, newest first. Filtering happens in the page. */
     USERS: "/admin/users",
     userDetail: (id: string) => `/admin/users/${id}`,
+    userCars: (id: string) => `/admin/users/${id}/cars`,
+    userBookings: (id: string) => `/admin/users/${id}/bookings`,
+    userTransactions: (id: string) => `/admin/users/${id}/transactions`,
     blockUser: (id: string) => `/admin/users/${id}/block`,
     unblockUser: (id: string) => `/admin/users/${id}/unblock`,
     /** Super admins only. */

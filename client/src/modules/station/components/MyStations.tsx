@@ -106,7 +106,7 @@ export function MyStations() {
             <li key={s.id}>
               <Card className="grid gap-4">
                 <p className="text-lg font-semibold">Edit station</p>
-                <p className="text-sm text-ink-secondary">Changing the name, address, location, connectors or provider type sends this station back for review. Changing only its status does not.</p>
+                <p className="text-sm text-ink-secondary">Changing the name, address, location, connectors or provider type sends this station back for review. Changing only its status or its price per kWh does not.</p>
                 <StationForm
                   station={s}
                   onCancel={() => setEditingId(null)}
@@ -147,6 +147,7 @@ export function MyStations() {
                 {s.reviewStatus === "rejected" && (
                   <p className="text-sm text-ink-secondary">This application was rejected. It cannot be edited or sent again, so you can only delete it.</p>
                 )}
+                <p className="text-sm text-ink-secondary">Price: <span className="font-semibold text-ink">₹{s.tariffPaisePerKwh / 100} per kWh</span></p>
                 <ul className="flex flex-wrap gap-2">
                   {s.connectors.map((c, i) => (
                     <li key={i} className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-secondary">

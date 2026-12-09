@@ -15,6 +15,7 @@ interface StationDto {
   status?: ChargerStatus;
   address?: string;
   connectors?: Connector[];
+  tariffPaisePerKwh?: number;
 }
 
 const STATUSES: readonly ChargerStatus[] = ["available", "busy", "offline"];
@@ -35,5 +36,6 @@ export async function fetchStations(bounds: MapBounds, signal?: AbortSignal): Pr
     status: s.status && STATUSES.includes(s.status) ? s.status : "offline",
     address: s.address,
     connectors: s.connectors,
+    tariffPaisePerKwh: s.tariffPaisePerKwh,
   }));
 }

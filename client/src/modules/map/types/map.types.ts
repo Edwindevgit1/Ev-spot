@@ -52,6 +52,8 @@ export interface Station {
   status: ChargerStatus;
   address?: string;
   connectors?: Connector[];
+  /** What the station charges per kWh, in paise. */
+  tariffPaisePerKwh?: number;
 }
 
 export type StationsStatus = "idle" | "loading" | "ready" | "unavailable";

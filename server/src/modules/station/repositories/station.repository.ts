@@ -23,6 +23,15 @@ export class StationRepository implements IStationRepository {
    * Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line.
    * Stations of a blocked owner are left out while the owner is blocked; unblocking brings them back.
    */
+  /** One approved, unblocked station (its owner not blocked either). Null otherwise. */
+  async findApprovedById(stationId: string): Promise<IStation | null> {
+    if (!mongoose.isValidObjectId(stationId)) return null;
+    const station = await Station.findOne({ _id: stationId, reviewStatus: "approved", blocked: { $ne: true }, status: { $ne: "suspended" } });
+    if (!station) return null;
+    const ownerBlocked = await User.exists({ _id: station.ownerId, blocked: true });
+    return ownerBlocked ? null : station;
+  }
+
   /** Approved, unblocked stations (owner not blocked either) that have a connector of this type. Used for a driver's car. */
   async findApprovedWithConnector(type: ConnectorType): Promise<IStation[]> {
     const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });

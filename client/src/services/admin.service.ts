@@ -2,6 +2,8 @@ import { API_ROUTES } from "../constants/apiRoutes";
 import type { ApiEnvelope, Role } from "../types/auth.types";
 import api from "./api";
 import type { OwnerStation, ReviewStatus } from "../modules/station/services/station.service";
+import type { Booking } from "../modules/booking/services/booking.service";
+import type { WalletTotals, WalletTransaction } from "../modules/wallet/services/wallet.service";
 
 export interface StationOwner {
   id: string;
@@ -170,4 +172,37 @@ export const reviewStation = async (
     ...(note ? { note } : {}),
   });
   return response.data.data!.station;
+};
+
+/** A registered car, as the admin sees it. */
+export interface AdminUserCar {
+  id: string;
+  nickname: string;
+  registrationNumber?: string;
+  batteryKwh?: number;
+  connectorType: string;
+}
+
+/** One driver's cars. Admin only. */
+export const getUserCars = async (id: string): Promise<AdminUserCar[]> => {
+  const response = await api.get<ApiEnvelope<{ cars: AdminUserCar[] }>>(API_ROUTES.ADMIN.userCars(id));
+  return response.data.data!.cars;
+};
+
+/** One driver's bookings, newest first. Admin only. */
+export const getUserBookings = async (id: string): Promise<Booking[]> => {
+  const response = await api.get<ApiEnvelope<{ bookings: Booking[] }>>(API_ROUTES.ADMIN.userBookings(id));
+  return response.data.data!.bookings;
+};
+
+/** One driver's wallet: balance, lifetime totals and transactions, newest first. Admin only. */
+export interface AdminUserTransactions {
+  balancePaise: number;
+  totals: WalletTotals;
+  transactions: WalletTransaction[];
+}
+
+export const getUserTransactions = async (id: string): Promise<AdminUserTransactions> => {
+  const response = await api.get<ApiEnvelope<AdminUserTransactions>>(API_ROUTES.ADMIN.userTransactions(id));
+  return response.data.data!;
 };

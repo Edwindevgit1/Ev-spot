@@ -19,16 +19,16 @@ export class AdminUserRepository implements IAdminUserRepository {
 
   async setRole(userId: string, role: Role): Promise<IUser | null> {
     if (!mongoose.isValidObjectId(userId)) return null;
-    return await User.findByIdAndUpdate(userId, { $set: { role } }, { new: true });
+    return await User.findByIdAndUpdate(userId, { $set: { role } }, { returnDocument: "after" });
   }
 
   async setUserBlocked(userId: string, blocked: boolean): Promise<IUser | null> {
     if (!mongoose.isValidObjectId(userId)) return null;
-    return await User.findOneAndUpdate({ _id: userId, role: { $ne: "admin" } }, { $set: { blocked } }, { new: true });
+    return await User.findOneAndUpdate({ _id: userId, role: { $ne: "admin" } }, { $set: { blocked } }, { returnDocument: "after" });
   }
 
   async setAdminBlocked(userId: string, blocked: boolean): Promise<IUser | null> {
     if (!mongoose.isValidObjectId(userId)) return null;
-    return await User.findOneAndUpdate({ _id: userId, role: "admin" }, { $set: { blocked } }, { new: true });
+    return await User.findOneAndUpdate({ _id: userId, role: "admin" }, { $set: { blocked } }, { returnDocument: "after" });
   }
 }
