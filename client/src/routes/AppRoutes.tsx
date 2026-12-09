@@ -7,6 +7,8 @@ import StationOwners from "../pages/admin/StationOwners";
 import StationReviews from "../pages/admin/StationReviews";
 import StationReviewDetail from "../pages/admin/StationReviewDetail";
 import StationOwnerDetail from "../pages/admin/StationOwnerDetail";
+import AdminUsers from "../pages/admin/AdminUsers";
+import AdminUserDetail from "../pages/admin/AdminUserDetail";
 import HomeRoute from "./HomeRoute";
 import NotFound from "../pages/NotFound";
 import { Notifications, Profile } from "../modules/user";
@@ -42,6 +44,7 @@ export default function AppRoutes() {
           {/* Needs an account. */}
           <Route element={<ProtectedRoute />}>
             <Route path={APP_ROUTES.USER.PROFILE} element={<Profile />} />
+            <Route path={APP_ROUTES.USER.CARS} element={<Profile initialSection="cars" />} />
             <Route path={APP_ROUTES.USER.NOTIFICATIONS} element={<Notifications />} />
           </Route>
         </Route>
@@ -59,6 +62,8 @@ export default function AppRoutes() {
             <Route path={APP_ROUTES.ADMIN.OWNER_DETAIL} element={<StationOwnerDetail />} />
             <Route path={APP_ROUTES.ADMIN.STATIONS} element={<StationReviews />} />
             <Route path={APP_ROUTES.ADMIN.STATION_DETAIL} element={<StationReviewDetail />} />
+            <Route path={APP_ROUTES.ADMIN.USERS} element={<AdminUsers />} />
+            <Route path={APP_ROUTES.ADMIN.USER_DETAIL} element={<AdminUserDetail />} />
           </Route>
         </Route>
 

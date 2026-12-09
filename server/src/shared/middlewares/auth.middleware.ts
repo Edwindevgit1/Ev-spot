@@ -12,7 +12,7 @@ export class AuthMiddleware {
   constructor(
     private _tokenService: ITokenService,
     /** The account as it is right now (null when it no longer exists). Checked on every request, so a block takes effect at once. */
-    private _findAccount: (userId: string) => Promise<{ blocked?: boolean } | null>,
+    private _findAccount: (userId: string) => Promise<{ blocked?: boolean; role?: Role; superAdmin?: boolean } | null>,
   ) {}
 
   /** Reads the httpOnly access cookie of the session this request is for, verifies it and the account, and puts { userId, role } on req.user. */
@@ -31,7 +31,8 @@ export class AuthMiddleware {
       if (account.blocked) {
         return next(new AppError(AUTH_MESSAGES.ACCOUNT_BLOCKED, StatusCode.FORBIDDEN, ERROR_CODES.ACCOUNT_BLOCKED));
       }
-      req.user = payload;
+      // The role comes from the account, not the token, so a demoted admin loses admin access at once.
+      req.user = { userId: payload.userId, role: account.role ?? payload.role };
       next();
     } catch (error) {
       next(error);
@@ -47,5 +48,18 @@ export class AuthMiddleware {
       }
       next();
     };
+  };
+
+  /** Use after authorize("admin"). 403 unless the account is a super admin right now, read from the database. */
+  authorizeSuperAdmin = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const account = req.user ? await this._findAccount(req.user.userId) : null;
+      if (!account || account.role !== "admin" || !account.superAdmin) {
+        return next(new AppError(AUTH_MESSAGES.ACCESS_DENIED, StatusCode.FORBIDDEN, ERROR_CODES.FORBIDDEN));
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
   };
 }

@@ -1,8 +1,22 @@
 /** Backend paths. Pages and services never contain literal URLs. Base URL is set in services/api.ts. */
 export const API_ROUTES = {
   STATIONS: "/stations",
+  CARS: "/cars",
+  carById: (id: string) => `/cars/${id}`,
+  /** Nearest approved stations with the car's connector. Needs ?lat=&lng= */
+  carNearby: (id: string) => `/cars/${id}/nearby-stations`,
   ADMIN: {
     OWNERS: "/admin/owners",
+    /** Every account, newest first. Filtering happens in the page. */
+    USERS: "/admin/users",
+    userDetail: (id: string) => `/admin/users/${id}`,
+    blockUser: (id: string) => `/admin/users/${id}/block`,
+    unblockUser: (id: string) => `/admin/users/${id}/unblock`,
+    /** Super admins only. */
+    makeAdmin: (id: string) => `/admin/users/${id}/make-admin`,
+    removeAdmin: (id: string) => `/admin/admins/${id}/remove`,
+    blockAdmin: (id: string) => `/admin/admins/${id}/block`,
+    unblockAdmin: (id: string) => `/admin/admins/${id}/unblock`,
     ownerDetail: (id: string) => `/admin/owners/${id}`,
     approveOwner: (id: string) => `/admin/owners/${id}/approve`,
     rejectOwner: (id: string) => `/admin/owners/${id}/reject`,

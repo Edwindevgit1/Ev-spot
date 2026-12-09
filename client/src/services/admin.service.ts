@@ -1,5 +1,5 @@
 import { API_ROUTES } from "../constants/apiRoutes";
-import type { ApiEnvelope } from "../types/auth.types";
+import type { ApiEnvelope, Role } from "../types/auth.types";
 import api from "./api";
 import type { OwnerStation, ReviewStatus } from "../modules/station/services/station.service";
 
@@ -12,6 +12,69 @@ export interface StationOwner {
   blocked: boolean;
   createdAt: string;
 }
+
+/** Any account on EV Spot: a driver, a station owner or an admin. */
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: Role;
+  ownerStatus?: "pending" | "approved" | "rejected";
+  blocked: boolean;
+  emailVerified: boolean;
+  /** Present (true) only for a super admin. */
+  superAdmin?: boolean;
+  createdAt: string;
+}
+
+/** Every account, newest first. Admin only. */
+export const getUsers = async (): Promise<AdminUser[]> => {
+  const response = await api.get<ApiEnvelope<{ users: AdminUser[] }>>(API_ROUTES.ADMIN.USERS);
+  return response.data.data!.users;
+};
+
+/** One account for the detail page. Admin only. */
+export const getUser = async (id: string): Promise<AdminUser> => {
+  const response = await api.get<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.userDetail(id));
+  return response.data.data!.user;
+};
+
+/** Blocks a driver or station owner: they are signed out and cannot log in. Admin only. They are told by notification. */
+export const blockUser = async (id: string): Promise<AdminUser> => {
+  const response = await api.patch<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.blockUser(id));
+  return response.data.data!.user;
+};
+
+/** Lets a blocked driver or station owner log in again. Admin only. */
+export const unblockUser = async (id: string): Promise<AdminUser> => {
+  const response = await api.patch<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.unblockUser(id));
+  return response.data.data!.user;
+};
+
+/** Turns a driver into an admin. They are told by notification. Super admin only. */
+export const makeAdmin = async (id: string): Promise<AdminUser> => {
+  const response = await api.patch<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.makeAdmin(id));
+  return response.data.data!.user;
+};
+
+/** Turns an admin back into a driver and ends their admin sessions. Super admin only. */
+export const removeAdmin = async (id: string): Promise<AdminUser> => {
+  const response = await api.patch<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.removeAdmin(id));
+  return response.data.data!.user;
+};
+
+/** Blocks an admin: they are signed out and cannot sign in. Super admin only. */
+export const blockAdmin = async (id: string): Promise<AdminUser> => {
+  const response = await api.patch<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.blockAdmin(id));
+  return response.data.data!.user;
+};
+
+/** Lets a blocked admin sign in again. Super admin only. */
+export const unblockAdmin = async (id: string): Promise<AdminUser> => {
+  const response = await api.patch<ApiEnvelope<{ user: AdminUser }>>(API_ROUTES.ADMIN.unblockAdmin(id));
+  return response.data.data!.user;
+};
 
 /** One station owner and every station they listed. Admin only. */
 export interface StationOwnerDetail {

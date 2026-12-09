@@ -11,6 +11,16 @@ const router = Router();
 router.use(authMiddleware.authenticate, authMiddleware.authorize("admin"));
 
 router.get(ROUTES.ADMIN.OWNERS, adminController.listOwners);
+router.get(ROUTES.ADMIN.USERS, adminController.listUsers);
+router.get(ROUTES.ADMIN.USER, adminController.getUser);
+router.patch(ROUTES.ADMIN.BLOCK_USER, rateLimiter(60, 15 * 60_000), adminController.blockUser);
+router.patch(ROUTES.ADMIN.UNBLOCK_USER, rateLimiter(60, 15 * 60_000), adminController.unblockUser);
+
+// Super admins only: they decide who is an admin. Each route re-checks the superAdmin flag in the database.
+router.patch(ROUTES.ADMIN.MAKE_ADMIN, authMiddleware.authorizeSuperAdmin, rateLimiter(60, 15 * 60_000), adminController.makeAdmin);
+router.patch(ROUTES.ADMIN.REMOVE_ADMIN, authMiddleware.authorizeSuperAdmin, rateLimiter(60, 15 * 60_000), adminController.removeAdmin);
+router.patch(ROUTES.ADMIN.BLOCK_ADMIN, authMiddleware.authorizeSuperAdmin, rateLimiter(60, 15 * 60_000), adminController.blockAdmin);
+router.patch(ROUTES.ADMIN.UNBLOCK_ADMIN, authMiddleware.authorizeSuperAdmin, rateLimiter(60, 15 * 60_000), adminController.unblockAdmin);
 router.get(ROUTES.ADMIN.OWNER, stationController.getOwnerDetail);
 router.patch(ROUTES.ADMIN.APPROVE_OWNER, rateLimiter(60, 15 * 60_000), adminController.approveOwner);
 router.patch(ROUTES.ADMIN.REJECT_OWNER, rateLimiter(60, 15 * 60_000), adminController.rejectOwner);

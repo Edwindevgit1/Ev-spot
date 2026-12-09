@@ -68,6 +68,8 @@ export interface IUserResponseDTO {
   phone?: string;
   role: Role;
   ownerStatus?: "pending" | "approved" | "rejected";
+  /** Present (true) only for a super admin. */
+  superAdmin?: boolean;
   /** False for a Google-only account that has not set one yet. The profile offers to set it. */
   hasPassword: boolean;
 }

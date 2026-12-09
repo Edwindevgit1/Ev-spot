@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ChevronRight, KeyRound, LogOut, UserRound, Zap } from "lucide-react";
+import { ArrowLeft, Car, ChevronRight, KeyRound, LogOut, UserRound, Zap } from "lucide-react";
 import { PageHeading } from "../../../components/ui/page-heading";
 import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
@@ -11,20 +11,22 @@ import { SetPasswordCard } from "../components/SetPasswordCard";
 import { ROLE_LABEL } from "../constants/roles";
 import { UserAvatar } from "../components/UserAvatar";
 import { MyStations } from "../../station/components/MyStations";
+import { MyCars } from "../../car/components/MyCars";
 
 /** The profile opens on a short menu. Each entry opens its own view; the back link returns to the menu. */
-type Section = "personal" | "stations" | "security";
+export type Section = "personal" | "cars" | "stations" | "security";
 
 const SECTION_TITLE: Record<Section, string> = {
   personal: "Personal information",
+  cars: "My cars",
   stations: "My stations",
   security: "Password and security",
 };
 
-export default function Profile() {
+export default function Profile({ initialSection = null }: { initialSection?: Section | null }) {
   const user = useAppSelector((s) => s.auth.user);
   const logout = useLogout();
-  const [section, setSection] = useState<Section | null>(null);
+  const [section, setSection] = useState<Section | null>(initialSection);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   if (!user) return null;
@@ -45,6 +47,9 @@ export default function Profile() {
           </div>
           <nav aria-label="Profile sections" className="divide-y divide-line border-t border-line">
             <MenuRow icon={<UserRound className="size-4" />} title="Personal information" detail="Name, email and account type" onClick={() => setSection("personal")} />
+            {user.role === "user" && (
+              <MenuRow icon={<Car className="size-4" />} title="My cars" detail="Your cars and the chargers that suit them" onClick={() => setSection("cars")} />
+            )}
             {user.role === "owner" && (
               <MenuRow icon={<Zap className="size-4" />} title="My stations" detail="Your charging stations and adding new ones" onClick={() => setSection("stations")} />
             )}
@@ -98,6 +103,7 @@ export default function Profile() {
         </>
       )}
 
+      {section === "cars" && user.role === "user" && <MyCars />}
       {section === "stations" && <MyStations />}
       {section === "security" && (user.hasPassword ? <ChangePasswordCard /> : <SetPasswordCard />)}
     </div>

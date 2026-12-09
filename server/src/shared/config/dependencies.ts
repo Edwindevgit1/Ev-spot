@@ -27,9 +27,13 @@ import { UserProfileRepository } from "../../modules/user/repositories/userProfi
 import { UserService } from "../../modules/user/services/user.service.js";
 import { AdminController } from "../../modules/admin/controllers/admin.controller.js";
 import { AdminOwnerRepository } from "../../modules/admin/repositories/adminOwner.repository.js";
+import { AdminUserRepository } from "../../modules/admin/repositories/adminUser.repository.js";
 import { AdminService } from "../../modules/admin/services/admin.service.js";
 import { MapController } from "../../modules/map/controllers/map.controller.js";
 import { OsrmRoutingService } from "../../modules/map/services/osrm.routing.service.js";
+import { CarController } from "../../modules/car/controllers/car.controller.js";
+import { CarRepository } from "../../modules/car/repositories/car.repository.js";
+import { CarService } from "../../modules/car/services/car.service.js";
 import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
 
 /** Tests read codes from this mailer. Production sends through SMTP. Development prints codes to the terminal (and sends if SMTP is set). */
@@ -59,6 +63,7 @@ const notificationService = new NotificationService(new NotificationRepository()
 const userService = new UserService(new UserProfileRepository());
 const adminService = new AdminService(
   new AdminOwnerRepository(),
+  new AdminUserRepository(),
   (id, title, body) => notificationService.notify(id, title, body),
   (userId) => sessionRepository.revokeAllForUser(userId),
 );
@@ -70,6 +75,9 @@ export const notificationController = new NotificationController(notificationSer
 export const userController = new UserController(userService);
 export const adminController = new AdminController(adminService);
 export const mapController = new MapController(routingService);
+export const carController = new CarController(
+  new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)),
+);
 
 export const stationController = new StationController(
   new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)),

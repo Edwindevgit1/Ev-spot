@@ -17,6 +17,8 @@ export default defineConfig({
       '/api/map': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, '/map') },
       // Owner stations: list and add (the signed-in owner's own).
       '/api/stations': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/stations/, '/stations') },
+      // A driver's cars: list, add, edit, remove and find nearby chargers.
+      '/api/cars': { target: 'http://localhost:4001', changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, '/cars') },
     },
   },
 })

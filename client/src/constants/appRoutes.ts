@@ -11,6 +11,8 @@ export const APP_ROUTES = {
   USER: {
     PROFILE: "/profile",
     NOTIFICATIONS: "/notifications",
+    /** The profile opened on the My cars section. */
+    CARS: "/profile/cars",
   },
   /** Admin area. Same app, its own sign-in page and layout. */
   ADMIN: {
@@ -22,5 +24,8 @@ export const APP_ROUTES = {
     STATIONS: "/admin/stations",
     /** One station's review details. Replace :id with the station id. */
     STATION_DETAIL: "/admin/stations/:id",
+    USERS: "/admin/users",
+    /** One account. Replace :id with the user id. */
+    USER_DETAIL: "/admin/users/:id",
   },
 } as const;

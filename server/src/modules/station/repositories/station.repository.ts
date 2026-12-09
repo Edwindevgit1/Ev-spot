@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { formatStationCode, Station, StationCounter, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
+import { formatStationCode, Station, StationCounter, type ConnectorType, type IStation, type OwnerStatus, type ReviewStatus, type StationStatus } from "../models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
 import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
@@ -23,6 +23,18 @@ export class StationRepository implements IStationRepository {
    * Approved stations inside the box, at most `limit`. A box whose west is east of its east crosses the date line.
    * Stations of a blocked owner are left out while the owner is blocked; unblocking brings them back.
    */
+  /** Approved, unblocked stations (owner not blocked either) that have a connector of this type. Used for a driver's car. */
+  async findApprovedWithConnector(type: ConnectorType): Promise<IStation[]> {
+    const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });
+    return await Station.find({
+      reviewStatus: "approved",
+      blocked: { $ne: true },
+      status: { $ne: "suspended" },
+      ownerId: { $nin: blockedOwners },
+      "connectors.type": type,
+    });
+  }
+
   async findApprovedInBox(box: { west: number; south: number; east: number; north: number }, limit: number): Promise<IStation[]> {
     const lng = box.west <= box.east
       ? { longitude: { $gte: box.west, $lte: box.east } }

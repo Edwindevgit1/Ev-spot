@@ -9,6 +9,8 @@ export interface AuthUser {
   role: Role;
   /** Owners need admin approval before they can list stations. */
   ownerStatus?: "pending" | "approved" | "rejected";
+  /** Present (true) only for a super admin, who manages other admins. */
+  superAdmin?: boolean;
   /** False for a Google-only account that has not set a password yet. */
   hasPassword: boolean;
 }

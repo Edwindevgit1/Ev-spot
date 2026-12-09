@@ -14,6 +14,7 @@ import adminRoutes from "./modules/admin/routes/admin.route.js";
 import mapRoutes from "./modules/map/routes/map.route.js";
 import userRoutes from "./modules/user/routes/user.route.js";
 import stationRoutes from "./modules/station/routes/station.route.js";
+import carRoutes from "./modules/car/routes/car.route.js";
 
 export default class App {
   public app: Application;
@@ -43,6 +44,7 @@ export default class App {
     this.app.use(ROUTES.BASE.ADMIN, adminRoutes);
     this.app.use(ROUTES.BASE.MAP, mapRoutes);
     this.app.use(ROUTES.BASE.STATIONS, stationRoutes);
+    this.app.use(ROUTES.BASE.CARS, carRoutes);
     this.app.get(ROUTES.BASE.HEALTH, (_req, res) => {
       res.status(StatusCode.OK).json({ success: true, message: "EV Spot server is live", data: { service: "ev-spot-server", status: "ok" } });
     });

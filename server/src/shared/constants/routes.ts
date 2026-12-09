@@ -7,6 +7,7 @@ export const ROUTES = {
     MAP: "/map",
     STATIONS: "/stations",
     HEALTH: "/health",
+    CARS: "/cars",
   },
   USER: {
     PROFILE: "/profile",
@@ -16,6 +17,20 @@ export const ROUTES = {
   },
   ADMIN: {
     OWNERS: "/owners",
+    /** Every account (drivers, station owners, admins), newest first. */
+    USERS: "/users",
+    /** One account, for the user detail page. */
+    USER: "/users/:id",
+    /** Blocks or unblocks a driver or station owner. Admin accounts use the super admin routes. */
+    BLOCK_USER: "/users/:id/block",
+    UNBLOCK_USER: "/users/:id/unblock",
+    /** Super admins only. Turns a driver into an admin. */
+    MAKE_ADMIN: "/users/:id/make-admin",
+    /** Super admins only. Turns an admin back into a driver. */
+    REMOVE_ADMIN: "/admins/:id/remove",
+    /** Super admins only. Blocks or unblocks an admin. */
+    BLOCK_ADMIN: "/admins/:id/block",
+    UNBLOCK_ADMIN: "/admins/:id/unblock",
     /** One station owner with their own details and every station they listed. */
     OWNER: "/owners/:id",
     APPROVE_OWNER: "/owners/:id/approve",
