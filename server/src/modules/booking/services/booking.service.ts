@@ -202,7 +202,12 @@ export class BookingService {
       return booking;
     } catch (e) {
       await this._wallet.refund(userId, amountPaise, bookingId);
-      if (isDuplicateKey(e)) throw new AppError(BOOKING_MESSAGES.SLOT_TAKEN, StatusCode.CONFLICT, ERROR_CODES.SLOT_TAKEN);
+      if (isDuplicateKey(e)) {
+        // The driver's own index (userId + hour) is the one that refused: they already hold this hour somewhere.
+        const driverClash = (e as { keyPattern?: Record<string, unknown> }).keyPattern?.userId !== undefined;
+        if (driverClash) throw new AppError(BOOKING_MESSAGES.DRIVER_ALREADY_BOOKED, StatusCode.CONFLICT, ERROR_CODES.DRIVER_ALREADY_BOOKED);
+        throw new AppError(BOOKING_MESSAGES.SLOT_TAKEN, StatusCode.CONFLICT, ERROR_CODES.SLOT_TAKEN);
+      }
       throw e;
     }
   }

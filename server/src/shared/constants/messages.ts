@@ -181,6 +181,7 @@ export const BOOKING_MESSAGES = {
   NOT_FOUND: "Booking not found.",
   STATION_NOT_FOUND: "Charging station not found.",
   SLOT_TAKEN: "That slot was just booked. Pick another time.",
+  DRIVER_ALREADY_BOOKED: "You already have a charging slot at this time. A car can only charge in one place at once.",
   SLOT_PAST: "Pick a time from now on.",
   SLOT_WINDOW: "You can book up to 14 days ahead.",
   SLOT_NOT_HOUR: "Slots are one hour long and start on the hour.",
