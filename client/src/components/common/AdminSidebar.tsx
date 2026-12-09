@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { LayoutDashboard, LogOut, MapPin, Store, Menu, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, LogOut, MapPin, Store, Menu, Receipt, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
@@ -11,6 +11,7 @@ const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = 
   { to: APP_ROUTES.ADMIN.DASHBOARD, label: "Dashboard", Icon: LayoutDashboard, end: true },
   { to: APP_ROUTES.ADMIN.OWNERS, label: "Station owners", Icon: Store },
   { to: APP_ROUTES.ADMIN.STATIONS, label: "Stations", Icon: MapPin },
+  { to: APP_ROUTES.ADMIN.SUBSCRIPTIONS, label: "Subscriptions", Icon: Receipt },
   { to: APP_ROUTES.ADMIN.USERS, label: "Users", Icon: Users },
 ];
 

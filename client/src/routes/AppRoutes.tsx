@@ -8,6 +8,8 @@ import StationReviews from "../pages/admin/StationReviews";
 import StationReviewDetail from "../pages/admin/StationReviewDetail";
 import StationOwnerDetail from "../pages/admin/StationOwnerDetail";
 import AdminUsers from "../pages/admin/AdminUsers";
+import AdminSubscriptions from "../pages/admin/AdminSubscriptions";
+import OwnerSubscription from "../modules/subscription/pages/OwnerSubscription";
 import AdminUserDetail from "../pages/admin/AdminUserDetail";
 import OwnerRoute from "./OwnerRoute";
 import OwnerBookings from "../modules/booking/pages/OwnerBookings";
@@ -56,6 +58,7 @@ export default function AppRoutes() {
               <Route path={APP_ROUTES.USER.OWNER_BOOKINGS} element={<OwnerBookings />} />
               <Route path={APP_ROUTES.USER.OWNER_BOOKING_DETAIL} element={<OwnerBookingDetail />} />
               <Route path={APP_ROUTES.USER.OWNER_WALLET} element={<OwnerWallet />} />
+              <Route path={APP_ROUTES.USER.OWNER_SUBSCRIPTION} element={<OwnerSubscription />} />
             </Route>
             <Route path={APP_ROUTES.USER.NOTIFICATIONS} element={<Notifications />} />
           </Route>
@@ -74,6 +77,7 @@ export default function AppRoutes() {
             <Route path={APP_ROUTES.ADMIN.OWNER_DETAIL} element={<StationOwnerDetail />} />
             <Route path={APP_ROUTES.ADMIN.STATIONS} element={<StationReviews />} />
             <Route path={APP_ROUTES.ADMIN.STATION_DETAIL} element={<StationReviewDetail />} />
+            <Route path={APP_ROUTES.ADMIN.SUBSCRIPTIONS} element={<AdminSubscriptions />} />
             <Route path={APP_ROUTES.ADMIN.USERS} element={<AdminUsers />} />
             <Route path={APP_ROUTES.ADMIN.USER_DETAIL} element={<AdminUserDetail />} />
           </Route>

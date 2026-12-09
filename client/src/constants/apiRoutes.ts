@@ -14,6 +14,20 @@ export const API_ROUTES = {
   ownerBookingCancellation: (id: string, decision: "approve" | "reject") => `/owner/bookings/${id}/cancellation/${decision}`,
   /** A station owner's wallet: what they earned from bookings. */
   OWNER_WALLET: "/owner/wallet",
+  /** Station owners: plans, the current subscription, payments and commission deductions. */
+  OWNER_SUBSCRIPTION: {
+    PLANS: "/owner/subscription/plans",
+    CURRENT: "/owner/subscription/current",
+    HISTORY: "/owner/subscription/history",
+    COMMISSIONS: "/owner/subscription/commissions",
+    SELECT: "/owner/subscription/select",
+    COMMISSION_ACCEPT: "/owner/subscription/commission/accept",
+    FIXED_PAY: "/owner/subscription/fixed/pay",
+    RENEW: "/owner/subscription/fixed/renew",
+    paymentVerify: (id: string) => `/owner/subscription/payments/${id}/verify`,
+    /** Test mode only (not in production): completes or fails a payment with a genuinely signed result. */
+    paymentTest: (id: string) => `/owner/subscription/payments/${id}/test`,
+  },
   /** Price for one slot: ?stationId=&carId= */
   BOOKING_QUOTE: "/bookings/quote",
   /** Booked start times at a station: ?stationId=&from=&to= (ISO) */
@@ -25,6 +39,13 @@ export const API_ROUTES = {
   /** Nearest approved stations with the car's connector. Needs ?lat=&lng= */
   carNearby: (id: string) => `/cars/${id}/nearby-stations`,
   ADMIN: {
+    SUBSCRIPTION_PLANS: "/admin/subscriptions/plans",
+    subscriptionPlan: (model: string) => `/admin/subscriptions/plans/${model}`,
+    subscriptionPlanEnabled: (model: string) => `/admin/subscriptions/plans/${model}/enabled`,
+    SUBSCRIPTION_OWNERS: "/admin/subscriptions/owners",
+    SUBSCRIPTION_SUMMARY: "/admin/subscriptions/summary",
+    SUBSCRIPTION_PAYMENTS: "/admin/subscriptions/payments",
+    SUBSCRIPTION_COMMISSIONS: "/admin/subscriptions/commissions",
     OWNERS: "/admin/owners",
     /** Every account, newest first. Filtering happens in the page. */
     USERS: "/admin/users",

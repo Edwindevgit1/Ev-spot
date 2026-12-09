@@ -12,6 +12,9 @@ export const ROUTES = {
     BOOKINGS: "/bookings",
     OWNER_BOOKINGS: "/owner/bookings",
     OWNER_WALLET: "/owner/wallet",
+    OWNER_SUBSCRIPTION: "/owner/subscription",
+    /** Server-to-server calls from the payment gateway. No session; every call is signature-checked. */
+    WEBHOOKS: "/webhooks",
   },
   USER: {
     PROFILE: "/profile",
@@ -19,7 +22,30 @@ export const ROUTES = {
     NOTIFICATIONS_READ_ALL: "/notifications/read-all",
     NOTIFICATION_READ: "/notifications/:id/read",
   },
+  OWNER_SUBSCRIPTION: {
+    PLANS: "/plans",
+    CURRENT: "/current",
+    HISTORY: "/history",
+    COMMISSIONS: "/commissions",
+    SELECT: "/select",
+    COMMISSION_ACCEPT: "/commission/accept",
+    FIXED_PAY: "/fixed/pay",
+    RENEW: "/fixed/renew",
+    PAYMENT_VERIFY: "/payments/:id/verify",
+    PAYMENT_TEST: "/payments/:id/test",
+  },
+  WEBHOOKS: {
+    PAYMENTS: "/payments",
+  },
   ADMIN: {
+    /** Subscription plans, owners' subscriptions and the money they bring in. */
+    SUBSCRIPTION_PLANS: "/subscriptions/plans",
+    SUBSCRIPTION_PLAN: "/subscriptions/plans/:model",
+    SUBSCRIPTION_PLAN_ENABLED: "/subscriptions/plans/:model/enabled",
+    SUBSCRIPTION_OWNERS: "/subscriptions/owners",
+    SUBSCRIPTION_SUMMARY: "/subscriptions/summary",
+    SUBSCRIPTION_PAYMENTS: "/subscriptions/payments",
+    SUBSCRIPTION_COMMISSIONS: "/subscriptions/commissions",
     OWNERS: "/owners",
     /** Every account (drivers, station owners, admins), newest first. */
     USERS: "/users",

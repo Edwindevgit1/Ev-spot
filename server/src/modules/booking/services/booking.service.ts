@@ -7,6 +7,7 @@ import type { ICar } from "../../car/models/car.model.js";
 import type { CarRepository } from "../../car/repositories/car.repository.js";
 import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type IStationConnector } from "../../station/models/station.model.js";
 import type { StationRepository } from "../../station/repositories/station.repository.js";
+import type { CommissionService } from "../../subscription/services/commission.service.js";
 import type { WalletService } from "../../wallet/services/wallet.service.js";
 import {
   BOOKING_FEE_PAISE,
@@ -106,6 +107,8 @@ export class BookingService {
     private _cars: CarRepository,
     private _stations: StationRepository,
     private _notify: Notify,
+    /** Takes the platform's commission from a paid charging transaction when the owner is on the commission plan. */
+    private _commission?: CommissionService,
   ) {}
 
   /**
@@ -378,7 +381,20 @@ export class BookingService {
       await this._bookings.setRefundTransaction(booking._id, refundTransactionId);
       booking.refundTransactionId = refundTransactionId;
     }
-    if (earnPaise > 0 && booking.ownerId) await this._wallet.earn(booking.ownerId.toString(), earnPaise, booking._id);
+    if (earnPaise <= 0 || !booking.ownerId) return;
+    const ownerId = booking.ownerId.toString();
+    // Commission applies to a completed, paid charging session only. A kept fee on a cancellation pays out in full.
+    if (this._commission && booking.status === "completed") {
+      const split = await this._commission.split(booking, earnPaise);
+      if (split.alreadyProcessed) return;
+      if (split.record) {
+        const note = `${WALLET_MESSAGES.EARNING_NOTE} (after ${split.record.commissionPercent}% platform commission)`;
+        const txId = split.netPaise > 0 ? await this._wallet.earn(ownerId, split.netPaise, booking._id, note) : null;
+        await this._commission.markCredited(split.record._id, txId);
+        return;
+      }
+    }
+    await this._wallet.earn(ownerId, earnPaise, booking._id);
   }
 
   /**

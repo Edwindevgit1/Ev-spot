@@ -20,6 +20,8 @@ export const APP_ROUTES = {
     OWNER_BOOKING_DETAIL: "/owner/bookings/:id",
     /** A station owner's wallet. */
     OWNER_WALLET: "/owner/wallet",
+    /** A station owner's subscription plans, current plan, payments and commission deductions. */
+    OWNER_SUBSCRIPTION: "/owner/subscription",
   },
   /** Admin area. Same app, its own sign-in page and layout. */
   ADMIN: {
@@ -31,6 +33,7 @@ export const APP_ROUTES = {
     STATIONS: "/admin/stations",
     /** One station's review details. Replace :id with the station id. */
     STATION_DETAIL: "/admin/stations/:id",
+    SUBSCRIPTIONS: "/admin/subscriptions",
     USERS: "/admin/users",
     /** One account. Replace :id with the user id. */
     USER_DETAIL: "/admin/users/:id",

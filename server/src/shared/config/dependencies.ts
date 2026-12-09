@@ -44,6 +44,11 @@ import { BookingRepository } from "../../modules/booking/repositories/booking.re
 import { BookingService } from "../../modules/booking/services/booking.service.js";
 import { OwnerBookingController } from "../../modules/booking/controllers/ownerBooking.controller.js";
 import { OwnerBookingService } from "../../modules/booking/services/ownerBooking.service.js";
+import { SubscriptionController } from "../../modules/subscription/controllers/subscription.controller.js";
+import { SubscriptionRepository } from "../../modules/subscription/repositories/subscription.repository.js";
+import { CommissionService } from "../../modules/subscription/services/commission.service.js";
+import { SignedPaymentGateway } from "../../modules/subscription/services/paymentGateway.js";
+import { SubscriptionService } from "../../modules/subscription/services/subscription.service.js";
 import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
 
 /** Tests read codes from this mailer. Production sends through SMTP. Development prints codes to the terminal (and sends if SMTP is set). */
@@ -91,7 +96,12 @@ export const adminActivityController = new AdminActivityController(
   new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()),
 );
 const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
-const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify);
+const subscriptionRepository = new SubscriptionRepository();
+// Outside production a fixed development secret lets payments be completed in test mode. Production must set its own.
+const paymentGateway = new SignedPaymentGateway(env.PAYMENT_GATEWAY_SECRET ?? (env.isProd ? undefined : "evspot-development-payment-secret"));
+const commissionService = new CommissionService(subscriptionRepository);
+export const subscriptionController = new SubscriptionController(new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd));
+const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify, commissionService);
 export const bookingController = new BookingController(bookingService);
 export const ownerBookingController = new OwnerBookingController(
   new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify),

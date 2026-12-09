@@ -18,6 +18,8 @@ import carRoutes from "./modules/car/routes/car.route.js";
 import walletRoutes from "./modules/wallet/routes/wallet.route.js";
 import ownerWalletRoutes from "./modules/wallet/routes/ownerWallet.route.js";
 import bookingRoutes from "./modules/booking/routes/booking.route.js";
+import ownerSubscriptionRoutes from "./modules/subscription/routes/ownerSubscription.route.js";
+import webhookRoutes from "./modules/subscription/routes/webhook.route.js";
 import ownerBookingRoutes from "./modules/booking/routes/ownerBooking.route.js";
 
 export default class App {
@@ -38,7 +40,8 @@ export default class App {
     this.app.use(helmet());
     // Only the configured web origins may call with cookies. Everything else is refused.
     this.app.use(cors({ origin: env.clientOrigins, credentials: true }));
-    this.app.use(express.json({ limit: "10kb" }));
+    // The raw bytes are kept for webhooks: a signature is computed over exactly what the gateway sent.
+    this.app.use(express.json({ limit: "10kb", verify: (req, _res, buf) => { (req as { rawBody?: Buffer }).rawBody = buf; } }));
     this.app.use(cookieParser());
   }
 
@@ -53,6 +56,8 @@ export default class App {
     this.app.use(ROUTES.BASE.OWNER_WALLET, ownerWalletRoutes);
     this.app.use(ROUTES.BASE.BOOKINGS, bookingRoutes);
     this.app.use(ROUTES.BASE.OWNER_BOOKINGS, ownerBookingRoutes);
+    this.app.use(ROUTES.BASE.OWNER_SUBSCRIPTION, ownerSubscriptionRoutes);
+    this.app.use(ROUTES.BASE.WEBHOOKS, webhookRoutes);
     this.app.get(ROUTES.BASE.HEALTH, (_req, res) => {
       res.status(StatusCode.OK).json({ success: true, message: "EV Spot server is live", data: { service: "ev-spot-server", status: "ok" } });
     });

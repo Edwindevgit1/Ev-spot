@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform, type MotionValue } from "framer-motion";
-import { Bell, CalendarDays, Map, Menu, Wallet, Monitor, Moon, Sun, UserRound, X, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, Receipt, Map, Menu, Wallet, Monitor, Moon, Sun, UserRound, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
@@ -24,6 +24,7 @@ const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = 
 const OWNER_ITEMS: (typeof ITEMS)[number][] = [
   { to: APP_ROUTES.USER.OWNER_BOOKINGS, label: "Bookings", Icon: CalendarDays },
   { to: APP_ROUTES.USER.OWNER_WALLET, label: "Wallet", Icon: Wallet },
+  { to: APP_ROUTES.USER.OWNER_SUBSCRIPTION, label: "Subscription", Icon: Receipt },
 ];
 
 /**

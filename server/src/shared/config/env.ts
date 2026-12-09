@@ -24,6 +24,8 @@ const schema = z.object({
   OSRM_URL: z.string().url().default("https://router.project-osrm.org"),
   /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
   GOOGLE_CLIENT_ID: z.string().optional(),
+  /** Signs and verifies subscription payments and gateway webhooks. At least 16 characters. Without it, fixed-plan payments are refused in production. */
+  PAYMENT_GATEWAY_SECRET: z.string().min(16, "PAYMENT_GATEWAY_SECRET must be at least 16 characters").optional(),
 }).refine((e) => e.NODE_ENV !== "production" || !!e.SMTP_HOST, {
   message: "SMTP_HOST is required in production",
   path: ["SMTP_HOST"],
