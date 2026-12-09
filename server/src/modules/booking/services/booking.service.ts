@@ -96,7 +96,11 @@ const isValidSlotStart = (start: Date): boolean => {
   return ist.getUTCMinutes() === 0 && ist.getUTCSeconds() === 0 && ist.getUTCMilliseconds() === 0 && ist.getUTCHours() >= FIRST_SLOT_HOUR && ist.getUTCHours() <= LAST_SLOT_HOUR;
 };
 
-const isDuplicateKey = (e: unknown): boolean => (e as { code?: number }).code === 11000;
+/** True when MongoDB refused a write because a unique index was hit. `field` narrows it to one index. */
+const isDuplicateKey = (e: unknown, field?: string): boolean => {
+  const err = e as { code?: number; keyPattern?: Record<string, unknown> };
+  return err.code === 11000 && (field === undefined || err.keyPattern?.[field] !== undefined);
+};
 
 const istText = (d: Date): string => d.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
@@ -202,6 +206,8 @@ export class BookingService {
       return booking;
     } catch (e) {
       await this._wallet.refund(userId, amountPaise, bookingId);
+      // The driver's own index (userId + hour) refused: they already hold this hour somewhere.
+      if (isDuplicateKey(e, "userId")) throw new AppError(BOOKING_MESSAGES.DRIVER_ALREADY_BOOKED, StatusCode.CONFLICT, ERROR_CODES.DRIVER_ALREADY_BOOKED);
       if (isDuplicateKey(e)) throw new AppError(BOOKING_MESSAGES.SLOT_TAKEN, StatusCode.CONFLICT, ERROR_CODES.SLOT_TAKEN);
       throw e;
     }

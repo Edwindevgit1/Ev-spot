@@ -191,7 +191,10 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     // The driver sees why, and the slot is free again.
     const mine = (await callA()("/bookings")).json.data.bookings[0];
     assert.deepEqual([mine.status, mine.statusNote], ["rejected", "Charger is down for maintenance."]);
-    assert.equal((await callB()("/bookings", "POST", { ...SOC, stationId, carId: carB, startsAt: slot(1, 10), chargerIndex: 0 })).status, 201);
+    // Driver B still holds the other charger at this hour (booked above), and a driver can hold only one hour.
+    // The point of this check is that the freed slot can be booked by someone, so driver C books it.
+    await as(c.id, "user")("/wallet/topup", "POST", { amountRupees: 100 });
+    assert.equal((await as(c.id, "user")("/bookings", "POST", { ...SOC, stationId, carId: carC, startsAt: slot(1, 10), chargerIndex: 0 })).status, 201);
   });
 
   it("asks the driver to pay for the energy the owner records, at the tariff booked, and completes the session only once they have paid", async () => {

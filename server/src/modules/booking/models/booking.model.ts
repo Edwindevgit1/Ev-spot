@@ -182,6 +182,8 @@ const bookingSchema = new Schema<IBooking>(
 );
 // One booking per charger slot. Cancelled and rejected bookings give their slot back (holdsSlot is cleared), so they are left out.
 bookingSchema.index({ stationId: 1, chargerIndex: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
+// One driver, one car: a driver holds at most one active booking per start time, on any charger or station.
+bookingSchema.index({ userId: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
 bookingSchema.index({ userId: 1, startsAt: -1 });
 bookingSchema.index({ stationId: 1, createdAt: -1 });
 // Finds pending bookings whose slot has begun (they are rejected and refunded).
