@@ -159,7 +159,7 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
         <Card className="grid gap-3">
           <p className="font-semibold">Refund history</p>
           {wallet && wallet.refunds.length === 0 && <p className="text-sm text-ink-secondary">No refunds yet. A cancelled or rejected booking, and any energy you do not use, is refunded here.</p>}
-          {wallet && wallet.refunds.length > 0 && <TransactionList items={wallet.refunds} />}
+          {wallet && wallet.refunds.length > 0 && <TransactionList items={wallet.refunds} label="Refund history" />}
         </Card>
       )}
 
@@ -167,37 +167,42 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
         <p className="font-semibold">{isOwner ? "Earnings history" : "Transaction history"}</p>
         <p className="text-xs text-ink-muted">Your latest 50 transactions.</p>
         {wallet && wallet.transactions.length === 0 && <p className="text-sm text-ink-secondary">{isOwner ? "No earnings yet." : "No money in or out yet."}</p>}
-        {wallet && wallet.transactions.length > 0 && <TransactionList items={wallet.transactions} />}
+        {wallet && wallet.transactions.length > 0 && <TransactionList items={wallet.transactions} label={isOwner ? "Earnings history" : "Transaction history"} />}
       </Card>
     </div>
   );
 }
 
-/** One row per transaction: what it was, when, the booking it belongs to, the balance after it, and the amount in or out. */
-function TransactionList({ items }: { items: WalletTransaction[] }) {
+/**
+ * One row per transaction: what it was, when, the booking it belongs to, the balance after it, and the amount in or out.
+ * Exactly ten rows show; the rest scroll inside the list.
+ */
+function TransactionList({ items, label }: { items: WalletTransaction[]; label: string }) {
   return (
-    <ul className="divide-y divide-line">
-      {items.map((t) => (
-        <li key={t.id} className="flex items-center justify-between gap-3 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint">
-              {t.direction === "credit" ? <ArrowDownLeft className="size-4" aria-hidden /> : <ArrowUpRight className="size-4" aria-hidden />}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{t.note}</p>
-              <p className="text-xs text-ink-muted">
-                {new Date(t.createdAt).toLocaleString("en-IN", DATE_TIME)}
-                {t.bookingId && ` · ${bookingRef(t.bookingId)}`}
-                {` · balance ${formatRupees(t.balanceAfterPaise)}`}
-              </p>
+    <div className="max-h-[37.5rem] overflow-y-auto pr-1" role="region" aria-label={label} tabIndex={0}>
+      <ul className="divide-y divide-line">
+        {items.map((t) => (
+          <li key={t.id} className="flex min-h-[3.75rem] items-center justify-between gap-3 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint">
+                {t.direction === "credit" ? <ArrowDownLeft className="size-4" aria-hidden /> : <ArrowUpRight className="size-4" aria-hidden />}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{t.note}</p>
+                <p className="text-xs text-ink-muted">
+                  {new Date(t.createdAt).toLocaleString("en-IN", DATE_TIME)}
+                  {t.bookingId && ` · ${bookingRef(t.bookingId)}`}
+                  {` · balance ${formatRupees(t.balanceAfterPaise)}`}
+                </p>
+              </div>
             </div>
-          </div>
-          <p className={t.direction === "credit" ? "shrink-0 font-semibold text-[var(--status-available)]" : "shrink-0 font-semibold"}>
-            {t.direction === "credit" ? "+" : "−"}
-            {formatRupees(t.amountPaise)}
-          </p>
-        </li>
-      ))}
-    </ul>
+            <p className={t.direction === "credit" ? "shrink-0 font-semibold text-[var(--status-available)]" : "shrink-0 font-semibold"}>
+              {t.direction === "credit" ? "+" : "−"}
+              {formatRupees(t.amountPaise)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
