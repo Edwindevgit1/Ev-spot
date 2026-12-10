@@ -1,6 +1,8 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { LoaderCircle, ZapOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { notify } from "../../../lib/notify";
+import { parseApiError } from "../../../utils/apiError";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { listCars, type Car } from "../../car/services/car.service";
 import { UserSidebar } from "../../user";
@@ -11,13 +13,21 @@ import { MapControls, MapModeToggle } from "../components/MapControls";
 import { MapPanel } from "../components/MapPanel";
 import { MapSearch } from "../components/MapSearch";
 import { StationCard } from "../components/StationCard";
-import { useDrivingRoute } from "../hooks/useDrivingRoute";
+import { WalkInCard } from "../../walkin/components/WalkInCard";
+import { WalkInRequestDialog } from "../../walkin/components/WalkInRequestDialog";
+import { cancelWalkIn, listWalkIns, payWalkIn } from "../../walkin/services/walkIn.service";
+import { BookingMapCard } from "../../booking/components/BookingMapCard";
+import { activeBookingOf, getBookings, payBooking, type Booking } from "../../booking/services/booking.service";
+import { getWallet } from "../../wallet/services/wallet.service";
+import type { WalkIn } from "../../walkin/constants/walkIn.types";
+import { useRoute } from "../hooks/useRoute";
+import { useFavorites } from "../hooks/useFavorites";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { useGoogleTiles } from "../hooks/useGoogleTiles";
 import { useResolvedTheme } from "../hooks/useResolvedTheme";
 import { useStations } from "../hooks/useStations";
 import { googleMapsDirectionsToUrl } from "../services/googleTiles.service";
-import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, Viewport } from "../types/map.types";
+import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, TravelMode, Viewport } from "../types/map.types";
 
 /** Below this zoom an empty result is expected (the whole world is on screen), so no "none here" message. */
 const EMPTY_NOTE_MIN_ZOOM = 6;
@@ -38,12 +48,90 @@ export default function MapHome() {
   const [selected, setSelected] = useState<Station | null>(null);
   /** The station whose booking dialog is open. */
   const [bookingStation, setBookingStation] = useState<Station | null>(null);
+  /** The station the driver is asking for a charger without a booking. */
+  const [walkInStation, setWalkInStation] = useState<Station | null>(null);
+  /** The driver's walk-in: in progress, or over until the driver closes its card. */
+  const [walkIn, setWalkIn] = useState<WalkIn | null>(null);
 
   const google = useGoogleTiles(basemap === "google");
-  const { route, loading, error } = useDrivingRoute(current?.position ?? null, destination);
+  const [travelMode, setTravelMode] = useState<TravelMode>("driving");
+  const { route, loading, error } = useRoute(current?.position ?? null, destination, travelMode);
   const { stations, status: stationsStatus } = useStations(viewport);
 
+  const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
   const [cars, setCars] = useState<Car[] | null>(null);
+
+  /**
+   * The driver's walk-in, read when the map opens and when they press Refresh. Nothing is re-read on a timer: a change
+   * the station made shows once the driver refreshes or reopens the map.
+   */
+  const refreshWalkIn = useCallback(() => {
+    listWalkIns()
+      .then((list) => setWalkIn((prev) => (prev ? (list.find((w) => w.id === prev.id) ?? prev) : (list.find((w) => w.active) ?? null))))
+      .catch(() => {
+        // Without it the card simply does not show; the driver can still ask for a charger.
+      });
+  }, []);
+  useEffect(() => {
+    if (isDriver) refreshWalkIn();
+  }, [isDriver, refreshWalkIn]);
+
+  /** The driver's booking that needs them most, read the same way: on open and on Refresh. */
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [bookingBalance, setBookingBalance] = useState<number | null>(null);
+  const refreshBooking = useCallback(() => {
+    getBookings()
+      .then((list) => setBooking((prev) => (prev ? (list.find((b) => b.id === prev.id) ?? prev) : activeBookingOf(list))))
+      .catch(() => {
+        // Without it the card simply does not show.
+      });
+  }, []);
+  useEffect(() => {
+    if (isDriver) refreshBooking();
+  }, [isDriver, refreshBooking]);
+  const bookingAwaitingPayment = booking?.status === "awaiting_payment";
+  useEffect(() => {
+    if (!bookingAwaitingPayment) return;
+    getWallet()
+      .then((w) => setBookingBalance(w.balancePaise))
+      .catch(() => undefined);
+  }, [bookingAwaitingPayment]);
+
+  const payBookingNow = useCallback(async () => {
+    if (!booking) return;
+    try {
+      await payBooking(booking.id);
+      setBooking(null);
+      setBookingBalance((cur) => (cur === null ? cur : cur - (booking.energyDuePaise ?? 0)));
+      notify.success("Payment received. Your charging session is complete.");
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+      getWallet()
+        .then((w) => setBookingBalance(w.balancePaise))
+        .catch(() => undefined);
+    }
+  }, [booking]);
+
+  const payNow = useCallback(async () => {
+    if (!walkIn) return;
+    try {
+      await payWalkIn(walkIn.id);
+      setWalkIn(null);
+      notify.success("Paid. Charging session complete.");
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+    }
+  }, [walkIn]);
+
+  const cancelNow = useCallback(async () => {
+    if (!walkIn) return;
+    try {
+      setWalkIn(await cancelWalkIn(walkIn.id));
+      notify.info("Walk-in cancelled. Nothing was charged.");
+    } catch (e) {
+      notify.error(parseApiError(e).message);
+    }
+  }, [walkIn]);
   const [selectedCarId, setSelectedCarId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(SELECTED_CAR_KEY);
@@ -54,7 +142,7 @@ export default function MapHome() {
   const [onlyMatching, setOnlyMatching] = useState(false);
 
   // Cars belong to drivers only. Station owners and admins get the plain map.
-  const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
+  const favorites = useFavorites(isDriver);
 
   useEffect(() => {
     if (!isDriver) return;
@@ -155,6 +243,21 @@ export default function MapHome() {
         </p>
       )}
 
+      {walkInStation && (
+        <WalkInRequestDialog
+          station={walkInStation}
+          cars={cars ?? []}
+          initialCarId={activeCar?.id ?? null}
+          onClose={() => setWalkInStation(null)}
+          onRequested={(w) => {
+            setWalkIn(w);
+            setWalkInStation(null);
+            // Show the walk to the station on the map as well.
+            setDestination(walkInStation.position);
+            setTravelMode("walking");
+          }}
+        />
+      )}
       {bookingStation && <BookingDialog station={bookingStation} onClose={() => setBookingStation(null)} onBooked={() => setBookingStation(null)} />}
 
       <MapPanel
@@ -166,18 +269,28 @@ export default function MapHome() {
         routeError={error}
         basemap={basemap}
         googleReady={!!google.url}
+        travelMode={travelMode}
+        onTravelMode={setTravelMode}
         onBasemap={setBasemap}
         onLocate={locate}
         onClear={() => setDestination(null)}
         above={
-          selected && (
-            <StationCard
-              station={selected}
-              directionsUrl={googleMapsDirectionsToUrl(selected.position, current?.position)}
-              onClose={() => setSelected(null)}
-              onBook={isDriver ? () => setBookingStation(selected) : undefined}
-            />
-          )
+          <>
+            {selected && (
+              <StationCard
+                station={selected}
+                directionsUrl={googleMapsDirectionsToUrl(selected.position, current?.position)}
+                onClose={() => setSelected(null)}
+                onBook={isDriver ? () => setBookingStation(selected) : undefined}
+                onWalk={isDriver ? () => setWalkInStation(selected) : undefined}
+                isFavorite={favorites.isFavorite(selected.id)}
+                onToggleFavorite={isDriver ? () => favorites.toggleFavorite(selected.id) : undefined}
+                favoriteSaving={favorites.saving}
+              />
+            )}
+            {booking && <BookingMapCard booking={booking} onPay={payBookingNow} onRefresh={refreshBooking} onDismiss={() => setBooking(null)} balancePaise={bookingBalance} />}
+            {walkIn && <WalkInCard walkIn={walkIn} onPay={payNow} onCancel={cancelNow} onRefresh={refreshWalkIn} onDismiss={() => setWalkIn(null)} />}
+          </>
         }
       />
     </div>

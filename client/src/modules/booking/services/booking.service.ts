@@ -139,3 +139,13 @@ export const payBooking = async (id: string): Promise<Booking> => {
   const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingPay(id));
   return res.data.data!.booking;
 };
+
+/** Statuses where the driver still has something to do with a booking. */
+const LIVE_BOOKING: BookingStatus[] = ["pending", "confirmed", "ongoing", "awaiting_payment"];
+/** The booking the map card shows: one waiting for payment first, then one charging, then the next confirmed or pending slot. */
+export const activeBookingOf = (list: Booking[]): Booking | null => {
+  const rank: Partial<Record<BookingStatus, number>> = { awaiting_payment: 0, ongoing: 1, confirmed: 2, pending: 3 };
+  return (
+    list.filter((b) => LIVE_BOOKING.includes(b.status)).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0] ?? null
+  );
+};

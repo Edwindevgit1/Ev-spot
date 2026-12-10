@@ -22,6 +22,8 @@ export interface DrivingRoute {
 export type Basemap = "default" | "google";
 
 export type MapMode = "2d" | "3d";
+/** How the trip is made. Walking uses the server's foot routing. */
+export type TravelMode = "driving" | "walking";
 export type ResolvedTheme = "light" | "dark";
 
 /** Geographic box in degrees. Longitudes are always within [-180, 180]; a box crossing the antimeridian is not split. */

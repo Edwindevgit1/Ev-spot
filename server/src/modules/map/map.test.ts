@@ -11,6 +11,31 @@ const osrm = createServer((req, res) => {
     res.statusCode = 400;
     return void res.end(JSON.stringify({ code: "NoRoute" }));
   }
+  // A server that does not serve the walking profile refuses the request outright, as the public OSRM demo does.
+  if (req.url!.includes("2,2;3,3") && req.url!.includes("/route/v1/foot/")) {
+    res.statusCode = 400;
+    return void res.end(JSON.stringify({ code: "InvalidService", message: "Service not found" }));
+  }
+  // Walking is slower and shorter than the car on the same road.
+  if (req.url!.includes("/route/v1/foot/")) {
+    return void res.end(
+      JSON.stringify({
+        code: "Ok",
+        routes: [
+          {
+            distance: 800,
+            duration: 600,
+            geometry: {
+              coordinates: [
+                [76.2, 9.9],
+                [76.3, 10.0],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+  }
   res.end(
     JSON.stringify({
       code: "Ok",
@@ -91,5 +116,24 @@ describe("map route", () => {
     const r = await get("/map/route?from=0,0&to=1,1");
     assert.equal(r.status, 404);
     assert.equal(r.json.code, "NO_ROUTE");
+  });
+
+  it("plans a walk on the foot profile when asked for walking", async () => {
+    const r = await get("/map/route?from=9.9,76.2&to=10,76.3&mode=walking");
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.distanceMeters, 800);
+    assert.equal(r.json.data.durationSeconds, 600);
+  });
+
+  it("drives unless walking is asked for, and refuses any other mode", async () => {
+    const driving = await get("/map/route?from=9.9,76.2&to=10,76.3");
+    assert.equal(driving.json.data.durationSeconds, 321);
+    assert.equal((await get("/map/route?from=9.9,76.2&to=10,76.3&mode=cycling")).status, 400);
+  });
+
+  it("answers 502 ROUTING_UNAVAILABLE when the routing server does not serve the mode", async () => {
+    const r = await get("/map/route?from=2,2&to=3,3&mode=walking");
+    assert.equal(r.status, 502);
+    assert.equal(r.json.code, "ROUTING_UNAVAILABLE");
   });
 });

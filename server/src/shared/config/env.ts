@@ -23,6 +23,8 @@ const schema = z
     SMTP_FROM: z.string().default("EV Spot <no-reply@evspot.local>"),
     /** OSRM routing server used by the map module. The public demo is for light use only; host your own in production. */
     OSRM_URL: z.string().url().default("https://router.project-osrm.org"),
+    /** OSRM server with the foot (walking) profile. Leave unset to use OSRM_URL, which must then serve foot too. The public demo serves driving only. */
+    OSRM_WALKING_URL: z.string().url().optional(),
     /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
     GOOGLE_CLIENT_ID: z.string().optional(),
     /** Signs and verifies subscription payments and gateway webhooks. At least 16 characters. Without it, fixed-plan payments are refused in production. */

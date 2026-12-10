@@ -1,7 +1,8 @@
-import { MapPin, Navigation, X, Zap } from "lucide-react";
+import { Footprints, MapPin, Navigation, Star, X, Zap } from "lucide-react";
 import { buttonVariants } from "../../../components/ui/button-variants";
 import { Card } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
+import { cn } from "../../../lib/utils";
 import type { Station } from "../types/map.types";
 
 interface Props {
@@ -11,10 +12,18 @@ interface Props {
   onClose: () => void;
   /** Drivers only: opens the booking dialog for this station. */
   onBook?: () => void;
+  /** Drivers only: whether this station is saved. Shown on the favorite button. */
+  isFavorite?: boolean;
+  /** Drivers only: saves or removes the station from favorites. Leaves out the button when absent. */
+  onToggleFavorite?: () => void;
+  /** Drivers only: true while a favorite change is being saved. Disables the button. */
+  favoriteSaving?: boolean;
+  /** Plans a walk from the driver to this station. Leaves out the button when absent. */
+  onWalk?: () => void;
 }
 
 /** What a driver needs from a tapped pin: name, status, where it is and how to get there. */
-export function StationCard({ station, directionsUrl, onClose, onBook }: Props) {
+export function StationCard({ station, directionsUrl, onClose, onBook, isFavorite = false, onToggleFavorite, favoriteSaving = false, onWalk }: Props) {
   return (
     <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-label={`Charging station ${station.name}`}>
       <div className="flex items-start justify-between gap-3">
@@ -50,6 +59,17 @@ export function StationCard({ station, directionsUrl, onClose, onBook }: Props) 
       {onBook && (
         <button type="button" onClick={onBook} className={buttonVariants({ variant: "primary", size: "sm" }) + " justify-self-start"}>
           Book a slot
+        </button>
+      )}
+      {onWalk && (
+        <button type="button" onClick={onWalk} className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>
+          <Footprints className="size-3.5" aria-hidden /> Walk here
+        </button>
+      )}
+      {onToggleFavorite && (
+        <button type="button" onClick={onToggleFavorite} disabled={favoriteSaving} className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>
+          <Star className={cn("size-3.5", isFavorite && "fill-current")} aria-hidden />
+          {isFavorite ? "Remove from favorites" : "Add to favorites"}
         </button>
       )}
       <a href={directionsUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>

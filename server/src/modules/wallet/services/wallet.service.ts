@@ -50,7 +50,7 @@ export class WalletService {
   }
 
   /** Takes money for a booking. Refuses, and takes nothing, when the balance is short. */
-  async pay(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId, note: string = WALLET_MESSAGES.BOOKING_PAID_NOTE): Promise<string> {
+  async pay(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId | undefined, note: string = WALLET_MESSAGES.BOOKING_PAID_NOTE): Promise<string> {
     const wallet = await this._wallet.debit(userId, amountPaise);
     if (!wallet) throw new AppError(WALLET_MESSAGES.INSUFFICIENT, StatusCode.BAD_REQUEST, ERROR_CODES.INSUFFICIENT_BALANCE);
     return await this._wallet.record({ userId, type: "booking", direction: "debit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
@@ -70,7 +70,7 @@ export class WalletService {
   }
 
   /** Pays a station owner for a booking: the booking fee, and the energy that was used. */
-  async earn(ownerId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId, note: string = WALLET_MESSAGES.EARNING_NOTE): Promise<string> {
+  async earn(ownerId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId | undefined, note: string = WALLET_MESSAGES.EARNING_NOTE): Promise<string> {
     const wallet = await this._wallet.credit(ownerId, amountPaise);
     return await this._wallet.record({ userId: ownerId, type: "earning", direction: "credit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
   }

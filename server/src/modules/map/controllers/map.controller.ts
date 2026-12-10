@@ -11,8 +11,8 @@ export class MapController {
   constructor(private _routing: IRoutingService) {}
 
   getRoute = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const { from, to } = parseRouteQuery(req.query);
-    const route = await this._routing.getDrivingRoute(from, to);
+    const { from, to, mode } = parseRouteQuery(req.query);
+    const route = await this._routing.getRoute(from, to, mode);
     ResponseHelper.success<IRouteResponseDTO>(res, StatusCode.OK, MAP_MESSAGES.ROUTE_FOUND, route);
   });
 }

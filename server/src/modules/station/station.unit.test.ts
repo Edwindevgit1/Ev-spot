@@ -42,7 +42,12 @@ describe("parseBbox: the map's visible area (west,south,east,north)", () => {
 
 describe("parseRouteQuery: driving directions between two points", () => {
   it("reads lat,lng pairs", () => {
-    expect(parseRouteQuery({ from: "9.93,76.26", to: "10.1,76.35" })).toEqual({ from: [9.93, 76.26], to: [10.1, 76.35] });
+    expect(parseRouteQuery({ from: "9.93,76.26", to: "10.1,76.35" })).toEqual({ from: [9.93, 76.26], to: [10.1, 76.35], mode: "driving" });
+  });
+
+  it("reads walking when asked, and refuses an unknown mode", () => {
+    expect(parseRouteQuery({ from: "9.93,76.26", to: "10.1,76.35", mode: "walking" })).toMatchObject({ mode: "walking" });
+    expect(() => parseRouteQuery({ from: "9.93,76.26", to: "10.1,76.35", mode: "cycling" })).toThrow();
   });
 
   it.each([["91,76"], ["9.93,181"], ["9.93"], ["north,east"]])("rejects %j", (bad) => {

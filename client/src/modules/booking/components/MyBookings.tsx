@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { Link } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
@@ -24,16 +25,21 @@ export function MyBookings() {
   const [balancePaise, setBalancePaise] = useState<number | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  /** Loads the bookings when the tab opens. The Refresh button picks up a change the station made since then. */
+  const refresh = useCallback(() => {
     getBookings()
-      .then((list) => !cancelled && setBookings(list))
-      .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
-    return () => {
-      cancelled = true;
-    };
+      .then((list) => {
+        setBookings(list);
+        setLoadError(null);
+      })
+      .catch((e) => setLoadError(parseApiError(e).message));
   }, []);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
+  /** Bookings waiting for the driver to pay come first, so a payment is never buried under later slots. The rest keep their order. */
+  const orderedBookings = bookings ? [...bookings.filter((b) => b.status === "awaiting_payment"), ...bookings.filter((b) => b.status !== "awaiting_payment")] : null;
   const awaitingPayment = bookings?.some((b) => b.status === "awaiting_payment") ?? false;
   useEffect(() => {
     if (!awaitingPayment) return;
@@ -89,6 +95,11 @@ export function MyBookings() {
 
   return (
     <div className="grid gap-4">
+      <div className="flex justify-end">
+        <Button variant="ghost" size="sm" onClick={refresh} leftIcon={<RefreshCw className="size-4" />}>
+          Refresh
+        </Button>
+      </div>
       {loadError && (
         <p role="alert" className="text-sm text-ink-secondary">
           {loadError}
@@ -101,7 +112,7 @@ export function MyBookings() {
       )}
 
       <ul className="grid gap-3">
-        {bookings?.map((b) => {
+        {orderedBookings?.map((b) => {
           const upcoming = new Date(b.startsAt).getTime() > Date.now();
           const open = isCancellationOpen(b);
           const canCancel = upcoming && !b.cancellation && (b.status === "pending" || b.status === "confirmed");

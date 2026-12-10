@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { ExternalLink, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X } from "lucide-react";
+import { ExternalLink, Footprints, Car, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X } from "lucide-react";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
 import { GOOGLE_MAPS_API_KEY } from "../config/map.config";
 import { googleMapsDirectionsUrl } from "../services/googleTiles.service";
-import type { Basemap, DrivingRoute, GeoStatus, LatLng } from "../types/map.types";
+import type { Basemap, DrivingRoute, GeoStatus, LatLng, TravelMode } from "../types/map.types";
 
 const GEO_NOTE: Partial<Record<GeoStatus, string>> = {
   locating: "Finding your location…",
@@ -12,6 +12,11 @@ const GEO_NOTE: Partial<Record<GeoStatus, string>> = {
   unavailable: "Could not get your location. You can still pick a spot on the map.",
   unsupported: "This browser cannot share your location.",
 };
+
+const TRAVEL_MODES: { mode: TravelMode; label: string; Icon: typeof Car }[] = [
+  { mode: "driving", label: "Drive", Icon: Car },
+  { mode: "walking", label: "Walk", Icon: Footprints },
+];
 
 const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
 const mins = (s: number) => {
@@ -28,6 +33,8 @@ interface Props {
   routeError: string | null;
   basemap: Basemap;
   googleReady: boolean;
+  travelMode: TravelMode;
+  onTravelMode: (m: TravelMode) => void;
   onBasemap: (b: Basemap) => void;
   onLocate: () => void;
   onClear: () => void;
@@ -36,7 +43,7 @@ interface Props {
 }
 
 /** Floating controls over the map: trip summary at the bottom, locate and basemap buttons beside it. */
-export function MapPanel({ geoStatus, origin, destination, route, routeLoading, routeError, basemap, googleReady, onBasemap, onLocate, onClear, above }: Props) {
+export function MapPanel({ geoStatus, origin, destination, route, routeLoading, routeError, basemap, googleReady, travelMode, onTravelMode, onBasemap, onLocate, onClear, above }: Props) {
   const note = GEO_NOTE[geoStatus];
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-4 pb-6 sm:p-6 md:pl-24">
@@ -51,7 +58,23 @@ export function MapPanel({ geoStatus, origin, destination, route, routeLoading, 
             <>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="eyebrow">Drive</p>
+                  <div role="group" aria-label="How to travel" className="mb-1 inline-flex gap-1 rounded-full border border-line p-0.5">
+                    {TRAVEL_MODES.map(({ mode, label, Icon }) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={travelMode === mode}
+                        onClick={() => onTravelMode(mode)}
+                        className={cn(
+                          "focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                          travelMode === mode ? "bg-primary text-on-primary" : "text-ink-secondary hover:bg-surface-hover",
+                        )}
+                      >
+                        <Icon className="size-3.5" aria-hidden />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   {routeLoading && (
                     <p className="flex items-center gap-2 text-sm">
                       <LoaderCircle className="size-4 animate-spin" /> Finding route…
@@ -71,7 +94,7 @@ export function MapPanel({ geoStatus, origin, destination, route, routeLoading, 
               </div>
               {origin && (
                 <a
-                  href={googleMapsDirectionsUrl(origin, destination)}
+                  href={googleMapsDirectionsUrl(origin, destination, travelMode)}
                   target="_blank"
                   rel="noreferrer"
                   className="focus-ring inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"

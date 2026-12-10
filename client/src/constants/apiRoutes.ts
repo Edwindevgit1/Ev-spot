@@ -42,6 +42,16 @@ export const API_ROUTES = {
   carById: (id: string) => `/cars/${id}`,
   /** Nearest approved stations with the car's connector. Needs ?lat=&lng= */
   carNearby: (id: string) => `/cars/${id}/nearby-stations`,
+  /** Drivers: the ids of the stations they saved. */
+  FAVORITES: "/favorites",
+  /** Drivers: charging at a station without a booking. */
+  WALK_INS: "/walk-ins",
+  walkInAction: (id: string, action: "cancel" | "pay") => `/walk-ins/${id}/${action}`,
+  /** Station owners: walk-ins at their stations. */
+  OWNER_WALK_INS: "/owner/walk-ins",
+  ownerWalkIn: (id: string) => `/owner/walk-ins/${id}`,
+  ownerWalkInAction: (id: string, action: "accept" | "reject" | "cancel" | "start" | "finish") => `/owner/walk-ins/${id}/${action}`,
+  favoriteStation: (id: string) => `/favorites/${id}`,
   ADMIN: {
     SUBSCRIPTION_PLANS: "/admin/subscriptions/plans",
     subscriptionPlan: (model: string) => `/admin/subscriptions/plans/${model}`,

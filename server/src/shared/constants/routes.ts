@@ -8,9 +8,14 @@ export const ROUTES = {
     STATIONS: "/stations",
     HEALTH: "/health",
     CARS: "/cars",
+    FAVORITES: "/favorites",
+    /** Drivers: charging at a station without a booking. */
+    WALK_INS: "/walk-ins",
     WALLET: "/wallet",
     BOOKINGS: "/bookings",
     OWNER_BOOKINGS: "/owner/bookings",
+    /** Station owners: walk-ins at their stations. */
+    OWNER_WALK_INS: "/owner/walk-ins",
     OWNER_WALLET: "/owner/wallet",
     OWNER_SUBSCRIPTION: "/owner/subscription",
     /** Server-to-server calls from the payment gateway. No session; every call is signature-checked. */

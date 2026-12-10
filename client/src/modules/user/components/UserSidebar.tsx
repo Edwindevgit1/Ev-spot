@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform, type MotionValue } from "framer-motion";
-import { Bell, CalendarDays, Receipt, Map, Menu, Wallet, Monitor, Moon, Sun, UserRound, X, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, Receipt, Map, Menu, Star, Wallet, Monitor, Moon, Sun, UserRound, X, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
@@ -20,9 +20,14 @@ const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = 
   { to: APP_ROUTES.USER.NOTIFICATIONS, label: "Notifications", Icon: Bell },
   { to: APP_ROUTES.USER.PROFILE, label: "Profile", Icon: UserRound },
 ];
+/** Drivers keep a list of the stations they saved. Shown right after the map. */
+const FAVORITES_ITEM: (typeof ITEMS)[number] = { to: APP_ROUTES.USER.FAVORITES, label: "Favorites", Icon: Star };
+/** Drivers add money to their wallet and see their payments here. */
+const WALLET_ITEM: (typeof ITEMS)[number] = { to: APP_ROUTES.USER.WALLET, label: "Wallet", Icon: Wallet };
 /** Station owners also manage the bookings at their stations. */
 const OWNER_ITEMS: (typeof ITEMS)[number][] = [
   { to: APP_ROUTES.USER.OWNER_BOOKINGS, label: "Bookings", Icon: CalendarDays },
+  { to: APP_ROUTES.USER.OWNER_WALK_INS, label: "Walk-ins", Icon: Zap },
   { to: APP_ROUTES.USER.OWNER_WALLET, label: "Wallet", Icon: Wallet },
   { to: APP_ROUTES.USER.OWNER_SUBSCRIPTION, label: "Subscription", Icon: Receipt },
 ];
@@ -34,7 +39,8 @@ const OWNER_ITEMS: (typeof ITEMS)[number][] = [
  */
 export function UserSidebar() {
   const isOwner = useAppSelector((s) => s.auth.user?.role === "owner");
-  const items = isOwner ? [...ITEMS.slice(0, 2), ...OWNER_ITEMS, ...ITEMS.slice(2)] : ITEMS;
+  const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
+  const items = isOwner ? [...ITEMS.slice(0, 2), ...OWNER_ITEMS, ...ITEMS.slice(2)] : isDriver ? [ITEMS[0]!, FAVORITES_ITEM, WALLET_ITEM, ...ITEMS.slice(1)] : ITEMS;
   const [drawer, setDrawer] = useState(false);
   const mouseY = useMotionValue(Infinity);
   const { pathname } = useLocation();

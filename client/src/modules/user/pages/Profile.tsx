@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
-import { ArrowLeft, Car, CalendarDays, ChevronRight, KeyRound, LogOut, UserRound, Wallet, Zap } from "lucide-react";
+import { ArrowLeft, Car, CalendarDays, ChevronRight, KeyRound, LogOut, UserRound, Wallet, Zap, Footprints } from "lucide-react";
 import { PageHeading } from "../../../components/ui/page-heading";
 import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
@@ -16,15 +16,17 @@ import { MyStations } from "../../station/components/MyStations";
 import { MyCars } from "../../car/components/MyCars";
 import { WalletCard } from "../../wallet/components/WalletCard";
 import { MyBookings } from "../../booking/components/MyBookings";
+import { MyWalkIns } from "../../walkin/components/MyWalkIns";
 
 /** The profile opens on a short menu. Each entry opens its own view; the back link returns to the menu. */
-export type Section = "personal" | "cars" | "wallet" | "bookings" | "stations" | "security";
+export type Section = "personal" | "cars" | "wallet" | "bookings" | "walkins" | "stations" | "security";
 
 const SECTION_TITLE: Record<Section, string> = {
   personal: "Personal information",
   cars: "My cars",
   wallet: "Wallet",
   bookings: "My bookings",
+  walkins: "Walk-ins",
   stations: "My stations",
   security: "Password and security",
 };
@@ -54,6 +56,9 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
             <MenuRow icon={<UserRound className="size-4" />} title="Personal information" detail="Name, email and account type" onClick={() => setSection("personal")} />
             {user.role === "user" && <MenuRow icon={<Wallet className="size-4" />} title="Wallet" detail="Add money and see your payments" onClick={() => setSection("wallet")} />}
             {user.role === "user" && <MenuRow icon={<CalendarDays className="size-4" />} title="My bookings" detail="Your charging slots and their status" onClick={() => setSection("bookings")} />}
+            {user.role === "user" && (
+              <MenuRow icon={<Footprints className="size-4" />} title="Walk-ins" detail="Charging you asked for without a booking, and payments" onClick={() => setSection("walkins")} />
+            )}
             {user.role === "user" && <MenuRow icon={<Car className="size-4" />} title="My cars" detail="Your cars and the chargers that suit them" onClick={() => setSection("cars")} />}
             {user.role === "owner" && <MenuRow icon={<Wallet className="size-4" />} title="Wallet" detail="Your earnings from bookings" onClick={() => navigate(APP_ROUTES.USER.OWNER_WALLET)} />}
             {user.role === "owner" && (
@@ -63,6 +68,9 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
                 detail="Confirm, start and complete bookings at your stations"
                 onClick={() => navigate(APP_ROUTES.USER.OWNER_BOOKINGS)}
               />
+            )}
+            {user.role === "owner" && (
+              <MenuRow icon={<Footprints className="size-4" />} title="Walk-ins" detail="Drivers who came to charge without a booking" onClick={() => navigate(APP_ROUTES.USER.OWNER_WALK_INS)} />
             )}
             {user.role === "owner" && <MenuRow icon={<Zap className="size-4" />} title="My stations" detail="Your charging stations and adding new ones" onClick={() => setSection("stations")} />}
             <MenuRow
@@ -138,6 +146,7 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
       {section === "cars" && user.role === "user" && <MyCars />}
       {section === "wallet" && user.role === "user" && <WalletCard />}
       {section === "bookings" && user.role === "user" && <MyBookings />}
+      {section === "walkins" && user.role === "user" && <MyWalkIns />}
       {section === "stations" && <MyStations />}
       {section === "security" && (user.hasPassword ? <ChangePasswordCard /> : <SetPasswordCard />)}
     </div>

@@ -29,6 +29,20 @@ export class StationRepository implements IStationRepository {
     return ownerBlocked || !(await ownerHasLiveSubscription(station.ownerId)) ? null : station;
   }
 
+  /** The stations among these ids that a driver can see on the map right now. Ids that are missing or not bookable are left out. */
+  async findApprovedByIds(stationIds: string[]): Promise<IStation[]> {
+    const ids = stationIds.filter((id) => mongoose.isValidObjectId(id));
+    if (ids.length === 0) return [];
+    const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });
+    return await Station.find({
+      _id: { $in: ids },
+      reviewStatus: "approved",
+      blocked: { $ne: true },
+      status: { $ne: "suspended" },
+      ownerId: { $in: await liveSubscriptionOwnerIds(), $nin: blockedOwners },
+    });
+  }
+
   /** Approved, unblocked stations (owner not blocked, owner subscribed) that have a connector of this type. Used for a driver's car. */
   async findApprovedWithConnector(type: ConnectorType): Promise<IStation[]> {
     const blockedOwners = await User.distinct("_id", { role: "owner", blocked: true });

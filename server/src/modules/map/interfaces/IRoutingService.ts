@@ -1,6 +1,6 @@
-import type { IRouteResponseDTO, LatLng } from "../dtos/map.dto.js";
+import type { IRouteResponseDTO, LatLng, TravelMode } from "../dtos/map.dto.js";
 
-/** Anything that can plan a drive. OSRM today; swappable without touching the controller. */
+/** Anything that can plan a drive or a walk. OSRM today; swappable without touching the controller. */
 export interface IRoutingService {
-  getDrivingRoute(from: LatLng, to: LatLng): Promise<IRouteResponseDTO>;
+  getRoute(from: LatLng, to: LatLng, mode: TravelMode): Promise<IRouteResponseDTO>;
 }

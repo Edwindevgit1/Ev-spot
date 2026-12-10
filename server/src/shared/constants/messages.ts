@@ -156,6 +156,13 @@ export const CAR_MESSAGES = {
   NEARBY_FETCHED: "Chargers found.",
 } as const;
 
+export const FAVORITE_MESSAGES = {
+  FETCHED: "Favorites fetched.",
+  ADDED: "Added to favorites.",
+  REMOVED: "Removed from favorites.",
+  STATION_NOT_FOUND: "Charging station not found.",
+} as const;
+
 export const WALLET_MESSAGES = {
   FETCHED: "Wallet fetched.",
   TOPPED_UP: "Money added to your wallet.",
@@ -240,7 +247,7 @@ export const BOOKING_MESSAGES = {
 
 export const MAP_MESSAGES = {
   ROUTE_FOUND: "Route found.",
-  NO_ROUTE: "No driving route found between those points.",
+  NO_ROUTE: "No route found between those points.",
   ROUTING_UNAVAILABLE: "Routing is unavailable right now. Try again shortly.",
   COORDS_INVALID: "Use latitude,longitude, for example 9.93,76.26.",
   BBOX_INVALID: "Use west,south,east,north as four coordinates inside the map.",
@@ -264,6 +271,32 @@ export const FIELD_MESSAGES = {
   PHONE_REQUIRED: "Enter your mobile number.",
   PHONE_INVALID: "Enter a valid mobile number (10 to 15 digits).",
   CODE_INVALID: "Enter the 6-digit code from your email.",
+} as const;
+
+export const WALKIN_MESSAGES = {
+  FETCHED: "Walk-in sessions fetched.",
+  REQUESTED: "Request sent. The station will check a charger for you.",
+  CANCELLED: "Walk-in cancelled.",
+  ACCEPTED: "Charger reserved.",
+  REJECTED: "Walk-in declined.",
+  STARTED: "Charging started.",
+  FINISHED: "Charging finished. The driver can pay now.",
+  PAID: "Paid. Charging session complete.",
+  NOT_FOUND: "Walk-in session not found.",
+  STATION_NOT_FOUND: "Charging station not found.",
+  ALREADY_ACTIVE: "You already have a walk-in in progress. Finish or cancel it first.",
+  CANNOT_CANCEL: "This walk-in can no longer be cancelled.",
+  OWNER_CANCELLED: "Reservation cancelled. The driver has been told.",
+  NOT_REQUESTED: "This request is no longer waiting for a charger.",
+  NOT_ACCEPTED: "Start charging from an accepted walk-in.",
+  NOT_CHARGING: "Finish a session that is charging.",
+  NOT_AWAITING_PAYMENT: "There is nothing to pay for this session.",
+  CHARGER_INVALID: "Choose a charger of this station.",
+  CHARGER_IN_USE: "That charger is already in use.",
+  CHARGER_BUSY: "That charger is busy with a booking right now.",
+  CONSUMED_INVALID: "Enter the energy delivered in kWh (more than 0, up to 1000).",
+  REASON_REQUIRED: "Give a short reason.",
+  SOC_INVALID: "Enter the battery levels: current from 0 to 99 and target above it, up to 100.",
 } as const;
 
 export const SUBSCRIPTION_MESSAGES = {

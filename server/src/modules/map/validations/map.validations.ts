@@ -9,7 +9,12 @@ const latLng = z
   .transform((s) => s.split(",").map(Number) as LatLng)
   .refine(([lat, lng]) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180, MAP_MESSAGES.COORDS_INVALID);
 
-const routeQuery = z.object({ from: latLng, to: latLng });
+const routeQuery = z.object({
+  from: latLng,
+  to: latLng,
+  /** Driving unless the driver asks for a walk. */
+  mode: z.enum(["driving", "walking"]).default("driving"),
+});
 
 export const routeSchema = z.object({ query: routeQuery });
 

@@ -12,7 +12,10 @@ import AdminSubscriptions from "../pages/admin/AdminSubscriptions";
 import OwnerSubscription from "../modules/subscription/pages/OwnerSubscription";
 import AdminUserDetail from "../pages/admin/AdminUserDetail";
 import OwnerRoute from "./OwnerRoute";
+import FavoriteStations from "../modules/map/pages/FavoriteStations";
 import OwnerBookings from "../modules/booking/pages/OwnerBookings";
+import OwnerWalkIns from "../modules/walkin/pages/OwnerWalkIns";
+import OwnerWalkInDetail from "../modules/walkin/pages/OwnerWalkInDetail";
 import OwnerBookingDetail from "../modules/booking/pages/OwnerBookingDetail";
 import OwnerWallet from "../modules/wallet/pages/OwnerWallet";
 import HomeRoute from "./HomeRoute";
@@ -53,9 +56,12 @@ export default function AppRoutes() {
             <Route path={APP_ROUTES.USER.CARS} element={<Profile initialSection="cars" />} />
             <Route path={APP_ROUTES.USER.WALLET} element={<Profile initialSection="wallet" />} />
             <Route path={APP_ROUTES.USER.BOOKINGS} element={<Profile initialSection="bookings" />} />
+            <Route path={APP_ROUTES.USER.FAVORITES} element={<FavoriteStations />} />
             {/* Station owners manage the bookings at their stations. */}
             <Route element={<OwnerRoute />}>
               <Route path={APP_ROUTES.USER.OWNER_BOOKINGS} element={<OwnerBookings />} />
+              <Route path={APP_ROUTES.USER.OWNER_WALK_INS} element={<OwnerWalkIns />} />
+              <Route path={APP_ROUTES.USER.OWNER_WALK_IN_DETAIL} element={<OwnerWalkInDetail />} />
               <Route path={APP_ROUTES.USER.OWNER_BOOKING_DETAIL} element={<OwnerBookingDetail />} />
               <Route path={APP_ROUTES.USER.OWNER_WALLET} element={<OwnerWallet />} />
               <Route path={APP_ROUTES.USER.OWNER_SUBSCRIPTION} element={<OwnerSubscription />} />

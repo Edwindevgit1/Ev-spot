@@ -36,6 +36,14 @@ import { OsrmRoutingService } from "../../modules/map/services/osrm.routing.serv
 import { CarController } from "../../modules/car/controllers/car.controller.js";
 import { CarRepository } from "../../modules/car/repositories/car.repository.js";
 import { CarService } from "../../modules/car/services/car.service.js";
+import { WalkInController } from "../../modules/walkin/controllers/walkIn.controller.js";
+import { OwnerWalkInController } from "../../modules/walkin/controllers/ownerWalkIn.controller.js";
+import { WalkInRepository } from "../../modules/walkin/repositories/walkIn.repository.js";
+import { WalkInService } from "../../modules/walkin/services/walkIn.service.js";
+import { OwnerWalkInService } from "../../modules/walkin/services/ownerWalkIn.service.js";
+import { FavoriteController } from "../../modules/favorite/controllers/favorite.controller.js";
+import { FavoriteRepository } from "../../modules/favorite/repositories/favorite.repository.js";
+import { FavoriteService } from "../../modules/favorite/services/favorite.service.js";
 import { WalletController } from "../../modules/wallet/controllers/wallet.controller.js";
 import { WalletRepository } from "../../modules/wallet/repositories/wallet.repository.js";
 import { WalletService } from "../../modules/wallet/services/wallet.service.js";
@@ -92,7 +100,7 @@ const adminService = new AdminService(
   (id, title, body) => notificationService.notify(id, title, body),
   (userId) => sessionRepository.revokeAllForUser(userId),
 );
-const routingService = new OsrmRoutingService(env.OSRM_URL);
+const routingService = new OsrmRoutingService(env.OSRM_URL, env.OSRM_WALKING_URL ?? env.OSRM_URL);
 
 export const authController = new AuthController(authService);
 export const authMiddleware = new AuthMiddleware(tokenService, (userId) => userRepository.findById(userId));
@@ -117,5 +125,11 @@ export const ownerBookingController = new OwnerBookingController(
   new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify, (id) => ownerHasLiveSubscription(id)),
 );
 export const carController = new CarController(new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)));
+const walkInRepository = new WalkInRepository();
+export const walkInController = new WalkInController(new WalkInService(walkInRepository, walletService, new CarRepository(), new StationRepository(), notify, commissionService));
+export const ownerWalkInController = new OwnerWalkInController(
+  new OwnerWalkInService(walkInRepository, new StationRepository(), new BookingRepository(), notify, (id) => ownerHasLiveSubscription(id)),
+);
+export const favoriteController = new FavoriteController(new FavoriteService(new FavoriteRepository(), (stationIds) => new StationRepository().findApprovedByIds(stationIds)));
 
 export const stationController = new StationController(new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)));

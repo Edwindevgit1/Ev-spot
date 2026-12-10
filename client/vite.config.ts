@@ -25,6 +25,10 @@ export default defineConfig({
       "/api/stations": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/stations/, "/stations") },
       // A driver's cars: list, add, edit, remove and find nearby chargers.
       "/api/cars": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, "/cars") },
+      // Walk-ins: a driver asks for a charger at a station, then pays for the session.
+      "/api/walk-ins": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/walk-ins/, "/walk-ins") },
+      // A driver's favorite stations: list, save and remove.
+      "/api/favorites": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/favorites/, "/favorites") },
       // Driver wallet (balance, add money) and bookings (price, slots, booking, cancel).
       "/api/wallet": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/wallet/, "/wallet") },
       // Station owners: the bookings at their own stations, and their wallet (/api/owner/wallet).

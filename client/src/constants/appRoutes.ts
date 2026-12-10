@@ -13,9 +13,15 @@ export const APP_ROUTES = {
     NOTIFICATIONS: "/notifications",
     /** The profile opened on the My cars section. */
     CARS: "/profile/cars",
+    /** A driver's saved charging stations. */
+    FAVORITES: "/favorites",
     WALLET: "/profile/wallet",
     BOOKINGS: "/profile/bookings",
     /** Station owners: bookings at their stations, and one booking's details. Replace :id with the booking id. */
+    /** Station owners: walk-ins at their stations (charging without a booking). */
+    OWNER_WALK_INS: "/owner/walk-ins",
+    /** One walk-in at a station. Replace :id with the walk-in id. */
+    OWNER_WALK_IN_DETAIL: "/owner/walk-ins/:id",
     OWNER_BOOKINGS: "/owner/bookings",
     OWNER_BOOKING_DETAIL: "/owner/bookings/:id",
     /** A station owner's wallet. */
