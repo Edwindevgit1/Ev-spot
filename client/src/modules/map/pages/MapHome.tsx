@@ -34,6 +34,8 @@ const EMPTY_NOTE_MIN_ZOOM = 6;
 
 /** The car the driver last picked on the map. */
 const SELECTED_CAR_KEY = "ev_selected_car";
+/** Whether the map shows only chargers that fit the car in use. */
+const ONLY_MATCHING_KEY = "ev_only_matching";
 
 /** Signed-in home: the map fills the screen, with the dock, search, view switch and controls floating above it. */
 export default function MapHome() {
@@ -139,7 +141,22 @@ export default function MapHome() {
       return null;
     }
   });
-  const [onlyMatching, setOnlyMatching] = useState(false);
+  const [onlyMatching, setOnlyMatchingState] = useState(() => {
+    try {
+      return localStorage.getItem(ONLY_MATCHING_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  /** Remembers the choice, so it is still on after a refresh. */
+  const setOnlyMatching = useCallback((on: boolean) => {
+    setOnlyMatchingState(on);
+    try {
+      localStorage.setItem(ONLY_MATCHING_KEY, on ? "1" : "0");
+    } catch {
+      /* storage blocked: the choice lasts for this visit only */
+    }
+  }, []);
 
   // Cars belong to drivers only. Station owners and admins get the plain map.
   const favorites = useFavorites(isDriver);
