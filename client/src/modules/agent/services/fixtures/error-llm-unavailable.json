@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9ba67a9c7938ea813f/messages",
+    "body": {
+      "text": "Find the nearest charger for my car.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-down-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 503,
+  "body": {
+    "success": false,
+    "message": "The assistant is unavailable right now. You can still find stations on the map.",
+    "code": "LLM_UNAVAILABLE"
+  }
+}

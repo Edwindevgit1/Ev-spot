@@ -58,9 +58,18 @@ export class CarService implements ICarService {
   }
 
   async nearbyStations(userId: string, carId: string, lat: number, lng: number): Promise<INearbyStation[]> {
+    return (await this.nearbyStationsWithScope(userId, carId, lat, lng)).stations;
+  }
+
+  /**
+   * The nearest matching stations, and whether there were more than the limit. With `truncated`, only the NEARBY_LIMIT
+   * nearest were returned: a farther station could still be cheaper, faster or free, and callers must not present a
+   * ranking of these as covering the whole network.
+   */
+  async nearbyStationsWithScope(userId: string, carId: string, lat: number, lng: number): Promise<{ stations: INearbyStation[]; limit: number; truncated: boolean }> {
     const car = await this.getOwned(userId, carId);
     const stations = await this._stationsWithConnector(car.connectorType);
-    return stations
+    const sorted = stations
       .map((station) => {
         const powers = station.connectors
           .filter((c) => c.type === car.connectorType)
@@ -72,8 +81,8 @@ export class CarService implements ICarService {
           ...(powers.length ? { connectorPowerKw: Math.max(...powers) } : {}),
         };
       })
-      .sort((a, b) => a.distanceKm - b.distanceKm)
-      .slice(0, NEARBY_LIMIT);
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+    return { stations: sorted.slice(0, NEARBY_LIMIT), limit: NEARBY_LIMIT, truncated: sorted.length > NEARBY_LIMIT };
   }
 
   private async getOwned(userId: string, carId: string): Promise<ICar> {

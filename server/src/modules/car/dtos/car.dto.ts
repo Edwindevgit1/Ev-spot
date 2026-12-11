@@ -32,5 +32,9 @@ export interface INearbyStationDTO {
 }
 
 export interface INearbyStationsResponseDTO {
+  /** The most stations returned: the nearest ones. */
+  limit: number;
+  /** True when more stations fit the car than were returned. Then this is the nearest few, not the whole network. */
+  truncated: boolean;
   stations: INearbyStationDTO[];
 }

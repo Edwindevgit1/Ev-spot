@@ -1,10 +1,13 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { LoaderCircle, ZapOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { cn } from "../../../lib/utils";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { listCars, type Car } from "../../car/services/car.service";
+import { activeCarOf, readSelectedCarId, saveSelectedCarId } from "../../car/selectedCar";
+import { AgentLauncher, AgentPanel, boundsOfPositions, useActiveRecommendations, useAgent, withRecommendations, type AgentMapLink } from "../../agent";
 import { UserSidebar } from "../../user";
 import { CarChip } from "../components/CarChip";
 import { BookingDialog } from "../../booking/components/BookingDialog";
@@ -32,8 +35,6 @@ import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, TravelMode
 /** Below this zoom an empty result is expected (the whole world is on screen), so no "none here" message. */
 const EMPTY_NOTE_MIN_ZOOM = 6;
 
-/** The car the driver last picked on the map. */
-const SELECTED_CAR_KEY = "ev_selected_car";
 /** Whether the map shows only chargers that fit the car in use. */
 const ONLY_MATCHING_KEY = "ev_only_matching";
 
@@ -134,13 +135,7 @@ export default function MapHome() {
       notify.error(parseApiError(e).message);
     }
   }, [walkIn]);
-  const [selectedCarId, setSelectedCarId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(SELECTED_CAR_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [selectedCarId, setSelectedCarId] = useState<string | null>(readSelectedCarId);
   const [onlyMatching, setOnlyMatchingState] = useState(() => {
     try {
       return localStorage.getItem(ONLY_MATCHING_KEY) === "1";
@@ -174,23 +169,81 @@ export default function MapHome() {
 
   const pickCar = useCallback((id: string) => {
     setSelectedCarId(id);
-    try {
-      localStorage.setItem(SELECTED_CAR_KEY, id);
-    } catch {
-      /* storage blocked: the choice lasts for this visit only */
-    }
+    saveSelectedCarId(id);
   }, []);
 
   /** The car in use: the saved choice if it still exists, otherwise the first car. */
-  const activeCar = useMemo(() => cars?.find((c) => c.id === selectedCarId) ?? cars?.[0] ?? null, [cars, selectedCarId]);
+  const activeCar = useMemo(() => activeCarOf(cars, selectedCarId), [cars, selectedCarId]);
   /** With "only chargers that fit" on, the map shows stations that have the car's connector. */
   const shownStations = useMemo(
     () => (activeCar && onlyMatching ? stations.filter((s) => s.connectors?.some((c) => c.type === activeCar.connectorType)) : stations),
     [stations, activeCar, onlyMatching],
   );
 
+  /**
+   * What the charging assistant is told with each new message: the car in use, where the driver is, and the selected station
+   * (null when none: the assistant forgets an earlier one). It is read when a message is written and kept with that message.
+   */
+  const agentContext = useMemo(
+    () => ({
+      selectedCarId: activeCar?.id ?? null,
+      location: current ? { lat: current.position[0], lng: current.position[1], accuracyM: current.accuracy } : null,
+      selectedStationId: selected?.id ?? null,
+    }),
+    [activeCar?.id, current, selected?.id],
+  );
+  // A booking request the driver approved in the chat was made: show it on the map's booking card.
+  const agent = useAgent({ context: agentContext, onBookingCreated: refreshBooking });
+  /** The side panel is open on a large screen: the map's right-hand controls make room for it. */
+  const agentShift = isDriver && agent.isOpen;
+
+  /**
+   * The assistant's current suggestions, drawn on this same map. They come from the agent's latest unexpired station list and
+   * are merged into the station layer by id (one marker per station), so ordinary refreshes of the loaded stations never
+   * remove them and a newer list or an expiry removes them.
+   */
+  const recommendations = useActiveRecommendations(agent.currentResults);
+  const mapStations = useMemo(() => withRecommendations(shownStations, recommendations.items), [shownStations, recommendations.items]);
+
   const stationsById = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
-  const selectStation = useCallback((id: string) => setSelected((cur) => stationsById.get(id) ?? (cur?.id === id ? cur : null)), [stationsById]);
+  /** A tapped pin: the loaded station (full details) first, then a suggested one the map has not loaded. */
+  const selectStation = useCallback(
+    (id: string) => setSelected((cur) => stationsById.get(id) ?? recommendations.byId.get(id)?.station ?? (cur?.id === id ? cur : null)),
+    [stationsById, recommendations.byId],
+  );
+  /**
+   * The selected station with the most detail there is: once the map has loaded it, the loaded one replaces a suggestion's
+   * partial copy (which has no connector list, so booking and walk-in wait for it).
+   */
+  const activeStation = useMemo(() => (selected ? (stationsById.get(selected.id) ?? selected) : null), [selected, stationsById]);
+  const detailsPartial = !!activeStation && !stationsById.has(activeStation.id) && recommendations.byId.get(activeStation.id)?.station === activeStation;
+
+  /** On a phone the chat is a sheet over the map: pick something there and the sheet gets out of the way (it keeps its state). */
+  const closeAgent = agent.close;
+  const makeRoomForMap = useCallback(() => {
+    if (!window.matchMedia("(min-width: 1024px)").matches) closeAgent();
+  }, [closeAgent]);
+  const agentMapLink = useMemo<AgentMapLink>(
+    () => ({
+      selectedStationId: selected?.id ?? null,
+      onSelectStation: (id) => {
+        const rec = recommendations.byId.get(id);
+        const station = stationsById.get(id) ?? rec?.station;
+        if (!station) return;
+        setSelected(station);
+        setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: station.position, zoom: 15 }));
+        makeRoomForMap();
+      },
+      onShowAll: () => {
+        const positions = recommendations.items.map((r) => r.station.position);
+        if (positions.length === 0) return;
+        const bounds = boundsOfPositions(positions);
+        setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: positions[0]!, bounds: bounds ?? undefined, zoom: 15 }));
+        makeRoomForMap();
+      },
+    }),
+    [selected?.id, recommendations, stationsById, makeRoomForMap],
+  );
 
   /** A tap on empty map first dismisses an open station; only then does it pick a destination. */
   const onMapClick = useCallback((p: LatLng) => (selected ? setSelected(null) : setDestination(p)), [selected]);
@@ -209,7 +262,7 @@ export default function MapHome() {
             : null;
 
   return (
-    <div className="relative h-dvh overflow-hidden bg-bg text-ink">
+    <div className="relative h-dvh overflow-hidden bg-bg text-ink" data-agent-open={agentShift || undefined}>
       {/* isolate keeps the map's internal z-indexes below the dock and panels. */}
       <div className="absolute inset-0 isolate z-0">
         <MapCanvas
@@ -221,7 +274,8 @@ export default function MapHome() {
           locateTick={locateTick}
           destination={destination}
           route={route}
-          stations={shownStations}
+          stations={mapStations}
+          suggested={recommendations.positions}
           selectedStationId={selected?.id ?? null}
           focus={focus}
           onMapReady={setMap}
@@ -233,11 +287,11 @@ export default function MapHome() {
 
       <UserSidebar />
 
-      <MapSearch onSelect={goTo} className="absolute left-16 right-3 top-3 z-20 md:left-24 md:right-auto md:top-4 md:w-[26rem]" />
-      <div className="absolute right-3 top-[3.75rem] z-10 md:right-4 md:top-4">
+      <MapSearch onSelect={goTo} className={cn("absolute left-16 right-3 top-3 z-20 md:left-24 md:right-auto md:top-4 md:w-[26rem]", agentShift && "lg:w-[min(26rem,calc(100vw-40rem))]")} />
+      <div className={cn("absolute right-3 top-[3.75rem] z-10 transition-[right] motion-reduce:transition-none md:right-4 md:top-4", agentShift && "lg:right-[25.5rem]")}>
         <MapModeToggle mode={mode} onChange={setMode} />
       </div>
-      <div className="absolute right-3 top-[7rem] z-10 md:right-4 md:top-1/2 md:-translate-y-1/2">
+      <div className={cn("absolute right-3 top-[7rem] z-10 transition-[right] motion-reduce:transition-none md:right-4 md:top-1/2 md:-translate-y-1/2", agentShift && "lg:right-[25.5rem]")}>
         <MapControls map={map} mode={mode} />
       </div>
       {isDriver && (
@@ -277,6 +331,8 @@ export default function MapHome() {
       )}
       {bookingStation && <BookingDialog station={bookingStation} onClose={() => setBookingStation(null)} onBooked={() => setBookingStation(null)} />}
 
+      {isDriver && <AgentPanel agent={agent} mapLink={agentMapLink} />}
+
       <MapPanel
         geoStatus={status}
         origin={current?.position ?? null}
@@ -291,17 +347,19 @@ export default function MapHome() {
         onBasemap={setBasemap}
         onLocate={locate}
         onClear={() => setDestination(null)}
+        agentOpen={agentShift}
+        trailing={isDriver ? <AgentLauncher open={agent.isOpen} onToggle={agent.toggle} /> : undefined}
         above={
           <>
-            {selected && (
+            {activeStation && (
               <StationCard
-                station={selected}
-                directionsUrl={googleMapsDirectionsToUrl(selected.position, current?.position)}
+                station={activeStation}
+                directionsUrl={googleMapsDirectionsToUrl(activeStation.position, current?.position)}
                 onClose={() => setSelected(null)}
-                onBook={isDriver ? () => setBookingStation(selected) : undefined}
-                onWalk={isDriver ? () => setWalkInStation(selected) : undefined}
-                isFavorite={favorites.isFavorite(selected.id)}
-                onToggleFavorite={isDriver ? () => favorites.toggleFavorite(selected.id) : undefined}
+                onBook={isDriver && !detailsPartial ? () => setBookingStation(activeStation) : undefined}
+                onWalk={isDriver && !detailsPartial ? () => setWalkInStation(activeStation) : undefined}
+                isFavorite={favorites.isFavorite(activeStation.id)}
+                onToggleFavorite={isDriver ? () => favorites.toggleFavorite(activeStation.id) : undefined}
                 favoriteSaving={favorites.saving}
               />
             )}

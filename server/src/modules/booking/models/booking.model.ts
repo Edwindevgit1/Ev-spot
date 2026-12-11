@@ -89,6 +89,26 @@ export interface IBooking extends Document {
   paymentTransactionId?: string;
   refundTransactionId?: string;
   status: BookingStatus;
+  /**
+   * The caller's idempotency key for this booking (optional; set by the agent service). Unique per driver. Sending the same
+   * key again with the same request returns this booking instead of making another and never takes the fee twice.
+   */
+  clientRequestId?: string;
+  /** Fingerprint of the request that created it, so the same key with different details is refused. */
+  requestHash?: string;
+  /**
+   * Which fee this booking is funded by: the cycle (how many times the fee for this key was given back and taken again) of
+   * the wallet entry when the fee was taken. With the key it names this booking's own hold, so a released hold from an
+   * earlier cycle of a reused key can never be mistaken for the current booking's, and the other way round.
+   */
+  holdCycle?: number;
+  /**
+   * A refund this booking's closure owes the driver, written in the same update as the closure itself, so a crash between the
+   * closure and the wallet credit cannot lose it. pending: still to be applied (the periodic sweep retries it). done: the
+   * fee is back. Absent: the closure owes nothing (not required), or the booking is not keyed. `nextAttemptAt` is when the
+   * sweep may try it next (a failed attempt pushes it out, with growing delay), so one stuck refund cannot hold up the others.
+   */
+  refundObligation?: { state: "pending" | "done"; amountPaise: number; note: string; attempts?: number; nextAttemptAt?: Date; claimToken?: string };
   /** True while the booking keeps its charger slot (pending, confirmed, ongoing, completed). */
   holdsSlot?: boolean;
   /** The rejection reason, or who cancelled. */
@@ -157,6 +177,23 @@ const bookingSchema = new Schema<IBooking>(
     paymentTransactionId: { type: String },
     refundTransactionId: { type: String },
     status: { type: String, enum: BOOKING_STATUSES, required: true },
+    clientRequestId: { type: String, maxlength: 64 },
+    requestHash: { type: String, maxlength: 64 },
+    holdCycle: { type: Number, min: 0 },
+    refundObligation: {
+      type: new Schema(
+        {
+          state: { type: String, enum: ["pending", "done"], required: true },
+          amountPaise: { type: Number, required: true, min: 1 },
+          note: { type: String, required: true },
+          attempts: { type: Number, default: 0, min: 0 },
+          nextAttemptAt: { type: Date },
+          claimToken: { type: String },
+        },
+        { _id: false },
+      ),
+      required: false,
+    },
     holdsSlot: { type: Boolean },
     statusNote: { type: String, maxlength: 500 },
     confirmedAt: { type: Date },
@@ -184,6 +221,10 @@ const bookingSchema = new Schema<IBooking>(
 bookingSchema.index({ stationId: 1, chargerIndex: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
 // One driver, one car: a driver holds at most one active booking per start time, on any charger or station.
 bookingSchema.index({ userId: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
+// One booking per driver and idempotency key. Bookings made without a key are left out, so they are unaffected.
+// The sweep finds refunds still owed. Only pending ones are indexed, so it stays tiny.
+bookingSchema.index({ "refundObligation.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "refundObligation.state": "pending" } });
+bookingSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
 bookingSchema.index({ userId: 1, startsAt: -1 });
 bookingSchema.index({ stationId: 1, createdAt: -1 });
 // Finds pending bookings whose slot has begun (they are rejected and refunded).

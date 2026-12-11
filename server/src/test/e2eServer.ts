@@ -41,6 +41,10 @@ export const E2E_SEED = {
   admin: { name: "E2E Admin", email: "admin@evspot-e2e.test", password: "e2e admin pass 1" },
   owner: { name: "E2E Owner", email: "owner@evspot-e2e.test", password: "e2e owner pass 1", phone: "9876500001" },
   driver: { name: "E2E Driver", email: "driver@evspot-e2e.test", password: "e2e driver pass 1", walletRupees: 1000 },
+  /** A second driver, who books through the existing booking dialog (the agent's slot-taken test). */
+  secondDriver: { name: "E2E Second Driver", email: "driver2@evspot-e2e.test", password: "e2e driver pass 2", walletRupees: 1000 },
+  /** A driver whose wallet is empty, so a booking fee can't be paid (the agent's insufficient-balance test). */
+  emptyWalletDriver: { name: "E2E Empty Wallet Driver", email: "driver3@evspot-e2e.test", password: "e2e driver pass 3", walletRupees: 0 },
   car: { nickname: "E2E Nexon", registrationNumber: "KL-07-EE-2026", batteryKwh: 40, connectorType: "CCS2" as const },
   approvedStation: { name: "E2E Marine Drive Hub", address: "Marine Drive, Kochi, Kerala", latitude: 9.9816, longitude: 76.2791, tariffPaisePerKwh: 1200 },
   pendingStation: { name: "E2E Fort Kochi Point", address: "Beach Road, Fort Kochi, Kerala", latitude: 9.9658, longitude: 76.2421 },
@@ -51,7 +55,7 @@ async function seed(): Promise<void> {
   await mongoose.connection.dropDatabase();
   await mongoose.syncIndexes();
   const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
-  const { admin, owner, driver, car, approvedStation, pendingStation, secondPendingStation } = E2E_SEED;
+  const { admin, owner, driver, secondDriver, emptyWalletDriver, car, approvedStation, pendingStation, secondPendingStation } = E2E_SEED;
 
   await User.create({ name: admin.name, email: admin.email, passwordHash: await hasher.hash(admin.password), role: "admin", emailVerified: true });
   const ownerDoc = await User.create({
@@ -82,6 +86,11 @@ async function seed(): Promise<void> {
   await Car.create({ userId: driverDoc._id, ...car });
   // Through the real wallet service, in its test top-up mode.
   await new WalletService(new WalletRepository(), true).topUp(driverDoc._id.toString(), driver.walletRupees);
+  for (const extra of [secondDriver, emptyWalletDriver]) {
+    const doc = await User.create({ name: extra.name, email: extra.email, passwordHash: await hasher.hash(extra.password), role: "user", emailVerified: true });
+    await Car.create({ userId: doc._id, ...car });
+    if (extra.walletRupees > 0) await new WalletService(new WalletRepository(), true).topUp(doc._id.toString(), extra.walletRupees);
+  }
 
   await Station.create({
     ...approvedStation,

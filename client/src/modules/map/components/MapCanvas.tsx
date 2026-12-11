@@ -24,6 +24,8 @@ interface Props {
   destination: LatLng | null;
   route: DrivingRoute | null;
   stations: Station[];
+  /** Station id -> its number in the assistant's current suggestions. Those stations are drawn with a numbered badge. */
+  suggested?: ReadonlyMap<string, number>;
   selectedStationId: string | null;
   focus: FocusRequest | null;
   onMapReady: (map: MapLibreMap | null) => void;
@@ -45,7 +47,7 @@ const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 
 /** Full-bleed MapLibre map. Sizing and stacking are the parent's job; this just fills it. */
 export function MapCanvas(props: Props) {
-  const { mode, theme, basemap, googleTileUrl, user, locateTick, destination, route, stations, selectedStationId, focus } = props;
+  const { mode, theme, basemap, googleTileUrl, user, locateTick, destination, route, stations, suggested, selectedStationId, focus } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -195,8 +197,8 @@ export function MapCanvas(props: Props) {
   // Data layers.
   useEffect(() => {
     const map = mapRef.current;
-    if (map && styleVersion) setStations(map, stations);
-  }, [stations, styleVersion]);
+    if (map && styleVersion) setStations(map, stations, suggested);
+  }, [stations, suggested, styleVersion]);
 
   useEffect(() => {
     const map = mapRef.current;

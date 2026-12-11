@@ -51,6 +51,8 @@ export class OwnerBookingService {
     await this.assertLiveSubscription(ownerId);
     const booking = await this.get(ownerId, bookingId);
     if (booking.status !== "pending") throw conflict(BOOKING_MESSAGES.NOT_PENDING);
+    // A booking whose fee was already given back must not be accepted: it is voided instead.
+    if (await this._bookingService.voidIfUnfunded(booking)) throw conflict(BOOKING_MESSAGES.NOT_PENDING);
     if (booking.startsAt.getTime() <= Date.now()) throw conflict(BOOKING_MESSAGES.SLOT_ENDED);
     const updated = await this._bookings.transition(booking._id, ["pending"], { status: "confirmed", confirmedAt: new Date() });
     if (!updated) throw conflict(BOOKING_MESSAGES.NOT_PENDING);

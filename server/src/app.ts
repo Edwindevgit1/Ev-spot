@@ -8,6 +8,7 @@ import { ERROR_CODES } from "./shared/constants/errorCodes.js";
 import { ROUTES } from "./shared/constants/routes.js";
 import { StatusCode } from "./shared/constants/statusCode.js";
 import { AppError } from "./shared/errors/AppError.js";
+import { agentServiceIdentity } from "./shared/middlewares/agentService.middleware.js";
 import { errorMiddleware } from "./shared/middlewares/error.middleware.js";
 import authRoutes from "./modules/auth/routes/auth.route.js";
 import adminRoutes from "./modules/admin/routes/admin.route.js";
@@ -37,8 +38,9 @@ export default class App {
 
   private middleware(): void {
     this.app.disable("x-powered-by");
-    // Behind a reverse proxy / load balancer in production, so req.ip is the real client.
-    if (env.isProd) this.app.set("trust proxy", 1);
+    // req.ip is the client address a trusted proxy reported (TRUST_PROXY: 1 hop in production by default, none in
+    // development), never one the client wrote into X-Forwarded-For itself.
+    this.app.set("trust proxy", env.trustProxy);
 
     this.app.use(helmet());
     // Only the configured web origins may call with cookies. Everything else is refused.
@@ -53,6 +55,8 @@ export default class App {
       }),
     );
     this.app.use(cookieParser());
+    // Marks calls from the agent service (shared key), so they are rate-limited per driver. Grants nothing else.
+    this.app.use(agentServiceIdentity(env.agentServiceKey));
   }
 
   private routes(): void {

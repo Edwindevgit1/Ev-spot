@@ -1,0 +1,215 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/agent/conversations/6b1b760c3ddc21046a64c65c"
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Conversation fetched",
+    "data": {
+      "conversation": {
+        "id": "6b1b760c3ddc21046a64c65c",
+        "title": "New conversation",
+        "status": "active",
+        "messageCount": 0,
+        "createdAt": "2026-12-11T04:03:24.444Z",
+        "lastMessageAt": "2026-12-11T04:03:24.441Z",
+        "state": {
+          "resultsCount": 0,
+          "resultsExpiresAt": null
+        }
+      },
+      "messages": [],
+      "actions": [
+        {
+          "id": "6b1b760c3ddc21046a64c663",
+          "kind": "booking",
+          "status": "succeeded",
+          "createdAt": "2026-12-11T04:03:24.539Z",
+          "expiresAt": "2026-12-11T04:08:24.535Z",
+          "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5",
+          "booking": {
+            "stationId": "64b0000000000000000000d1",
+            "stationName": "Marine Drive Hub",
+            "carId": "64b0000000000000000000c1",
+            "chargerIndex": 0,
+            "chargerId": "EVS-d1-C1",
+            "connectorType": "CCS2",
+            "powerKw": 50,
+            "startsAt": "2026-12-11T09:30:00.000Z",
+            "endsAt": "2026-12-11T10:30:00.000Z",
+            "slotDate": "2026-12-11",
+            "socCurrent": 20,
+            "socTarget": 80,
+            "energyKwh": 24,
+            "tariffPaisePerKwh": 1800,
+            "estimatedCostPaise": 43200,
+            "bookingFeePaise": 3000
+          },
+          "wallet": {
+            "balancePaise": 12000,
+            "sufficient": true,
+            "checkedAt": "2026-12-11T04:03:24.535Z"
+          },
+          "notice": "Pay now: ₹30 booking fee. Charging cost is paid after charging. The station must confirm.",
+          "result": {
+            "bookingId": "64b00000000000000000b002",
+            "reference": "BKG-00000002",
+            "bookingStatus": "pending",
+            "bookingFeePaise": 3000,
+            "message": "Request sent (BKG-00000002). The station has not confirmed yet. ₹30 was taken from your wallet."
+          },
+          "failure": {
+            "stage": "after_unknown",
+            "code": "TIMEOUT",
+            "message": "The request did not go through."
+          }
+        },
+        {
+          "id": "6b1b760c3ddc21046a64c662",
+          "kind": "booking",
+          "status": "stale",
+          "createdAt": "2026-12-11T04:03:24.528Z",
+          "expiresAt": "2026-12-11T04:08:24.525Z",
+          "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5",
+          "booking": {
+            "stationId": "64b0000000000000000000d1",
+            "stationName": "Marine Drive Hub",
+            "carId": "64b0000000000000000000c1",
+            "chargerIndex": 0,
+            "chargerId": "EVS-d1-C1",
+            "connectorType": "CCS2",
+            "powerKw": 50,
+            "startsAt": "2026-12-11T09:30:00.000Z",
+            "endsAt": "2026-12-11T10:30:00.000Z",
+            "slotDate": "2026-12-11",
+            "socCurrent": 20,
+            "socTarget": 80,
+            "energyKwh": 24,
+            "tariffPaisePerKwh": 1800,
+            "estimatedCostPaise": 43200,
+            "bookingFeePaise": 3000
+          },
+          "wallet": {
+            "balancePaise": 12000,
+            "sufficient": true,
+            "checkedAt": "2026-12-11T04:03:24.525Z"
+          },
+          "notice": "Pay now: ₹30 booking fee. Charging cost is paid after charging. The station must confirm.",
+          "failure": {
+            "stage": "before_create",
+            "code": "DETAILS_CHANGED",
+            "message": "The booking details changed since you reviewed them. Please review the new request. Nothing was booked."
+          }
+        },
+        {
+          "id": "6b1b760c3ddc21046a64c661",
+          "kind": "booking",
+          "status": "stale",
+          "createdAt": "2026-12-11T04:03:24.514Z",
+          "expiresAt": "2026-12-11T04:08:24.510Z",
+          "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5",
+          "booking": {
+            "stationId": "64b0000000000000000000d1",
+            "stationName": "Marine Drive Hub",
+            "carId": "64b0000000000000000000c1",
+            "chargerIndex": 0,
+            "chargerId": "EVS-d1-C1",
+            "connectorType": "CCS2",
+            "powerKw": 50,
+            "startsAt": "2026-12-11T09:30:00.000Z",
+            "endsAt": "2026-12-11T10:30:00.000Z",
+            "slotDate": "2026-12-11",
+            "socCurrent": 20,
+            "socTarget": 80,
+            "energyKwh": 24,
+            "tariffPaisePerKwh": 1800,
+            "estimatedCostPaise": 43200,
+            "bookingFeePaise": 3000
+          },
+          "wallet": {
+            "balancePaise": 12000,
+            "sufficient": true,
+            "checkedAt": "2026-12-11T04:03:24.510Z"
+          },
+          "notice": "Pay now: ₹30 booking fee. Charging cost is paid after charging. The station must confirm.",
+          "failure": {
+            "stage": "before_create",
+            "code": "SLOT_UNAVAILABLE",
+            "message": "That slot is no longer available. Nothing was booked."
+          }
+        },
+        {
+          "id": "6b1b760c3ddc21046a64c660",
+          "kind": "booking",
+          "status": "failed_before_create",
+          "createdAt": "2026-12-11T04:03:24.503Z",
+          "expiresAt": "2026-12-11T04:08:24.499Z",
+          "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5",
+          "booking": {
+            "stationId": "64b0000000000000000000d1",
+            "stationName": "Marine Drive Hub",
+            "carId": "64b0000000000000000000c1",
+            "chargerIndex": 0,
+            "chargerId": "EVS-d1-C1",
+            "connectorType": "CCS2",
+            "powerKw": 50,
+            "startsAt": "2026-12-11T09:30:00.000Z",
+            "endsAt": "2026-12-11T10:30:00.000Z",
+            "slotDate": "2026-12-11",
+            "socCurrent": 20,
+            "socTarget": 80,
+            "energyKwh": 24,
+            "tariffPaisePerKwh": 1800,
+            "estimatedCostPaise": 43200,
+            "bookingFeePaise": 3000
+          },
+          "wallet": {
+            "balancePaise": 1000,
+            "sufficient": false,
+            "checkedAt": "2026-12-11T04:03:24.499Z"
+          },
+          "notice": "Pay now: ₹30 booking fee. Charging cost is paid after charging. The station must confirm.",
+          "failure": {
+            "stage": "before_create",
+            "code": "INSUFFICIENT_BALANCE",
+            "message": "Your wallet balance is too low for the booking fee. Add money to your wallet and try again. Nothing was booked."
+          }
+        },
+        {
+          "id": "6b1b760c3ddc21046a64c65f",
+          "kind": "booking",
+          "status": "superseded",
+          "createdAt": "2026-12-11T04:03:24.492Z",
+          "expiresAt": "2026-12-11T04:08:24.488Z",
+          "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5",
+          "booking": {
+            "stationId": "64b0000000000000000000d1",
+            "stationName": "Marine Drive Hub",
+            "carId": "64b0000000000000000000c1",
+            "chargerIndex": 0,
+            "chargerId": "EVS-d1-C1",
+            "connectorType": "CCS2",
+            "powerKw": 50,
+            "startsAt": "2026-12-11T09:30:00.000Z",
+            "endsAt": "2026-12-11T10:30:00.000Z",
+            "slotDate": "2026-12-11",
+            "socCurrent": 20,
+            "socTarget": 80,
+            "energyKwh": 24,
+            "tariffPaisePerKwh": 1800,
+            "estimatedCostPaise": 43200,
+            "bookingFeePaise": 3000
+          },
+          "wallet": {
+            "balancePaise": 12000,
+            "sufficient": true,
+            "checkedAt": "2026-12-11T04:03:24.488Z"
+          },
+          "notice": "Pay now: ₹30 booking fee. Charging cost is paid after charging. The station must confirm."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1b760c3ddc21046a64c65c/actions/6b1b760c3ddc21046a64c65f/approve",
+    "body": {
+      "paramsHash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "status": 409,
+  "body": {
+    "success": false,
+    "message": "The booking details changed. Please review the request again.",
+    "code": "ACTION_CHANGED"
+  }
+}

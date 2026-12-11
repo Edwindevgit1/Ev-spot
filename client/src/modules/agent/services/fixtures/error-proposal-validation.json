@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1b760c3ddc21046a64c65c/booking-proposals",
+    "body": {
+      "stationId": "64b0000000000000000000d1",
+      "chargerIndex": 0,
+      "startsAt": "2026-12-11T09:30:00.000Z",
+      "slotDate": "2026-12-11",
+      "socCurrent": 80,
+      "socTarget": 60,
+      "selectedCarId": "64b0000000000000000000c1"
+    }
+  },
+  "status": 400,
+  "body": {
+    "success": false,
+    "message": "Please check the request.",
+    "code": "VALIDATION",
+    "errors": {
+      "socTarget": "The target battery level must be above the current one."
+    }
+  }
+}

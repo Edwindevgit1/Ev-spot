@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1b760c3ddc21046a64c65c/actions/6b1b760c3ddc21046a64c65e/approve",
+    "body": {
+      "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5"
+    }
+  },
+  "status": 409,
+  "body": {
+    "success": false,
+    "message": "This booking request can no longer be approved. Please review a new one.",
+    "code": "ACTION_NOT_PENDING"
+  }
+}

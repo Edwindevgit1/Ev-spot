@@ -1,0 +1,100 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "What slots are free tomorrow at the first one?",
+      "inputMode": "text",
+      "clientMessageId": "fixture-slots-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 12,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.618Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.515Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.515Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea811f",
+        "role": "user",
+        "text": "What slots are free tomorrow at the first one?",
+        "createdAt": "2026-12-10T11:31:38.602Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8120",
+        "role": "assistant",
+        "text": "Here you go.\n\nFree one-hour slots at Marine Drive Hub on Fri, 11 Dec 2026 (station's local time):\nC1 (CCS2, 50 kW): 15:00, 16:00\nSlots can be taken at any moment; booking checks again before anything is charged.",
+        "createdAt": "2026-12-10T11:31:38.616Z",
+        "cards": [
+          {
+            "type": "slots",
+            "stationId": "64b0000000000000000000d1",
+            "stationName": "Marine Drive Hub",
+            "date": "2026-12-11",
+            "timeZone": "Asia/Kolkata",
+            "chargers": [
+              {
+                "chargerIndex": 0,
+                "chargerId": "EVS-d1-C1",
+                "connectorType": "CCS2",
+                "powerKw": 50,
+                "current": "DC",
+                "slots": [
+                  {
+                    "startsAt": "2026-12-11T09:30:00.000Z",
+                    "endsAt": "2026-12-11T10:30:00.000Z"
+                  },
+                  {
+                    "startsAt": "2026-12-11T10:30:00.000Z",
+                    "endsAt": "2026-12-11T11:30:00.000Z"
+                  }
+                ],
+                "excluded": {
+                  "past": 0,
+                  "beyondWindow": 0,
+                  "booked": 14,
+                  "driverBusy": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 2,
+        "toolCalls": [
+          {
+            "tool": "get_booking_slots",
+            "ok": true
+          }
+        ],
+        "retryUsed": false,
+        "latencyMs": 13
+      }
+    }
+  }
+}

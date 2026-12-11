@@ -33,19 +33,52 @@ npm run test:watch        # re-run on save
 npm test                  # unit and component tests, no server needed
 npm run test:coverage     # report in client/coverage/index.html
 
+# Agent service (cd agent-service)
+npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm run test:llm          # opt-in: the evaluation cases against a real local Ollama model (not part of npm test; see below)
+
 # End-to-end (cd e2e)
 npm install && npm run install:browsers   # first time only
-npm test                  # starts its own API (port 4101) and web app (port 5273), runs every journey
+npm test                  # starts its own servers (ports below), runs every journey
 npm run test:headed       # watch it in a browser window
 npm run report            # open the last HTML report
 ```
 
+The end-to-end specs, in the order they run (one worker, one shared seeded database):
+
+| Spec                              | Covers                                                                                                                                                                                                                                                                | Agent service                                                            |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `01-user`, `02-owner`, `03-admin` | sign-up, profile, cars, wallet; owner stations and bookings; admin review, blocking, plans                                                                                                                                                                            | not used                                                                 |
+| `04-charging`                     | the booking dialog, the ₹30 fee, owner confirmation, charging, energy payment, owner earnings                                                                                                                                                                         | not used                                                                 |
+| `05-agent-map`                    | the assistant's chat, cards and map pins, error states, layouts                                                                                                                                                                                                       | replaced in the browser by `e2e/support/fakeAgent.ts` (captured answers) |
+| `06-agent-booking`                | booking through the assistant: stations, slots, battery levels, review, Approve once, owner confirms, Reject, slot taken by another driver, quote changed, empty wallet, a lost booking answer, reload and conversation switch mid-approval, map card and My bookings | **the real agent service**, with a scripted model                        |
+| `07-booking-walkin-regression`    | the existing screens on their own: owner rejection, driver cancellation (refunds), a walk-in from request to payment                                                                                                                                                  | not used                                                                 |
+
+**No real language model runs in the end-to-end tests.** In `06` the agent service is the real one, unchanged; only its two
+outside systems are test doubles (`agent-service/src/test/e2eDoubles.ts`): a model that speaks the Ollama API and answers from a
+script each test sets, and a transparent proxy to the test API that can lose or delay one booking answer (a lost response
+after the booking was made). The real-model evaluation is separate (`npm run test:llm` in `agent-service`, needs Ollama); it
+currently stops at a stale first check (see the agent service README, Known limits).
+
+Set `EVSPOT_SHOTS=<folder>` to save screenshots of each layout in `05`. To see the agent's logs during a run:
+`E2E_AGENT_LOG_LEVEL=info`, and one line per proxied EV Spot call: `E2E_DOUBLES_LOG=1`.
+
+These are full-browser runs with a software-rendered map: on a machine short of memory or CPU, map loads take longer and the
+fixed waits in `05` can run out. If a spec fails on a timeout, check the machine's load before reading it as a regression.
+
 ## How the end-to-end tests stay safe
 
-- Playwright starts its **own** servers: the real app on port 4101 against the `evspot_e2e_test` database
-  (`server/src/test/e2eServer.ts`), and the client on port 5273 proxied to it. Your development servers on 4001 and 5173
-  are not used, and can keep running.
-- The test API seeds known accounts (`e2e/support/seed.ts`) and resets them at the start of every run.
+- Playwright starts its **own** servers, so your development servers (4001, 4002, 5173) are not used and can keep running:
+
+  | Port       | Server                                                                     | Database                |
+  | ---------- | -------------------------------------------------------------------------- | ----------------------- |
+  | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                      | `evspot_e2e_test`       |
+  | 4102       | the real agent service (`agent-service/src/server.ts`, `NODE_ENV=test`)    | `evspot_agent_e2e_test` |
+  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model | none                    |
+  | 5273       | the client (Vite), `/api` to 4101 and `/api/agent` to 4102                 | none                    |
+
+- The test API seeds known accounts (`e2e/support/seed.ts`: an admin, an owner, three drivers, one of them with an empty
+  wallet) and resets them at the start of every run; the agent's test database is emptied at the same time.
 - Emails stay in memory; the tests read the 6-digit codes from a test-only route that exists only in the test server.
 - Wallet top-ups and subscription payments use the app's own test mode. No real payment is made.
 - Every request to the internet is blocked or answered locally (`isolateFromInternet` in `e2e/support/fixtures.ts`):

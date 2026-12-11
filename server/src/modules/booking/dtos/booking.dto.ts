@@ -38,6 +38,8 @@ export interface IBookingDTO {
   id: string;
   /** Short booking ID shown to the driver, e.g. BKG-1A2B3C4D. */
   reference: string;
+  /** The driver's own idempotency key, when the booking was made with one. Lets a client that lost the answer find its booking. */
+  clientRequestId?: string;
   stationId: string;
   stationName: string;
   stationCode?: string;
@@ -81,4 +83,36 @@ export interface IBookingListDTO {
 
 export interface IBookingWrapperDTO {
   booking: IBookingDTO;
+}
+
+/** POST /bookings. `replayed` is present only when the request carried a clientRequestId: true when it returned the earlier booking. */
+/** POST /bookings/requests/:clientRequestId/close. Only `closed` proves no booking exists or can be made under the key. */
+export interface IBookingRequestCloseDTO {
+  outcome: "closed" | "created" | "in_progress" | "unprovable";
+  booking?: IBookingDTO;
+}
+
+export interface IBookingCreatedDTO extends IBookingWrapperDTO {
+  replayed?: boolean;
+}
+
+/** GET /bookings/slots: one day's bookable slots at a station, per charger that fits the car. */
+export interface ISlotListDTO {
+  stationId: string;
+  /** The IST date the slots are for, YYYY-MM-DD ("today" and "tomorrow" are resolved to it). */
+  date: string;
+  timeZone: "Asia/Kolkata";
+  slotMinutes: number;
+  /** When this was worked out. Booking re-checks the slot, so a slot taken since then is refused with SLOT_TAKEN. */
+  checkedAt: string;
+  chargers: {
+    chargerIndex: number;
+    /** Station code plus the charger number, e.g. EVS-000001-C2. */
+    chargerId: string;
+    connectorType: string;
+    powerKw?: number;
+    current: "AC" | "DC";
+    slots: { startsAt: string; endsAt: string }[];
+    excluded: { past: number; beyondWindow: number; booked: number; driverBusy: number };
+  }[];
 }

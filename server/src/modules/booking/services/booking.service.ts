@@ -1,3 +1,5 @@
+import { customerIdOf } from "../mappers/ownerBooking.mapper.js";
+import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
 import { BOOKING_MESSAGES, CAR_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages.js";
@@ -25,6 +27,7 @@ import {
 import type { BookingStatus, IBooking } from "../models/booking.model.js";
 import { paidParts, paymentStatusFor } from "../rules/booking.rules.js";
 import type { BookingRepository } from "../repositories/booking.repository.js";
+import type { BookingRequestRepository } from "../repositories/bookingRequest.repository.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Tells a user something. Must not throw. */
@@ -54,6 +57,24 @@ export interface IQuote {
   amountPaise: number;
   chargerIndex: number;
   chargerId: string;
+}
+
+/** Free slots on one day, per compatible charger. */
+export interface ISlotList {
+  stationId: string;
+  /** The IST date the slots are for, YYYY-MM-DD. */
+  date: string;
+  chargers: {
+    chargerIndex: number;
+    chargerId: string;
+    connectorType: IStationConnector["type"];
+    powerKw?: number;
+    current: "AC" | "DC";
+    /** Bookable one-hour slots, in order. */
+    slots: { startsAt: string; endsAt: string }[];
+    /** How many of the day's slots were left out, and why. */
+    excluded: { past: number; beyondWindow: number; booked: number; driverBusy: number };
+  }[];
 }
 
 /** What happens to the money when a booking is closed. */
@@ -95,11 +116,84 @@ const isValidSlotStart = (start: Date): boolean => {
   return ist.getUTCMinutes() === 0 && ist.getUTCSeconds() === 0 && ist.getUTCMilliseconds() === 0 && ist.getUTCHours() >= FIRST_SLOT_HOUR && ist.getUTCHours() <= LAST_SLOT_HOUR;
 };
 
+/**
+ * Why a slot cannot be booked at this moment, as the message booking gives; null when it can. The one rule for both
+ * booking a slot and listing the free ones: in the future, within BOOKING_WINDOW_DAYS, on the hour, within opening hours.
+ */
+export const slotStartProblem = (startsAt: Date, now: number): string | null => {
+  if (startsAt.getTime() <= now) return BOOKING_MESSAGES.SLOT_PAST;
+  if (startsAt.getTime() > now + BOOKING_WINDOW_DAYS * 24 * HOUR_MS) return BOOKING_MESSAGES.SLOT_WINDOW;
+  if (!isValidSlotStart(startsAt)) {
+    const onHour = (startsAt.getTime() + SLOT_UTC_OFFSET_MINUTES * 60_000) % HOUR_MS === 0;
+    return onHour ? BOOKING_MESSAGES.SLOT_HOURS : BOOKING_MESSAGES.SLOT_NOT_HOUR;
+  }
+  return null;
+};
+
+const DAY_MS = 24 * HOUR_MS;
+/**
+ * India Standard Time is UTC+05:30 all year: India has no daylight saving time, so one fixed offset is exact. Every slot
+ * calculation (booking and listing) goes through this offset and UTC getters, never the server process's local time
+ * zone, so the result is the same wherever the server runs. Supporting a zone with DST would need IANA-zone conversion.
+ */
+const OFFSET_MS = SLOT_UTC_OFFSET_MINUTES * 60_000;
+/** The India-time calendar date of this moment, YYYY-MM-DD. */
+const istYmd = (ms: number): string => new Date(ms + OFFSET_MS).toISOString().slice(0, 10);
+/** Midnight in India time, as a UTC millisecond, for the day this moment falls on. */
+const istMidnight = (ms: number): number => Math.floor((ms + OFFSET_MS) / DAY_MS) * DAY_MS - OFFSET_MS;
+/** "2026-12-24" -> midnight IST that day, as a UTC millisecond. Null for anything that is not a real calendar date. */
+export const istDateStart = (ymd: string): number | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const utc = Date.UTC(y, mo - 1, d);
+  const back = new Date(utc);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+  return utc - OFFSET_MS;
+};
+
 /** True when MongoDB refused a write because a unique index was hit. `field` narrows it to one index. */
 const isDuplicateKey = (e: unknown, field?: string): boolean => {
   const err = e as { code?: number; keyPattern?: Record<string, unknown> };
   return err.code === 11000 && (field === undefined || err.keyPattern?.[field] !== undefined);
 };
+
+/** What makes two booking requests "the same request" for idempotency: every input that decides the booking. */
+const requestHashOf = (stationId: string, carId: string, startsAt: Date, soc: SocRange, chargerIndex?: number): string =>
+  createHash("sha256")
+    .update(JSON.stringify([stationId, carId, startsAt.getTime(), soc.current, soc.target, chargerIndex ?? null]))
+    .digest("hex");
+
+/** How long a request owns its idempotency key before a retry may take over. Far longer than booking takes. */
+/** How a refund that failed is retried: the delay doubles from `baseMs` up to `maxMs`, and a claim holds a refund for `leaseMs`. */
+export interface RefundRetry {
+  baseMs: number;
+  maxMs: number;
+  leaseMs: number;
+}
+export const REFUND_RETRY: RefundRetry = { baseMs: 30_000, maxMs: 3_600_000, leaseMs: 60_000 };
+/** Live keyed bookings looked at per sweep pass. */
+export const ORPHAN_SWEEP_BATCH = 100;
+const REQUEST_LEASE_MS = 60_000;
+/** A request that finds its key in use waits up to this long (polls x interval) for the owner, then answers REQUEST_IN_PROGRESS. */
+const IN_PROGRESS_POLLS = 10;
+const IN_PROGRESS_POLL_MS = 150;
+
+/**
+ * This worker no longer owns the request: a newer one took it over. It must change nothing and report nothing final; the
+ * caller repeats the same request and gets whatever the newer worker decided.
+ */
+class StaleRequestError extends AppError {
+  constructor() {
+    super(BOOKING_MESSAGES.REQUEST_IN_PROGRESS, StatusCode.CONFLICT, ERROR_CODES.REQUEST_IN_PROGRESS);
+  }
+}
+
+/** The result of placing a booking. `replayed` is true when the idempotency key had already made this booking. */
+export interface PlacedBooking {
+  booking: IBooking;
+  replayed: boolean;
+}
 
 const istText = (d: Date): string => d.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
@@ -112,6 +206,8 @@ export class BookingService {
     private _notify: Notify,
     /** Takes the platform's commission from a paid charging transaction when the owner is on the commission plan. */
     private _commission?: CommissionService,
+    /** Needed only for requests with a clientRequestId. */
+    private _requests?: BookingRequestRepository,
   ) {}
 
   /**
@@ -141,78 +237,361 @@ export class BookingService {
   }
 
   async book(userId: string, stationId: string, carId: string, startsAtIso: string, soc: SocRange, chargerIndex?: number): Promise<IBooking> {
+    return (await this.place(userId, stationId, carId, startsAtIso, soc, chargerIndex)).booking;
+  }
+
+  /**
+   * The booking made earlier with this idempotency key, when there is one. The same key must mean the same request: with
+   * different details it is refused. Looked up by driver, so one driver's key can never reach another driver's booking.
+   */
+  private async earlierBooking(userId: string, clientRequestId: string, requestHash: string): Promise<IBooking | null> {
+    const earlier = await this.findFundedBooking(userId, clientRequestId);
+    if (!earlier) return null;
+    if (earlier.requestHash !== requestHash) throw new AppError(BOOKING_MESSAGES.IDEMPOTENCY_KEY_REUSED, StatusCode.CONFLICT, ERROR_CODES.IDEMPOTENCY_KEY_REUSED);
+    return earlier;
+  }
+
+  /**
+   * The booking saved under a key, unless it is an orphan: a stale worker saved it after the fee had been given back and its
+   * own clean-up failed. An orphan is voided here (refunded, slot freed, key released) and reported as not found, so it is
+   * never replayed or left to be refunded a second time by a reject or an expiry. Bookings with no wallet entry predate
+   * keyed fees and are left alone.
+   */
+  private async findFundedBooking(userId: string, key: string): Promise<IBooking | null> {
+    const found = await this._bookings.findByClientRequestId(userId, key);
+    if (!found) return null;
+    return (await this.voidIfUnfunded(found)) ? null : found;
+  }
+
+  /**
+   * True when the booking is live but the wallet says its fee was given back (an orphan), after voiding it. The wallet entry
+   * for the key is the authority, never the booking's own payment fields. Every path that is about to refund, expire, reject
+   * or confirm a booking asks this first. Voiding is one conditional update, so concurrent callers cannot both do it.
+   */
+  async voidIfUnfunded(booking: IBooking): Promise<boolean> {
+    if (!booking.clientRequestId || !booking.holdsSlot) return false;
+    if (!(await this._wallet.isFeeReleased(customerIdOf(booking), booking.clientRequestId, booking.holdCycle ?? 0))) return false;
+    await this.voidUnfundedBooking(booking._id);
+    return true;
+  }
+
+  /**
+   * For a client that lost the answer to a keyed request: settles the key for good if that is provably safe (see
+   * BookingRequestRepository.close). `closed` means no booking exists under the key and none can ever be made; `created`
+   * comes with the booking; `in_progress` and `unprovable` change nothing and mean "not known yet". Only the driver's own key.
+   */
+  async closeRequest(userId: string, clientRequestId: string): Promise<{ outcome: "closed" | "created" | "in_progress" | "unprovable"; booking?: IBooking }> {
+    const requests = this._requests;
+    if (!requests) throw new Error("Closing a booking request needs the booking request repository.");
+    const r = await requests.close(userId, clientRequestId, new Date());
+    if (r.kind !== "created") return { outcome: r.kind };
+    const booking = await this._bookings.findByClientRequestId(userId, clientRequestId);
+    return booking ? { outcome: "created", booking } : { outcome: "created" };
+  }
+
+  /** Where the next sweep batch starts. Lost on restart, which only means the sweep starts from the beginning again. */
+  private _sweepAfter: mongoose.Types.ObjectId | null = null;
+
+  /**
+   * The durable cleanup of orphans: live keyed bookings whose wallet entry says the fee was given back. Takes one bounded
+   * batch per call and carries on from where the last call stopped, wrapping at the end, so every live booking is looked at
+   * over time. Each one is judged by the wallet entry alone and voided by the same single conditional update the request,
+   * reject and expiry paths use, so concurrent workers cannot both void it. No money moves (the fee already went back), no
+   * notification is sent, and a failure on one booking does not stop the batch: the next pass looks again.
+   */
+  async reconcileOrphans(batchSize = ORPHAN_SWEEP_BATCH, retry: RefundRetry = REFUND_RETRY): Promise<{ scanned: number; voided: number; failed: number; refunded?: number }> {
+    // Refunds owed by closed bookings first (a crash between a closure and its credit leaves one pending).
+    let refunded = 0;
+    let refundFailed = 0;
+    // Each is claimed (its retry time pushed out by the lease) before it is tried, so workers never share one, and a failure
+    // defers only that refund with a growing delay: the sweep always moves on to the next one that is due.
+    const tried: mongoose.Types.ObjectId[] = [];
+    for (let n = 0; n < batchSize; n++) {
+      const now = new Date();
+      const owed = await this._bookings.claimPendingRefund(now, retry.leaseMs, tried);
+      if (!owed) break;
+      tried.push(owed._id);
+      try {
+        if (await this.settleRefund(owed)) refunded++;
+      } catch {
+        refundFailed++;
+        const attempts = owed.refundObligation?.attempts ?? 0;
+        await this._bookings.deferRefund(owed._id, owed.refundObligation?.claimToken, now, Math.min(retry.baseMs * 2 ** attempts, retry.maxMs)).catch(() => undefined);
+      }
+    }
+    const batch = await this._bookings.findLiveKeyed(this._sweepAfter, batchSize);
+    this._sweepAfter = batch.length < batchSize ? null : batch[batch.length - 1]!._id;
+    let voided = 0;
+    let failed = 0;
+    for (const booking of batch) {
+      try {
+        if (!(await this._wallet.isFeeReleased(customerIdOf(booking), booking.clientRequestId!, booking.holdCycle ?? 0))) continue;
+        if (await this._bookings.voidUnfunded(booking._id, new Date())) voided++;
+      } catch {
+        failed++;
+      }
+    }
+    return { scanned: batch.length, voided, failed: failed + refundFailed, refunded };
+  }
+
+  /** Cancels a booking that has no fee behind it. Retried, because leaving it live is the one outcome that costs money. */
+  private async voidUnfundedBooking(bookingId: mongoose.Types.ObjectId | string): Promise<void> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await this._bookings.voidUnfunded(bookingId, new Date());
+        return;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw lastError;
+  }
+
+  /**
+   * Books a slot. Without a `clientRequestId` the fee is taken, the booking saved and the fee given back if it cannot be
+   * saved. With one the call is idempotent and crash-safe (see placeKeyed): repeating it, even after a failure part-way,
+   * never takes the fee twice and never leaves it taken without a booking.
+   */
+  async place(userId: string, stationId: string, carId: string, startsAtIso: string, soc: SocRange, chargerIndex?: number, clientRequestId?: string): Promise<PlacedBooking> {
     assertSoc(soc);
     const startsAt = new Date(startsAtIso);
-    const now = Date.now();
-    if (startsAt.getTime() <= now) throw new AppError(BOOKING_MESSAGES.SLOT_PAST, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
-    if (startsAt.getTime() > now + BOOKING_WINDOW_DAYS * 24 * HOUR_MS) throw new AppError(BOOKING_MESSAGES.SLOT_WINDOW, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
-    if (!isValidSlotStart(startsAt)) {
-      const onHour = (startsAt.getTime() + SLOT_UTC_OFFSET_MINUTES * 60_000) % HOUR_MS === 0;
-      throw new AppError(onHour ? BOOKING_MESSAGES.SLOT_HOURS : BOOKING_MESSAGES.SLOT_NOT_HOUR, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    if (clientRequestId) return await this.placeKeyed(userId, stationId, carId, startsAt, soc, chargerIndex, clientRequestId);
+
+    const p = await this.prepare(userId, stationId, carId, startsAt, soc, chargerIndex);
+    const bookingId = new mongoose.Types.ObjectId();
+    // Money first, so the wallet can never go negative. If the booking cannot be saved, the money goes back.
+    const paymentTransactionId = await this._wallet.pay(userId, BOOKING_FEE_PAISE, bookingId);
+    let booking: IBooking;
+    try {
+      booking = await this._bookings.create(this.bookingRow(userId, bookingId, p, startsAt, soc, paymentTransactionId));
+    } catch (e) {
+      await this._wallet.refund(userId, BOOKING_FEE_PAISE, bookingId);
+      throw this.refusalFor(e);
+    }
+    await this.notifyNewBooking(p, startsAt);
+    return { booking, replayed: false };
+  }
+
+  /**
+   * The idempotent booking. The steps, and what a crash after each leaves, so a retry with the same key always converges:
+   *  1. A booking already saved under the key is returned (a replay). Nothing else happens.
+   *  2. The key is claimed (booking_requests): one request at a time owns it, and the claim fixes the booking's id.
+   *  3. The fee is taken and the key noted on the wallet in one atomic update (payForRequest). A retry finds the key noted
+   *     and does not take it again. A crash here leaves the fee held, the claim open, and no booking.
+   *  4. The booking is saved under the claimed id. A retry that finds it already saved returns it.
+   *  5. If it cannot be saved the fee is given back, once (refundForRequest is a no-op when nothing is held).
+   *  6. The key is cleared from the wallet, the claim is marked done, and the owner is told (a failure there changes nothing).
+   * A request refused for good (slot taken, no balance, bad input) gives back anything it held and frees the key. An
+   * unexpected failure keeps what is held, ends the lease, and the next retry carries on from where this one stopped.
+   */
+  private async placeKeyed(userId: string, stationId: string, carId: string, startsAt: Date, soc: SocRange, chargerIndex: number | undefined, key: string): Promise<PlacedBooking> {
+    const requests = this._requests;
+    if (!requests) throw new Error("Idempotent booking needs the booking request repository.");
+    const requestHash = requestHashOf(stationId, carId, startsAt, soc, chargerIndex);
+
+    // Before any rule that depends on the clock or the wallet: a replay must still answer after the slot has begun.
+    const saved = await this.earlierBooking(userId, key, requestHash);
+    if (saved) return { booking: saved, replayed: true };
+
+    const claim = await requests.claim(userId, key, requestHash, new mongoose.Types.ObjectId(), new Date(), REQUEST_LEASE_MS);
+    if (claim.kind === "closed") throw new AppError(BOOKING_MESSAGES.REQUEST_CLOSED, StatusCode.CONFLICT, ERROR_CODES.REQUEST_CLOSED);
+    if (claim.kind === "mismatch") throw new AppError(BOOKING_MESSAGES.IDEMPOTENCY_KEY_REUSED, StatusCode.CONFLICT, ERROR_CODES.IDEMPOTENCY_KEY_REUSED);
+    if (claim.kind === "in_progress") {
+      // The same request is being carried out right now. Give it a moment to finish, then answer with its booking.
+      for (let wait = 0; wait < IN_PROGRESS_POLLS; wait++) {
+        await new Promise((resolve) => setTimeout(resolve, IN_PROGRESS_POLL_MS));
+        const finished = await this.earlierBooking(userId, key, requestHash);
+        if (finished) return { booking: finished, replayed: true };
+      }
+      throw new AppError(BOOKING_MESSAGES.REQUEST_IN_PROGRESS, StatusCode.CONFLICT, ERROR_CODES.REQUEST_IN_PROGRESS);
+    }
+    if (claim.kind === "done") {
+      const done = await this.earlierBooking(userId, key, requestHash);
+      if (done) return { booking: done, replayed: true };
+      throw new AppError(BOOKING_MESSAGES.REQUEST_IN_PROGRESS, StatusCode.CONFLICT, ERROR_CODES.REQUEST_IN_PROGRESS);
     }
 
+    const { bookingId, gen } = claim;
+    try {
+      const placed = await this.carryOut(userId, key, requestHash, bookingId, gen, stationId, carId, startsAt, soc, chargerIndex);
+      await requests.complete(userId, key, gen).catch(() => false);
+      return placed;
+    } catch (e) {
+      // A newer worker owns the request. Every write this worker could still make is conditional on its generation, so
+      // there is nothing left to undo or finish: it only reports that the request is being handled elsewhere.
+      if (e instanceof StaleRequestError) throw e;
+      if (e instanceof AppError) {
+        // A booking already saved under this key (by an older worker, still running or dead) holds the fee: this refusal
+        // may be about that very booking. Give nothing back; the retry replays it.
+        const present = await this.findFundedBooking(userId, key).catch(() => null);
+        if (present && present.requestHash === requestHash) throw new StaleRequestError();
+        // Refused for good. Whatever an earlier attempt of this generation took is given back (a no-op when nothing is held).
+        try {
+          await this._wallet.refundForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen);
+        } catch (refundError) {
+          await requests.abandon(userId, key, gen, new Date()).catch(() => false);
+          throw refundError;
+        }
+        // If a newer worker took over meanwhile, its outcome is the outcome: this refusal may not be reported as final.
+        if (!(await requests.fail(userId, key, gen).catch(() => false))) throw new StaleRequestError();
+      } else {
+        // Unexpected: keep the claim and anything held. A retry resumes (and refunds, if the booking still cannot be saved).
+        await requests.abandon(userId, key, gen, new Date()).catch(() => false);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Steps 3 to 6 of placeKeyed, run by the worker that owns generation `gen`. Every money step and every request-state step
+   * is conditional on that generation, and a worker that finds it is no longer current throws StaleRequestError.
+   */
+  private async carryOut(
+    userId: string,
+    key: string,
+    requestHash: string,
+    bookingId: mongoose.Types.ObjectId,
+    gen: number,
+    stationId: string,
+    carId: string,
+    startsAt: Date,
+    soc: SocRange,
+    chargerIndex?: number,
+  ): Promise<PlacedBooking> {
+    const p = await this.prepare(userId, stationId, carId, startsAt, soc, chargerIndex);
+    const paid = await this._wallet.payForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen);
+    if (paid.status !== "paid") {
+      if (paid.status === "fenced") throw new StaleRequestError();
+      // A newer worker already saved the booking and settled the fee: this one has nothing to do but report it.
+      const saved = await this._bookings.findByClientRequestId(userId, key);
+      if (saved && saved.requestHash === requestHash) return { booking: saved, replayed: true };
+      throw new StaleRequestError();
+    }
+
+    // Last look before the insert: a worker that was replaced (the fee given back or owned by a newer worker) must not save anything.
+    const hold = await this._wallet.requestHoldState(userId, key);
+    if (!hold || hold.gen > gen || hold.state === "released") throw new StaleRequestError();
+
+    let booking: IBooking;
+    try {
+      booking = await this._bookings.create(this.bookingRow(userId, bookingId, p, startsAt, soc, paid.transactionId, { key, requestHash, holdCycle: paid.cycle }));
+    } catch (e) {
+      if (isDuplicateKey(e)) {
+        // Another worker (or an earlier attempt) of this same request already saved it, under the same id: that booking holds
+        // the fee. Whoever settles the fee first tells the owner, so exactly one worker does.
+        const earlier = await this._bookings.findByClientRequestId(userId, key);
+        if (earlier && earlier.requestHash === requestHash) {
+          if (await this._wallet.settleRequest(userId, key, gen)) await this.notifyNewBooking(p, startsAt);
+          return { booking: earlier, replayed: true };
+        }
+      }
+      // Not saved: give the fee back, once, if this worker still holds it. If it does not, it is stale and says nothing final.
+      if (!(await this._wallet.refundForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen))) throw new StaleRequestError();
+      throw this.refusalFor(e);
+    }
+
+    if (!(await this._wallet.settleRequest(userId, key, gen))) {
+      // This worker was replaced while it was saving. If the newer worker holds the fee for this booking, the booking is right
+      // and that worker finishes it. If it gave the fee back (it refused the request), this booking must not stay.
+      const gone = await this._wallet.isFeeReleased(userId, key, paid.cycle).catch(() => false);
+      if (gone) {
+        await this.voidUnfundedBooking(bookingId);
+        throw new StaleRequestError();
+      }
+      return { booking, replayed: true };
+    }
+    await this.notifyNewBooking(p, startsAt);
+    return { booking, replayed: false };
+  }
+
+  /** Everything booking needs that does not touch money, checked in the order booking has always checked it. */
+  private async prepare(userId: string, stationId: string, carId: string, startsAt: Date, soc: SocRange, chargerIndex?: number) {
+    const problem = slotStartProblem(startsAt, Date.now());
+    if (problem) throw new AppError(problem, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
     const { station, car } = await this.loadPair(userId, stationId, carId);
     const { index, connector } = this.pickCharger(station, car, chargerIndex);
-    // The energy is an estimate from the battery levels. The booking is priced at the station's tariff as it is now.
-    const energyKwh = energyFromSoc(car.batteryKwh!, soc.current, soc.target);
-    const amountPaise = BOOKING_FEE_PAISE;
-    const endsAt = new Date(startsAt.getTime() + SLOT_MINUTES * 60_000);
-    const bookingId = new mongoose.Types.ObjectId();
-    const chargerId = chargerIdFor(station, index);
+    return {
+      station,
+      car,
+      index,
+      connector,
+      // The energy is an estimate from the battery levels. The booking is priced at the station's tariff as it is now.
+      energyKwh: energyFromSoc(car.batteryKwh!, soc.current, soc.target),
+      endsAt: new Date(startsAt.getTime() + SLOT_MINUTES * 60_000),
+      chargerId: chargerIdFor(station, index),
+    };
+  }
 
-    // Money first, so the wallet can never go negative. If the booking cannot be saved, the money goes back.
-    const paymentTransactionId = await this._wallet.pay(userId, amountPaise, bookingId);
+  private bookingRow(
+    userId: string,
+    bookingId: mongoose.Types.ObjectId,
+    p: Awaited<ReturnType<BookingService["prepare"]>>,
+    startsAt: Date,
+    soc: SocRange,
+    paymentTransactionId: string,
+    idempotency?: { key: string; requestHash: string; holdCycle: number },
+  ): Partial<IBooking> {
+    const { station, car, index, connector } = p;
+    return {
+      _id: bookingId,
+      userId: new mongoose.Types.ObjectId(userId),
+      stationId: station._id,
+      ownerId: station.ownerId,
+      carId: car._id,
+      stationName: station.name,
+      ...(station.code ? { stationCode: station.code } : {}),
+      carLabel: car.registrationNumber ? `${car.nickname} · ${car.registrationNumber}` : car.nickname,
+      car: {
+        nickname: car.nickname,
+        ...(car.registrationNumber ? { registrationNumber: car.registrationNumber } : {}),
+        ...(car.batteryKwh !== undefined ? { batteryKwh: car.batteryKwh } : {}),
+        connectorType: car.connectorType,
+      },
+      chargerIndex: index,
+      chargerId: p.chargerId,
+      chargerType: chargerCurrent(connector.type, connector.powerKw),
+      chargerConnector: connector.type,
+      ...(connector.powerKw !== undefined ? { chargerPowerKw: connector.powerKw } : {}),
+      startsAt,
+      endsAt: p.endsAt,
+      socCurrent: soc.current,
+      socTarget: soc.target,
+      energyKwh: p.energyKwh,
+      tariffPaisePerKwh: tariffOf(station),
+      bookingFeePaise: BOOKING_FEE_PAISE,
+      // Nothing is paid for energy up front. It is charged after charging, on what is used.
+      energyPaise: 0,
+      amountPaise: BOOKING_FEE_PAISE,
+      paymentStatus: "paid",
+      paymentMethod: PAYMENT_METHOD,
+      paymentTransactionId,
+      // The owner confirms or rejects. Until then the slot is held and the money is paid.
+      status: "pending",
+      holdsSlot: true,
+      ...(idempotency ? { clientRequestId: idempotency.key, requestHash: idempotency.requestHash, holdCycle: idempotency.holdCycle } : {}),
+      issues: [],
+    };
+  }
+
+  /** Why a booking could not be saved, as the error the driver sees. Anything else is passed on as it is. */
+  private refusalFor(e: unknown): unknown {
+    // The driver's own index (userId + hour) refused: they already hold this hour somewhere.
+    if (isDuplicateKey(e, "userId")) return new AppError(BOOKING_MESSAGES.DRIVER_ALREADY_BOOKED, StatusCode.CONFLICT, ERROR_CODES.DRIVER_ALREADY_BOOKED);
+    if (isDuplicateKey(e)) return new AppError(BOOKING_MESSAGES.SLOT_TAKEN, StatusCode.CONFLICT, ERROR_CODES.SLOT_TAKEN);
+    return e;
+  }
+
+  /** Tells the owner. The booking is already saved, so a failure here must not undo it or its fee. */
+  private async notifyNewBooking(p: Awaited<ReturnType<BookingService["prepare"]>>, startsAt: Date): Promise<void> {
     try {
-      const booking = await this._bookings.create({
-        _id: bookingId,
-        userId: new mongoose.Types.ObjectId(userId),
-        stationId: station._id,
-        ownerId: station.ownerId,
-        carId: car._id,
-        stationName: station.name,
-        ...(station.code ? { stationCode: station.code } : {}),
-        carLabel: car.registrationNumber ? `${car.nickname} · ${car.registrationNumber}` : car.nickname,
-        car: {
-          nickname: car.nickname,
-          ...(car.registrationNumber ? { registrationNumber: car.registrationNumber } : {}),
-          ...(car.batteryKwh !== undefined ? { batteryKwh: car.batteryKwh } : {}),
-          connectorType: car.connectorType,
-        },
-        chargerIndex: index,
-        chargerId,
-        chargerType: chargerCurrent(connector.type, connector.powerKw),
-        chargerConnector: connector.type,
-        ...(connector.powerKw !== undefined ? { chargerPowerKw: connector.powerKw } : {}),
-        startsAt,
-        endsAt,
-        socCurrent: soc.current,
-        socTarget: soc.target,
-        energyKwh,
-        tariffPaisePerKwh: tariffOf(station),
-        bookingFeePaise: BOOKING_FEE_PAISE,
-        // Nothing is paid for energy up front. It is charged after charging, on what is used.
-        energyPaise: 0,
-        amountPaise,
-        paymentStatus: "paid",
-        paymentMethod: PAYMENT_METHOD,
-        paymentTransactionId,
-        // The owner confirms or rejects. Until then the slot is held and the money is paid.
-        status: "pending",
-        holdsSlot: true,
-        issues: [],
-      });
       await this._notify(
-        station.ownerId.toString(),
+        p.station.ownerId.toString(),
         BOOKING_MESSAGES.NOTIFY_NEW_TITLE,
-        `${car.nickname} wants ${chargerId} at ${station.name} on ${istText(startsAt)}. Confirm or reject it in Bookings.`,
+        `${p.car.nickname} wants ${p.chargerId} at ${p.station.name} on ${istText(startsAt)}. Confirm or reject it in Bookings.`,
       );
-      return booking;
-    } catch (e) {
-      await this._wallet.refund(userId, amountPaise, bookingId);
-      // The driver's own index (userId + hour) refused: they already hold this hour somewhere.
-      if (isDuplicateKey(e, "userId")) throw new AppError(BOOKING_MESSAGES.DRIVER_ALREADY_BOOKED, StatusCode.CONFLICT, ERROR_CODES.DRIVER_ALREADY_BOOKED);
-      if (isDuplicateKey(e)) throw new AppError(BOOKING_MESSAGES.SLOT_TAKEN, StatusCode.CONFLICT, ERROR_CODES.SLOT_TAKEN);
-      throw e;
+    } catch {
+      // The owner still sees the booking in their list.
     }
   }
 
@@ -382,8 +761,13 @@ export class BookingService {
    * states. Null when someone else changed it first, so nobody is paid or refunded twice.
    */
   async close(booking: IBooking, o: CloseOptions): Promise<IBooking | null> {
+    // An orphan (live, fee already given back) is voided without any refund or payout, and reported as not closable.
+    if (await this.voidIfUnfunded(booking)) return null;
     const now = new Date();
     const keepPaise = o.keepPaise ?? 0;
+    // A keyed booking's closure returns the whole booking fee or nothing: see assertWholeOrNothing.
+    if (booking.clientRequestId) this.assertWholeOrNothing(booking, o);
+    const owesFee = !!booking.clientRequestId && o.refundPaise > 0;
     const closed = await this._bookings.transition(booking._id, o.from, {
       status: o.status,
       holdsSlot: false,
@@ -392,11 +776,53 @@ export class BookingService {
       refundedPaise: o.refundPaise,
       ownerEarnedPaise: keepPaise,
       ...(o.status === "cancelled" ? { cancelledAt: now } : { rejectedAt: now }),
+      // The refund this closure owes is recorded in this same update. Only a keyed booking's booking fee qualifies (the
+      // closures that return the fee: driver cancel, owner reject or cancel, expiry, approved late cancellation). Closures
+      // that return nothing, or only energy money, never create one.
+      ...(owesFee ? { refundObligation: { state: "pending", amountPaise: o.refundPaise, note: o.refundNote, attempts: 0, nextAttemptAt: now } } : {}),
       ...(o.extra ?? {}),
     });
     if (!closed) return null;
+    if (owesFee) {
+      // The closure is final and the refund is owed, durably. Applying it now is only the fast path: if it fails the
+      // closure still succeeds (so its notification is sent once, by the caller) and the sweep applies the refund.
+      await this.settleRefund(closed).catch(() => false);
+      await this.payOut(closed, 0, keepPaise, o.refundNote);
+      return closed;
+    }
     await this.payOut(closed, o.refundPaise, keepPaise, o.refundNote);
     return closed;
+  }
+
+  /**
+   * The invariant behind the refund obligation. Closing a keyed booking returns its whole booking fee or nothing. A partial
+   * amount cannot happen: the only closure with a different amount is a rejected late cancellation, which returns the
+   * energy prepaid, and a booking made through place() has energyPaise 0 (energy is charged after charging, never up front)
+   * and amountPaise equal to the fee. If that ever stops being true, refuse loudly here, before anything is written, instead
+   * of crediting an amount the hold-based refund (which gives back the whole fee) could not apply correctly.
+   */
+  private assertWholeOrNothing(booking: IBooking, o: CloseOptions): void {
+    if (o.refundPaise !== 0 && o.refundPaise !== booking.amountPaise) {
+      throw new Error(`Unsupported partial refund of ${o.refundPaise} on keyed booking ${booking._id.toString()} (amount ${booking.amountPaise}).`);
+    }
+  }
+
+  /**
+   * Applies a booking's pending refund through the wallet's idempotent refund, then marks it done. Safe to call any number of
+   * times and from any number of workers: the wallet credits once (a repeat finds the released entry and credits nothing),
+   * and only marking it done comes after. True when the obligation is now done.
+   */
+  async settleRefund(booking: IBooking): Promise<boolean> {
+    const owed = booking.refundObligation;
+    if (owed?.state !== "pending" || !booking.clientRequestId) return false;
+    const back = await this._wallet.refundBookingFee(customerIdOf(booking), owed.amountPaise, booking._id, booking.clientRequestId, booking.holdCycle ?? 0, owed.note);
+    if (back.status === "refunded") {
+      await this._bookings.setRefundTransaction(booking._id, back.transactionId);
+      booking.refundTransactionId = back.transactionId;
+    }
+    // From the sweep, only the worker that holds the claim can mark it done; a stale one changes nothing.
+    await this._bookings.completeRefund(booking._id, owed.claimToken);
+    return true;
   }
 
   /** Moves the money: back to the driver, and to the station's wallet. */
@@ -439,6 +865,60 @@ export class BookingService {
     }
   }
 
+  /**
+   * The slots a driver could book on one day (IST) at this station with this car. Per compatible charger (or only the one
+   * asked for): every hourly slot that passes the same rules as booking (slotStartProblem), is not held by another
+   * booking on that charger, and is not an hour this driver already holds anywhere (the per-driver index would refuse
+   * it). A snapshot: booking still re-checks everything, and a slot taken in between is refused with SLOT_TAKEN.
+   *
+   * `date` is YYYY-MM-DD, or "today" / "tomorrow", resolved here on the same India-time clock booking uses, so callers
+   * never do time-zone arithmetic of their own. Read-only: it never writes, and does not run expireStale(). Stale
+   * bookings (a slot already started) only ever affect past hours, which are never listed.
+   */
+  async availableSlots(userId: string, stationId: string, carId: string, dateOrDay: string, chargerIndex?: number): Promise<ISlotList> {
+    const now = Date.now();
+    const date = dateOrDay === "today" ? istYmd(now) : dateOrDay === "tomorrow" ? istYmd(now + DAY_MS) : dateOrDay;
+    const day = istDateStart(date);
+    if (day === null) throw new AppError(BOOKING_MESSAGES.SLOTS_DATE_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    const today = istMidnight(now);
+    if (day < today || day > today + BOOKING_WINDOW_DAYS * DAY_MS) throw new AppError(BOOKING_MESSAGES.SLOTS_DATE_RANGE, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+
+    const { station, car } = await this.loadPair(userId, stationId, carId);
+    const chargers = chargerIndex !== undefined ? [this.pickCharger(station, car, chargerIndex)] : this.fittingChargers(station, car);
+
+    const from = new Date(day + FIRST_SLOT_HOUR * HOUR_MS);
+    const to = new Date(day + (LAST_SLOT_HOUR + 1) * HOUR_MS);
+    const driverHeld = new Set((await this._bookings.heldStartsForUser(userId, from, to)).map((d) => d.getTime()));
+
+    const result: ISlotList = { stationId: station._id.toString(), date, chargers: [] };
+    for (const { index, connector } of chargers) {
+      const taken = new Set((await this._bookings.takenStarts(station._id.toString(), index, from, to)).map((d) => d.getTime()));
+      const excluded = { past: 0, beyondWindow: 0, booked: 0, driverBusy: 0 };
+      const slots: { startsAt: string; endsAt: string }[] = [];
+      for (let hour = FIRST_SLOT_HOUR; hour <= LAST_SLOT_HOUR; hour++) {
+        const start = day + hour * HOUR_MS;
+        const problem = slotStartProblem(new Date(start), now);
+        if (problem === BOOKING_MESSAGES.SLOT_PAST) excluded.past++;
+        else if (problem === BOOKING_MESSAGES.SLOT_WINDOW) excluded.beyondWindow++;
+        else if (problem)
+          continue; // never happens: every generated start is on the hour, within opening hours
+        else if (taken.has(start)) excluded.booked++;
+        else if (driverHeld.has(start)) excluded.driverBusy++;
+        else slots.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(start + SLOT_MINUTES * 60_000).toISOString() });
+      }
+      result.chargers.push({
+        chargerIndex: index,
+        chargerId: chargerIdFor(station, index),
+        connectorType: connector.type,
+        ...(connector.powerKw !== undefined ? { powerKw: connector.powerKw } : {}),
+        current: chargerCurrent(connector.type, connector.powerKw),
+        slots,
+        excluded,
+      });
+    }
+    return result;
+  }
+
   /** Start times (ISO) already booked on one charger between two moments. */
   async takenStarts(stationId: string, chargerIndex: number, from: Date, to: Date): Promise<string[]> {
     if (!mongoose.isValidObjectId(stationId) || !(from < to) || to.getTime() - from.getTime() > 2 * 24 * HOUR_MS) {
@@ -449,8 +929,13 @@ export class BookingService {
   }
 
   /** The charger a booking uses: the one asked for if it fits the car, otherwise the fastest that does. */
+  /** The station's chargers whose connector fits the car, with their place in the station's list. */
+  private fittingChargers(station: IStation, car: ICar): { index: number; connector: IStationConnector }[] {
+    return station.connectors.map((connector, index) => ({ connector, index })).filter((c) => c.connector.type === car.connectorType);
+  }
+
   private pickCharger(station: IStation, car: ICar, requested?: number): { index: number; connector: IStationConnector } {
-    const fits = station.connectors.map((connector, index) => ({ connector, index })).filter((c) => c.connector.type === car.connectorType);
+    const fits = this.fittingChargers(station, car);
     if (requested !== undefined) {
       const chosen = fits.find((c) => c.index === requested);
       if (!chosen) throw new AppError(station.connectors[requested] ? BOOKING_MESSAGES.CONNECTOR_MISMATCH : BOOKING_MESSAGES.CHARGER_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);

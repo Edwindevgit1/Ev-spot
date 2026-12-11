@@ -16,4 +16,6 @@ export interface ICarService {
   remove(userId: string, carId: string): Promise<void>;
   /** Approved stations with the car's connector, nearest first. */
   nearbyStations(userId: string, carId: string, lat: number, lng: number): Promise<INearbyStation[]>;
+  /** The same list, with the limit and whether more stations matched than were returned. */
+  nearbyStationsWithScope(userId: string, carId: string, lat: number, lng: number): Promise<{ stations: INearbyStation[]; limit: number; truncated: boolean }>;
 }

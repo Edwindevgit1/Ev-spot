@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9ba67a9c7938ea8144/messages",
+    "body": {
+      "text": "Find the nearest charger for my car.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-internal-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 500,
+  "body": {
+    "success": false,
+    "message": "Something went wrong. Please try again.",
+    "code": "INTERNAL"
+  }
+}

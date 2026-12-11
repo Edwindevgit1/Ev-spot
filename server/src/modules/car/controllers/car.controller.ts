@@ -33,8 +33,10 @@ export class CarController {
   });
 
   nearby = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const found = await this._cars.nearbyStations(req.user!.userId, String(req.params.id), Number(req.query.lat), Number(req.query.lng));
+    const { stations: found, limit, truncated } = await this._cars.nearbyStationsWithScope(req.user!.userId, String(req.params.id), Number(req.query.lat), Number(req.query.lng));
     ResponseHelper.success<INearbyStationsResponseDTO>(res, StatusCode.OK, CAR_MESSAGES.NEARBY_FETCHED, {
+      limit,
+      truncated,
       stations: found.map((f) => ({
         station: toPublicStationDTO(f.station),
         distanceKm: Math.round(f.distanceKm * 10) / 10,

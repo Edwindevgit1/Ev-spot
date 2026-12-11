@@ -25,6 +25,12 @@ export const ERROR_CODES = {
   INSUFFICIENT_BALANCE: "INSUFFICIENT_BALANCE",
   SLOT_TAKEN: "SLOT_TAKEN",
   DRIVER_ALREADY_BOOKED: "DRIVER_ALREADY_BOOKED",
+  /** The same clientRequestId was sent with a different booking request. */
+  IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
+  /** The same clientRequestId is being processed right now. Repeat the same request in a moment. */
+  REQUEST_IN_PROGRESS: "REQUEST_IN_PROGRESS",
+  /** The booking request key was closed for good (no booking was made under it); make a new request. */
+  REQUEST_CLOSED: "REQUEST_CLOSED",
   PLAN_UNAVAILABLE: "PLAN_UNAVAILABLE",
   SWITCH_BLOCKED: "SWITCH_BLOCKED",
   PRICE_CHANGED: "PRICE_CHANGED",
@@ -32,5 +38,7 @@ export const ERROR_CODES = {
   INVALID_SIGNATURE: "INVALID_SIGNATURE",
   SUBSCRIPTION_CONFLICT: "SUBSCRIPTION_CONFLICT",
   SUBSCRIPTION_REQUIRED: "SUBSCRIPTION_REQUIRED",
+  /** X-EvSpot-Agent-Key was sent but is not the agent service's key. */
+  AGENT_KEY_INVALID: "AGENT_KEY_INVALID",
   INTERNAL: "INTERNAL",
 } as const;

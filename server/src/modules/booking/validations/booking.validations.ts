@@ -22,6 +22,11 @@ export const createBookingSchema = z.object({
         .min(0, BOOKING_MESSAGES.CHARGER_INVALID)
         .max(20, BOOKING_MESSAGES.CHARGER_INVALID)
         .optional(),
+      /** Optional idempotency key (a UUID, say). The same key with the same request returns the original booking. */
+      clientRequestId: z
+        .string({ error: BOOKING_MESSAGES.REQUEST_ID_INVALID })
+        .regex(/^[A-Za-z0-9-]{16,64}$/, BOOKING_MESSAGES.REQUEST_ID_INVALID)
+        .optional(),
     })
     .strict()
     .refine((b) => b.socTarget > b.socCurrent, { message: BOOKING_MESSAGES.SOC_INVALID, path: ["socTarget"] }),
@@ -57,4 +62,25 @@ export const cancelBookingSchema = z.object({
     .object({ reason: z.string().trim().max(300, "Keep the reason under 300 characters.").optional() })
     .strict()
     .optional(),
+});
+
+/** One day's free slots at a station, for a car. The service checks the date is a real one within the booking window. */
+export const slotsQuerySchema = z.object({
+  query: z.object({
+    stationId: z.string().min(1, BOOKING_MESSAGES.STATION_NOT_FOUND),
+    carId: z.string().min(1, BOOKING_MESSAGES.STATION_NOT_FOUND),
+    /** YYYY-MM-DD (India time), or "today" / "tomorrow", which the server resolves on its own India-time clock. */
+    date: z.string({ error: BOOKING_MESSAGES.SLOTS_DATE_INVALID }).regex(/^(\d{4}-\d{2}-\d{2}|today|tomorrow)$/, BOOKING_MESSAGES.SLOTS_DATE_INVALID),
+    chargerIndex: z.coerce
+      .number({ error: BOOKING_MESSAGES.CHARGER_INVALID })
+      .int(BOOKING_MESSAGES.CHARGER_INVALID)
+      .min(0, BOOKING_MESSAGES.CHARGER_INVALID)
+      .max(20, BOOKING_MESSAGES.CHARGER_INVALID)
+      .optional(),
+  }),
+});
+
+/** POST /bookings/requests/:clientRequestId/close: the same key format POST /bookings accepts. */
+export const closeRequestSchema = z.object({
+  params: z.object({ clientRequestId: z.string().regex(/^[A-Za-z0-9-]{16,64}$/, BOOKING_MESSAGES.REQUEST_ID_INVALID) }),
 });

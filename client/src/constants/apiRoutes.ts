@@ -52,6 +52,15 @@ export const API_ROUTES = {
   ownerWalkIn: (id: string) => `/owner/walk-ins/${id}`,
   ownerWalkInAction: (id: string, action: "accept" | "reject" | "cancel" | "start" | "finish") => `/owner/walk-ins/${id}/${action}`,
   favoriteStation: (id: string) => `/favorites/${id}`,
+  /** The charging assistant: its own service (agent-service), reached through the same-origin /api/agent proxy. */
+  AGENT: {
+    CONVERSATIONS: "/agent/conversations",
+    conversation: (id: string) => `/agent/conversations/${encodeURIComponent(id)}`,
+    messages: (id: string) => `/agent/conversations/${encodeURIComponent(id)}/messages`,
+    bookingProposals: (id: string) => `/agent/conversations/${encodeURIComponent(id)}/booking-proposals`,
+    approveAction: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/approve`,
+    rejectAction: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/reject`,
+  },
   ADMIN: {
     SUBSCRIPTION_PLANS: "/admin/subscriptions/plans",
     subscriptionPlan: (model: string) => `/admin/subscriptions/plans/${model}`,

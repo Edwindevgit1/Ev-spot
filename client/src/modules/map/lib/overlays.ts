@@ -1,10 +1,10 @@
 import type { FeatureCollection } from "geojson";
-import type { GeoJSONSource, Map as MapLibreMap, SymbolLayerSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap, SymbolLayerSpecification } from "maplibre-gl";
 import type { ChargerStatus } from "../../../components/ui/status-badge";
 import type { DrivingRoute, Station, UserPosition } from "../types/map.types";
 import { toLngLat } from "./geo";
 import type { MapPalette } from "./palette";
-import { drawPin, pinImageId } from "./pins";
+import { AGENT_BADGE_MAX, agentBadgeLabel, agentPinImageId, drawPin, pinImageId } from "./pins";
 
 /*
  * Everything the app draws on top of the basemap: stations (individual pins at every zoom), the route and the accuracy circle.
@@ -14,16 +14,19 @@ import { drawPin, pinImageId } from "./pins";
 
 export const LAYER = {
   points: "stations-points",
+  /** Stations the charging assistant suggested: the same source, drawn with a numbered badge. */
+  agent: "stations-agent",
   selected: "stations-selected",
 } as const;
 /** Layers that respond to clicks, topmost first. */
-export const CLICKABLE_LAYERS = [LAYER.selected, LAYER.points] as const;
+export const CLICKABLE_LAYERS = [LAYER.selected, LAYER.agent, LAYER.points] as const;
 
 const SRC = { stations: "stations", route: "route", accuracy: "accuracy" } as const;
 const ROUTE_CASING = "route-casing";
 const ROUTE_LINE = "route-line";
 const ACCURACY = "accuracy-circle";
 const STATUSES: ChargerStatus[] = ["available", "busy", "offline"];
+const AGENT_ICON: ExpressionSpecification = ["concat", "agent-", ["get", "status"], "-", ["get", "badge"]];
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 /** Adds sources, images and layers. Call after every style load (a new style starts without them). */
@@ -32,6 +35,16 @@ export function installOverlays(map: MapLibreMap, o: MapPalette["overlay"]) {
     const { image, pixelRatio } = drawPin(status, o);
     if (map.hasImage(pinImageId(status))) map.removeImage(pinImageId(status));
     map.addImage(pinImageId(status), image, { pixelRatio });
+  }
+
+  const badges = [...Array.from({ length: AGENT_BADGE_MAX }, (_, i) => String(i + 1)), "more"];
+  for (const status of STATUSES) {
+    for (const label of badges) {
+      const id = agentPinImageId(status, label);
+      const { image, pixelRatio } = drawPin(status, o, label);
+      if (map.hasImage(id)) map.removeImage(id);
+      map.addImage(id, image, { pixelRatio });
+    }
   }
 
   map.addSource(SRC.stations, { type: "geojson", data: EMPTY });
@@ -81,27 +94,44 @@ export function installOverlays(map: MapLibreMap, o: MapPalette["overlay"]) {
     id: LAYER.points,
     type: "symbol",
     source: SRC.stations,
+    filter: ["!", ["has", "badge"]],
     layout: { ...pin, "icon-size": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 12, 0.85, 17, 1] },
+  });
+  map.addLayer({
+    id: LAYER.agent,
+    type: "symbol",
+    source: SRC.stations,
+    filter: ["has", "badge"],
+    layout: { ...pin, "icon-image": AGENT_ICON, "icon-size": ["interpolate", ["linear"], ["zoom"], 3, 0.75, 12, 1, 17, 1.15] },
   });
   map.addLayer({
     id: LAYER.selected,
     type: "symbol",
     source: SRC.stations,
     filter: ["==", ["get", "id"], ""],
-    layout: { ...pin, "icon-size": 1.3 },
+    // A suggested station keeps its numbered badge when it is the selected one.
+    layout: { ...pin, "icon-image": ["case", ["has", "badge"], AGENT_ICON, ["concat", "station-", ["get", "status"]]], "icon-size": 1.3 },
   });
 }
 
-export function setStations(map: MapLibreMap, stations: Station[]) {
-  const src = map.getSource(SRC.stations) as GeoJSONSource | undefined;
-  src?.setData({
+/** The features for the stations source. A station the assistant suggested carries its number (`rank`) and badge label. */
+export function stationFeatures(stations: Station[], suggested?: ReadonlyMap<string, number>): FeatureCollection {
+  return {
     type: "FeatureCollection",
-    features: stations.map((s) => ({
-      type: "Feature",
-      properties: { id: s.id, status: s.status },
-      geometry: { type: "Point", coordinates: toLngLat(s.position) },
-    })),
-  });
+    features: stations.map((s) => {
+      const position = suggested?.get(s.id);
+      return {
+        type: "Feature",
+        properties: position === undefined ? { id: s.id, status: s.status } : { id: s.id, status: s.status, rank: position, badge: agentBadgeLabel(position) },
+        geometry: { type: "Point", coordinates: toLngLat(s.position) },
+      };
+    }),
+  };
+}
+
+export function setStations(map: MapLibreMap, stations: Station[], suggested?: ReadonlyMap<string, number>) {
+  const src = map.getSource(SRC.stations) as GeoJSONSource | undefined;
+  src?.setData(stationFeatures(stations, suggested));
 }
 
 export function setSelectedStation(map: MapLibreMap, id: string | null) {

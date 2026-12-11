@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts", "src/test/**", "src/modules/agent/evaluation/**"],
+  "include": ["src"],
+  "compilerOptions": {
+    "rootDir": "src"
+  }
+}

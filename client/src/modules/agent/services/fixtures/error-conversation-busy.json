@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea813b/messages",
+    "body": {
+      "text": "Hello again!",
+      "inputMode": "text",
+      "clientMessageId": "fixture-busy-0002",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 409,
+  "body": {
+    "success": false,
+    "message": "Still working on your last message. Please wait a moment.",
+    "code": "CONVERSATION_BUSY"
+  }
+}

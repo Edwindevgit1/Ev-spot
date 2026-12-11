@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/agent/conversations"
+  },
+  "status": 401,
+  "body": {
+    "success": false,
+    "message": "Please sign in to continue.",
+    "code": "UNAUTHENTICATED"
+  }
+}

@@ -16,6 +16,12 @@ export class WalkInRepository {
     return await WalkIn.findOne({ _id: id, userId });
   }
 
+  /** Walk-ins holding a charger (accepted or charging) at these stations. Read-only; used for charger availability. */
+  async occupyingAtStations(stationIds: Types.ObjectId[]): Promise<Pick<IWalkIn, "stationId" | "chargerIndex" | "status">[]> {
+    if (stationIds.length === 0) return [];
+    return await WalkIn.find({ stationId: { $in: stationIds }, occupiesCharger: true }, { stationId: 1, chargerIndex: 1, status: 1 }).lean();
+  }
+
   /** Walk-ins at the given stations, newest first. */
   async listForStations(stationIds: Types.ObjectId[]): Promise<IWalkIn[]> {
     if (stationIds.length === 0) return [];

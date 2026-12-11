@@ -263,6 +263,19 @@ describe("BookingService.book: slot rules and paying the booking fee", () => {
     expect(notify).toHaveBeenCalledWith(s.ownerId.toString(), expect.any(String), expect.stringContaining("EVS-000001-C1"));
   });
 
+  it("keeps the booking and its fee when telling the owner fails (the fee is not refunded for a saved booking)", async () => {
+    const { service, stations, cars, wallet, bookings, notify } = makeService();
+    stations.findApprovedById.mockResolvedValue(station([{ type: "CCS2", powerKw: 60 }]));
+    cars.findOwned.mockResolvedValue(car("CCS2", 60));
+    bookings.create.mockImplementation(async (doc: unknown) => doc);
+    notify.mockRejectedValue(new Error("notification service down"));
+
+    const booking = await service.book("64b7f0c2a1b2c3d4e5f6a7b8", "s1", "c1", TEN_AM_IST, soc);
+
+    expect(booking.status).toBe("pending");
+    expect(wallet.refund).not.toHaveBeenCalled();
+  });
+
   it("creates nothing when the wallet is short", async () => {
     const { service, stations, cars, wallet, bookings } = makeService();
     stations.findApprovedById.mockResolvedValue(station([{ type: "CCS2" }]));

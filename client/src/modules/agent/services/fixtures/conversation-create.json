@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations",
+    "body": {}
+  },
+  "status": 201,
+  "body": {
+    "success": true,
+    "message": "Conversation started",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "New conversation",
+        "status": "active",
+        "messageCount": 0,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.416Z",
+        "state": {
+          "resultsCount": 0,
+          "resultsExpiresAt": null
+        }
+      }
+    }
+  }
+}

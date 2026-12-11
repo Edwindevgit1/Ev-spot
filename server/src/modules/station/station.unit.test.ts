@@ -89,6 +89,15 @@ describe("CarService.nearbyStations: chargers that fit my car, nearest first", (
     return { service: new CarService(cars as never, stationsWithConnector), stationsWithConnector };
   }
 
+  it("says whether the list was cut at the limit, so nobody presents the nearest 20 as the whole network", async () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => station(`S${i}`, { lat: KOCHI.lat + i / 100, lng: KOCHI.lng }, [{ type: "CCS2" }]));
+    const all = await make(many(20)).service.nearbyStationsWithScope("u1", "c1", KOCHI.lat, KOCHI.lng);
+    expect([all.stations.length, all.limit, all.truncated]).toEqual([20, 20, false]);
+    const cut = await make(many(21)).service.nearbyStationsWithScope("u1", "c1", KOCHI.lat, KOCHI.lng);
+    expect([cut.stations.length, cut.limit, cut.truncated]).toEqual([20, 20, true]);
+    expect(cut.stations.at(-1)!.station.name).toBe("S19"); // the farthest one is the one left out
+  });
+
   it("asks only for stations with the car's connector, and sorts them by distance", async () => {
     const { service, stationsWithConnector } = make([station("Trivandrum", TRIVANDRUM, [{ type: "CCS2" }]), station("Aluva", ALUVA, [{ type: "CCS2" }]), station("Kochi", KOCHI, [{ type: "CCS2" }])]);
 

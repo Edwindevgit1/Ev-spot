@@ -1,10 +1,13 @@
 import "dotenv/config";
 import { z } from "zod";
+import { parseTrustProxy } from "./trustProxy.js";
 
 const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().default(4001),
+    /** How often the server looks for orphan bookings (a live booking whose fee was already given back). 0 turns it off. */
+    ORPHAN_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(60_000),
     MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/evspot"),
     /** Signs access tokens. At least 32 characters. Never commit the real value. */
     JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
@@ -29,10 +32,25 @@ const schema = z
     GOOGLE_CLIENT_ID: z.string().optional(),
     /** Signs and verifies subscription payments and gateway webhooks. At least 16 characters. Without it, fixed-plan payments are refused in production. */
     PAYMENT_GATEWAY_SECRET: z.string().min(16, "PAYMENT_GATEWAY_SECRET must be at least 16 characters").optional(),
+    /**
+     * The reverse proxies in front of this server: a hop count, or a comma-separated list of proxy addresses / CIDR
+     * ranges / loopback, linklocal, uniquelocal. Unset: 1 hop in production, none otherwise. See trustProxy.ts.
+     */
+    TRUST_PROXY: z.string().optional(),
+    /**
+     * Shared with the agent service (agent-service/). Identifies its calls, so they are rate-limited per verified driver
+     * instead of sharing the agent's single address. Grants no permission. At least 32 characters. Outside production a
+     * development default is used.
+     */
+    AGENT_SERVICE_KEY: z.string().min(32, "AGENT_SERVICE_KEY must be at least 32 characters").optional(),
   })
   .refine((e) => e.NODE_ENV !== "production" || !!e.SMTP_HOST, {
     message: "SMTP_HOST is required in production",
     path: ["SMTP_HOST"],
+  })
+  .refine((e) => parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV === "production") !== null, {
+    message: "TRUST_PROXY must be a hop count (0-5) or a comma-separated list of IP addresses, CIDR ranges, loopback, linklocal or uniquelocal",
+    path: ["TRUST_PROXY"],
   });
 
 // Fail fast: a service with a bad environment must not start.
@@ -42,8 +60,13 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+/** The agent service's development key. Production must set AGENT_SERVICE_KEY (on both services) or agent calls are refused. */
+const DEV_AGENT_SERVICE_KEY = "evspot-development-agent-service-key-not-for-production";
+
 export const env = {
   ...parsed.data,
+  trustProxy: parseTrustProxy(parsed.data.TRUST_PROXY, parsed.data.NODE_ENV === "production")!,
+  agentServiceKey: parsed.data.AGENT_SERVICE_KEY ?? (parsed.data.NODE_ENV === "production" ? undefined : DEV_AGENT_SERVICE_KEY),
   isProd: parsed.data.NODE_ENV === "production",
   isTest: parsed.data.NODE_ENV === "test",
   clientOrigins: parsed.data.CLIENT_URL.split(",")

@@ -40,13 +40,39 @@ interface Props {
   onClear: () => void;
   /** Shown above the trip summary (the selected station). */
   above?: ReactNode;
+  /** An extra round button at the top of the right-hand stack (the charging assistant's launcher). */
+  trailing?: ReactNode;
+  /** The assistant's side panel is open: keep clear of it (large screens only; on smaller ones it is a sheet over the map). From 1024 to 1199px the cards also sit 12px higher, leaving the map credits a gap below them. */
+  agentOpen?: boolean;
 }
 
 /** Floating controls over the map: trip summary at the bottom, locate and basemap buttons beside it. */
-export function MapPanel({ geoStatus, origin, destination, route, routeLoading, routeError, basemap, googleReady, travelMode, onTravelMode, onBasemap, onLocate, onClear, above }: Props) {
+export function MapPanel({
+  geoStatus,
+  origin,
+  destination,
+  route,
+  routeLoading,
+  routeError,
+  basemap,
+  googleReady,
+  travelMode,
+  onTravelMode,
+  onBasemap,
+  onLocate,
+  onClear,
+  above,
+  trailing,
+  agentOpen,
+}: Props) {
   const note = GEO_NOTE[geoStatus];
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-4 pb-6 sm:p-6 md:pl-24">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-4 pb-6 transition-[padding] motion-reduce:transition-none sm:p-6 md:pl-24",
+        agentOpen && "lg:pr-[25.5rem] lg:max-[1199px]:pb-9",
+      )}
+    >
       <div className="grid w-full max-w-sm gap-3">
         {above}
         <Card className="pointer-events-auto grid w-full gap-3 !p-4 backdrop-blur" aria-live="polite">
@@ -114,6 +140,7 @@ export function MapPanel({ geoStatus, origin, destination, route, routeLoading, 
       </div>
 
       <div className="pointer-events-auto mb-24 grid gap-2 sm:mb-20">
+        {trailing}
         {GOOGLE_MAPS_API_KEY && (
           <RoundButton
             label={basemap === "default" ? "Switch to Google map" : "Switch to the standard map"}

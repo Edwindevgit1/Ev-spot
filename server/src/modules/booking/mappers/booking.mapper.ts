@@ -28,6 +28,7 @@ export const toBookingDTO = (b: IBooking): IBookingDTO => {
   return {
     id: b._id.toString(),
     reference: bookingReference(b._id),
+    ...(b.clientRequestId ? { clientRequestId: b.clientRequestId } : {}),
     stationId: b.stationId.toString(),
     stationName: b.stationName,
     ...(b.stationCode ? { stationCode: b.stationCode } : {}),

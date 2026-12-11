@@ -48,6 +48,7 @@ import { WalletController } from "../../modules/wallet/controllers/wallet.contro
 import { WalletRepository } from "../../modules/wallet/repositories/wallet.repository.js";
 import { WalletService } from "../../modules/wallet/services/wallet.service.js";
 import { BookingController } from "../../modules/booking/controllers/booking.controller.js";
+import { BookingRequestRepository } from "../../modules/booking/repositories/bookingRequest.repository.js";
 import { BookingRepository } from "../../modules/booking/repositories/booking.repository.js";
 import { BookingService } from "../../modules/booking/services/booking.service.js";
 import { OwnerBookingController } from "../../modules/booking/controllers/ownerBooking.controller.js";
@@ -59,6 +60,8 @@ import { SignedPaymentGateway } from "../../modules/subscription/services/paymen
 import { ownerHasLiveSubscription } from "../../modules/subscription/services/ownerAccess.js";
 import { SubscriptionService } from "../../modules/subscription/services/subscription.service.js";
 import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
+import { ChargerAvailabilityController } from "../../modules/availability/controllers/chargerAvailability.controller.js";
+import { ChargerAvailabilityService } from "../../modules/availability/services/chargerAvailability.service.js";
 
 /** Tests read codes from this mailer. Production sends through SMTP. Development prints codes to the terminal (and sends if SMTP is set). */
 const smtp = env.SMTP_HOST ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.SMTP_FROM }) : null;
@@ -119,7 +122,7 @@ const commissionService = new CommissionService(subscriptionRepository);
 export const subscriptionController = new SubscriptionController(
   new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd, walletService),
 );
-const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify, commissionService);
+export const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify, commissionService, new BookingRequestRepository());
 export const bookingController = new BookingController(bookingService);
 export const ownerBookingController = new OwnerBookingController(
   new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify, (id) => ownerHasLiveSubscription(id)),
@@ -133,3 +136,13 @@ export const ownerWalkInController = new OwnerWalkInController(
 export const favoriteController = new FavoriteController(new FavoriteService(new FavoriteRepository(), (stationIds) => new StationRepository().findApprovedByIds(stationIds)));
 
 export const stationController = new StationController(new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)));
+
+// Charger availability reads each module's own data through its repository. It writes nothing and triggers no clean-up.
+export const chargerAvailabilityController = new ChargerAvailabilityController(
+  new ChargerAvailabilityService({
+    findStations: (ids) => new StationRepository().findApprovedByIds(ids),
+    findCar: (userId, carId) => new CarRepository().findOwned(userId, carId),
+    activeBookings: (ids, now) => new BookingRepository().activeAtStations(ids, now),
+    occupyingWalkIns: (ids) => walkInRepository.occupyingAtStations(ids),
+  }),
+);

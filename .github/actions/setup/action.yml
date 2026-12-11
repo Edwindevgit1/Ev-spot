@@ -1,5 +1,5 @@
 name: Set up Node and install dependencies
-description: Installs Node (with the npm cache) and runs `npm ci` in each folder given. EV Spot has four separate npm packages, so each CI job names the ones it needs.
+description: Installs Node (with the npm cache) and runs `npm ci` in each folder given. EV Spot has five separate npm packages, so each CI job names the ones it needs.
 
 inputs:
   packages:
@@ -18,6 +18,7 @@ runs:
           package-lock.json
           client/package-lock.json
           server/package-lock.json
+          agent-service/package-lock.json
           e2e/package-lock.json
     - name: Install dependencies
       shell: bash

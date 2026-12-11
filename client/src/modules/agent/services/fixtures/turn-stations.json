@@ -1,0 +1,145 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Find charging stations for my car.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-stations-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 8,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.519Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.515Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.515Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8119",
+        "role": "user",
+        "text": "Find charging stations for my car.",
+        "createdAt": "2026-12-10T11:31:38.512Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea811a",
+        "role": "assistant",
+        "text": "Here's what I found for your car.\n\nNearest compatible stations for your Nexon:\n1. Marine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\n2. Kaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\n3. Fort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
+        "createdAt": "2026-12-10T11:31:38.517Z",
+        "cards": [
+          {
+            "type": "stations",
+            "sortBy": "nearest",
+            "onlyLikelyAvailable": false,
+            "stations": [
+              {
+                "stationId": "64b0000000000000000000d1",
+                "stationCode": "EVS-d1",
+                "name": "Marine Drive Hub",
+                "address": "Kochi",
+                "latitude": 9.913,
+                "longitude": 76.2,
+                "straightLineKm": 1.3,
+                "tariffPaisePerKwh": 1200,
+                "maxCompatiblePowerKw": 50,
+                "compatibleChargers": 1,
+                "recordedFreeCompatibleChargers": 0,
+                "ownerReportedStatus": "available",
+                "rank": 1,
+                "likelyAvailable": false,
+                "drivingRoute": {
+                  "distanceKm": 2.3,
+                  "durationMinutes": 8
+                },
+                "position": 1
+              },
+              {
+                "stationId": "64b0000000000000000000d2",
+                "stationCode": "EVS-d2",
+                "name": "Kaloor Budget",
+                "address": "Kochi",
+                "latitude": 9.94,
+                "longitude": 76.2,
+                "straightLineKm": 4,
+                "tariffPaisePerKwh": 900,
+                "maxCompatiblePowerKw": 30,
+                "compatibleChargers": 1,
+                "recordedFreeCompatibleChargers": 1,
+                "ownerReportedStatus": "busy",
+                "rank": 2,
+                "likelyAvailable": false,
+                "drivingRoute": {
+                  "distanceKm": 2.3,
+                  "durationMinutes": 8
+                },
+                "position": 2
+              },
+              {
+                "stationId": "64b0000000000000000000d3",
+                "stationCode": "EVS-d3",
+                "name": "Fort Kochi Fast",
+                "address": "Kochi",
+                "latitude": 9.942,
+                "longitude": 76.2,
+                "straightLineKm": 4.2,
+                "tariffPaisePerKwh": 1800,
+                "maxCompatiblePowerKw": 120,
+                "compatibleChargers": 2,
+                "recordedFreeCompatibleChargers": 2,
+                "ownerReportedStatus": "available",
+                "rank": 3,
+                "likelyAvailable": true,
+                "drivingRoute": {
+                  "distanceKm": 2.3,
+                  "durationMinutes": 8
+                },
+                "position": 3
+              }
+            ],
+            "unmet": null,
+            "searchScope": {
+              "networkWide": true,
+              "note": "Searched all 3 compatible EV Spot stations."
+            },
+            "availabilityNotice": "EV Spot has no live charger telemetry.",
+            "checkedAt": "2026-12-10T05:00:00.000Z"
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 2,
+        "toolCalls": [
+          {
+            "tool": "find_compatible_stations",
+            "ok": true
+          }
+        ],
+        "retryUsed": false,
+        "latencyMs": 3
+      }
+    }
+  }
+}

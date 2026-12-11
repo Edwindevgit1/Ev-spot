@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/agent/conversations?limit=20"
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Conversations fetched",
+    "data": {
+      "conversations": [
+        {
+          "id": "6b1a8d9aa67a9c7938ea8110",
+          "title": "Hi there!",
+          "status": "active",
+          "messageCount": 30,
+          "createdAt": "2026-12-10T11:31:38.430Z",
+          "lastMessageAt": "2026-12-10T11:31:38.724Z",
+          "state": {
+            "resultsCount": 3,
+            "resultsAt": "2026-12-10T11:31:38.692Z",
+            "resultsExpiresAt": "2026-12-10T12:01:38.692Z"
+          }
+        }
+      ]
+    }
+  }
+}

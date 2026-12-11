@@ -48,6 +48,11 @@ Flow: `page -> service -> api.ts -> server`. Pages never contain a URL string; s
 - Admin sign-in uses its own endpoint (`/auth/admin/login`), which gives a session only to admins. The route guard
   reads the role for display; the server checks it on every admin API.
 
+### Feature modules
+
+`src/modules/<feature>/` holds the feature areas (map, booking, walk-in, wallet, car, ...). The **charging assistant** is in
+`src/modules/agent/`; see [its README](src/modules/agent/README.md) for the chat, the cards and the map integration.
+
 ### Adding a feature
 
 1. Paths in `constants/apiRoutes.ts` and `appRoutes.ts`, types in `types/`.

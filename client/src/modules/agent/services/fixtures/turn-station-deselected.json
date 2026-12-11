@@ -1,0 +1,63 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Hello there!",
+      "inputMode": "text",
+      "clientMessageId": "fixture-deselect-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        },
+        "selectedStationId": null
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 28,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.715Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.692Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.692Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8136",
+        "role": "user",
+        "text": "Hello there!",
+        "createdAt": "2026-12-10T11:31:38.712Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8137",
+        "role": "assistant",
+        "text": "Hello! How can I help?",
+        "createdAt": "2026-12-10T11:31:38.714Z",
+        "cards": []
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 1,
+        "toolCalls": [],
+        "retryUsed": false,
+        "latencyMs": 0
+      }
+    }
+  }
+}

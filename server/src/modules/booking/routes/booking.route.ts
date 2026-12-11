@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authMiddleware, bookingController } from "../../../shared/config/dependencies.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
-import { cancelBookingSchema, createBookingSchema, quoteQuerySchema, takenQuerySchema } from "../validations/booking.validations.js";
+import { cancelBookingSchema, createBookingSchema, quoteQuerySchema, slotsQuerySchema, takenQuerySchema, closeRequestSchema } from "../validations/booking.validations.js";
 
 const router = Router();
 
@@ -12,7 +12,10 @@ router.use(authMiddleware.authenticate, authMiddleware.authorize("user"));
 router.get("/", bookingController.list);
 router.get("/quote", validateRequest(quoteQuerySchema), bookingController.quote);
 router.get("/taken", validateRequest(takenQuerySchema), bookingController.taken);
+// One day's bookable slots per compatible charger. Used by the charging assistant (agent-service).
+router.get("/slots", rateLimiter(120, 60_000), validateRequest(slotsQuerySchema), bookingController.slots);
 router.post("/", rateLimiter(30, 15 * 60_000), validateRequest(createBookingSchema), bookingController.create);
+router.post("/requests/:clientRequestId/close", rateLimiter(30, 15 * 60_000), validateRequest(closeRequestSchema), bookingController.closeRequest);
 // The driver pays for the energy used, from their wallet. The session is completed once they have.
 router.patch("/:id/pay", rateLimiter(30, 15 * 60_000), bookingController.pay);
 router.patch("/:id/cancel", rateLimiter(30, 15 * 60_000), validateRequest(cancelBookingSchema), bookingController.cancel);

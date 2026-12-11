@@ -1,0 +1,8 @@
+{
+  "request": {
+    "method": "DELETE",
+    "path": "/agent/conversations/6b1a8d9ba67a9c7938ea813e"
+  },
+  "status": 204,
+  "body": null
+}

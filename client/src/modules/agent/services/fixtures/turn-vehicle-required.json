@@ -1,0 +1,78 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Find the nearest charger for my car.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-nocar-0001",
+      "context": {
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 4,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.492Z",
+        "state": {
+          "resultsCount": 0,
+          "resultsExpiresAt": null
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8113",
+        "role": "user",
+        "text": "Find the nearest charger for my car.",
+        "createdAt": "2026-12-10T11:31:38.466Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8114",
+        "role": "assistant",
+        "text": "Select the car you are charging on the map first.",
+        "createdAt": "2026-12-10T11:31:38.488Z",
+        "cards": [
+          {
+            "type": "vehicle_required",
+            "cars": [
+              {
+                "id": "64b0000000000000000000c1",
+                "nickname": "Nexon",
+                "registrationNumber": "KL-07-AB-1",
+                "connectorType": "CCS2"
+              }
+            ]
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 1,
+        "toolCalls": [
+          {
+            "tool": "find_compatible_stations",
+            "ok": false
+          }
+        ],
+        "retryUsed": false,
+        "stopReason": "terminal_error",
+        "latencyMs": 19
+      }
+    }
+  }
+}

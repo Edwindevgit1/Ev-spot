@@ -1,0 +1,79 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "What car am I using?",
+      "inputMode": "text",
+      "clientMessageId": "fixture-vehicle-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 18,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.659Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.515Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.515Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8128",
+        "role": "user",
+        "text": "What car am I using?",
+        "createdAt": "2026-12-10T11:31:38.653Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8129",
+        "role": "assistant",
+        "text": "Here you go.\n\nYour selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kWh battery. EV Spot doesn't record its make, model or maximum charging power.",
+        "createdAt": "2026-12-10T11:31:38.657Z",
+        "cards": [
+          {
+            "type": "vehicle",
+            "vehicle": {
+              "id": "64b0000000000000000000c1",
+              "nickname": "Nexon",
+              "registrationNumber": "KL-07-AB-1",
+              "connectorType": "CCS2",
+              "batteryKwh": 40
+            },
+            "notRecordedByEvSpot": ["make", "model", "maximum charging power"]
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 2,
+        "toolCalls": [
+          {
+            "tool": "get_selected_vehicle",
+            "ok": true
+          }
+        ],
+        "retryUsed": false,
+        "latencyMs": 1
+      }
+    }
+  }
+}

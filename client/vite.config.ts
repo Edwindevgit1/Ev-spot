@@ -5,6 +5,8 @@ import { defineConfig } from "vite";
 // Where /api/* is proxied. The monolithic server (../server) on 4001 by default; the end-to-end tests point this at
 // their own test server instead, so they never touch the development database.
 const API = process.env.EVSPOT_API_URL ?? "http://localhost:4001";
+// Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
+const AGENT = process.env.EVSPOT_AGENT_URL ?? "http://localhost:4002";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -34,6 +36,9 @@ export default defineConfig({
       // Station owners: the bookings at their own stations, and their wallet (/api/owner/wallet).
       "/api/owner": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/owner/, "/owner") },
       "/api/bookings": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/bookings/, "/bookings") },
+      // The AI charging agent: its own service, not the monolith. Same origin in the browser, so the driver's session
+      // cookies reach it; the agent relays only the access cookie to the server above to act as that driver.
+      "/api/agent": { target: AGENT, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/agent/, "") },
     },
   },
 });

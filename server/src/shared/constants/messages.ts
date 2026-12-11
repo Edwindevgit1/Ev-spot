@@ -16,6 +16,7 @@ export const AUTH_MESSAGES = {
   USER_NOT_FOUND: "User not found.",
   EMAIL_NOT_VERIFIED: "Verify your email before logging in.",
   ACCOUNT_BLOCKED: "This account has been blocked. Contact support if you think this is a mistake.",
+  AGENT_KEY_INVALID: "This request could not be verified.",
   INVALID_OTP: "That code is not right. Check the email and try again.",
   OTP_EXPIRED: "That code has expired. Request a new one.",
   OTP_ATTEMPTS_EXCEEDED: "Too many wrong codes. Request a new one.",
@@ -188,6 +189,11 @@ export const BOOKING_MESSAGES = {
   NOT_FOUND: "Booking not found.",
   STATION_NOT_FOUND: "Charging station not found.",
   SLOT_TAKEN: "That slot was just booked. Pick another time.",
+  REQUEST_ID_INVALID: "clientRequestId must be 16-64 letters, digits or dashes.",
+  REQUEST_IN_PROGRESS: "That booking request is still being processed. Try the same request again in a moment.",
+  REQUEST_CLOSED: "That booking request was withdrawn and nothing was booked. Please make a new request.",
+  REQUEST_CLOSE_CHECKED: "Booking request checked",
+  IDEMPOTENCY_KEY_REUSED: "That request ID was already used for a different booking. Start a new request.",
   DRIVER_ALREADY_BOOKED: "You already have a charging slot at this time. A car can only charge in one place at once.",
   SLOT_PAST: "Pick a time from now on.",
   SLOT_WINDOW: "You can book up to 14 days ahead.",
@@ -198,6 +204,9 @@ export const BOOKING_MESSAGES = {
   ALREADY_CANCELLED: "This booking is already cancelled.",
   STARTED: "This slot has started, so it can't be cancelled.",
   RANGE_INVALID: "Choose a date range of up to two days.",
+  SLOTS_FETCHED: "Free slots found.",
+  SLOTS_DATE_INVALID: "Use a date like 2026-12-24, or today or tomorrow.",
+  SLOTS_DATE_RANGE: "Pick a date from today up to 14 days ahead.",
   CANNOT_CANCEL: "This booking can't be cancelled.",
   CONFIRMED: "Booking confirmed.",
   REJECTED: "Booking rejected. The driver has been refunded.",
@@ -243,6 +252,15 @@ export const BOOKING_MESSAGES = {
   NOTIFY_STARTED_TITLE: "Your charging session has started",
   NOTIFY_COMPLETED_TITLE: "Your charging session is complete",
   NOTIFY_ISSUE_TITLE: "An issue was reported on your booking",
+} as const;
+
+export const AVAILABILITY_MESSAGES = {
+  FETCHED: "Charger availability found.",
+  IDS_INVALID: "Give between 1 and 20 station ids, separated by commas.",
+  CAR_INVALID: "Choose one of your cars.",
+  /** Sent with every answer. EV Spot has no live charger telemetry, so nothing here is physically verified. */
+  NOTICE:
+    "EV Spot has no live charger telemetry. ownerReportedStatus is set by hand by the station owner, and recordedOccupancy only reflects sessions and bookings recorded in EV Spot. Neither guarantees that a charger is physically free.",
 } as const;
 
 export const MAP_MESSAGES = {

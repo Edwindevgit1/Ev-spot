@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9ba67a9c7938ea8141/messages",
+    "body": {
+      "text": "Hi again!",
+      "inputMode": "text",
+      "clientMessageId": "fixture-rate-0002",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 429,
+  "body": {
+    "success": false,
+    "message": "Too many requests. Please wait a moment and try again.",
+    "code": "RATE_LIMITED"
+  }
+}

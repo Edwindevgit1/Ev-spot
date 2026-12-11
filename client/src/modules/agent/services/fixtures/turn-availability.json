@@ -1,0 +1,108 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Is the second one free right now?",
+      "inputMode": "text",
+      "clientMessageId": "fixture-avail-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 10,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.586Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.515Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.515Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea811c",
+        "role": "user",
+        "text": "Is the second one free right now?",
+        "createdAt": "2026-12-10T11:31:38.575Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea811d",
+        "role": "assistant",
+        "text": "Here you go.\n\nKaloor Budget (owner reports busy): C1 CCS2 30 kW: no session or booking recorded; C2 Type 2 22 kW: no session or booking recorded (doesn't fit your car).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
+        "createdAt": "2026-12-10T11:31:38.581Z",
+        "cards": [
+          {
+            "type": "availability",
+            "stations": [
+              {
+                "stationId": "64b0000000000000000000d2",
+                "name": "Kaloor Budget",
+                "tariffPaisePerKwh": 900,
+                "ownerReportedStatus": "busy",
+                "chargers": [
+                  {
+                    "chargerIndex": 0,
+                    "chargerId": "EVS-d2-C1",
+                    "connectorType": "CCS2",
+                    "powerKw": 30,
+                    "current": "DC",
+                    "compatibleWithCar": true,
+                    "recordedOccupancy": "free"
+                  },
+                  {
+                    "chargerIndex": 1,
+                    "chargerId": "EVS-d2-C2",
+                    "connectorType": "Type 2",
+                    "powerKw": 22,
+                    "current": "DC",
+                    "compatibleWithCar": false,
+                    "recordedOccupancy": "free"
+                  }
+                ],
+                "summary": {
+                  "chargers": 2,
+                  "recordedFree": 2,
+                  "compatible": 1,
+                  "recordedFreeCompatible": 1
+                }
+              }
+            ],
+            "unavailableStationIds": [],
+            "notice": "EV Spot has no live charger telemetry.",
+            "checkedAt": "2026-12-10T05:00:00.000Z"
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 2,
+        "toolCalls": [
+          {
+            "tool": "get_charger_availability",
+            "ok": true
+          }
+        ],
+        "retryUsed": false,
+        "latencyMs": 3
+      }
+    }
+  }
+}

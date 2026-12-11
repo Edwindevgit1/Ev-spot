@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/agent/conversations/64b0000000000000000000ee"
+  },
+  "status": 404,
+  "body": {
+    "success": false,
+    "message": "Conversation not found.",
+    "code": "NOT_FOUND"
+  }
+}

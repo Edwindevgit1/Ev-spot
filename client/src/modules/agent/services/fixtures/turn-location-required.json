@@ -1,0 +1,66 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Find the nearest charger for my car.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-noloc-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1"
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 6,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.505Z",
+        "state": {
+          "resultsCount": 0,
+          "resultsExpiresAt": null
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8116",
+        "role": "user",
+        "text": "Find the nearest charger for my car.",
+        "createdAt": "2026-12-10T11:31:38.500Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8117",
+        "role": "assistant",
+        "text": "Your current location is needed. Allow location access on the map and try again.",
+        "createdAt": "2026-12-10T11:31:38.503Z",
+        "cards": [
+          {
+            "type": "location_required"
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 1,
+        "toolCalls": [
+          {
+            "tool": "find_compatible_stations",
+            "ok": false
+          }
+        ],
+        "retryUsed": false,
+        "stopReason": "terminal_error",
+        "latencyMs": 1
+      }
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Compare all three of them.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-compare-0001",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        }
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 14,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.632Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.515Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.515Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8122",
+        "role": "user",
+        "text": "Compare all three of them.",
+        "createdAt": "2026-12-10T11:31:38.626Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8123",
+        "role": "assistant",
+        "text": "Here's the comparison.\n\nMarine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\nKaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\nFort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nNearest: Marine Drive Hub. Cheapest: Kaloor Budget. Fastest: Fort Kochi Fast. Nearest likely to have a free charger: Fort Kochi Fast. (Among the compared stations only.)\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
+        "createdAt": "2026-12-10T11:31:38.630Z",
+        "cards": [
+          {
+            "type": "comparison",
+            "stations": [
+              {
+                "stationId": "64b0000000000000000000d1",
+                "stationCode": "EVS-d1",
+                "name": "Marine Drive Hub",
+                "address": "Kochi",
+                "latitude": 9.913,
+                "longitude": 76.2,
+                "straightLineKm": 1.3,
+                "tariffPaisePerKwh": 1200,
+                "maxCompatiblePowerKw": 50,
+                "compatibleChargers": 1,
+                "recordedFreeCompatibleChargers": 0,
+                "ownerReportedStatus": "available",
+                "comparable": true,
+                "likelyAvailable": false,
+                "drivingRoute": {
+                  "distanceKm": 2.3,
+                  "durationMinutes": 8
+                }
+              },
+              {
+                "stationId": "64b0000000000000000000d2",
+                "stationCode": "EVS-d2",
+                "name": "Kaloor Budget",
+                "address": "Kochi",
+                "latitude": 9.94,
+                "longitude": 76.2,
+                "straightLineKm": 4,
+                "tariffPaisePerKwh": 900,
+                "maxCompatiblePowerKw": 30,
+                "compatibleChargers": 1,
+                "recordedFreeCompatibleChargers": 1,
+                "ownerReportedStatus": "busy",
+                "comparable": true,
+                "likelyAvailable": false,
+                "drivingRoute": {
+                  "distanceKm": 2.3,
+                  "durationMinutes": 8
+                }
+              },
+              {
+                "stationId": "64b0000000000000000000d3",
+                "stationCode": "EVS-d3",
+                "name": "Fort Kochi Fast",
+                "address": "Kochi",
+                "latitude": 9.942,
+                "longitude": 76.2,
+                "straightLineKm": 4.2,
+                "tariffPaisePerKwh": 1800,
+                "maxCompatiblePowerKw": 120,
+                "compatibleChargers": 2,
+                "recordedFreeCompatibleChargers": 2,
+                "ownerReportedStatus": "available",
+                "comparable": true,
+                "likelyAvailable": true,
+                "drivingRoute": {
+                  "distanceKm": 2.3,
+                  "durationMinutes": 8
+                }
+              }
+            ],
+            "best": {
+              "nearest": "64b0000000000000000000d1",
+              "cheapest": "64b0000000000000000000d2",
+              "fastest": "64b0000000000000000000d3",
+              "nearestLikelyAvailable": "64b0000000000000000000d3"
+            },
+            "bestScope": "Best among the compared stations only, by straight-line distance; other stations were not considered."
+          }
+        ]
+      },
+      "outcome": "answered",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 2,
+        "toolCalls": [
+          {
+            "tool": "compare_stations",
+            "ok": true
+          }
+        ],
+        "retryUsed": false,
+        "latencyMs": 2
+      }
+    }
+  }
+}

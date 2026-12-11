@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1b760c3ddc21046a64c65c/booking-proposals",
+    "body": {
+      "stationId": "64b0000000000000000000d1",
+      "chargerIndex": 0,
+      "startsAt": "2026-12-11T09:30:00.000Z",
+      "slotDate": "2026-12-11",
+      "socCurrent": 20,
+      "socTarget": 80,
+      "selectedCarId": "64b0000000000000000000c1"
+    }
+  },
+  "status": 409,
+  "body": {
+    "success": false,
+    "message": "That slot is no longer available. Please pick another one.",
+    "code": "SLOT_UNAVAILABLE"
+  }
+}

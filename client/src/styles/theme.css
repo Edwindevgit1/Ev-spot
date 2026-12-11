@@ -385,3 +385,29 @@ html.dark .maplibregl-map .maplibregl-ctrl-attrib-button {
     margin-bottom: 8px;
   }
 }
+
+/*
+ * While the charging assistant is open (MapHome sets data-agent-open), keep the map credits outside the area it covers:
+ * beside the side panel on large screens, just above the bottom sheet on tablets, and on phones just left of the zoom buttons, above the sheet.
+ */
+@media (min-width: 1024px) {
+  [data-agent-open] .maplibregl-ctrl-bottom-right {
+    right: 25rem;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  /* Little room between the trip card and the panel here: sit on the bottom edge instead of 10px above it. */
+  [data-agent-open] .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 1023px) {
+  [data-agent-open] .maplibregl-ctrl-bottom-right {
+    bottom: min(82dvh, 44rem);
+  }
+}
+@media (max-width: 767px) {
+  [data-agent-open] .maplibregl-ctrl-bottom-right {
+    right: 3.5rem;
+  }
+}

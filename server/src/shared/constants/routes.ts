@@ -93,6 +93,8 @@ export const ROUTES = {
     ROUTE: "/route",
     /** Approved charging stations inside ?bbox=west,south,east,north */
     STATIONS: "/stations",
+    /** Drivers: ?ids=<id>,<id>&carId=<id>. Each charger's recorded occupancy and the owner-reported station status. */
+    STATION_AVAILABILITY: "/stations/availability",
   },
   AUTH: {
     REGISTER: "/signup",

@@ -1,4 +1,4 @@
-// ESLint for the whole repository (client/, server/, e2e/). One config, run from the repo root: `npm run lint`.
+// ESLint for the whole repository (client/, server/, agent-service/, e2e/). One config, run from the repo root: `npm run lint`.
 //
 // Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' TypeScript 7:
 // type errors are the job of `tsc` (`npm run typecheck`), style is the job of Prettier. ESLint looks for bugs and
@@ -34,11 +34,21 @@ export default tseslint.config(
 
   // Server: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
   {
-    files: ["server/**/*.ts"],
+    files: ["server/**/*.ts", "agent-service/**/*.ts"],
     languageOptions: { globals: globals.node },
     rules: { "no-console": "warn" },
   },
-  { files: ["server/src/scripts/**", "server/src/test/**", "server/src/shared/config/env.ts", "server/src/modules/notifications/services/mail/console.mailer.ts"], rules: { "no-console": "off" } },
+  {
+    files: [
+      "server/src/scripts/**",
+      "server/src/test/**",
+      "server/src/shared/config/env.ts",
+      "server/src/modules/notifications/services/mail/console.mailer.ts",
+      "agent-service/src/shared/config/env.ts",
+      "agent-service/scripts/**",
+    ],
+    rules: { "no-console": "off" },
+  },
 
   // Client: browser + React.
   {
@@ -56,7 +66,10 @@ export default tseslint.config(
     },
   },
   // Config files that run in Node.
-  { files: ["client/vite.config.ts", "client/vitest.config.ts", "server/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"], languageOptions: { globals: globals.node } },
+  {
+    files: ["client/vite.config.ts", "client/vitest.config.ts", "server/vitest.config.ts", "agent-service/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"],
+    languageOptions: { globals: globals.node },
+  },
 
   // Tests: mocks and HTTP bodies are loosely typed on purpose, and Playwright's `use` callback is not a React hook.
   {

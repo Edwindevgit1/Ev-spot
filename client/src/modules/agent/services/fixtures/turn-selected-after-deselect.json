@@ -1,0 +1,63 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1a8d9aa67a9c7938ea8110/messages",
+    "body": {
+      "text": "Check the chargers at the selected station.",
+      "inputMode": "text",
+      "clientMessageId": "fixture-deselect-0002",
+      "context": {
+        "selectedCarId": "64b0000000000000000000c1",
+        "location": {
+          "lat": 9.97,
+          "lng": 76.28,
+          "accuracyM": 18.5
+        },
+        "selectedStationId": null
+      }
+    }
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Answered",
+    "data": {
+      "conversation": {
+        "id": "6b1a8d9aa67a9c7938ea8110",
+        "title": "Hi there!",
+        "status": "active",
+        "messageCount": 30,
+        "createdAt": "2026-12-10T11:31:38.430Z",
+        "lastMessageAt": "2026-12-10T11:31:38.724Z",
+        "state": {
+          "resultsCount": 3,
+          "resultsAt": "2026-12-10T11:31:38.692Z",
+          "resultsExpiresAt": "2026-12-10T12:01:38.692Z"
+        }
+      },
+      "userMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8138",
+        "role": "user",
+        "text": "Check the chargers at the selected station.",
+        "createdAt": "2026-12-10T11:31:38.722Z",
+        "inputMode": "text",
+        "status": "answered"
+      },
+      "assistantMessage": {
+        "id": "6b1a8d9aa67a9c7938ea8139",
+        "role": "assistant",
+        "text": "No station is selected on the map. Select one on the map, or tell me its number from the list.",
+        "createdAt": "2026-12-10T11:31:38.723Z",
+        "cards": []
+      },
+      "outcome": "clarification",
+      "replayed": false,
+      "meta": {
+        "llmCalls": 0,
+        "toolCalls": [],
+        "retryUsed": false,
+        "latencyMs": 0
+      }
+    }
+  }
+}

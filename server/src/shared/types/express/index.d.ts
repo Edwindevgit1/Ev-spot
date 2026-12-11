@@ -5,6 +5,8 @@ declare global {
     interface Request {
       /** Set by AuthMiddleware.authenticate. */
       user?: TokenPayload;
+      /** Set by agentServiceIdentity: the call came from the agent service (valid shared key). Affects rate-limit keys only. */
+      viaAgent?: boolean;
     }
   }
 }

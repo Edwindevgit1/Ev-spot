@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/agent/conversations/6b1b760c3ddc21046a64c65c/actions/6b1b760c3ddc21046a64c65e/reject",
+    "body": {}
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "message": "Booking request rejected",
+    "data": {
+      "action": {
+        "id": "6b1b760c3ddc21046a64c65e",
+        "kind": "booking",
+        "status": "rejected",
+        "createdAt": "2026-12-11T04:03:24.476Z",
+        "expiresAt": "2026-12-11T04:08:24.473Z",
+        "paramsHash": "61c64d160f54251cd123fa33cbc029d3404c977a25546e34ee718ed8b5498ef5",
+        "booking": {
+          "stationId": "64b0000000000000000000d1",
+          "stationName": "Marine Drive Hub",
+          "carId": "64b0000000000000000000c1",
+          "chargerIndex": 0,
+          "chargerId": "EVS-d1-C1",
+          "connectorType": "CCS2",
+          "powerKw": 50,
+          "startsAt": "2026-12-11T09:30:00.000Z",
+          "endsAt": "2026-12-11T10:30:00.000Z",
+          "slotDate": "2026-12-11",
+          "socCurrent": 20,
+          "socTarget": 80,
+          "energyKwh": 24,
+          "tariffPaisePerKwh": 1800,
+          "estimatedCostPaise": 43200,
+          "bookingFeePaise": 3000
+        },
+        "wallet": {
+          "balancePaise": 12000,
+          "sufficient": true,
+          "checkedAt": "2026-12-11T04:03:24.473Z"
+        },
+        "notice": "Pay now: ₹30 booking fee. Charging cost is paid after charging. The station must confirm."
+      }
+    }
+  }
+}
