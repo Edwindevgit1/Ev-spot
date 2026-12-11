@@ -1,3 +1,5 @@
+import type { IChargingInfoDTO, IPaymentInfoDTO } from "../../payment/sessionStatus.dto.js";
+
 export interface IQuoteDTO {
   /** The driver's car and what they asked for. */
   batteryKwh: number;
@@ -20,7 +22,7 @@ export interface IQuoteDTO {
   chargerId: string;
 }
 
-export type BookingStatusDTO = "pending" | "confirmed" | "ongoing" | "awaiting_payment" | "completed" | "cancelled" | "rejected";
+export type BookingStatusDTO = "pending" | "confirmed" | "ongoing" | "awaiting_payment" | "completed" | "cancelled" | "rejected" | "written_off";
 export type PaymentStatusDTO = "paid" | "partially_refunded" | "refunded";
 
 /** A late cancellation request and what the owner decided. */
@@ -75,6 +77,10 @@ export interface IBookingDTO {
   /** Until this moment a confirmed booking can be cancelled freely. After it, the owner must approve. */
   freeCancelUntil: string;
   cancellation?: ICancellationDTO;
+  /** The payment for the energy, worked out by the server (Phase 7b). */
+  payment: IPaymentInfoDTO;
+  /** What the station has recorded about the charging. Not live data: see IChargingInfoDTO. */
+  charging: IChargingInfoDTO;
 }
 
 export interface IBookingListDTO {

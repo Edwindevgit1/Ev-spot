@@ -19,6 +19,13 @@ export const doubles = {
   /** The next POST /bookings reaches the real server, which makes the booking; then its answer is lost, or held for `ms`. */
   loseNextBookingAnswer: () => post("booking-fault", { mode: "lose" }),
   holdNextBookingAnswer: (ms: number) => post("booking-fault", { mode: "hold", ms }),
+  /** The next POST /walk-ins reaches the real server, which makes the walk-in; then its answer is lost, or held for `ms`. */
+  loseNextWalkInAnswer: () => post("walk-in-fault", { mode: "lose" }),
+  holdNextWalkInAnswer: (ms: number) => post("walk-in-fault", { mode: "hold", ms }),
+  /** How many POST /walk-ins reached the real server since the last reset. */
+  walkInsPosted: async () => ((await (await fetch(`${DOUBLES_URL}/__doubles/walk-ins-posted`)).json()) as { count: number }).count,
+  /** Time passes for the agent service's open requests: their approval deadline moves `minutes` into the past (throwaway agent database only). */
+  ageOpenRequests: (minutes: number) => post("age-actions", { minutes }),
   /** How many POST /bookings reached the real server since the last reset. */
   bookingsPosted: async () => ((await (await fetch(`${DOUBLES_URL}/__doubles/bookings-posted`)).json()) as { count: number }).count,
   reset: () => post("reset"),

@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { agentCardSchema, bookingActionSchema, conversationSchema, messageSchema, turnResponseSchema } from "./services/agent.schemas";
+import type { agentCardSchema, bookingActionSchema, chatActionSchema, conversationSchema, messageSchema, turnResponseSchema, walkInActionSchema } from "./services/agent.schemas";
 
 export type { CardIssue, KnownCardType } from "./services/agent.schemas";
 
@@ -21,6 +21,15 @@ export type AgentTurnOutcome = AgentTurn["outcome"];
 /** A booking request (the agent service's pending action): what the booking card shows and the only source of its state. */
 export type BookingAction = z.infer<typeof bookingActionSchema>;
 export type BookingActionStatus = BookingAction["status"];
+/** A walk-in request (charging now, no slot): what the walk-in card shows and the only source of its state. */
+export type WalkInAction = z.infer<typeof walkInActionSchema>;
+/** Either kind of request in a conversation. `kind` tells them apart; nothing else does. */
+export type ChatAction = z.infer<typeof chatActionSchema>;
+
+/** What the driver chose to ask for a walk-in: the station. The car is the map's selected car (added by the caller); who the driver is and every figure come from the server. */
+export interface WalkInProposalInput {
+  stationId: string;
+}
 
 /** What the driver picked on a slots card and confirmed in the battery form. Who the driver is and which car are added by the caller. */
 export interface BookingProposalInput {

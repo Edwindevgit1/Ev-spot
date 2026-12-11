@@ -21,6 +21,102 @@ export function classifyMessage(text: string): MessageKind {
   return TASK_WORDS.test(text) ? "task" : "conversational";
 }
 
+/* ---------- questions about the driver's own payment and charging status ---------- */
+
+/** What the driver asks about when it is the status of a session. */
+export interface SessionStatusQuestion {
+  /** Only bookings or only walk-ins, when the message says so. */
+  kind?: "booking" | "walk-in";
+  /** About payment, amount, charging or energy in particular (not just "my booking status"). */
+  specific: boolean;
+}
+
+/** Asking to DO something (pay, retry, correct, write off, start, stop): never a status question, whatever else the message says. */
+const ASKS_TO_ACT =
+  /^\s*(?:please\s+)?(?:pay|repay|retry|re-?try|start|stop|finish|end|begin|correct|fix|change|edit|update(?!s?\s+(?:on|about|me)\b)|write|refund|cancel|approve|accept|reject|settle|charge|deduct|debit|clear|waive|mark)\b|\b(?:can|could|will|would|may|shall)\s+(?:you|u)\s+(?:please\s+)?(?:pay|repay|retry|start|stop|finish|end|correct|fix|change|edit|write|refund|cancel|approve|accept|reject|settle|charge|deduct|debit|clear|waive|mark)\b|\b(?:pay|charge|deduct|debit|refund)\s+(?:it|this|that|for|my|the|me)\b(?!.*\b(?:status|gone|went|through)\b)|\bi\s+(?:want|need|would like|wanna)\s+(?:you\s+)?to\s+(?:pay|retry|start|stop|finish|correct|write|refund|cancel)\b/i;
+const PAYMENT_STATUS = [
+  /\b(?:payment|pay|paid)\b.*\b(?:go(?:ne)?|went|through|done|succe\w+|complete\w*|received|status|pending|processing|ok|worked|fail\w*|show\w*|say\w*)\b/i,
+  /\b(?:did|have|has|am|was|is)\s+(?:i|my|it|the)\b.*\b(?:paid|pay|payment)\b/i,
+  /\b(?:how much|what)\b.*\b(?:owe|owed|due|outstanding|pending|payable|unpaid)\b|\bhow much\b.*\b(?:left|remaining|still)\b.*\b(?:pay|paid)\b/i,
+  /\b(?:amount|money|bill|dues?|balance)\s+(?:is\s+|was\s+)?(?:due|owed|pending|outstanding|remaining|left)\b|\bmy (?:bill|dues?)\b|\boutstanding\b/i,
+  /\bwritten[- ]?off\b|\b(?:why|what)\b.*\bwrite[- ]?off\b/i,
+  /\b(?:do|will|did)\s+i\s+(?:still\s+)?(?:need|have|got)\s+to\s+pay\b|\bany(?:thing)?\s+(?:left|more|pending)\s+to\s+pay\b|\bhave\s+i\s+been\s+billed\b|\b(?:am|is)\s+(?:i|my\s+\w+)\s+(?:all\s+)?(?:settled|squared|clear)\b|\bsettle[d]?\s+up\b/i,
+];
+const CHARGING_STATUS = [
+  /\b(?:has|have|did|is|was|does|do)\b.*\b(?:charging|my charge|the charge|session)\b.*\b(?:start\w*|begin|begun|finish\w*|done|complete\w*|end\w*|stop\w*|running|on)\b/i,
+  /\b(?:charge|charging|battery|soc|start|starting|target)\s+(?:level|percent\w*|percentage|soc)\b|\bstate of charge\b|\bsoc\b/i,
+  /\bhow much\b.*\b(?:energy|power|kwh|electricity|charge)\b.*\b(?:deliver\w*|given|used|consumed|got|received|charged|dispensed)\b|\b(?:delivered|consumed)\b.*\b(?:energy|kwh)\b|\bestimated\b.*\b(?:energy|kwh)\b/i,
+];
+const GENERIC_STATUS = [
+  // Only the driver's own session ("my booking"), and not its fee, price, rules or slots ("what is the booking fee").
+  /\b(?:check|show|what(?:'s| is)|any (?:update|news)|status|update)\b.*\b(?:my|latest|last|current|recent)\s+(?:booking|walk[- ]?in|session|charging session|reservation)s?\b(?!\s+(?:fees?|prices?|costs?|charges?|polic\w+|slots?|times?|hours?|rules?))/i,
+  /\b(?:booking|walk[- ]?in|session|reservation)s?\b.*\bstatus\b/i,
+];
+
+/**
+ * Natural variations of the same questions (Phase 7c follow-up). Kept apart from the core patterns above because they are looser:
+ * they only apply when the message is plainly about an existing session, never when it asks for a new booking or walk-in, asks how to
+ * do something, or is a station search ("find ... where my car is ready"). Each still reads, never acts: ASKS_TO_ACT is checked first.
+ */
+const OWN = String.raw`(?:my|the|our|this|that)`;
+const THING = String.raw`(?:car|vehicle|ev|battery|charge|charging|session|walk[- ]?in|booking|reservation)`;
+const EXTENDED_PAYMENT = [
+  // "Is my booking paid?", "Is it paid for?", "Has the walk-in been paid for?"
+  /\b(?:is|was|has|have|are)\b.*\b(?:paid|settled|cleared|billed)\b/i,
+  // "Do I owe anything?", "Is there a balance on my walk-in?", "Any dues?", "What's pending on my walk-in?"
+  /\bdo i (?:still )?owe\b|\bany(?:thing)? (?:dues?|balance|outstanding)\b|\b(?:balance|amount) (?:on|for|of) (?:my|the)\b|\bwhat(?:'s| is) (?:still )?(?:pending|due|owed|outstanding)\b/i,
+  // "What is the station waiting on from me?", "Is anything pending from my side?", "What do I still need to pay?"
+  /\b(?:anything|something|what)\b.*\b(?:waiting|pending|outstanding|needed|expected)\b.*\b(?:from me|from my side|on me)\b|\bwaiting (?:on|for) (?:me|my payment)\b|\bwhat (?:do|should) i (?:still )?(?:need|have) to pay\b|\bstill (?:need|have) to pay\b/i,
+  // "How much am I supposed to pay for the energy?"
+  /\bhow much\b(?!.*\b(?:per|kwh|rate|tariff|price|cost)\b).*\b(?:supposed to|have to|need to|must|do i|am i to) pay\b/i,
+  // "How much was I billed?", "How much was I charged for the walk-in?" (not a price per kWh)
+  /\bhow much\b(?!.*\b(?:per|kwh|rate|tariff|price|cost)\b).*\b(?:billed|bill)\b|\bhow much\b(?!.*\b(?:per|kwh|rate|tariff|price|cost)\b).*\bcharged\b.*\b(?:for|on)\b.*\b(?:walk[- ]?in|booking|session|charging|energy)\b/i,
+  // "Was I charged for the energy?"
+  /\b(?:was|have) i (?:been )?charged for (?:the )?(?:energy|charging|session|walk[- ]?in|booking)\b/i,
+];
+const EXTENDED_CHARGING = [
+  // "Is my car ready to go?", "Is my car getting power right now?", "Is my car still charging?", "Is my battery full?", "Is it done charging?"
+  new RegExp(
+    String.raw`\b(?:is|are|has|have|does|did)\b.*\b${OWN}\s+${THING}\b.*\b(?:(?:get|getting|gets|got|receiv\w*|draw\w*|tak\w*)\s+(?:any\s+)?(?:power|charge|juice|energy)|ready|finished|full|fully|charged|complete\w*|(?:still\s+)?charging|plugged\s+in|in progress|ongoing|underway|going|running)\b`,
+    "i",
+  ),
+  /\b(?:is|are)\s+(?:it|charging)\s+(?:still\s+)?(?:charging|going|running|done|finished|complete\w*|in progress|ongoing|underway|on)\b/i,
+  // "Did the owner start my charging?", "Has the station begun charging me?", "Has charging ended?"
+  /\b(?:did|has|have|is|was)\b.*\b(?:start\w*|begin|begun|finish\w*|end\w*|stop\w*)\b.*\b(?:my\s+)?(?:charging|charge|session)\b/i,
+  // "How long until my car is full?", "How much charging is left?" (answered with what is recorded: there is no live progress)
+  /\bhow long\b.*\b(?:until|till|left|remaining|more)\b.*\b(?:car|vehicle|battery|charge|charging|session|full|done|finished|ready)\b|\bhow much (?:charging|time) (?:is )?(?:left|remaining)\b/i,
+  // "What percentage is my battery at now?", "What is my battery at?", "What's my charge at?"
+  /\b(?:percent\w*|%)\b.*\b(?:battery|car|charge)\b|\b(?:battery|charge)\b.*\b(?:percent\w*|%)\b|\bwhat(?:'s| is) my (?:battery|charge) (?:at|now)\b/i,
+  // "How many kWh did I get?", "How many units so far?", "What was the energy estimate?", "How many kWh is the estimate?"
+  /\bhow many\s+(?:kwh|units)\b|\b(?:energy|kwh)\s+(?:estimate|delivered|so far|used)\b|\bestimate\w*\b.*\b(?:energy|kwh)\b|\b(?:energy|kwh)\b.*\bestimate\w*\b|\bwhat\b.*\b(?:start|target)\b.*\b(?:level|percent\w*|soc|%)\b/i,
+];
+const EXTENDED_GENERIC = [
+  // "How's my walk-in going?", "Where are things with my booking?", "What's going on with my session?", "Any news on my walk-in?"
+  new RegExp(
+    String.raw`\bhow(?:'s| is)\b.*\b${OWN}\s+(?:booking|walk[- ]?in|session|reservation|charging)\b|\bwhere (?:are|is)\b.*\b(?:things|it)\b.*\b${OWN}\s+(?:booking|walk[- ]?in|session|reservation)\b|\bwhat(?:'s| is) (?:going on|happening)\b.*\b${OWN}\s+(?:booking|walk[- ]?in|session|reservation|charging)\b`,
+    "i",
+  ),
+];
+/** A request for a new booking or walk-in, or a how-to: not a question about an existing session. */
+const NEW_REQUEST =
+  /\b(?:make|create|place|book|reserve|request|open|new|another|want to|wanna|like to|need to|let me|how (?:do|can|should|would|to) (?:i|you)?|where (?:do|can) i|can i|could i|should i|is it possible)\b.*\b(?:book\w*|reserve\w*|reservation|walk[- ]?in|slot)\b|\bhow (?:do|can|should|would) (?:i|you)\b/i;
+
+/** Whether the message asks for the status of the driver's own payment or charging, and which kind. Deterministic. */
+export function sessionStatusQuestion(text: string): SessionStatusQuestion | null {
+  // "How much am I supposed to pay for the energy?" asks; it does not tell the agent to pay.
+  if (ASKS_TO_ACT.test(text) && !/\bhow much\b.*\b(?:supposed to|have to|need to|must|do i|am i to) pay\b/i.test(text)) return null;
+  const core = [...PAYMENT_STATUS, ...CHARGING_STATUS].some((re) => re.test(text));
+  // The looser variations never apply to a new request, a how-to, or a station search (those keep their usual handling).
+  const looser = !NEW_REQUEST.test(text) && !SEARCH_INTENT.test(text);
+  const extended = !core && looser && [...EXTENDED_PAYMENT, ...EXTENDED_CHARGING].some((re) => re.test(text));
+  const specific = core || extended;
+  const generic = !specific && !NEW_REQUEST.test(text) && (looser ? [...GENERIC_STATUS, ...EXTENDED_GENERIC] : GENERIC_STATUS).some((re) => re.test(text));
+  if (!specific && !generic) return null;
+  const walkIn = /\bwalk[- ]?ins?\b/i.test(text);
+  const booking = /\b(?:booking|bookings|booked|reservation)\b/i.test(text);
+  return { specific, ...(walkIn && !booking ? { kind: "walk-in" as const } : booking && !walkIn ? { kind: "booking" as const } : {}) };
+}
+
 /* ---------- typed answers to a booking request ---------- */
 
 /** Yes/no words, in English and the Hinglish the driver may use. "paramshash" stands for a pasted approval hash. */

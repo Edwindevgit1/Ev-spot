@@ -1,42 +1,62 @@
 import mongoose, { Types, type UpdateQuery } from "mongoose";
-import { type IActionDisplay, type IPendingAction, MAX_ACTION_HISTORY, PendingAction } from "../models/pendingAction.model.js";
-import { type ActionStatus, assertTransition, BLOCKING_STATUSES, isLive, sourcesOf } from "../rules/actionState.js";
+import { type IActionDisplay, type IBookingAction, type IPendingAction, type IWalkInAction, MAX_ACTION_HISTORY, PendingAction } from "../models/pendingAction.model.js";
+import { parseActionResult, resultKindOf } from "../rules/actionKinds.js";
+import { type ActionKind, type ActionStatus, assertTransition, BLOCKING_STATUSES, isLive, sourcesOf } from "../rules/actionState.js";
 import type { BookingParams } from "../rules/bookingParams.js";
+import { type WalkInDisplay, walkInDisplaySchema } from "../rules/walkInDisplay.js";
+import type { WalkInParams } from "../rules/walkInParams.js";
 
 const oid = (id: string): Types.ObjectId | null => (mongoose.isValidObjectId(id) && /^[a-f0-9]{24}$/i.test(id) ? new Types.ObjectId(id) : null);
 
-export type CreateResult = { kind: "created"; action: IPendingAction } | { kind: "live_exists" };
-export type ClaimResult = { kind: "claimed"; action: IPendingAction } | { kind: "not_claimable"; action: IPendingAction | null };
+export type CreateResult<A extends IPendingAction = IPendingAction> = { kind: "created"; action: A } | { kind: "live_exists" };
+export type ClaimResult<A extends IPendingAction = IPendingAction> = { kind: "claimed"; action: A } | { kind: "not_claimable"; action: A | null };
 type Outcome = Pick<IPendingAction, "result" | "failure">;
 
+/** What a new action needs besides its params. The params are validated (strictly, by kind) when it is stored. */
+interface NewActionBase {
+  paramsHash: string;
+  expiresAt: Date;
+  retainUntil: Date;
+  requestId?: string;
+}
+/** `kind` may be left out for a booking: it is what every action was before there was another kind. */
+export type NewBookingAction = NewActionBase & { kind?: "booking"; params: BookingParams; display?: IActionDisplay };
+export type NewWalkInAction = NewActionBase & { kind: "walk_in"; params: WalkInParams; display?: WalkInDisplay };
+
 /**
- * Pending actions, always for one verified driver: every method takes the driver id and puts it in the query, so another
+ * Pending actions of every kind, always for one verified driver: every method takes the driver id and puts it in the query, so another
  * driver's action looks absent. Every state change is one conditional update whose filter names the allowed source states
  * (from the state machine), so of any number of requests racing for the same change exactly one wins, and a change the
  * machine does not allow is impossible. Changes that finish an approval are fenced by the claim's request id.
  */
 export class PendingActionRepository {
-  /** Inserts a proposal. `live_exists` when the conversation already has a live action (the unique index decides). */
-  async create(
-    driverId: string,
-    conversationId: string,
-    a: { params: BookingParams; paramsHash: string; display?: IActionDisplay; expiresAt: Date; retainUntil: Date; requestId?: string },
-    now = new Date(),
-  ): Promise<CreateResult> {
+  /**
+   * Inserts a proposal of either kind. `live_exists` when the conversation already has a live action, of any kind (the unique
+   * index decides). Params that are not exactly the canonical, strictly valid params of the kind, or whose hash is not theirs,
+   * are refused (a ValidationError) before anything is stored.
+   */
+  async create(driverId: string, conversationId: string, a: NewBookingAction, now?: Date): Promise<CreateResult<IBookingAction>>;
+  async create(driverId: string, conversationId: string, a: NewWalkInAction, now?: Date): Promise<CreateResult<IWalkInAction>>;
+  async create(driverId: string, conversationId: string, a: NewBookingAction | NewWalkInAction, now = new Date()): Promise<CreateResult> {
     try {
-      const action = await PendingAction.create({
+      // A plain record: the union of the two kinds' typed params does not pass through Mongoose's own typing, and the model's
+      // validation hook (strict params and hash by kind) is what guarantees the stored shape.
+      const doc: Record<string, unknown> = {
         driverId: new Types.ObjectId(driverId),
         conversationId: new Types.ObjectId(conversationId),
-        kind: "booking",
+        kind: a.kind ?? "booking",
         status: "proposed",
         live: true,
         params: a.params,
         paramsHash: a.paramsHash,
-        ...(a.display ? { display: a.display } : {}),
+        // A walk-in's display is checked strictly here, before Mongoose sees it: Mongoose silently drops keys its schema does
+        // not know, and an unwanted one (a charger index, a fee) must be refused, not quietly lost.
+        ...(a.display ? { display: a.kind === "walk_in" ? walkInDisplaySchema.parse(a.display) : a.display } : {}),
         expiresAt: a.expiresAt,
         retainUntil: a.retainUntil,
         history: [{ status: "proposed", at: now, ...(a.requestId ? { requestId: a.requestId } : {}) }],
-      });
+      };
+      const action = (await PendingAction.create(doc)) as unknown as IPendingAction;
       return { kind: "created", action };
     } catch (e) {
       if ((e as { code?: number }).code === 11000) return { kind: "live_exists" };
@@ -70,13 +90,18 @@ export class PendingActionRepository {
    * The approval claim, in one atomic update: only a proposal of this driver and conversation, still `proposed`, not past
    * its deadline, and whose params hash is the one the driver approved. It becomes `approving`, held by `requestId` until
    * `leaseUntil`. Any number of simultaneous approvals: exactly one is `claimed`; the rest get the action as it now is.
+   * With `kind`, only an action of that kind: each kind's executor passes its own, so one can never claim the other's.
    */
-  async claim(driverId: string, conversationId: string, actionId: string, approvedHash: string, requestId: string, now: Date, leaseMs: number): Promise<ClaimResult> {
+  async claim(driverId: string, conversationId: string, actionId: string, approvedHash: string, requestId: string, now: Date, leaseMs: number, kind: "booking"): Promise<ClaimResult<IBookingAction>>;
+  async claim(driverId: string, conversationId: string, actionId: string, approvedHash: string, requestId: string, now: Date, leaseMs: number, kind: "walk_in"): Promise<ClaimResult<IWalkInAction>>;
+  async claim(driverId: string, conversationId: string, actionId: string, approvedHash: string, requestId: string, now: Date, leaseMs: number): Promise<ClaimResult>;
+  async claim(driverId: string, conversationId: string, actionId: string, approvedHash: string, requestId: string, now: Date, leaseMs: number, kind?: ActionKind): Promise<ClaimResult> {
     const _id = oid(actionId);
     const c = oid(conversationId);
     if (!_id || !c) return { kind: "not_claimable", action: null };
+    const ofKind = kind ? { kind } : {};
     const claimed = await this.move(
-      { _id, driverId: new Types.ObjectId(driverId), conversationId: c, expiresAt: { $gt: now }, paramsHash: approvedHash },
+      { _id, driverId: new Types.ObjectId(driverId), conversationId: c, expiresAt: { $gt: now }, paramsHash: approvedHash, ...ofKind },
       "approving",
       ["proposed"],
       { $set: { claim: { requestId, claimedAt: now, leaseUntil: new Date(now.getTime() + leaseMs) } } },
@@ -84,7 +109,7 @@ export class PendingActionRepository {
       requestId,
     );
     if (claimed) return { kind: "claimed", action: claimed };
-    return { kind: "not_claimable", action: await PendingAction.findOne({ _id, driverId: new Types.ObjectId(driverId), conversationId: c }) };
+    return { kind: "not_claimable", action: await PendingAction.findOne({ _id, driverId: new Types.ObjectId(driverId), conversationId: c, ...ofKind }) };
   }
 
   /** EV Spot said 401 before anything was sent: the claim is given back (approving -> proposed). Only by its holder. */
@@ -108,22 +133,32 @@ export class PendingActionRepository {
   ): Promise<IPendingAction | null> {
     const _id = oid(actionId);
     if (!_id) return null;
-    return await this.move({ _id, driverId: new Types.ObjectId(driverId), "claim.requestId": requestId }, to, ["approving"], { $set: outcomeSet(outcome) }, now, requestId);
+    return await this.move(
+      { _id, driverId: new Types.ObjectId(driverId), "claim.requestId": requestId, ...resultKindFilter(outcome) },
+      to,
+      ["approving"],
+      { $set: outcomeSet(outcome) },
+      now,
+      requestId,
+    );
   }
 
   /** Reconciliation of an unknown outcome against EV Spot: outcome_unknown -> succeeded | failed_before_create. Once. */
   async resolveUnknown(driverId: string, actionId: string, to: "succeeded" | "failed_before_create", outcome: Outcome = {}, now = new Date()): Promise<IPendingAction | null> {
     const _id = oid(actionId);
     if (!_id) return null;
-    return await this.move({ _id, driverId: new Types.ObjectId(driverId) }, to, ["outcome_unknown"], { $set: outcomeSet(outcome) }, now);
+    return await this.move({ _id, driverId: new Types.ObjectId(driverId), ...resultKindFilter(outcome) }, to, ["outcome_unknown"], { $set: outcomeSet(outcome) }, now);
   }
 
-  /** The driver rejects the proposal: proposed -> rejected. Repeating it returns the rejected action unchanged. */
-  async reject(driverId: string, conversationId: string, actionId: string, now = new Date()): Promise<IPendingAction | null> {
+  /** The driver rejects the proposal: proposed -> rejected. Repeating it returns the rejected action unchanged. With `kind`, only an action of that kind. */
+  async reject(driverId: string, conversationId: string, actionId: string, now: Date | undefined, kind: "booking"): Promise<IBookingAction | null>;
+  async reject(driverId: string, conversationId: string, actionId: string, now: Date | undefined, kind: "walk_in"): Promise<IWalkInAction | null>;
+  async reject(driverId: string, conversationId: string, actionId: string, now?: Date): Promise<IPendingAction | null>;
+  async reject(driverId: string, conversationId: string, actionId: string, now = new Date(), kind?: ActionKind): Promise<IPendingAction | null> {
     const _id = oid(actionId);
     const c = oid(conversationId);
     if (!_id || !c) return null;
-    const filter = { _id, driverId: new Types.ObjectId(driverId), conversationId: c };
+    const filter = { _id, driverId: new Types.ObjectId(driverId), conversationId: c, ...(kind ? { kind } : {}) };
     return (await this.move(filter, "rejected", ["proposed"], {}, now)) ?? (await PendingAction.findOne({ ...filter, status: "rejected" }));
   }
 
@@ -209,4 +244,16 @@ function update(to: ActionStatus, extra: UpdateQuery<IPendingAction>, now: Date,
 
 function outcomeSet(o: Outcome): Record<string, unknown> {
   return { ...(o.result ? { result: o.result } : {}), ...(o.failure ? { failure: o.failure } : {}) };
+}
+
+/**
+ * A result belongs to the kind it carries an id for: it is checked strictly for that kind, and the update only applies to an
+ * action of that kind, so a booking result can never be written to a walk-in action, or the other way round. An outcome
+ * with no result (a failure) fits any kind.
+ */
+function resultKindFilter(o: Outcome): { kind?: ActionKind } {
+  if (!o.result) return {};
+  const kind = resultKindOf(o.result);
+  parseActionResult(kind, o.result);
+  return { kind };
 }

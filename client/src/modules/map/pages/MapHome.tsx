@@ -79,6 +79,22 @@ export default function MapHome() {
     if (isDriver) refreshWalkIn();
   }, [isDriver, refreshWalkIn]);
 
+  /**
+   * A walk-in request the driver approved in the chat was sent: read the driver's walk-ins and show that one on the map's walk-in
+   * card (the card they already use). It is only "requested": the owner has not accepted it. A failed read changes nothing: the
+   * card shows when the driver refreshes or reopens the map.
+   */
+  const showRequestedWalkIn = useCallback(({ walkInId }: { walkInId: string }) => {
+    listWalkIns()
+      .then((list) => {
+        const made = list.find((w) => w.id === walkInId);
+        if (made) setWalkIn(made);
+      })
+      .catch(() => {
+        // Without it the card does not show yet; the driver can refresh or reopen the map.
+      });
+  }, []);
+
   /** The driver's booking that needs them most, read the same way: on open and on Refresh. */
   const [booking, setBooking] = useState<Booking | null>(null);
   const [bookingBalance, setBookingBalance] = useState<number | null>(null);
@@ -93,6 +109,13 @@ export default function MapHome() {
     if (isDriver) refreshBooking();
   }, [isDriver, refreshBooking]);
   const bookingAwaitingPayment = booking?.status === "awaiting_payment";
+  const walkInAwaitingPayment = walkIn?.status === "awaiting_payment";
+  useEffect(() => {
+    if (!walkInAwaitingPayment) return;
+    getWallet()
+      .then((w) => setBookingBalance(w.balancePaise))
+      .catch(() => undefined);
+  }, [walkInAwaitingPayment]);
   useEffect(() => {
     if (!bookingAwaitingPayment) return;
     getWallet()
@@ -100,31 +123,42 @@ export default function MapHome() {
       .catch(() => undefined);
   }, [bookingAwaitingPayment]);
 
-  const payBookingNow = useCallback(async () => {
-    if (!booking) return;
-    try {
-      await payBooking(booking.id);
-      setBooking(null);
-      setBookingBalance((cur) => (cur === null ? cur : cur - (booking.energyDuePaise ?? 0)));
-      notify.success("Payment received. Your charging session is complete.");
-    } catch (e) {
-      notify.error(parseApiError(e).message);
-      getWallet()
-        .then((w) => setBookingBalance(w.balancePaise))
-        .catch(() => undefined);
-    }
-  }, [booking]);
+  const payBookingNow = useCallback(
+    async (shownPaise: number) => {
+      if (!booking) return;
+      try {
+        // The amount shown on the card is the amount confirmed: if the station corrected the energy meanwhile, nothing is taken.
+        await payBooking(booking.id, shownPaise);
+        setBooking(null);
+        setBookingBalance((cur) => (cur === null ? cur : cur - shownPaise));
+        notify.success("Payment received. Your charging session is complete.");
+      } catch (e) {
+        const parsed = parseApiError(e);
+        notify.error(parsed.code === "AMOUNT_CHANGED" ? "The station corrected the energy, so the amount has changed. Check the new amount and pay again." : parsed.message);
+        if (parsed.code === "AMOUNT_CHANGED") refreshBooking();
+        getWallet()
+          .then((w) => setBookingBalance(w.balancePaise))
+          .catch(() => undefined);
+      }
+    },
+    [booking, refreshBooking],
+  );
 
-  const payNow = useCallback(async () => {
-    if (!walkIn) return;
-    try {
-      await payWalkIn(walkIn.id);
-      setWalkIn(null);
-      notify.success("Paid. Charging session complete.");
-    } catch (e) {
-      notify.error(parseApiError(e).message);
-    }
-  }, [walkIn]);
+  const payNow = useCallback(
+    async (shownPaise: number) => {
+      if (!walkIn) return;
+      try {
+        await payWalkIn(walkIn.id, shownPaise);
+        setWalkIn(null);
+        notify.success("Paid. Charging session complete.");
+      } catch (e) {
+        const parsed = parseApiError(e);
+        notify.error(parsed.code === "AMOUNT_CHANGED" ? "The station corrected the energy, so the amount has changed. Check the new amount and pay again." : parsed.message);
+        if (parsed.code === "AMOUNT_CHANGED") refreshWalkIn();
+      }
+    },
+    [walkIn, refreshWalkIn],
+  );
 
   const cancelNow = useCallback(async () => {
     if (!walkIn) return;
@@ -192,8 +226,8 @@ export default function MapHome() {
     }),
     [activeCar?.id, current, selected?.id],
   );
-  // A booking request the driver approved in the chat was made: show it on the map's booking card.
-  const agent = useAgent({ context: agentContext, onBookingCreated: refreshBooking });
+  // A booking request the driver approved in the chat was made, or a walk-in request was sent: show it on the map's card.
+  const agent = useAgent({ context: agentContext, onBookingCreated: refreshBooking, onWalkInRequested: showRequestedWalkIn });
   /** The side panel is open on a large screen: the map's right-hand controls make room for it. */
   const agentShift = isDriver && agent.isOpen;
 
@@ -364,7 +398,7 @@ export default function MapHome() {
               />
             )}
             {booking && <BookingMapCard booking={booking} onPay={payBookingNow} onRefresh={refreshBooking} onDismiss={() => setBooking(null)} balancePaise={bookingBalance} />}
-            {walkIn && <WalkInCard walkIn={walkIn} onPay={payNow} onCancel={cancelNow} onRefresh={refreshWalkIn} onDismiss={() => setWalkIn(null)} />}
+            {walkIn && <WalkInCard walkIn={walkIn} balancePaise={bookingBalance} onPay={payNow} onCancel={cancelNow} onRefresh={refreshWalkIn} onDismiss={() => setWalkIn(null)} />}
           </>
         }
       />

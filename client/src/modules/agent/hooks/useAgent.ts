@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   approveAction as approveActionRequest,
+  approveWalkInAction as approveWalkInRequest,
   createBookingProposal,
   createConversation,
   createMessageDraft,
+  createWalkInProposal,
   deleteConversation as deleteConversationRequest,
   getConversation,
   listConversations,
   rejectAction as rejectActionRequest,
+  rejectWalkInAction as rejectWalkInRequest,
   sendMessage as sendMessageRequest,
 } from "../services/agent.service";
-import type { AgentContextInput, AgentConversation, BookingAction, BookingProposalInput, MessageDraft } from "../types";
+import type { AgentContextInput, AgentConversation, BookingAction, BookingProposalInput, ChatAction, MessageDraft, WalkInAction } from "../types";
 import { toAgentError, type AgentError } from "./agentErrors";
 import { agentReducer, canStartSend, createInitialState, selectActionsToCheck, selectActivePending, selectCurrentResults, selectLiveAction, selectVisibleMessages } from "./agentReducer";
 
@@ -22,10 +25,13 @@ export const ACTION_CHECK_DELAYS_MS = [2000, 4000, 8000, 15_000, 30_000];
 
 /** The answer to a "Review booking": the new request, or why there is none. */
 export type ProposeResult = { ok: true; action: BookingAction } | { ok: false; error: AgentError };
+/** The answer to a "Review walk-in request": the new request, or why there is none. */
+export type WalkInProposeResult = { ok: true; action: WalkInAction } | { ok: false; error: AgentError };
 
 /** Written here, not by the server: the map has no car selected, so nothing was sent. */
 const NO_CAR: AgentError = { kind: "invalid_input", message: "Select the car you are charging on the map first.", retryable: false, toastShown: false };
 const NO_CONVERSATION: AgentError = { kind: "invalid_input", message: "Open the conversation the slots are in first.", retryable: false, toastShown: false };
+const NO_CONVERSATION_WALK_IN: AgentError = { kind: "invalid_input", message: "Open the conversation the station is in first.", retryable: false, toastShown: false };
 
 /** Where a message goes, as a key: its conversation, or "new:<view>" for a new chat that has none yet. */
 const targetOf = (conversationId: string | null, viewId: number): string => conversationId ?? `new:${viewId}`;
@@ -44,6 +50,12 @@ export interface UseAgentOptions {
    * unknown outcome is found to have succeeded), so the page can show the new booking. Not called for one already made before.
    */
   onBookingCreated?: (booking: { bookingId: string; reference?: string }) => void;
+  /**
+   * Called once when a walk-in request the driver approved in this session was sent to EV Spot (straight away, or once an
+   * unknown outcome is found to have gone through), so the page can show the walk-in on the map. It only means the request was
+   * sent: the owner has not accepted it. Not called for one already made before.
+   */
+  onWalkInRequested?: (walkIn: { walkInId: string }) => void;
 }
 
 /**
@@ -55,7 +67,7 @@ export interface UseAgentOptions {
  * - One message at a time per conversation. A failed message keeps its clientMessageId: retrying sends the same one.
  * - Results of loads and sends are matched to what is on screen, so a late one cannot change another conversation.
  */
-export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgentOptions) {
+export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRequested }: UseAgentOptions) {
   const [state, dispatch] = useReducer(agentReducer, undefined, createInitialState);
 
   // The latest state, context and clock for code that runs after an await. Set after each commit.
@@ -63,11 +75,13 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
   const contextRef = useRef(context);
   const nowRef = useRef(now);
   const onBookingCreatedRef = useRef(onBookingCreated);
+  const onWalkInRequestedRef = useRef(onWalkInRequested);
   useEffect(() => {
     stateRef.current = state;
     contextRef.current = context;
     nowRef.current = now;
     onBookingCreatedRef.current = onBookingCreated;
+    onWalkInRequestedRef.current = onWalkInRequested;
   });
 
   const seq = useRef(0);
@@ -78,20 +92,20 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
   const listLoading = useRef(false);
   /** Approve or Reject being sent, by request id: blocks a second click in the same tick, before the state shows it. */
   const actionsInFlight = useRef(new Set<string>());
-  /** Conversations a "Review booking" is being sent for. */
+  /** Conversations a "Review booking" or "Review walk-in request" is being sent for. */
   const proposing = useRef(new Set<string>());
   /** Requests the driver approved, or seen being sent or checked, in this session; and those already reported as made. */
   const watched = useRef(new Set<string>());
   const reported = useRef(new Set<string>());
 
   /** Reports a request that was being approved and is now made, once. Status comes from the agent service only. */
-  const noteActions = useCallback((list: readonly BookingAction[]) => {
+  const noteActions = useCallback((list: readonly ChatAction[]) => {
     for (const a of list) {
       if (a.status === "approving" || a.status === "outcome_unknown") watched.current.add(a.id);
-      if (a.status === "succeeded" && a.result && watched.current.has(a.id) && !reported.current.has(a.id)) {
-        reported.current.add(a.id);
-        onBookingCreatedRef.current?.({ bookingId: a.result.bookingId, ...(a.result.reference ? { reference: a.result.reference } : {}) });
-      }
+      if (a.status !== "succeeded" || !a.result || !watched.current.has(a.id) || reported.current.has(a.id)) continue;
+      reported.current.add(a.id);
+      if (a.kind === "walk_in") onWalkInRequestedRef.current?.({ walkInId: a.result.walkInId });
+      else onBookingCreatedRef.current?.({ bookingId: a.result.bookingId, ...(a.result.reference ? { reference: a.result.reference } : {}) });
     }
   }, []);
 
@@ -342,19 +356,47 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
     [refreshActions],
   );
 
-  /** Prepares the same booking again as a new request (after it timed out or its details changed). The driver reviews it again. */
+  /**
+   * "Review walk-in request": asks the agent service to prepare a walk-in request for the driver to review. Nothing is requested
+   * or charged. The car is the map's selected car (or, to review an earlier request again, that request's own car).
+   */
+  const proposeWalkIn = useCallback(
+    async (stationId: string, carId?: string): Promise<WalkInProposeResult> => {
+      const conversationId = stateRef.current.activeId;
+      if (!conversationId) return { ok: false, error: NO_CONVERSATION_WALK_IN };
+      const selectedCarId = carId ?? contextRef.current.selectedCarId;
+      if (!selectedCarId) return { ok: false, error: NO_CAR };
+      if (proposing.current.has(conversationId)) return { ok: false, error: { kind: "busy", message: "A request is already being prepared.", retryable: true, toastShown: false } };
+      proposing.current.add(conversationId);
+      try {
+        const action = await createWalkInProposal(conversationId, { stationId, selectedCarId });
+        dispatch({ type: "ACTION_UPSERTED", conversationId, action });
+        // The new request replaced any earlier one on the server: read their states from it, never assumed here.
+        void refreshActions();
+        return { ok: true, action };
+      } catch (e) {
+        return { ok: false, error: toAgentError(e, nowRef.current()) };
+      } finally {
+        proposing.current.delete(conversationId);
+      }
+    },
+    [refreshActions],
+  );
+
+  /** Prepares the same request again as a new one (after it timed out or its details changed). The driver reviews it again. */
   const reviewAgain = useCallback(
-    (actionId: string): Promise<ProposeResult> => {
+    (actionId: string): Promise<ProposeResult | WalkInProposeResult> => {
       const a = stateRef.current.actions.find((x) => x.id === actionId);
       if (!a) return Promise.resolve({ ok: false, error: NO_CONVERSATION });
+      if (a.kind === "walk_in") return proposeWalkIn(a.walkIn.stationId, a.walkIn.carId);
       const b = a.booking;
       return proposeBooking({ stationId: b.stationId, chargerIndex: b.chargerIndex, startsAt: b.startsAt, slotDate: b.slotDate, socCurrent: b.socCurrent, socTarget: b.socTarget }, b.carId);
     },
-    [proposeBooking],
+    [proposeBooking, proposeWalkIn],
   );
 
   /**
-   * The booking card's Approve or Reject. Only a request still waiting for the driver; one click per request (a second click,
+   * A request card's Approve or Reject (booking or walk-in, by the request's own kind). Only a request still waiting for the driver; one click per request (a second click,
    * even in the same tick, does nothing). Approve sends the request's own paramsHash, as the agent service gave it.
    */
   const decide = useCallback(
@@ -369,7 +411,14 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
       if (op === "approve") watched.current.add(actionId);
       dispatch({ type: op === "approve" ? "APPROVE_STARTED" : "REJECT_STARTED", conversationId, actionId });
       try {
-        const updated = op === "approve" ? (await approveActionRequest(conversationId, action)).action : await rejectActionRequest(conversationId, actionId);
+        const updated: ChatAction =
+          action.kind === "walk_in"
+            ? op === "approve"
+              ? (await approveWalkInRequest(conversationId, action)).action
+              : await rejectWalkInRequest(conversationId, actionId)
+            : op === "approve"
+              ? (await approveActionRequest(conversationId, action)).action
+              : await rejectActionRequest(conversationId, actionId);
         dispatch({ type: op === "approve" ? "APPROVE_SUCCEEDED" : "REJECT_SUCCEEDED", conversationId, action: updated });
         noteActions([updated]);
       } catch (e) {
@@ -432,7 +481,7 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
     /** The latest station list and the server's expiry for it. */
     currentResults,
 
-    /** The conversation's booking requests, newest first, as the agent service gave them. */
+    /** The conversation's booking and walk-in requests, newest first, as the agent service gave them. */
     actions: state.actions,
     /** The open request, if any. */
     liveAction: selectLiveAction(state),
@@ -440,7 +489,7 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
     actionOps: state.actionOps,
     /** Why an Approve or Reject was refused, by request id. */
     actionErrors: state.actionErrors,
-    /** Whether the map has a car selected (a booking request needs one). */
+    /** Whether the map has a car selected (a booking or walk-in request needs one). */
     carSelected: !!context.selectedCarId,
 
     sendMessage,
@@ -455,6 +504,7 @@ export function useAgent({ context, now = Date.now, onBookingCreated }: UseAgent
     dismissError,
     reportError,
     proposeBooking,
+    proposeWalkIn,
     reviewAgain,
     approveAction,
     rejectAction,

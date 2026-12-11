@@ -375,7 +375,7 @@ describe("typed answers while a booking request is open (Phase 5e)", () => {
       const { llm, execute, mocks, orchestrator } = watched();
       const state = richState();
       const before = structuredClone(state);
-      const r = await orchestrator.run(input({ userText: text, state, pendingAction: { status: "proposed" } }));
+      const r = await orchestrator.run(input({ userText: text, state, pendingAction: { kind: "booking", status: "proposed" } }));
       expect([r.outcome, r.text, r.meta.preRouted]).toEqual(["answered", TEMPLATES.USE_ACTION_CARD, "action_card"]);
       expect(llm.requests).toHaveLength(0);
       expect(execute).not.toHaveBeenCalled();
@@ -392,7 +392,7 @@ describe("typed answers while a booking request is open (Phase 5e)", () => {
     "a proposal waiting: the question %j is not an answer, so it goes to the model as usual",
     async (text) => {
       const { llm, orchestrator } = watched();
-      const r = await orchestrator.run(input({ userText: text, state: richState(), pendingAction: { status: "proposed" } }));
+      const r = await orchestrator.run(input({ userText: text, state: richState(), pendingAction: { kind: "booking", status: "proposed" } }));
       expect(r.meta.preRouted).not.toBe("action_card");
       expect(r.text).not.toBe(TEMPLATES.USE_ACTION_CARD);
       expect(llm.requests).toHaveLength(1);
@@ -401,7 +401,7 @@ describe("typed answers while a booking request is open (Phase 5e)", () => {
 
   it.each(["approving", "outcome_unknown"] as const)("a request already %s: fixed wording that it is still being processed; nothing runs", async (status) => {
     const { llm, orchestrator, mocks } = setup([says("Booked!")]);
-    const r = await orchestrator.run(input({ userText: "yes confirm", state: fresh(), pendingAction: { status } }));
+    const r = await orchestrator.run(input({ userText: "yes confirm", state: fresh(), pendingAction: { kind: "booking", status } }));
     expect([r.text, r.meta.preRouted, llm.requests.length]).toEqual([TEMPLATES.ACTION_IN_PROGRESS, "action_card", 0]);
     expect(noEvSpotCalls(mocks)).toBe(true);
   });
@@ -416,7 +416,7 @@ describe("typed answers while a booking request is open (Phase 5e)", () => {
 
   it("an ordinary task with a request open still runs normally (read-only tools)", async () => {
     const { llm, orchestrator, mocks } = setup([calls(call("find_compatible_stations", { sortBy: "cheapest" })), says("Here you go.")]);
-    const r = await orchestrator.run(input({ userText: "Show me the cheapest station.", pendingAction: { status: "proposed" } }));
+    const r = await orchestrator.run(input({ userText: "Show me the cheapest station.", pendingAction: { kind: "booking", status: "proposed" } }));
     expect(r.meta.preRouted).toBeUndefined();
     expect(llm.requests).toHaveLength(2);
     expect(mocks.nearbyStations).toHaveBeenCalledTimes(1);

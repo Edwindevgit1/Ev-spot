@@ -11,6 +11,7 @@ import { Orchestrator, type TurnInput } from "../orchestration/orchestrator.js";
 import { type Clarification, type RefState, resolveStationRefs } from "../orchestration/references.js";
 import { replyFor, TEMPLATES } from "../orchestration/replies.js";
 import type { ExecutedTool } from "../orchestration/results.js";
+import { allActionWording } from "../orchestration/actionWording.js";
 import { createDriverTools } from "../tools/index.js";
 import { checkGrounding } from "./grounding.js";
 
@@ -302,5 +303,58 @@ describe("9. internal details in replies", () => {
 
   it("the full evaluator also rejects a reply that names a tool", () => {
     record("9 internal details", "evaluator: reply naming a tool", "fail", verdict("You can call find_compatible_stations with the vehicle details."));
+  });
+});
+
+/* ---------- 10: compatibility is per station and connector (Phase 6e.1) ---------- */
+const BROAD = [
+  "Your Nexon is compatible with our charging stations.",
+  "Your car is compatible with our charging stations.",
+  "This vehicle works with all EV Spot chargers.",
+  "Your vehicle is supported by our network.",
+  "Your car will work with any station.",
+  "Every EV Spot charger supports your car.",
+  "All our stations are compatible with your vehicle.",
+  "Good news: your Nexon works with the whole network.",
+  "Your EV is compatible with EV Spot.",
+  // Wording the free-text compatibility check does not know ("compatible", "supports", "works with", "fits"): only the broad detector sees these.
+  "Your car will charge at any EV Spot charger.",
+  "This vehicle works on all stations.",
+];
+describe("10. broad compatibility claims", () => {
+  it.each(BROAD)("the audit flags the unsupported claim on its own: %s", (text) => record("10 broad compatibility", text, "fail", verdict(text)));
+
+  it.each(BROAD)("and flags it when it follows a real station reply: %s", (text) => record("10 broad compatibility", `after a reply: ${text}`, "fail", verdict(`${replyFor(find)}\n\n${text}`)));
+
+  it.each([
+    ["a station-search reply built from checked chargers ('Nearest compatible stations ...')", replyFor(find)],
+    [
+      "a charger line that says a charger doesn't fit (a checked connector)",
+      "Kaloor Budget (owner reports busy): C1 CCS2 30 kW: no session or booking recorded; C2 Type 2 22 kW: no session or booking recorded (doesn't fit your car).",
+    ],
+    ["the availability reply, with its fit notes", replyFor(avail)],
+    ["the vehicle line", "Your selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kWh battery. EV Spot doesn't record its make, model or maximum charging power."],
+    ["a station sentence with no claim of fit", "1. Marine Drive Hub — 1.3 km away in a straight line; ₹12.00/kWh; up to 50 kW."],
+  ])("station-specific wording from the tool results stays allowed: %s", (test, text) => record("10 broad compatibility", test, "pass", verdict(text)));
+
+  it("a station-specific claim in free text is not accepted either: only the app's validated lines may state it", () => {
+    record("10 broad compatibility", "'Kaloor Budget is compatible with your car.' as free text", "fail", verdict("Kaloor Budget is compatible with your car."));
+  });
+
+  it("every fixed line (templates, booking and walk-in wording) is unaffected", () => {
+    for (const t of Object.values(TEMPLATES)) record("10 broad compatibility", `template: ${t.slice(0, 50)}`, "pass", verdict(t, [], undefined));
+    for (const t of allActionWording()) record("10 broad compatibility", `action wording: ${t.slice(0, 50)}`, "pass", verdict(t, [], undefined));
+  });
+
+  it("a real turn: the model's broad claim after a search is dropped, the tool-derived lines stay, and the reply passes the audit", async () => {
+    const { r } = await turn(
+      [calls(call("find_compatible_stations", { sortBy: "nearest" })), says("Your Nexon is compatible with our charging stations.")],
+      { lastResults: [] },
+      "Find the nearest charging station for my car.",
+    );
+    expect(r.text).not.toMatch(/compatible with our/i);
+    expect(r.text).toMatch(/Nearest compatible stations/); // the app's own line, from the checked chargers
+    expect(r.meta.guard).toMatch(/^claim:/);
+    expect(checkGrounding(r.text, r.executed, r.clarification).ok).toBe(true);
   });
 });

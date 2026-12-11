@@ -23,6 +23,17 @@ export const createProposalSchema = z.object({
     .strict()
     .refine((b) => b.socTarget > b.socCurrent, { message: "The target battery level must be above the current one.", path: ["socTarget"] }),
 });
+/**
+ * A walk-in proposal, from the web app's "Charge here now". Strict: the station and the selected car, nothing else. No driver
+ * id, price, distance, connector, charger, slot, battery level or approval can be sent; who the driver is comes from the
+ * verified session, and every fact shown is re-read from EV Spot.
+ */
+export const createWalkInProposalSchema = z.object({
+  params: idParams,
+  body: z.object({ stationId: objectId, selectedCarId: objectId }).strict(),
+});
+export type CreateWalkInProposalBody = z.infer<typeof createWalkInProposalSchema>["body"];
+
 const actionParams = z.object({ id: objectId, actionId: objectId });
 
 /** The driver approves exactly what they were shown: the proposal's params hash. Nothing else is accepted. */

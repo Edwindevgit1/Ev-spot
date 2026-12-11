@@ -26,6 +26,12 @@ export const CONVERSATION_MESSAGES = {
 
 export const ACTION_MESSAGES = {
   PROPOSED: "Booking request ready for review",
+  WALK_IN_PROPOSED: "Walk-in request ready for review",
+  WALK_IN_APPROVED: "Walk-in approval handled",
+  WALK_IN_CAR_NOT_FOUND: "That car can't be used for a walk-in. Add its battery size in My cars, or pick another car.",
+  WALK_IN_STATION_NOT_FOUND: "That station can't take walk-in requests right now.",
+  WALK_IN_CONNECTOR_MISMATCH: "This station has no charger that fits your car's connector.",
+  WALK_IN_ALREADY_ACTIVE: "You already have a walk-in in progress. Finish or cancel it first: it is on the map.",
   IN_PROGRESS: "A booking request in this conversation is still being processed. Please wait for it to finish.",
   DELETE_BLOCKED: "A booking request in this conversation is still being processed, so it can't be deleted yet. Try again shortly.",
   SLOT_UNAVAILABLE: "That slot is no longer available. Please pick another one.",

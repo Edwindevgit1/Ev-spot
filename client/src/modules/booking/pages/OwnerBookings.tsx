@@ -50,6 +50,10 @@ const nextHint = (b: OwnerBookingRow): string => {
       return "Cancelled.";
     case "rejected":
       return "Rejected.";
+    case "written_off":
+      return "The unpaid energy was written off by EV Spot support.";
+    default:
+      return "";
   }
 };
 

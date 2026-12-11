@@ -1,13 +1,13 @@
 import { RESULTS_MAX_AGE_MS } from "../../agent/orchestration/references.js";
 import type { IConversation } from "../models/conversation.model.js";
 import type { IMessage } from "../models/message.model.js";
-import type { ActionDTO } from "../../action/dtos/action.dto.js";
+import type { AnyActionDTO } from "../../action/dtos/anyAction.dto.js";
 
-/** GET /conversations/:id: the conversation, a page of messages, and its booking actions (the live one first, then recent ones). */
+/** GET /conversations/:id: the conversation, a page of messages, and its booking and walk-in actions (newest first: the live one, then recent ones). */
 export interface ConversationDetailDTO {
   conversation: ConversationDTO;
   messages: MessageDTO[];
-  actions: ActionDTO[];
+  actions: AnyActionDTO[];
 }
 
 export interface ConversationDTO {

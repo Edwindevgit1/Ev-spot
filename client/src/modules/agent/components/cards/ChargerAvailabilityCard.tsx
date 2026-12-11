@@ -2,6 +2,7 @@ import { CircleCheck, CircleDot, Clock, Plug } from "lucide-react";
 import type { AvailabilityCard } from "../../types";
 import { CardShell, Fact, Note, OwnerStatus, type Staleness } from "./CardShell";
 import { formatChecked, formatPowerKw, formatTariff } from "./format";
+import { ReviewWalkInButton, type WalkInRequest } from "./ReviewWalkInButton";
 
 type Charger = AvailabilityCard["stations"][number]["chargers"][number];
 
@@ -43,7 +44,7 @@ function ChargerRow({ charger }: { charger: Charger }) {
 }
 
 /** EV Spot's recorded charger state for one or more stations, with the server's notice that it is not a live reading. */
-export function ChargerAvailabilityCard({ card, staleness = "current" }: { card: AvailabilityCard; staleness?: Staleness }) {
+export function ChargerAvailabilityCard({ card, staleness = "current", walkIn }: { card: AvailabilityCard; staleness?: Staleness; walkIn?: WalkInRequest }) {
   return (
     <CardShell icon={Plug} title="Charger records" subtitle="EV Spot's records, not a live reading from the charger" staleness={staleness} staleDetail="Chargers may have changed since.">
       {card.stations.map((station) => (
@@ -62,6 +63,7 @@ export function ChargerAvailabilityCard({ card, staleness = "current" }: { card:
               ))}
             </ul>
           )}
+          {walkIn && staleness === "current" && <ReviewWalkInButton stationId={station.stationId} stationName={station.name} request={walkIn} />}
         </div>
       ))}
       {card.stations.length === 0 && <p className="text-xs text-ink-secondary">No station records to show.</p>}

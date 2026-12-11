@@ -20,7 +20,8 @@ export const cancelWalkIn = async (id: string): Promise<WalkIn> => {
 };
 
 /** Pays the exact cost of the finished session from the wallet. */
-export const payWalkIn = async (id: string): Promise<WalkIn> => {
-  const res = await api.post<ApiEnvelope<{ walkIn: WalkIn }>>(API_ROUTES.walkInAction(id, "pay"));
+export const payWalkIn = async (id: string, expectedAmountPaise?: number): Promise<WalkIn> => {
+  // The amount the driver was shown: if the station corrected the energy since, the server refuses with AMOUNT_CHANGED and takes nothing.
+  const res = await api.post<ApiEnvelope<{ walkIn: WalkIn }>>(API_ROUTES.walkInAction(id, "pay"), expectedAmountPaise === undefined ? undefined : { expectedAmountPaise });
   return res.data.data!.walkIn;
 };

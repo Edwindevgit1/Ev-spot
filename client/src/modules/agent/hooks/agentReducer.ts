@@ -1,4 +1,4 @@
-import type { AgentConversation, AgentMessage, AgentTurn, BookingAction, MessageDraft, StationsCard } from "../types";
+import type { AgentConversation, AgentMessage, AgentTurn, ChatAction, MessageDraft, StationsCard } from "../types";
 import type { AgentError } from "./agentErrors";
 
 /*
@@ -71,10 +71,10 @@ export interface AgentState {
   resumeDecided: boolean;
 
   /**
-   * The active conversation's booking requests, as the agent service last gave them, newest first. Their status is the only
+   * The active conversation's booking and walk-in requests, as the agent service last gave them, newest first. Their status is the only
    * source of what a booking card shows: nothing here works a status out.
    */
-  actions: BookingAction[];
+  actions: ChatAction[];
   /** Goes up whenever the requests change here (an answer arrived, or an approve or reject started), so a refresh that started earlier cannot put an older answer back. */
   actionsVersion: number;
   /** Reads of the requests in progress: the version when each started, by read id. Kept here so it is in dispatch order. */
@@ -119,7 +119,7 @@ export type AgentAction =
   | { type: "LIST_FAILED"; loadId: number; error: AgentError }
   | { type: "NEW_CHAT_STARTED" }
   | { type: "CONVERSATION_OPENED"; conversationId: string; loadId: number }
-  | { type: "MESSAGES_LOADED"; loadId: number; conversationId: string; conversation: AgentConversation; messages: AgentMessage[]; actions?: BookingAction[] }
+  | { type: "MESSAGES_LOADED"; loadId: number; conversationId: string; conversation: AgentConversation; messages: AgentMessage[]; actions?: ChatAction[] }
   | { type: "MESSAGES_FAILED"; loadId: number; conversationId: string; error: AgentError }
   | { type: "OLDER_LOAD_STARTED"; loadId: number; conversationId: string }
   | { type: "OLDER_LOADED"; loadId: number; conversationId: string; messages: AgentMessage[] }
@@ -135,14 +135,14 @@ export type AgentAction =
   | { type: "ERROR_SET"; error: AgentError }
   /** A read of the conversation's requests starts, and its answer (applied only if nothing changed here since it started). */
   | { type: "ACTIONS_READ_STARTED"; readId: number }
-  | { type: "ACTIONS_REFRESHED"; conversationId: string; readId: number; actions: BookingAction[] }
+  | { type: "ACTIONS_REFRESHED"; conversationId: string; readId: number; actions: ChatAction[] }
   /** One request as the agent service now has it (a new proposal, or an answer). */
-  | { type: "ACTION_UPSERTED"; conversationId: string; action: BookingAction }
+  | { type: "ACTION_UPSERTED"; conversationId: string; action: ChatAction }
   | { type: "APPROVE_STARTED"; conversationId: string; actionId: string }
-  | { type: "APPROVE_SUCCEEDED"; conversationId: string; action: BookingAction }
+  | { type: "APPROVE_SUCCEEDED"; conversationId: string; action: ChatAction }
   | { type: "APPROVE_FAILED"; conversationId: string; actionId: string; error: AgentError }
   | { type: "REJECT_STARTED"; conversationId: string; actionId: string }
-  | { type: "REJECT_SUCCEEDED"; conversationId: string; action: BookingAction }
+  | { type: "REJECT_SUCCEEDED"; conversationId: string; action: ChatAction }
   | { type: "REJECT_FAILED"; conversationId: string; actionId: string; error: AgentError }
   | { type: "ERROR_DISMISSED" };
 
@@ -168,7 +168,7 @@ export const isForActiveView = (state: Pick<AgentState, "activeId" | "viewId">, 
 export const selectActivePending = (state: AgentState): PendingMessage | null => state.pending.find((p) => isForActiveView(state, p)) ?? null;
 
 /** A request as the agent service gave it, replacing the copy held: newest first. */
-const upsertAction = (list: BookingAction[], a: BookingAction): BookingAction[] => [a, ...list.filter((x) => x.id !== a.id)].sort((x, y) => Date.parse(y.createdAt) - Date.parse(x.createdAt));
+const upsertAction = (list: ChatAction[], a: ChatAction): ChatAction[] => [a, ...list.filter((x) => x.id !== a.id)].sort((x, y) => Date.parse(y.createdAt) - Date.parse(x.createdAt));
 
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => {
   if (!(key in record)) return record;
@@ -490,10 +490,10 @@ export const isExpired = (expiresAt: string | null, nowMs: number): boolean => e
 /* ---------------- booking requests ---------------- */
 
 /** States in which a request is still open: waiting for the driver, being sent, or its outcome being checked. */
-export const LIVE_ACTION_STATUSES: ReadonlySet<BookingAction["status"]> = new Set(["proposed", "approving", "outcome_unknown"]);
+export const LIVE_ACTION_STATUSES: ReadonlySet<ChatAction["status"]> = new Set(["proposed", "approving", "outcome_unknown"]);
 
 /** The conversation's open request, if any (the agent service keeps at most one). */
-export const selectLiveAction = (state: AgentState): BookingAction | null => state.actions.find((a) => LIVE_ACTION_STATUSES.has(a.status)) ?? null;
+export const selectLiveAction = (state: AgentState): ChatAction | null => state.actions.find((a) => LIVE_ACTION_STATUSES.has(a.status)) ?? null;
 
 /** Whether a request is being sent or its outcome checked by the agent service, so the conversation should be read again soon. */
 export const selectActionsToCheck = (state: AgentState): boolean =>

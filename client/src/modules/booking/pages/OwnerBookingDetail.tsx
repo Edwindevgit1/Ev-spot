@@ -7,6 +7,8 @@ import { RestrictedBadge } from "../../subscription/components/OwnerAccess";
 import { useOwnerAccess } from "../../subscription/components/useOwnerAccess";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
+import { EnergyCorrection } from "../../payment/components/EnergyCorrection";
+import { previewCorrection, sendCorrection } from "../../payment/payment.service";
 import { Input, Select, Textarea } from "../../../components/ui/form";
 import { PageHeading } from "../../../components/ui/page-heading";
 import { notify } from "../../../lib/notify";
@@ -420,6 +422,11 @@ export default function OwnerBookingDetail() {
                 </Link>
               </Row>
             )}
+            <EnergyCorrection
+              info={b.energyCorrection}
+              preview={(kwh) => previewCorrection("booking", b.id, kwh)}
+              submit={async (kwh, reason) => setB(await sendCorrection<Detail>("booking", b.id, kwh, reason))}
+            />
             <Row label="Paid with">
               <span className="capitalize">{p.method}</span>
             </Row>

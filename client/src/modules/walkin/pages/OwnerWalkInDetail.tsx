@@ -16,6 +16,8 @@ import { formatRupees } from "../../wallet/services/wallet.service";
 import type { OwnerWalkInDetail as Detail } from "../constants/walkIn.types";
 import { BatteryPlan, Field, InfoCard, Mono, Progress, Row } from "../components/WalkInParts";
 import { WalkInStatusBadge } from "./OwnerWalkIns";
+import { EnergyCorrection } from "../../payment/components/EnergyCorrection";
+import { previewCorrection, sendCorrection } from "../../payment/payment.service";
 import { acceptWalkIn, cancelRequest, cancelReservation, finishWalkIn, getOwnerWalkIn, startWalkIn } from "../services/ownerWalkIn.service";
 
 const MIN_NOTE = 3;
@@ -266,6 +268,11 @@ export default function OwnerWalkInDetail() {
                 </Link>
               </Row>
             )}
+            <EnergyCorrection
+              info={w.energyCorrection}
+              preview={(kwh) => previewCorrection("walk_in", w.id, kwh)}
+              submit={async (kwh, reason) => setW(await sendCorrection<Detail>("walk_in", w.id, kwh, reason))}
+            />
             <Row label="Paid with">
               <span className="capitalize">Wallet</span>
             </Row>

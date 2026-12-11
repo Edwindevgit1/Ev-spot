@@ -1,4 +1,5 @@
 import { API_ROUTES } from "../../../constants/apiRoutes";
+import type { EnergyCorrectionInfo } from "../../payment/payment.types";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
 import type { BookingStatus, Cancellation, PaymentStatus } from "./booking.service";
@@ -27,6 +28,8 @@ export type IssueKind = "charger_malfunction" | "other";
 /** Everything about one booking, in the four sections of the detail page. */
 export interface OwnerBookingDetail {
   id: string;
+  /** Whether the server would accept an energy correction now, and the corrections made so far. */
+  energyCorrection?: EnergyCorrectionInfo;
   reference: string;
   status: BookingStatus;
   statusNote?: string;

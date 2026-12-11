@@ -175,12 +175,16 @@ export interface ICommissionAdjustment {
 
 /**
  * Collection `commission_transactions`. The platform's cut of one paid charging transaction.
- * `bookingId` is unique, so a booking can be charged commission only once however many times it is processed.
+ * `bookingId` is unique, so a session can be charged commission only once however many times it is processed. It holds the id
+ * of the session the commission is for: a booking's id, or (since walk-ins pay commission too) a walk-in's. The two kinds of
+ * id never collide (they are ObjectIds), and `sessionKind` says which one it is. Records made before it existed have none: they are bookings.
  */
 export interface ICommissionTransaction extends Document {
   ownerId: Types.ObjectId;
   subscriptionId: Types.ObjectId;
   bookingId: Types.ObjectId;
+  /** Which kind of session `bookingId` is. Absent on older records, which are bookings. */
+  sessionKind?: "booking" | "walk_in";
   stationId: Types.ObjectId;
   driverId: Types.ObjectId;
   /** What the driver paid for the charging transaction. */
@@ -211,7 +215,8 @@ const commissionSchema = new Schema<ICommissionTransaction>(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     subscriptionId: { type: Schema.Types.ObjectId, ref: "OwnerSubscription", required: true },
-    bookingId: { type: Schema.Types.ObjectId, ref: "Booking", required: true, unique: true },
+    bookingId: { type: Schema.Types.ObjectId, required: true, unique: true },
+    sessionKind: { type: String, enum: ["booking", "walk_in"] },
     stationId: { type: Schema.Types.ObjectId, ref: "Station", required: true },
     driverId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     grossPaise: { type: Number, required: true, min: 1 },

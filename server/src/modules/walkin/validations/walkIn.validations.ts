@@ -7,6 +7,11 @@ export const requestWalkInSchema = z.object({
     .object({
       stationId: z.string().min(1, WALKIN_MESSAGES.STATION_NOT_FOUND),
       carId: z.string().min(1, WALKIN_MESSAGES.STATION_NOT_FOUND),
+      /** Optional idempotency key (the agent service sends one). The same format as a booking's. */
+      clientRequestId: z
+        .string({ error: WALKIN_MESSAGES.REQUEST_ID_INVALID })
+        .regex(/^[A-Za-z0-9-]{16,64}$/, WALKIN_MESSAGES.REQUEST_ID_INVALID)
+        .optional(),
     })
     .strict(),
 });

@@ -15,6 +15,10 @@
  *   POST /__doubles/llm             { steps: Step[] }       append to the model's script
  *   POST /__doubles/booking-fault   { mode: "lose" | "hold", ms? }   applies to the next POST /bookings only
  *   GET  /__doubles/bookings-posted                         how many POST /bookings reached the real server
+ *   POST /__doubles/walk-in-fault   { mode: "lose" | "hold", ms? }   the same, for the next POST /walk-ins only
+ *   GET  /__doubles/walk-ins-posted                         how many POST /walk-ins reached the real server
+ *   POST /__doubles/age-actions     { minutes }             move every open request's approval deadline `minutes` into the past
+ *                                                           (the agent's throwaway database only): time passing, for the expiry tests
  *   POST /__doubles/reset                                   clear the script, faults, counts, and the agent's test database
  */
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
@@ -36,7 +40,9 @@ const { default: mongoose } = await import("mongoose");
 type Step = { tool: string; args?: Record<string, unknown> } | { say: string };
 let script: Step[] = [];
 let fault: { mode: "lose" | "hold"; ms: number } | null = null;
+let walkInFault: { mode: "lose" | "hold"; ms: number } | null = null;
 let bookingsPosted = 0;
+let walkInsPosted = 0;
 
 const readBody = (req: IncomingMessage): Promise<Buffer> =>
   new Promise((resolve, reject) => {
@@ -83,10 +89,26 @@ async function control(req: IncomingMessage, res: ServerResponse, path: string):
     return json(res, 200, { fault });
   }
   if (path === "/__doubles/bookings-posted") return json(res, 200, { count: bookingsPosted });
+  if (path === "/__doubles/walk-in-fault") {
+    walkInFault = body.mode ? { mode: body.mode, ms: Number(body.ms ?? 0) } : null;
+    return json(res, 200, { fault: walkInFault });
+  }
+  if (path === "/__doubles/walk-ins-posted") return json(res, 200, { count: walkInsPosted });
+  if (path === "/__doubles/age-actions") {
+    if (mongoose.connection.readyState !== 1) await mongoose.connect(AGENT_DB);
+    const ms = Number(body.minutes ?? 0) * 60_000;
+    const actions = mongoose.connection.db!.collection("agent_pending_actions");
+    // Only requests still waiting for the driver: their deadline moves into the past. Nothing else about them changes.
+    const waiting = await actions.find({ status: "proposed" }).toArray();
+    for (const p of waiting) await actions.updateOne({ _id: p._id }, { $set: { expiresAt: new Date(new Date(p.expiresAt as Date).getTime() - ms) } });
+    return json(res, 200, { aged: waiting.length });
+  }
   if (path === "/__doubles/reset") {
     script = [];
     fault = null;
+    walkInFault = null;
     bookingsPosted = 0;
+    walkInsPosted = 0;
     await clearAgentDatabase();
     return json(res, 200, { ok: true });
   }
@@ -101,10 +123,15 @@ createServer(async (req, res) => {
   if (LOG) res.on("close", () => console.log(`[e2e doubles] ${req.method} ${path} ${res.statusCode} ${Date.now() - started}ms`));
   const body = await readBody(req);
   const isBookingPost = req.method === "POST" && path === "/bookings";
-  const thisFault = isBookingPost ? fault : null;
+  const isWalkInPost = req.method === "POST" && path === "/walk-ins";
+  const thisFault = isBookingPost ? fault : isWalkInPost ? walkInFault : null;
   if (isBookingPost) {
     bookingsPosted++;
     fault = null; // a fault applies to one request only
+  }
+  if (isWalkInPost) {
+    walkInsPosted++;
+    walkInFault = null; // likewise
   }
   const upstream = httpRequest({ hostname: API.hostname, port: API.port, path: req.url, method: req.method, headers: { ...req.headers, host: API.host } }, (up) => {
     void readBody(up).then(async (data) => {

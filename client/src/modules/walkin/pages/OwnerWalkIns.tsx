@@ -49,6 +49,10 @@ const nextHint = (w: OwnerWalkInRow): string => {
       return "Cancelled.";
     case "rejected":
       return "Declined.";
+    case "written_off":
+      return "The unpaid energy was written off by EV Spot support.";
+    default:
+      return "";
   }
 };
 

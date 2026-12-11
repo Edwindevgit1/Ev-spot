@@ -29,6 +29,8 @@ export const ERROR_CODES = {
   ACTION_NOT_PENDING: "ACTION_NOT_PENDING",
   /** The approval named different booking details than the proposal holds. */
   ACTION_CHANGED: "ACTION_CHANGED",
+  /** The driver already has a walk-in in progress at EV Spot (it allows one per driver). Spelled as the EV Spot server's own code. */
+  ALREADY_ACTIVE: "ALREADY_ACTIVE",
   INTERNAL: "INTERNAL",
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

@@ -3,6 +3,7 @@ import { recommendationsFromCard } from "../../lib/recommendations";
 import type { StationsCard } from "../../types";
 import { cn } from "../../../../lib/utils";
 import { CardShell, Fact, Note, OwnerStatus, type Staleness } from "./CardShell";
+import { ReviewWalkInButton, type WalkInRequest } from "./ReviewWalkInButton";
 import { formatChecked, formatKm, formatMinutes, formatPowerKw, formatTariff, plural } from "./format";
 
 type Row = StationsCard["stations"][number];
@@ -17,7 +18,7 @@ export interface MapLink {
 }
 
 /** One suggested station: only what the server sent for it. */
-function StationRow({ row, showAvailability, mapped, link }: { row: Row; showAvailability: boolean; mapped: boolean; link?: MapLink }) {
+function StationRow({ row, showAvailability, mapped, link, walkIn }: { row: Row; showAvailability: boolean; mapped: boolean; link?: MapLink; walkIn?: WalkInRequest }) {
   const selected = !!link && link.selectedStationId === row.stationId;
   return (
     <li className={cn("grid gap-1 rounded-xl border bg-bg p-2.5", selected ? "border-primary ring-1 ring-primary" : "border-line")} aria-current={selected ? "true" : undefined}>
@@ -58,6 +59,11 @@ function StationRow({ row, showAvailability, mapped, link }: { row: Row; showAva
           </p>
         </div>
       )}
+      {walkIn && showAvailability && (
+        <div className="pl-7">
+          <ReviewWalkInButton stationId={row.stationId} stationName={row.name} request={walkIn} />
+        </div>
+      )}
       {link && showAvailability && (
         <div className="pl-7">
           {mapped ? (
@@ -82,7 +88,7 @@ function StationRow({ row, showAvailability, mapped, link }: { row: Row; showAva
 }
 
 /** Stations the assistant suggests. A suggestion only: nothing here is booked, held or reserved. */
-export function StationRecommendationCard({ card, staleness = "current", mapLink }: { card: StationsCard; staleness?: Staleness; mapLink?: MapLink }) {
+export function StationRecommendationCard({ card, staleness = "current", mapLink, walkIn }: { card: StationsCard; staleness?: Staleness; mapLink?: MapLink; walkIn?: WalkInRequest }) {
   const current = staleness === "current";
   const link = current ? mapLink : undefined; // an earlier or expired list has no pins to point at
   const mappedIds = new Set(recommendationsFromCard(card).items.map((r) => r.station.id));
@@ -105,7 +111,7 @@ export function StationRecommendationCard({ card, staleness = "current", mapLink
       ) : (
         <ol aria-label="Suggested stations" className="grid gap-2">
           {card.stations.map((row) => (
-            <StationRow key={row.stationId} row={row} showAvailability={current} mapped={mappedIds.has(row.stationId)} link={link} />
+            <StationRow key={row.stationId} row={row} showAvailability={current} mapped={mappedIds.has(row.stationId)} link={link} walkIn={current ? walkIn : undefined} />
           ))}
         </ol>
       )}

@@ -117,7 +117,41 @@ export type BookingQuote = z.infer<typeof quoteSchema>;
 
 const walletSchema = z.object({ balancePaise: z.number() });
 
-export const BOOKING_STATUSES = ["pending", "confirmed", "ongoing", "awaiting_payment", "completed", "cancelled", "rejected"] as const;
+/*
+ * The payment and charging status EV Spot reports for a session (Phase 7b). Read-only: the agent repeats what EV Spot says and never
+ * works out an amount, a payment outcome or a charging figure. Nothing here is live charger data: EV Spot has no telemetry, and every
+ * figure is entered by the station (or, for a booking's estimate, given by the driver when booking). Both blocks are tolerant by design:
+ * a missing or malformed block becomes undefined rather than failing the response, and an unknown payment status, charging state or
+ * source is kept as the string EV Spot sent. The session's own `status` stays strict on purpose: a status this service does not know is
+ * refused (the caller then says it cannot verify), never guessed at.
+ */
+const paymentInfoSchema = z
+  .object({
+    /** not_due, unpaid, processing, paid or written_off. Only "paid" means the energy was paid. */
+    status: z.string(),
+    amountDuePaise: z.number(),
+    amountPaidPaise: z.number(),
+    amountWrittenOffPaise: z.number().optional(),
+    revision: z.number(),
+    amountBasis: z.string(),
+  })
+  .optional()
+  .catch(undefined);
+const chargingInfoSchema = z
+  .object({
+    /** not_started, charging, finished, not_applicable or unknown: what the station recorded, not a reading from the charger. */
+    state: z.string(),
+    startedAt: z.string().optional(),
+    finishedAt: z.string().optional(),
+    estimate: z.object({ startSocPercent: z.number().optional(), targetSocPercent: z.number().optional(), energyKwh: z.number(), source: z.string() }).optional().catch(undefined),
+    delivered: z.object({ energyKwh: z.number(), source: z.string() }).optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+export type EvSpotPaymentInfo = NonNullable<z.infer<typeof paymentInfoSchema>>;
+export type EvSpotChargingInfo = NonNullable<z.infer<typeof chargingInfoSchema>>;
+
+export const BOOKING_STATUSES = ["pending", "confirmed", "ongoing", "awaiting_payment", "completed", "cancelled", "rejected", "written_off"] as const;
 /** The part of a booking this service reads. Extra fields are ignored. */
 const bookingSchema = z.object({
   id: z.string(),
@@ -141,6 +175,8 @@ const bookingSchema = z.object({
   paymentStatus: z.enum(["paid", "partially_refunded", "refunded"]),
   status: z.enum(BOOKING_STATUSES),
   statusNote: z.string().optional(),
+  payment: paymentInfoSchema,
+  charging: chargingInfoSchema,
 });
 export type EvSpotBooking = z.infer<typeof bookingSchema>;
 
@@ -169,6 +205,48 @@ export interface CreateBookingRequest {
 
 /** The longest a booking creation may take (wallet debit, insert and owner notice). More than an ordinary read. */
 export const BOOKING_CREATE_TIMEOUT_MS = 15_000;
+
+/* ---------- walk-ins (Phase 6) ---------- */
+
+export const WALK_IN_STATUSES = ["requested", "accepted", "charging", "awaiting_payment", "completed", "rejected", "cancelled", "written_off"] as const;
+/** The part of a walk-in this service reads (the EV Spot server's driver-facing walk-in DTO). Extra fields are ignored. */
+const walkInSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{24}$/i),
+  /** The idempotency key the walk-in was requested with, if any. The agent finds its own walk-in by it. */
+  clientRequestId: z.string().optional(),
+  active: z.boolean(),
+  status: z.enum(WALK_IN_STATUSES),
+  stationId: z.string(),
+  stationName: z.string(),
+  carLabel: z.string(),
+  chargerId: z.string().optional(),
+  tariffPaisePerKwh: z.number(),
+  statusNote: z.string().optional(),
+  requestedAt: z.string(),
+  payment: paymentInfoSchema,
+  charging: chargingInfoSchema,
+});
+export type EvSpotWalkIn = z.infer<typeof walkInSchema>;
+
+/** POST /walk-ins with a clientRequestId: `replayed` says whether this returned a walk-in made earlier with the same key. */
+const createdWalkInSchema = z.object({ walkIn: walkInSchema, replayed: z.boolean() });
+export type CreatedWalkIn = z.infer<typeof createdWalkInSchema>;
+
+/**
+ * What the EV Spot server needs to open a walk-in: the station and the car, nothing else (no fee, slot, battery levels or
+ * charger: the owner picks the charger and enters the levels). Who the driver is comes from the relayed session, never from
+ * here. `clientRequestId` makes the call idempotent and is required: a retry must send the same one.
+ */
+export interface CreateWalkInRequest {
+  stationId: string;
+  carId: string;
+  clientRequestId: string;
+}
+
+/** The longest a walk-in request may take (checks, insert and owner notice). The same bound as a booking's creation. */
+export const WALK_IN_CREATE_TIMEOUT_MS = 15_000;
+
+const REQUEST_KEY = /^[A-Za-z0-9-]{16,64}$/;
 
 const routeSchema = z.object({ distanceMeters: z.number(), durationSeconds: z.number() });
 export type DrivingRoute = z.infer<typeof routeSchema>;
@@ -203,13 +281,27 @@ export interface IEvSpotBookingApi {
   closeBookingRequest(creds: UpstreamCredentials, clientRequestId: string, requestId?: string): Promise<CloseRequestResult>;
 }
 
+/**
+ * The walk-in calls. Separate from IEvSpotApi for the same reason as the booking calls: the model's tools get IEvSpotApi
+ * only, so nothing the model can reach is able to open a walk-in.
+ */
+export interface IEvSpotWalkInApi {
+  listWalkIns(creds: UpstreamCredentials, requestId?: string): Promise<EvSpotWalkIn[]>;
+  /**
+   * Opens a walk-in as the driver. Never retried here: a timeout or 5xx throws EvSpotUnavailableError, and the caller decides
+   * how to find out whether it happened (by repeating the same clientRequestId, or by listing). A replay returns the walk-in
+   * made earlier with that key.
+   */
+  createWalkIn(creds: UpstreamCredentials, req: CreateWalkInRequest, requestId?: string): Promise<CreatedWalkIn>;
+}
+
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const assertId = (id: string): string => {
   if (!OBJECT_ID.test(id)) throw new Error(`Not an EV Spot id: ${id}`);
   return id;
 };
 
-export class EvSpotApi implements IEvSpotApi, IEvSpotBookingApi {
+export class EvSpotApi implements IEvSpotApi, IEvSpotBookingApi, IEvSpotWalkInApi {
   constructor(private _client: IEvSpotClient) {}
 
   /** The answer must have the documented shape; anything else is treated as the server being unavailable. */
@@ -276,6 +368,29 @@ export class EvSpotApi implements IEvSpotApi, IEvSpotBookingApi {
     const data = await this._client.request<unknown>({ method: "POST", path: EVSPOT_ROUTES.BOOKING_REQUEST_CLOSE(clientRequestId), body: {}, credentials: creds, ...(requestId ? { requestId } : {}) });
     const parsed = closeRequestSchema.safeParse(data);
     if (!parsed.success) throw new EvSpotUnavailableError("bad_response");
+    return parsed.data;
+  }
+
+  async listWalkIns(creds: UpstreamCredentials, requestId?: string): Promise<EvSpotWalkIn[]> {
+    return (await this.get(z.object({ walkIns: z.array(walkInSchema) }), EVSPOT_ROUTES.WALK_INS, creds, {}, requestId)).walkIns;
+  }
+
+  async createWalkIn(creds: UpstreamCredentials, req: CreateWalkInRequest, requestId?: string): Promise<CreatedWalkIn> {
+    if (!REQUEST_KEY.test(req.clientRequestId)) throw new Error("Not a walk-in request key");
+    // Exactly these three fields go out, whatever else the caller's object holds.
+    const body = { stationId: assertId(req.stationId), carId: assertId(req.carId), clientRequestId: req.clientRequestId };
+    const data = await this._client.request<unknown>({
+      method: "POST",
+      path: EVSPOT_ROUTES.WALK_INS,
+      body,
+      credentials: creds,
+      timeoutMs: WALK_IN_CREATE_TIMEOUT_MS,
+      ...(requestId ? { requestId } : {}),
+    });
+    // A 2xx in another shape, or a walk-in under another key, is not a walk-in we can report: treated as unavailable
+    // (outcome unknown), never as success.
+    const parsed = createdWalkInSchema.safeParse(data);
+    if (!parsed.success || parsed.data.walkIn.clientRequestId !== req.clientRequestId) throw new EvSpotUnavailableError("bad_response");
     return parsed.data;
   }
 

@@ -2,7 +2,7 @@ import { customerIdOf } from "../mappers/ownerBooking.mapper.js";
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
-import { BOOKING_MESSAGES, CAR_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages.js";
+import { BOOKING_MESSAGES, CAR_MESSAGES, STUCK_PAYMENT_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { ICar } from "../../car/models/car.model.js";
@@ -11,6 +11,8 @@ import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type IStationConnector } f
 import type { StationRepository } from "../../station/repositories/station.repository.js";
 import type { CommissionService } from "../../subscription/services/commission.service.js";
 import type { WalletService } from "../../wallet/services/wallet.service.js";
+import { PAYOUT_RETRY_BASE_MS } from "../../payment/energyPayment.constants.js";
+import type { EnergyPaymentService } from "../../payment/energyPayment.service.js";
 import {
   BOOKING_FEE_PAISE,
   BOOKING_WINDOW_DAYS,
@@ -208,6 +210,12 @@ export class BookingService {
     private _commission?: CommissionService,
     /** Needed only for requests with a clientRequestId. */
     private _requests?: BookingRequestRepository,
+    /**
+     * Takes the driver's payment for the energy and pays the owner, durably and idempotently (Phase 7a). The app always has one.
+     * Without it, payForEnergy and the no-energy completion use the older inline code below, which is not crash-safe: it is kept
+     * only so the unit tests written against it still run unchanged, and is to be removed with them.
+     */
+    private _energy?: EnergyPaymentService,
   ) {}
 
   /**
@@ -706,6 +714,9 @@ export class BookingService {
     }
     // Nothing to collect. An older booking that paid for energy up front gets the unused part back.
     const refundPaise = -duePaise;
+    // With nothing to refund, the owner's payout (the fee, plus nothing) is recorded in the same update that completes the
+    // booking, so a crash right after it cannot lose it: the engine applies it, and its sweep retries it.
+    const durablePayout = !!this._energy && refundPaise === 0 && !!booking.ownerId && feePaise + consumedPaise > 0;
     const done = await this._bookings.transition(booking._id, ["ongoing"], {
       status: "completed",
       completedAt: new Date(),
@@ -714,8 +725,10 @@ export class BookingService {
       refundedPaise: refundPaise,
       ownerEarnedPaise: feePaise + consumedPaise,
       paymentStatus: paymentStatusFor(refundPaise, booking.amountPaise),
+      ...(durablePayout ? { payout: { state: "pending", grossPaise: feePaise + consumedPaise, attempts: 0, nextAttemptAt: new Date(Date.now() + PAYOUT_RETRY_BASE_MS) } } : {}),
     });
-    if (done) await this.payOut(done, refundPaise, feePaise + consumedPaise, WALLET_MESSAGES.REFUND_UNUSED_NOTE);
+    if (done && durablePayout) await this._energy!.runPayout("booking", done._id.toString()).catch(() => undefined);
+    else if (done) await this.payOut(done, refundPaise, feePaise + consumedPaise, WALLET_MESSAGES.REFUND_UNUSED_NOTE);
     return done;
   }
 
@@ -723,12 +736,15 @@ export class BookingService {
    * The driver pays for the energy from their wallet. Only then is the session completed, and the station is paid the
    * booking fee plus the energy. The wallet never goes below zero: with too little in it, nothing is taken.
    */
-  async payForEnergy(userId: string, bookingId: string): Promise<IBooking> {
+  async payForEnergy(userId: string, bookingId: string, expectedAmountPaise?: number): Promise<IBooking> {
+    if (this._energy) return (await this._energy.pay("booking", userId, bookingId, expectedAmountPaise)) as unknown as IBooking;
     const booking = await this._bookings.findOwned(userId, bookingId);
     if (!booking) throw new AppError(BOOKING_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     const duePaise = booking.energyDuePaise ?? 0;
     if (booking.status !== "awaiting_payment" || duePaise <= 0) throw new AppError(BOOKING_MESSAGES.NOT_AWAITING_PAYMENT, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
 
+    // The older inline path (no engine) honours the amount confirmation too.
+    if (expectedAmountPaise !== undefined && expectedAmountPaise !== duePaise) throw new AppError(STUCK_PAYMENT_MESSAGES.AMOUNT_CHANGED, StatusCode.CONFLICT, ERROR_CODES.AMOUNT_CHANGED);
     const { feePaise } = paidParts(booking);
     const consumedPaise = booking.consumedPaise ?? duePaise;
     // Money first (refused when the balance is short), then the status. If the status already changed, the money goes back.

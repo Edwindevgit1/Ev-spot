@@ -40,6 +40,7 @@ export const APP_ROUTES = {
     /** One station's review details. Replace :id with the station id. */
     STATION_DETAIL: "/admin/stations/:id",
     SUBSCRIPTIONS: "/admin/subscriptions",
+    PAYMENTS: "/admin/payments",
     USERS: "/admin/users",
     /** One account. Replace :id with the user id. */
     USER_DETAIL: "/admin/users/:id",

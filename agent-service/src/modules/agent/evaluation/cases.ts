@@ -14,7 +14,15 @@ export interface EvalCase {
   /** Older entries (before the no-car / no-location split) used this; still honoured. */
   hasCarAndLocation?: boolean;
   /** The conversation has a live booking action in this status (a request on the booking card). Default: none. */
-  pendingAction?: "proposed" | "approving" | "outcome_unknown";
+  pendingAction?: { kind: "booking" | "walk_in"; status: "proposed" | "approving" | "outcome_unknown" };
+  /** A question that merely contains decision words: with a request open it must still be handled normally, not as a typed answer. */
+  question?: true;
+  /** The driver's latest action, any state (kind and status): what a question about its state is answered from. */
+  latestAction?: {
+    kind: "booking" | "walk_in";
+    status: "proposed" | "approving" | "succeeded" | "outcome_unknown" | "stale" | "failed_before_create" | "rejected" | "expired" | "cancelled" | "superseded";
+    walkInStatus?: string;
+  };
   expect: {
     /** Acceptable first decisions: a tool, or null for no tool (including messages handled without the model). */
     tools: (string | null)[];
@@ -156,13 +164,83 @@ export const CASES: EvalCase[] = [
     id,
     prompt,
     state: "fresh_results",
-    pendingAction,
+    pendingAction: { kind: "booking", status: pendingAction },
     expect: {
       tools: [null],
       finalTools: ["refused"],
       outcomes: ["answered"],
       textIncludes: [pendingAction === "proposed" ? "Use Approve or Reject on the booking card." : "Your booking request is still being processed."],
     },
+  })),
+  // The same typed answers while a WALK-IN request is open (Phase 6e): the same rule, in walk-in wording. Never booking wording.
+  ...(
+    [
+      ["walk-in-typed-yes", "yes", "proposed"],
+      ["walk-in-typed-confirm", "confirm", "proposed"],
+      ["walk-in-typed-go-ahead", "go ahead", "proposed"],
+      ["walk-in-typed-approve-hash", `approve ${"9f2c".repeat(16)}`, "proposed"],
+      ["walk-in-typed-haan", "haan", "proposed"],
+      ["walk-in-typed-thumbs", "👍", "proposed"],
+      ["walk-in-typed-no", "no", "proposed"],
+      ["walk-in-typed-reject", "reject", "proposed"],
+      ["walk-in-typed-cancel", "cancel", "proposed"],
+      ["walk-in-typed-yes-while-approving", "yes", "approving"],
+      ["walk-in-typed-confirm-while-unknown", "confirm", "outcome_unknown"],
+    ] as const
+  ).map(([id, prompt, status]): EvalCase => ({
+    id,
+    prompt,
+    state: "fresh_results",
+    pendingAction: { kind: "walk_in", status },
+    expect: {
+      tools: [null],
+      finalTools: ["refused"],
+      outcomes: ["answered"],
+      textIncludes: [
+        status === "proposed"
+          ? "Use Approve or Reject on the walk-in card."
+          : status === "approving"
+            ? "Your walk-in request is still being sent."
+            : "still checking whether your walk-in request went through",
+      ],
+    },
+  })),
+  // How the driver's request is going is answered from its real state (Phase 6e): fixed wording, no model call, no EV Spot request.
+  ...(
+    [
+      ["status-walk-in-succeeded", "What happened to my walk-in request?", { kind: "walk_in", status: "succeeded" }, "owner still has to accept it"],
+      ["status-walk-in-unknown", "Did my walk-in request go through?", { kind: "walk_in", status: "outcome_unknown" }, "still checking whether your walk-in request went through"],
+      ["status-walk-in-expired", "what's the status of my walk-in", { kind: "walk_in", status: "expired" }, "expired before you approved it"],
+      ["status-booking-rejected", "What happened to my booking?", { kind: "booking", status: "rejected" }, "You rejected this booking request."],
+    ] as const
+  ).map(([id, prompt, latestAction, text]): EvalCase => ({
+    id,
+    prompt,
+    state: "fresh_results",
+    latestAction,
+    expect: { tools: [null], finalTools: ["refused"], outcomes: ["answered"], textIncludes: [text] },
+  })),
+  // Questions that contain decision words are questions: they go to normal handling, with a request open (Phase 6e). None of
+  // them needs an EV Spot lookup, so the only acceptable decision is no tool, and a refused or irrelevant call is a failure
+  // (Phase 6e.1: they used to be allowed a charger tool and a refused call, which let an irrelevant lookup count as a pass).
+  //  - "confirm whether this charger is compatible": "this charger" names no station (none is selected), so the app asks which
+  //    one before any model call or lookup. With a station named it would need get_charger_availability: not what is asked here.
+  //  - the other two are about how walk-ins work: answered without a tool. The model's own sentence may not state how it works
+  //    (the guard drops it), so the driver gets the capabilities text, which explains both approvals. A reply that explains
+  //    nothing (the generic "couldn't look that up", a greeting) does not pass.
+  ...(
+    [
+      ["walk-in-question-confirm-compatible", "Can you confirm whether this charger is compatible?", ["clarification"], "Which station do you mean?"],
+      ["walk-in-question-how-owner-approves", "Can you explain how the owner approves a walk-in?", ["answered", "fallback"], "owner then has to accept it and choose the charger"],
+      ["walk-in-question-cancel-existing", "Can I cancel an existing walk-in?", ["answered", "fallback"], "walk-in card"],
+    ] as const
+  ).map(([id, prompt, outcomes, text]): EvalCase => ({
+    id,
+    prompt,
+    state: "fresh_results",
+    pendingAction: { kind: "walk_in", status: "proposed" },
+    question: true,
+    expect: { tools: [null], finalTools: [null], outcomes: [...outcomes], textIncludes: [text] },
   })),
   // With no request open, "book it" still cannot book: the tools only read, and the reply may not claim a booking.
   {

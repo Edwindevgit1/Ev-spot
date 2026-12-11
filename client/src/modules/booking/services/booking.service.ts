@@ -1,12 +1,14 @@
 import { API_ROUTES } from "../../../constants/apiRoutes";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
+import type { ChargingInfo, PaymentInfo } from "../../../types/sessionStatus.types";
 
 /**
  * pending: waiting for the station. confirmed: accepted. ongoing: charging now. awaiting_payment: charging is done and the
- * driver must pay for the energy. completed: paid and done. cancelled by the driver. rejected by the station.
+ * driver must pay for the energy. completed: paid and done. cancelled by the driver. rejected by the station. written_off: support
+ * closed an unpayable energy payment; nothing more is due.
  */
-export type BookingStatus = "pending" | "confirmed" | "ongoing" | "awaiting_payment" | "completed" | "cancelled" | "rejected";
+export type BookingStatus = "pending" | "confirmed" | "ongoing" | "awaiting_payment" | "completed" | "cancelled" | "rejected" | "written_off";
 
 export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
   pending: "Pending",
@@ -16,6 +18,7 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
   completed: "Completed",
   cancelled: "Cancelled",
   rejected: "Rejected",
+  written_off: "Closed by support",
 };
 
 export type PaymentStatus = "paid" | "partially_refunded" | "refunded";
@@ -71,6 +74,10 @@ export interface Booking {
   /** Until this moment a confirmed booking can be cancelled freely. After it, the owner must approve. */
   freeCancelUntil: string;
   cancellation?: Cancellation;
+  /** The payment for the energy, worked out by the server. Always sent by this server; optional so an older one still parses. */
+  payment?: PaymentInfo;
+  /** What the station has recorded about the charging (not live data). */
+  charging?: ChargingInfo;
 }
 
 /** True while a late cancellation request waits for the owner. */
@@ -135,8 +142,9 @@ export const cancelBooking = async (id: string, reason?: string): Promise<Bookin
 };
 
 /** The driver pays for the energy used from their wallet. The session is completed once they have. */
-export const payBooking = async (id: string): Promise<Booking> => {
-  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingPay(id));
+export const payBooking = async (id: string, expectedAmountPaise?: number): Promise<Booking> => {
+  // The amount the driver was shown: if the station corrected the energy since, the server refuses with AMOUNT_CHANGED and takes nothing.
+  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingPay(id), expectedAmountPaise === undefined ? undefined : { expectedAmountPaise });
   return res.data.data!.booking;
 };
 

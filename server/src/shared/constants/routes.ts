@@ -56,6 +56,11 @@ export const ROUTES = {
     SUBSCRIPTION_PAYMENTS: "/subscriptions/payments",
     SUBSCRIPTION_COMMISSIONS: "/subscriptions/commissions",
     OWNERS: "/owners",
+    /** Phase 7e: closes an unpaid energy payment without charging the driver. */
+    BOOKING_WRITE_OFF: "/bookings/:id/write-off",
+    WALK_IN_WRITE_OFF: "/walk-ins/:id/write-off",
+    /** Phase 7d: the sessions still waiting for their energy payment, for an admin to review. Read only. */
+    PAYMENTS_ATTENTION: "/payments/attention",
     /** Every account (drivers, station owners, admins), newest first. */
     USERS: "/users",
     /** One account, for the user detail page. */

@@ -12,8 +12,12 @@
 export const ACTION_STATUSES = ["proposed", "approving", "succeeded", "rejected", "expired", "superseded", "stale", "failed_before_create", "outcome_unknown", "cancelled"] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
 
-/** Only booking actions exist in Phase 5. Walk-in and payment kinds are out of scope. */
-export const ACTION_KINDS = ["booking"] as const;
+/**
+ * What an action asks for. Every kind runs through the one machine above, the one collection and the one live-action slot per
+ * conversation: a kind adds its own params and result shapes (rules/actionKinds.ts), never states or transitions of its own.
+ * Booking is Phase 5; walk_in is Phase 6. Payment kinds are out of scope.
+ */
+export const ACTION_KINDS = ["booking", "walk_in"] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 
 const EDGES: Record<ActionStatus, readonly ActionStatus[]> = {
@@ -31,7 +35,7 @@ const EDGES: Record<ActionStatus, readonly ActionStatus[]> = {
 
 /** States in which an action still holds its conversation's one live slot. */
 export const LIVE_STATUSES: readonly ActionStatus[] = ["proposed", "approving", "outcome_unknown"];
-/** States in which the booking may already exist or be on its way: the conversation must not be deleted under them. */
+/** States in which the booking or walk-in may already exist or be on its way: the conversation must not be deleted under them. */
 export const BLOCKING_STATUSES: readonly ActionStatus[] = ["approving", "outcome_unknown"];
 
 export const isLive = (s: ActionStatus): boolean => LIVE_STATUSES.includes(s);

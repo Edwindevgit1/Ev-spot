@@ -3,10 +3,15 @@
  */
 import { createApp } from "../../app.js";
 import { Orchestrator } from "../../modules/agent/orchestration/orchestrator.js";
+import { SessionStatusReader } from "../../modules/agent/orchestration/sessionStatusReader.js";
 import { createDriverTools } from "../../modules/agent/tools/index.js";
 import { PendingActionRepository } from "../../modules/action/repositories/pendingAction.repository.js";
 import { ApprovalService } from "../../modules/action/services/approval.service.js";
 import { type ProposalReads, ProposalService } from "../../modules/action/services/proposal.service.js";
+import type { WalkInProposalReads } from "../../modules/action/services/walkInCheck.js";
+import type { DriverSession } from "../../modules/auth/session/DriverSession.js";
+import { type WalkInApprovalApi, WalkInApprovalService } from "../../modules/action/services/walkInApproval.service.js";
+import { WalkInProposalService } from "../../modules/action/services/walkInProposal.service.js";
 import { type ReconcileApi, ReconcileService } from "../../modules/action/services/reconcile.service.js";
 import { ConversationRepository } from "../../modules/conversation/repositories/conversation.repository.js";
 import { MessageRepository } from "../../modules/conversation/repositories/message.repository.js";
@@ -32,9 +37,16 @@ const only = <K extends keyof EvSpotApi>(...names: K[]): Pick<EvSpotApi, K> =>
 export const readApi: IEvSpotApi = only("listCars", "nearbyStations", "chargerAvailability", "bookingSlots", "drivingRoute");
 /** What proposals may call: the reads that check a booking. */
 export const proposalApi: ProposalReads = only("listCars", "chargerAvailability", "bookingSlots", "bookingQuote", "walletBalance");
+/** What walk-in proposals may call: the reads that check a walk-in request (the driver's cars, availability, their walk-ins). Never the write. */
+export const walkInProposalApi: WalkInProposalReads = only("listCars", "chargerAvailability", "listWalkIns");
+/** What walk-in approval may call: the same reads, and the walk-in write. Not given to proposals, tools or the booking services. */
+export const walkInApprovalApi: WalkInApprovalApi = only("listCars", "chargerAvailability", "listWalkIns", "createWalkIn");
 /** What reconciliation may call: list bookings, and close a request key. */
 export const reconcileApi: ReconcileApi = only("listBookings", "closeBookingRequest");
 export const driverTools = createDriverTools(readApi, Logger);
+/** The status route's two reads (the driver's own bookings and walk-ins). Not a model tool: the model cannot reach them. */
+const sessionReads = only("listBookings", "listWalkIns");
+export const sessionStatusReader = new SessionStatusReader({ bookings: (c, r) => sessionReads.listBookings(c, r), walkIns: (c, r) => sessionReads.listWalkIns(c, r) }, Logger);
 export const llmProvider = new OllamaProvider({
   baseUrl: env.OLLAMA_URL,
   model: env.OLLAMA_MODEL,
@@ -47,12 +59,28 @@ export const llmProvider = new OllamaProvider({
 export const driverAuth = new DriverAuthService(evspotClient, Logger);
 export const readiness = new ReadinessService({ database: databaseProbe(database), evspotApi: evspotProbe(evspotClient), llm: llmProbe(llmProvider) }, env.READINESS_TIMEOUT_MS);
 
-export const orchestrator = new Orchestrator(llmProvider, driverTools, { maxIterations: env.AGENT_MAX_ITERATIONS, maxToolCalls: env.AGENT_MAX_TOOL_CALLS, llmTimeoutMs: env.LLM_TIMEOUT_MS }, Logger);
+export const orchestrator = new Orchestrator(
+  llmProvider,
+  driverTools,
+  { maxIterations: env.AGENT_MAX_ITERATIONS, maxToolCalls: env.AGENT_MAX_TOOL_CALLS, llmTimeoutMs: env.LLM_TIMEOUT_MS },
+  Logger,
+  Date.now,
+  sessionStatusReader,
+);
 const pendingActions = new PendingActionRepository();
 /** Reconciliation reads bookings and may close a request key; it is given no way to create a booking. */
 const reconciler = new ReconcileService(pendingActions, reconcileApi, Logger);
 /** The only service that creates bookings, on the driver's explicit approval (and the same-key retry of one). */
 const approvalService = new ApprovalService(pendingActions, new ConversationRepository(), evspotApi, reconciler, Logger);
+/** The only service that opens walk-ins, on the driver's explicit approval (and the same-key retry of one). */
+export const walkInApprovals = new WalkInApprovalService(pendingActions, new ConversationRepository(), walkInApprovalApi, Logger);
+/** A conversation read settles an unknown outcome of either kind, each through its own service. */
+const reconcilers = {
+  reconcileConversation: async (driver: DriverSession, id: string, requestId?: string) => {
+    await approvalService.reconcileConversation(driver, id, requestId);
+    await walkInApprovals.reconcileConversation(driver, id, requestId);
+  },
+};
 export const conversations = new ConversationService(
   new ConversationRepository(),
   new MessageRepository(),
@@ -63,13 +91,30 @@ export const conversations = new ConversationService(
   { retentionDays: env.CONVERSATION_RETENTION_DAYS, historyMessages: env.AGENT_HISTORY_MESSAGES, turnTimeoutMs: env.AGENT_TURN_TIMEOUT_MS },
   Logger,
   Date.now,
-  approvalService,
+  reconcilers,
 );
 
 /** Proposals read from EV Spot only; this service is given no way to create a booking. */
 export const proposals = new ProposalService(pendingActions, new ConversationRepository(), proposalApi, { ttlSeconds: env.ACTION_TTL_SECONDS, retentionDays: env.CONVERSATION_RETENTION_DAYS }, Logger);
 
+/** Walk-in proposals read from EV Spot only; this service is given no way to open a walk-in. */
+export const walkInProposals = new WalkInProposalService(
+  pendingActions,
+  new ConversationRepository(),
+  walkInProposalApi,
+  { ttlSeconds: env.ACTION_TTL_SECONDS, retentionDays: env.CONVERSATION_RETENTION_DAYS },
+  Logger,
+);
+
 export const approvals = approvalService;
 
 export const buildApp = () =>
-  createApp({ driverAuth, readiness, conversations, actions: { proposals, approvals }, turnsPerMinute: env.AGENT_TURNS_PER_MINUTE, trustProxy: env.trustProxy, rateLimits: !env.isTest });
+  createApp({
+    driverAuth,
+    readiness,
+    conversations,
+    actions: { proposals, approvals, walkInProposals, walkInApprovals },
+    turnsPerMinute: env.AGENT_TURNS_PER_MINUTE,
+    trustProxy: env.trustProxy,
+    rateLimits: !env.isTest,
+  });

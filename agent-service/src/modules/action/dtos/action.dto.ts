@@ -1,6 +1,7 @@
-import type { IPendingAction } from "../models/pendingAction.model.js";
+import type { IBookingAction } from "../models/pendingAction.model.js";
 import { FAILURE_TEXT } from "../services/bookingErrors.js";
-import type { ActionKind, ActionStatus } from "../rules/actionState.js";
+import type { BookingResult } from "../rules/actionKinds.js";
+import type { ActionStatus } from "../rules/actionState.js";
 
 /**
  * A pending action as the web app sees it. Every figure here was read from EV Spot when the proposal was made (the
@@ -9,7 +10,8 @@ import type { ActionKind, ActionStatus } from "../rules/actionState.js";
  */
 export interface ActionDTO {
   id: string;
-  kind: ActionKind;
+  /** Booking actions only: a walk-in action has no DTO yet (Phase 6c) and is never sent through this one. */
+  kind: "booking";
   status: ActionStatus;
   createdAt: string;
   expiresAt: string;
@@ -44,7 +46,7 @@ export interface ActionDTO {
 const rupees = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
 
 /** Fixed wording from EV Spot's own booking status. Never "confirmed" unless EV Spot reports confirmed. */
-function resultMessage(r: NonNullable<IPendingAction["result"]>): string {
+function resultMessage(r: BookingResult): string {
   const ref = r.reference ? ` (${r.reference})` : "";
   const fee = r.bookingFeePaise !== undefined ? ` ₹${rupees(r.bookingFeePaise)} was taken from your wallet.` : "";
   if (r.bookingStatus === "pending") return `Request sent${ref}. The station has not confirmed yet.${fee}`;
@@ -52,14 +54,14 @@ function resultMessage(r: NonNullable<IPendingAction["result"]>): string {
   return `Booking${ref} is ${r.bookingStatus ?? "recorded"}. See My bookings for details.`;
 }
 
-function failureMessage(a: IPendingAction): string {
+function failureMessage(a: IBookingAction): string {
   const f = a.failure!;
   if (a.status === "outcome_unknown") return "Checking whether your request went through…";
   const text = f.message ?? FAILURE_TEXT[f.code] ?? "The request did not go through.";
   return f.stage === "before_create" ? `${text} Nothing was booked.` : text;
 }
 
-export function toActionDTO(a: IPendingAction): ActionDTO {
+export function toActionDTO(a: IBookingAction): ActionDTO {
   const d = a.display ?? {};
   const fee = d.bookingFeePaise;
   return {

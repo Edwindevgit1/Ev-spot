@@ -3,7 +3,8 @@ import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
 import { WALLET_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
-import type { IWallet, IWalletTransaction, WalletTxnType } from "../models/wallet.model.js";
+import type { IEnergyMarker, IWallet, IWalletTransaction, WalletTxnType } from "../models/wallet.model.js";
+import { creditLineKey, debitLineKey } from "../../payment/energyPayment.constants.js";
 import type { WalletRepository } from "../repositories/wallet.repository.js";
 
 export interface WalletTotals {
@@ -214,6 +215,58 @@ export class WalletService {
   /** The state the wallet records for this key, whoever wrote it. */
   async requestHoldState(userId: string, key: string): Promise<{ gen: number; state: "held" | "released" | "settled" } | null> {
     return await this._wallet.holdEntry(userId, key);
+  }
+
+  /**
+   * Takes an energy payment for `key`, at most once however often it is called (see WalletRepository.debitEnergyOnce). The
+   * marker is the only proof the money moved (a separately written history line is not). It is never dropped while the payment is
+   * unresolved: see settleEnergyMarker.
+   */
+  async debitEnergyOnce(userId: string, amountPaise: number, key: string, now: Date = new Date()): Promise<{ status: "debited" | "already"; marker: IEnergyMarker } | { status: "insufficient" }> {
+    return await this._wallet.debitEnergyOnce(userId, amountPaise, key, now);
+  }
+
+  /** True when the energy payment for `key` has taken the driver's money, which only its atomic marker proves. */
+  async energyDebitExists(userId: string, key: string): Promise<boolean> {
+    return !!(await this._wallet.energyMarker(userId, key));
+  }
+
+  /** The payment or payout for `key` is finished: its marker may now be dropped once it is old. */
+  async settleEnergyMarker(userId: string, key: string): Promise<void> {
+    await this._wallet.settleEnergyMarker(userId, key);
+  }
+
+  /** Writes the driver's history line for an energy payment, once. Returns its id, also when the line was already there. */
+  async recordEnergyDebit(userId: string, marker: IEnergyMarker, key: string, note: string, bookingId?: mongoose.Types.ObjectId): Promise<string> {
+    return await this._wallet.recordOnce({
+      userId,
+      type: "booking",
+      direction: "debit",
+      amountPaise: marker.amountPaise,
+      balanceAfterPaise: marker.balanceAfterPaise,
+      note,
+      bookingId,
+      requestKey: debitLineKey(key),
+    });
+  }
+
+  /** Credits an owner's payout for `key`, at most once however often it is called. */
+  async creditEnergyOnce(ownerId: string, amountPaise: number, key: string, now: Date = new Date()): Promise<{ status: "credited" | "already"; marker: IEnergyMarker }> {
+    return await this._wallet.creditEnergyOnce(ownerId, amountPaise, creditLineKey(key), now);
+  }
+
+  /** Writes the owner's history line for a payout, once. Returns its id, also when the line was already there. */
+  async recordEnergyCredit(ownerId: string, marker: IEnergyMarker, key: string, note: string, bookingId?: mongoose.Types.ObjectId): Promise<string> {
+    return await this._wallet.recordOnce({
+      userId: ownerId,
+      type: "earning",
+      direction: "credit",
+      amountPaise: marker.amountPaise,
+      balanceAfterPaise: marker.balanceAfterPaise,
+      note,
+      bookingId,
+      requestKey: creditLineKey(key),
+    });
   }
 
   /** Takes money for a subscription plan. Refuses, and takes nothing, when the balance is short. */

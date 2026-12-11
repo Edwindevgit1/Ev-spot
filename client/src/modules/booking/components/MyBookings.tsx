@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Link } from "react-router";
-import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
@@ -10,6 +8,8 @@ import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { formatRupees, getWallet } from "../../wallet/services/wallet.service";
 import { istDate, istDateTime, istTime } from "../constants/format";
+import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
+import { useEnergyPay } from "../../payment/useEnergyPay";
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, cancelBooking, getBookings, isCancellationOpen, payBooking, type Booking } from "../services/booking.service";
 
 const MIN_REASON = 3;
@@ -23,7 +23,6 @@ export function MyBookings() {
   const [busy, setBusy] = useState(false);
   /** The wallet balance, loaded when a booking is waiting for payment. The booking being paid right now. */
   const [balancePaise, setBalancePaise] = useState<number | null>(null);
-  const [payingId, setPayingId] = useState<string | null>(null);
 
   /** Loads the bookings when the tab opens. The Refresh button picks up a change the station made since then. */
   const refresh = useCallback(() => {
@@ -52,23 +51,24 @@ export function MyBookings() {
     };
   }, [awaitingPayment]);
 
-  /** Pays for the energy from the wallet. The session is completed once it goes through. */
-  const pay = async (b: Booking) => {
-    setPayingId(b.id);
-    try {
-      const updated = await payBooking(b.id);
+  const refreshBalance = useCallback(() => {
+    getWallet()
+      .then((w) => setBalancePaise(w.balancePaise))
+      .catch(() => undefined);
+  }, []);
+
+  /** Pays for the energy from the wallet, one at a time, with the amount shown. The session is completed once the server confirms. */
+  const energyPay = useEnergyPay<Booking>({
+    pay: (id, expected) => payBooking(id, expected),
+    onPaid: (updated) => {
       setBookings((list) => list?.map((x) => (x.id === updated.id ? updated : x)) ?? null);
-      setBalancePaise((cur) => (cur === null ? cur : cur - (b.energyDuePaise ?? 0)));
+      refreshBalance();
       notify.success("Payment received. Your charging session is complete.");
-    } catch (e) {
-      notify.error(parseApiError(e).message);
-      getWallet()
-        .then((w) => setBalancePaise(w.balancePaise))
-        .catch(() => undefined);
-    } finally {
-      setPayingId(null);
-    }
-  };
+    },
+    refresh: () => refresh(),
+    onFailed: refreshBalance,
+  });
+  const payingId = energyPay.payingId;
 
   /** Free until 3 hours before the slot (and always while the station has not accepted yet). After that the owner must approve. */
   const isFree = (b: Booking) => b.status === "pending" || Date.now() < new Date(b.freeCancelUntil).getTime();
@@ -129,7 +129,7 @@ export function MyBookings() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs font-semibold">
-                    <span className="rounded-full border border-line px-2.5 py-0.5">{BOOKING_STATUS_LABEL[b.status]}</span>
+                    <span className="rounded-full border border-line px-2.5 py-0.5">{BOOKING_STATUS_LABEL[b.status] ?? b.status}</span>
                     <span className="rounded-full border border-line px-2.5 py-0.5">{PAYMENT_STATUS_LABEL[b.paymentStatus]}</span>
                   </div>
                 </div>
@@ -158,30 +158,20 @@ export function MyBookings() {
                   {b.refundedPaise > 0 && ` Refunded ${formatRupees(b.refundedPaise)}.`}
                 </p>
 
-                {b.status === "awaiting_payment" && (
-                  <div className="grid gap-2 rounded-xl border border-line bg-accent-tint p-3 text-sm">
-                    <p>
-                      <span className="font-semibold">Pay {formatRupees(b.energyDuePaise ?? 0)} to complete your session.</span> {b.consumedKwh} kWh was delivered at{" "}
-                      {formatRupees(b.tariffPaisePerKwh)}/kWh.
-                    </p>
-                    {balancePaise !== null && balancePaise < (b.energyDuePaise ?? 0) && (
-                      <p className="text-ink-secondary">
-                        Your wallet has {formatRupees(balancePaise)}.{" "}
-                        <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">
-                          Add money
-                        </Link>{" "}
-                        to pay.
-                      </p>
-                    )}
-                    <div>
-                      <Button size="sm" isLoading={payingId === b.id} disabled={payingId !== null || (balancePaise !== null && balancePaise < (b.energyDuePaise ?? 0))} onClick={() => pay(b)}>
-                        Pay {formatRupees(b.energyDuePaise ?? 0)} from wallet
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                <ChargingInfoPanel charging={b.charging} />
+                <DriverPayment
+                  sessionStatus={b.status}
+                  payment={b.payment}
+                  legacyDuePaise={b.energyDuePaise}
+                  balancePaise={balancePaise}
+                  paying={payingId === b.id}
+                  locked={payingId !== null}
+                  changedFromPaise={energyPay.changedFrom[b.id]}
+                  insufficient={energyPay.insufficientFor === b.id}
+                  onPay={(shown) => energyPay.pay(b.id, shown)}
+                />
                 {b.status === "pending" && <p className="text-sm text-ink-secondary">Waiting for the station to confirm. Your booking fee is refunded if it is rejected.</p>}
-                {(b.status === "rejected" || b.status === "cancelled") && b.statusNote && (
+                {(b.status === "rejected" || b.status === "cancelled" || b.status === "written_off") && b.statusNote && (
                   <p className="text-sm text-ink-secondary">
                     <span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : "Cancelled:"}</span> {b.statusNote}
                   </p>

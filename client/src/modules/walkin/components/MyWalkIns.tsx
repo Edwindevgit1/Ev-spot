@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Link } from "react-router";
-import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
@@ -9,6 +7,8 @@ import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { formatRupees, getWallet } from "../../wallet/services/wallet.service";
 import { istDate, istDateTime, istTime } from "../../booking/constants/format";
+import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
+import { useEnergyPay } from "../../payment/useEnergyPay";
 import { WALK_IN_STATUS_LABEL, type WalkIn, type WalkInStatus } from "../constants/walkIn.types";
 import { cancelWalkIn, listWalkIns, payWalkIn } from "../services/walkIn.service";
 
@@ -24,6 +24,7 @@ const PAYMENT_TEXT: Record<WalkInStatus, string> = {
   completed: "Paid",
   rejected: "Nothing charged",
   cancelled: "Nothing charged",
+  written_off: "Nothing charged",
 };
 
 /** Every walk-in the driver has made, newest first. The same layout and payment details as their bookings. */
@@ -34,7 +35,6 @@ export function MyWalkIns() {
   const [busy, setBusy] = useState(false);
   /** The wallet balance, loaded when a walk-in is waiting for payment. The walk-in being paid right now. */
   const [balancePaise, setBalancePaise] = useState<number | null>(null);
-  const [payingId, setPayingId] = useState<string | null>(null);
 
   /** Loads the list when the tab opens. The Refresh button picks up a change the station made since then. */
   const refresh = useCallback(() => {
@@ -61,23 +61,24 @@ export function MyWalkIns() {
     };
   }, [awaitingPayment]);
 
-  /** Pays the exact cost from the wallet. The session is completed once it goes through. */
-  const pay = async (w: WalkIn) => {
-    setPayingId(w.id);
-    try {
-      const updated = await payWalkIn(w.id);
+  const refreshBalance = useCallback(() => {
+    getWallet()
+      .then((wal) => setBalancePaise(wal.balancePaise))
+      .catch(() => undefined);
+  }, []);
+
+  /** Pays the exact cost from the wallet, one at a time, with the amount shown. The session is completed once the server confirms. */
+  const energyPay = useEnergyPay<WalkIn>({
+    pay: (id, expected) => payWalkIn(id, expected),
+    onPaid: (updated) => {
       setWalkIns((list) => list?.map((x) => (x.id === updated.id ? updated : x)) ?? null);
-      setBalancePaise((cur) => (cur === null ? cur : cur - (w.consumedPaise ?? 0)));
+      refreshBalance();
       notify.success("Payment received. Your charging session is complete.");
-    } catch (e) {
-      notify.error(parseApiError(e).message);
-      getWallet()
-        .then((wal) => setBalancePaise(wal.balancePaise))
-        .catch(() => undefined);
-    } finally {
-      setPayingId(null);
-    }
-  };
+    },
+    refresh: () => refresh(),
+    onFailed: refreshBalance,
+  });
+  const payingId = energyPay.payingId;
 
   const runCancel = async () => {
     if (!toCancel) return;
@@ -133,8 +134,8 @@ export function MyWalkIns() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs font-semibold">
-                    <span className="rounded-full border border-line px-2.5 py-0.5">{WALK_IN_STATUS_LABEL[w.status]}</span>
-                    <span className="rounded-full border border-line px-2.5 py-0.5">{PAYMENT_TEXT[w.status]}</span>
+                    <span className="rounded-full border border-line px-2.5 py-0.5">{WALK_IN_STATUS_LABEL[w.status] ?? w.status}</span>
+                    <span className="rounded-full border border-line px-2.5 py-0.5">{PAYMENT_TEXT[w.status] ?? ""}</span>
                   </div>
                 </div>
 
@@ -172,28 +173,18 @@ export function MyWalkIns() {
                   </p>
                 )}
 
-                {w.status === "awaiting_payment" && (
-                  <div className="grid gap-2 rounded-xl border border-line bg-accent-tint p-3 text-sm">
-                    <p>
-                      <span className="font-semibold">Pay {formatRupees(w.consumedPaise ?? 0)} to complete your session.</span> {w.consumedKwh} kWh was delivered at {formatRupees(w.tariffPaisePerKwh)}
-                      /kWh.
-                    </p>
-                    {balancePaise !== null && balancePaise < (w.consumedPaise ?? 0) && (
-                      <p className="text-ink-secondary">
-                        Your wallet has {formatRupees(balancePaise)}.{" "}
-                        <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">
-                          Add money
-                        </Link>{" "}
-                        to pay.
-                      </p>
-                    )}
-                    <div>
-                      <Button size="sm" isLoading={payingId === w.id} disabled={payingId !== null || (balancePaise !== null && balancePaise < (w.consumedPaise ?? 0))} onClick={() => pay(w)}>
-                        Pay {formatRupees(w.consumedPaise ?? 0)} from wallet
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                <ChargingInfoPanel charging={w.charging} />
+                <DriverPayment
+                  sessionStatus={w.status}
+                  payment={w.payment}
+                  legacyDuePaise={w.consumedPaise}
+                  balancePaise={balancePaise}
+                  paying={payingId === w.id}
+                  locked={payingId !== null}
+                  changedFromPaise={energyPay.changedFrom[w.id]}
+                  insufficient={energyPay.insufficientFor === w.id}
+                  onPay={(shown) => energyPay.pay(w.id, shown)}
+                />
 
                 {w.status === "completed" && (
                   <p className="text-sm text-ink-secondary">
@@ -201,9 +192,9 @@ export function MyWalkIns() {
                     {w.completedAt ? ` on ${istDateTime(w.completedAt)}` : ""}. Session complete.
                   </p>
                 )}
-                {(w.status === "rejected" || w.status === "cancelled") && (
+                {(w.status === "rejected" || w.status === "cancelled" || w.status === "written_off") && (
                   <p className="text-sm text-ink-secondary">
-                    <span className="font-semibold text-ink">{w.status === "rejected" ? "Declined:" : "Cancelled:"}</span>{" "}
+                    <span className="font-semibold text-ink">{w.status === "rejected" ? "Declined:" : w.status === "written_off" ? "Closed by support:" : "Cancelled:"}</span>{" "}
                     {w.statusNote ?? (w.status === "cancelled" ? "Cancelled." : "No reason given.")}
                   </p>
                 )}

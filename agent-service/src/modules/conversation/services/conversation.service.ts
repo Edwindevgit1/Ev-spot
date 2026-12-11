@@ -6,15 +6,17 @@ import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { ILogger } from "../../../shared/utils/logger.js";
 import type { AgentContext } from "../../agent/context/agentContext.js";
+import type { ActionKindName, ActionStatusName, ActionSummary } from "../../agent/orchestration/actionWording.js";
 import { type Orchestrator, TurnAbort } from "../../agent/orchestration/orchestrator.js";
 import type { RefState } from "../../agent/orchestration/references.js";
 import type { DriverSession } from "../../auth/session/DriverSession.js";
 import type { IEvSpotApi } from "../../evspot/evspot.api.js";
 import { type ConversationDetailDTO, type ConversationDTO, toConversationDTO, toMessageDTO, type TurnResponseDTO } from "../dtos/conversation.dto.js";
-import { toActionDTO } from "../../action/dtos/action.dto.js";
+import { toAnyActionDTO } from "../../action/dtos/anyAction.dto.js";
 import type { PendingActionRepository } from "../../action/repositories/pendingAction.repository.js";
 import type { ApprovalService } from "../../action/services/approval.service.js";
 import { ACTION_MESSAGES } from "../../../shared/constants/messages.js";
+
 import type { IConversation, IConversationState } from "../models/conversation.model.js";
 import type { IMessage } from "../models/message.model.js";
 import { expiryFrom, MAX_CONVERSATIONS_PER_DRIVER, MAX_MESSAGES_PER_CONVERSATION } from "../models/retention.js";
@@ -89,7 +91,7 @@ export class ConversationService {
   }
 
   /**
-   * The conversation, a page of messages, and its booking actions. Reading also brings the actions up to date, using only
+   * The conversation, a page of messages, and its booking and walk-in actions. Reading also brings the actions up to date, using only
    * proposals past their deadline become expired, an approval whose claim lease ran out becomes outcome_unknown, and an
    * unknown outcome is reconciled with EV Spot (see ApprovalService.reconcile).
    */
@@ -103,7 +105,7 @@ export class ConversationService {
     // An unknown outcome is checked with EV Spot as the driver (never sent again as a new booking). Failures leave it unknown.
     await this._reconciler?.reconcileConversation(driver, id);
     const actions = await this._actions.listForConversation(driver.userId, id, ACTIONS_SHOWN);
-    return { conversation: toConversationDTO(c), messages: messages.map(toMessageDTO), actions: actions.map(toActionDTO) };
+    return { conversation: toConversationDTO(c), messages: messages.map(toMessageDTO), actions: actions.map(toAnyActionDTO) };
   }
 
   /**
@@ -179,7 +181,7 @@ export class ConversationService {
         if (station) state.selectedStation = station;
       }
       const history = (await this._messages.recentExchanges(driver.userId, id, this._options.historyMessages, now)).map((m) => ({ role: m.role, text: m.text }));
-      const pendingAction = await this.pendingActionFor(driver, id, now);
+      const { pendingAction, latestAction } = await this.actionContextFor(driver, id, now);
 
       const result = await this._orchestrator.run({
         driver,
@@ -193,6 +195,7 @@ export class ConversationService {
         history,
         deadline: now.getTime() + this._options.turnTimeoutMs,
         ...(pendingAction ? { pendingAction } : {}),
+        ...(latestAction ? { latestAction } : {}),
       });
 
       const meta = { ...result.meta, outcome: result.outcome };
@@ -277,16 +280,29 @@ export class ConversationService {
   }
 
   /**
-   * The status of this driver's live booking action in this conversation, for the turn. A read only: a turn never moves an
-   * action (expiry, claims and reconciliation stay with reads of the conversation and the approval routes). A proposal past
-   * its deadline can no longer be approved, so it does not count.
+   * The driver's latest action of either kind in this conversation (kind and status only), for the turn, and whether it is
+   * one that is waiting on the driver or being sent or checked (the one a typed "yes"/"no" is answered for). A read only: a
+   * turn never moves an action (expiry, claims and reconciliation stay with reads of the conversation and the approval
+   * routes), so the state is read as those would leave it: a proposal past its deadline is expired (it can no longer be
+   * approved), and an approval whose claim lease ran out is an unknown outcome.
    */
-  private async pendingActionFor(driver: DriverSession, id: string, now: Date): Promise<{ status: "proposed" | "approving" | "outcome_unknown" } | null> {
-    const live = await this._actions.findLive(driver.userId, id);
-    if (!live) return null;
-    if (live.status === "proposed") return live.expiresAt > now ? { status: "proposed" } : null;
-    if (live.status === "approving" || live.status === "outcome_unknown") return { status: live.status };
-    return null;
+  private async actionContextFor(
+    driver: DriverSession,
+    id: string,
+    now: Date,
+  ): Promise<{ pendingAction?: { kind: ActionKindName; status: "proposed" | "approving" | "outcome_unknown" }; latestAction?: ActionSummary }> {
+    const [latest] = await this._actions.listForConversation(driver.userId, id, 1);
+    if (!latest) return {};
+    let status: ActionStatusName = latest.status;
+    if (status === "proposed" && latest.expiresAt <= now) status = "expired";
+    else if (status === "approving" && latest.claim && latest.claim.leaseUntil <= now) status = "outcome_unknown";
+    const latestAction: ActionSummary = {
+      kind: latest.kind,
+      status,
+      ...(latest.kind === "walk_in" && latest.result?.walkInStatus ? { walkInStatus: latest.result.walkInStatus } : {}),
+    };
+    if (status === "proposed" || status === "approving" || status === "outcome_unknown") return { pendingAction: { kind: latest.kind, status }, latestAction };
+    return { latestAction };
   }
 
   /** The station's display name if the driver can use it right now, according to EV Spot; null otherwise. */

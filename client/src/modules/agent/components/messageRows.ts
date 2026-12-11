@@ -1,10 +1,10 @@
 import type { ChatMessage } from "../hooks/agentReducer";
-import type { BookingAction } from "../types";
+import type { ChatAction } from "../types";
 
-export type Row = { kind: "message"; message: ChatMessage } | { kind: "action"; action: BookingAction };
+export type Row = { kind: "message"; message: ChatMessage } | { kind: "action"; action: ChatAction };
 
 /** Messages in their order, with each booking request placed by its time among them (after the messages sent before it). */
-export function interleave(messages: readonly ChatMessage[], actions: readonly BookingAction[]): Row[] {
+export function interleave(messages: readonly ChatMessage[], actions: readonly ChatAction[]): Row[] {
   const queue = [...actions].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const rows: Row[] = [];
   for (const m of messages) {

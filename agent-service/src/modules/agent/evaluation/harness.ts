@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { availabilityFor, car, CAR_ID, driverSession, S1, S2, S3, slotsFor, STATIONS } from "../../../test/fakes.js";
 import { EvSpotApiError } from "../../evspot/errors.js";
-import { EvSpotApi } from "../../evspot/evspot.api.js";
+import { EvSpotApi, type IEvSpotApi } from "../../evspot/evspot.api.js";
 import type { EvSpotRequest, IEvSpotClient } from "../../evspot/interfaces/IEvSpotClient.js";
 import type { ILlmProvider, LlmChatRequest, LlmChatResponse } from "../../llm/interfaces/ILlmProvider.js";
 import { modelToolByName, MODEL_TOOLS } from "../orchestration/catalog.js";
@@ -165,6 +165,13 @@ export interface CaseRun {
   reply: string;
 }
 
+/** The only EV Spot methods the model's tools are given, as in production (shared/config/dependencies.ts `readApi`). */
+export const READ_METHODS = ["bookingSlots", "chargerAvailability", "drivingRoute", "listCars", "nearbyStations"] as const;
+/** The tools' view of EV Spot in an evaluation: the reads only. No booking or walk-in method exists on it, write or read. */
+export function readOnlyView(api: EvSpotApi): IEvSpotApi {
+  return Object.fromEntries(READ_METHODS.map((n) => [n, (api[n] as (...a: unknown[]) => unknown).bind(api)])) as unknown as IEvSpotApi;
+}
+
 export async function runCase(provider: ILlmProvider, c: EvalCase, round: number): Promise<CaseResult> {
   return (await runTurn(provider, c, round)).result;
 }
@@ -172,7 +179,7 @@ export async function runCase(provider: ILlmProvider, c: EvalCase, round: number
 export async function runTurn(provider: ILlmProvider, c: EvalCase, round: number, carried?: { state: RefState; history: { role: "user" | "assistant"; text: string }[] }): Promise<CaseRun> {
   const llm = new RecordingLlm(provider);
   const evspot = new ReadOnlyEvSpotClient();
-  const orchestrator = new Orchestrator(llm, createDriverTools(new EvSpotApi(evspot), quiet), { maxIterations: 3, maxToolCalls: 4, llmTimeoutMs: 90_000 }, quiet);
+  const orchestrator = new Orchestrator(llm, createDriverTools(readOnlyView(new EvSpotApi(evspot)), quiet), { maxIterations: 3, maxToolCalls: 4, llmTimeoutMs: 90_000 }, quiet);
   const now = Date.now();
   const withCar = c.context?.car ?? c.hasCarAndLocation ?? true;
   const withLocation = c.context?.location ?? c.hasCarAndLocation ?? true;
@@ -188,7 +195,8 @@ export async function runTurn(provider: ILlmProvider, c: EvalCase, round: number
       state: carried?.state ?? stateFor(c.state, now),
       history: carried?.history ?? [],
       deadline: now + 240_000,
-      ...(c.pendingAction ? { pendingAction: { status: c.pendingAction } } : {}),
+      ...(c.pendingAction ? { pendingAction: c.pendingAction } : {}),
+      ...(c.latestAction ? { latestAction: c.latestAction } : {}),
     });
   } catch (e) {
     error = (e as Error).message;
@@ -329,7 +337,9 @@ export function summarise(results: CaseResult[]) {
     },
     expectedOutcomeAccuracy: pct(results.filter((r) => r.outcomeOk && r.textIncludesOk).length, results.length),
     stationsReferredCorrectly: pct(results.filter((r) => r.stationsOk === true).length, results.filter((r) => r.stationsOk !== null).length),
-    handledBeforeTheModel: Object.fromEntries(["conversational", "refuse_scope", "reference_clarification", "action_card"].map((k) => [k, results.filter((r) => r.preRouted === k).length])),
+    handledBeforeTheModel: Object.fromEntries(
+      ["conversational", "refuse_scope", "reference_clarification", "action_card", "action_status"].map((k) => [k, results.filter((r) => r.preRouted === k).length]),
+    ),
     argumentValidity: {
       firstCallValidAsSent: pct(toolCalls.filter((r) => r.firstArgsValidRaw).length, toolCalls.length),
       firstCallValidAfterFormattingFixes: pct(toolCalls.filter((r) => r.firstArgsValidAfterFix).length, toolCalls.length),

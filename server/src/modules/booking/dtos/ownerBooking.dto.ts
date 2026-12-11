@@ -1,3 +1,4 @@
+import type { ICorrectionInfoDTO } from "../../payment/ownerPaymentView.js";
 import type { BookingStatusDTO, ICancellationDTO, PaymentStatusDTO } from "./booking.dto.js";
 
 /** One line of the owner's bookings list. */
@@ -22,6 +23,8 @@ export interface IOwnerBookingRowDTO {
 /** Everything the owner sees about one booking, in the four sections of the detail page. */
 export interface IOwnerBookingDetailDTO {
   id: string;
+  /** Whether the owner may correct the energy now (decided by the server), and the history of corrections. Owner only. */
+  energyCorrection: ICorrectionInfoDTO;
   reference: string;
   status: BookingStatusDTO;
   /** The rejection reason, or who cancelled. */

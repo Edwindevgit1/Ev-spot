@@ -6,6 +6,11 @@ export class WalkInRepository {
     return await WalkIn.create(data);
   }
 
+  /** The walk-in this driver requested with this idempotency key, if any (whatever its status now). */
+  async findByRequestKey(userId: string, clientRequestId: string): Promise<IWalkIn | null> {
+    return await WalkIn.findOne({ userId, clientRequestId });
+  }
+
   /** The driver's most recent walk-ins, newest first. */
   async listByUser(userId: string): Promise<IWalkIn[]> {
     return await WalkIn.find({ userId }).sort({ requestedAt: -1 }).limit(20);

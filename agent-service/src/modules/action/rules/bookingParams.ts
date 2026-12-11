@@ -6,7 +6,7 @@ import { z } from "zod";
  * never anything sent with the approval, and the driver's approval carries `paramsHash` so it can only approve exactly
  * what was shown. The bounds match the EV Spot server's own validation of POST /bookings (it re-checks everything).
  */
-const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "must be an id");
+export const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "must be an id");
 
 export const bookingParamsSchema = z
   .object({

@@ -1,3 +1,6 @@
+import { walkInAdapter } from "../../payment/energyPayment.adapters.js";
+import type { PayableSession } from "../../payment/energyPayment.service.js";
+import { toCorrectionInfo } from "../../payment/ownerPaymentView.js";
 import type { IStation } from "../../station/models/station.model.js";
 import type { IOwnerWalkInDetailDTO, IOwnerWalkInRowDTO } from "../dtos/ownerWalkIn.dto.js";
 import type { IWalkIn } from "../models/walkIn.model.js";
@@ -69,6 +72,7 @@ export const toOwnerWalkInDetail = (w: IWalkIn, station: IStation): IOwnerWalkIn
       tariffPaisePerKwh: w.tariffPaisePerKwh,
       ...(estimate !== undefined ? { estimatedCostPaise: estimate } : {}),
     },
+    energyCorrection: toCorrectionInfo(walkInAdapter, w as unknown as PayableSession),
     payment: {
       ...(w.consumedKwh !== undefined ? { consumedKwh: w.consumedKwh } : {}),
       ...(w.consumedPaise !== undefined ? { consumedPaise: w.consumedPaise } : {}),

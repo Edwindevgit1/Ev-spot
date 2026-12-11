@@ -296,17 +296,89 @@ export const bookingActionSchema = z.object({
   failure: z.object({ stage: z.enum(["before_create", "after_unknown"]), code: z.string(), message: z.string() }).optional(),
 });
 
+/**
+ * A walk-in request as the agent service keeps it (agent-service walkInAction.dto.ts). A walk-in is charging now, with no slot:
+ * there is no charger, time, estimate, fee or wallet here, because there is none until the owner accepts and starts a session.
+ * Everything shown was read from EV Spot when the request was made; `status` is the only source of its state; `warnings`,
+ * `notice` and `availabilityNotice` are the server's own fixed wording; `paramsHash` is what an approval sends back, unchanged.
+ */
+export const walkInActionSchema = z.object({
+  id,
+  kind: z.literal("walk_in"),
+  status: z.enum(ACTION_STATUSES),
+  createdAt: isoTime,
+  expiresAt: isoTime,
+  paramsHash: z.string().regex(/^[a-f0-9]{64}$/),
+  walkIn: z.object({
+    stationId: id,
+    stationName: z.string().optional(),
+    stationCode: z.string().optional(),
+    carId: id,
+    carLabel: z.string().optional(),
+    carConnectorType: z.string().optional(),
+    tariffPaisePerKwh: amount.optional(),
+    ownerReportedStatus: ownerStatusSchema.optional(),
+    /** Counts of the station's chargers as EV Spot records them. */
+    chargers: z.object({ total: count, recordedFree: count, compatible: count, recordedFreeCompatible: count }).optional(),
+    /** The chargers that fit the car, as recorded: not a live reading. */
+    compatibleChargers: z
+      .array(z.object({ connectorType: z.string(), powerKw: amount.optional(), current: z.enum(["AC", "DC"]), recordedOccupancy: z.enum(["free", "in_use", "reserved"]) }))
+      .optional(),
+    checkedAt: isoTime.optional(),
+  }),
+  /** The walk-in EV Spot made, by reference; a new request is only ever `requested`. `message` is the agent service's wording. */
+  result: z.object({ walkInId: id, walkInStatus: z.string(), requestedAt: isoTime.optional(), message: z.string() }).optional(),
+  /** Why it did not, or may not have, gone through. `message` is for the driver. */
+  failure: z.object({ stage: z.enum(["before_create", "after_unknown"]), code: z.string(), message: z.string() }).optional(),
+  /** Things to weigh before asking (never a refusal: the owner decides). */
+  warnings: z.array(z.string()).default([]),
+  /** What approving does, in the agent service's wording. */
+  notice: z.string(),
+  /** States that EV Spot has no live reading of a charger. */
+  availabilityNotice: z.string(),
+});
+
+/** Either kind of request the agent service keeps for a conversation. `kind` says which; a card is chosen by it. */
+export const chatActionSchema = z.discriminatedUnion("kind", [bookingActionSchema, walkInActionSchema]);
+
 /** POST booking-proposals and POST actions/:id/reject. */
 export const actionResponseSchema = z.object({ action: bookingActionSchema });
 /** POST actions/:id/approve: `replayed` when it had already been approved, `inProgress` while another approval runs. */
 export const approveResponseSchema = z.object({ action: bookingActionSchema, replayed: z.boolean().optional(), inProgress: z.boolean().optional() });
+/** POST walk-in-proposals and POST walk-in-actions/:id/reject. */
+export const walkInActionResponseSchema = z.object({ action: walkInActionSchema });
+/** POST walk-in-actions/:id/approve. */
+export const walkInApproveResponseSchema = z.object({ action: walkInActionSchema, replayed: z.boolean().optional(), inProgress: z.boolean().optional() });
+
+/**
+ * A conversation's requests. A kind this build does not know is left out (like an unknown card type), so a newer kind never
+ * hides the conversation; a booking or walk-in request that is malformed rejects the whole answer, as a booking always did,
+ * because a card must never be drawn from a guess.
+ */
+const actionListSchema = z
+  .array(z.unknown())
+  .default([])
+  .transform((raw, ctx) => {
+    const out: z.infer<typeof chatActionSchema>[] = [];
+    raw.forEach((item, index) => {
+      const kind = item && typeof item === "object" ? (item as { kind?: unknown }).kind : undefined;
+      if (kind !== "booking" && kind !== "walk_in") {
+        if (kind === undefined) ctx.addIssue({ code: "custom", path: [index, "kind"], message: "kind: missing" });
+        return; // an unknown kind: not shown
+      }
+      const parsed = chatActionSchema.safeParse(item);
+      if (parsed.success) out.push(parsed.data);
+      else for (const issue of parsed.error.issues.slice(0, 3)) ctx.addIssue({ code: "custom", path: [index, ...issue.path], message: issue.message });
+    });
+    return out;
+  });
 
 /* ---------------- responses ---------------- */
 
 export const conversationListSchema = z.object({ conversations: z.array(conversationSchema) });
 export const conversationCreatedSchema = z.object({ conversation: conversationSchema });
 /** A conversation, a page of its messages, and its booking requests (the live one and the latest finished ones, newest first). */
-export const conversationDetailSchema = z.object({ conversation: conversationSchema, messages: z.array(messageSchema), actions: z.array(bookingActionSchema).default([]) });
+export const conversationDetailSchema = z.object({ conversation: conversationSchema, messages: z.array(messageSchema), actions: actionListSchema });
 
 /** The answer to one driver message. */
 export const turnResponseSchema = z.object({

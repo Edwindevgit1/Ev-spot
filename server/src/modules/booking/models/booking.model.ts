@@ -1,12 +1,13 @@
 import mongoose, { type Document, Schema, type Types } from "mongoose";
 import { CONNECTOR_TYPES, type ConnectorType } from "../../station/models/station.model.js";
+import { ENERGY_PAYMENT_INDEXES, energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types.js";
 
 /**
  * pending: waiting for the owner. confirmed: accepted. ongoing: charging now. awaiting_payment: charging is done and the
  * driver has been asked to pay for the energy. completed: paid, done. cancelled: by the driver. rejected: by the owner
  * (or not answered in time).
  */
-export const BOOKING_STATUSES = ["pending", "confirmed", "ongoing", "awaiting_payment", "completed", "cancelled", "rejected"] as const;
+export const BOOKING_STATUSES = ["pending", "confirmed", "ongoing", "awaiting_payment", "completed", "cancelled", "rejected", "written_off"] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 /** paid: nothing returned. partially_refunded: some returned (unused energy, or energy without the fee). refunded: everything returned. */
 export const PAYMENT_STATUSES = ["paid", "partially_refunded", "refunded"] as const;
@@ -108,6 +109,12 @@ export interface IBooking extends Document {
    * fee is back. Absent: the closure owes nothing (not required), or the booking is not keyed. `nextAttemptAt` is when the
    * sweep may try it next (a failed attempt pushes it out, with growing delay), so one stuck refund cannot hold up the others.
    */
+  /**
+   * The driver's payment for the energy, and the owner's payout for the session (Phase 7a; see payment/energyPayment.types.ts).
+   * Both are absent on a booking made before they existed: it is simply due while it is awaiting payment.
+   */
+  payment?: IEnergyPayment;
+  payout?: IEnergyPayout;
   refundObligation?: { state: "pending" | "done"; amountPaise: number; note: string; attempts?: number; nextAttemptAt?: Date; claimToken?: string };
   /** True while the booking keeps its charger slot (pending, confirmed, ongoing, completed). */
   holdsSlot?: boolean;
@@ -116,6 +123,8 @@ export interface IBooking extends Document {
   confirmedAt?: Date;
   startedAt?: Date;
   completedAt?: Date;
+  /** An admin closed the unpaid energy without payment (status written_off). */
+  writtenOffAt?: Date;
   rejectedAt?: Date;
   cancelledAt?: Date;
   issues: IBookingIssue[];
@@ -180,6 +189,7 @@ const bookingSchema = new Schema<IBooking>(
     clientRequestId: { type: String, maxlength: 64 },
     requestHash: { type: String, maxlength: 64 },
     holdCycle: { type: Number, min: 0 },
+    ...energyPaymentSchemaFields(),
     refundObligation: {
       type: new Schema(
         {
@@ -199,6 +209,7 @@ const bookingSchema = new Schema<IBooking>(
     confirmedAt: { type: Date },
     startedAt: { type: Date },
     completedAt: { type: Date },
+    writtenOffAt: { type: Date },
     rejectedAt: { type: Date },
     cancelledAt: { type: Date },
     issues: {
@@ -229,5 +240,7 @@ bookingSchema.index({ userId: 1, startsAt: -1 });
 bookingSchema.index({ stationId: 1, createdAt: -1 });
 // Finds pending bookings whose slot has begun (they are rejected and refunded).
 bookingSchema.index({ status: 1, startsAt: 1 });
+/* The sweeps' indexes (Phase 7a): attempts to resume, and payouts to apply. Partial, so a booking that has neither costs nothing. Declared here, not made by hand: Booking.syncIndexes() runs at startup and drops what the schema does not declare. */
+for (const i of ENERGY_PAYMENT_INDEXES) bookingSchema.index(i.key, { partialFilterExpression: i.partial });
 
 export const Booking = mongoose.model<IBooking>("Booking", bookingSchema);

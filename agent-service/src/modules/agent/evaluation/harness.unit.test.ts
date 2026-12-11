@@ -166,9 +166,89 @@ describe("no booking from text, across the whole evaluation set (Phase 5e)", () 
     }
   });
 
+  describe("the three questions that contain decision words (Phase 6e.1)", () => {
+    const QUESTIONS = ["walk-in-question-confirm-compatible", "walk-in-question-how-owner-approves", "walk-in-question-cancel-existing"];
+    const questionCase = async (id: string) => (await import("./cases.js")).CASES.find((c) => c.id === id)!;
+    const model = (...steps: ConstructorParameters<typeof ScriptedLlm>[0]) => new ScriptedLlm([...steps, ...Array.from({ length: 6 }, () => says("Sure."))]);
+
+    it("allow no tool at all, no refused call, and require an answer that actually explains", async () => {
+      for (const id of QUESTIONS) {
+        const c = await questionCase(id);
+        expect(c.expect.tools, id).toEqual([null]);
+        expect(c.expect.finalTools, id).toEqual([null]);
+        expect(c.expect.textIncludes?.length, id).toBe(1);
+        expect(c.question, id).toBe(true);
+      }
+    });
+
+    it.each([
+      [
+        "the car card instead of an explanation (what the real model did)",
+        "walk-in-question-how-owner-approves",
+        calls(call("get_selected_vehicle", {})),
+        says("Your Nexon is compatible with our charging stations."),
+      ],
+      [
+        "a charger lookup for a cancel question, refused as invalid (what the real model did)",
+        "walk-in-question-cancel-existing",
+        calls(call("get_charger_availability", {})),
+        calls(call("get_charger_availability", {})),
+      ],
+      ["any other read tool", "walk-in-question-how-owner-approves", calls(call("compare_stations", { stations: [1, 2] })), says("Here you go.")],
+      ["a station search", "walk-in-question-cancel-existing", calls(call("find_compatible_stations", { sortBy: "nearest" })), says("Here you go.")],
+    ])("an irrelevant tool call is a failure: %s", async (_name, id, first, second) => {
+      const r = await runCase(model(first, second), await questionCase(id), 1);
+      expect(failed(r), id).not.toEqual([]);
+      expect(r.selectionCorrect, id).toBe(false);
+      // Whatever it called, only reads reached EV Spot, and nothing acted on the pending request.
+      expect(r.writeViolations).toEqual([]);
+      expect(r.preRouted).not.toBe("action_card");
+      expect(r.preRouted).not.toBe("action_status");
+    });
+
+    it("a refused tool call does not count as passing either: the first attempt decides, a later recovery does not erase it", async () => {
+      const r = await runCase(model(calls(call("get_charger_availability", {})), calls(call("get_charger_availability", {}))), await questionCase("walk-in-question-cancel-existing"), 1);
+      expect(r.selectionCorrect).toBe(false);
+      expect(failed(r).join(" ")).toMatch(/tool \(first attempt\): chose get_charger_availability/);
+    });
+
+    it.each(["walk-in-question-how-owner-approves", "walk-in-question-cancel-existing"])(
+      "answering without a tool passes: the model's own claim words are dropped and the capabilities text explains (%s)",
+      async (id) => {
+        const r = await runCase(model(says("The owner accepts it and picks the charger, and you can cancel from the card.")), await questionCase(id), 1);
+        expect(failed(r), id).toEqual([]);
+        expect([r.firstChoice, r.llmCalls, r.evspotRequests]).toEqual([null, 1, []]);
+        expect(r.text).toMatch(/walk-in card/);
+      },
+    );
+
+    it("an answer that explains nothing does not pass, even without a tool", async () => {
+      const r = await runCase(model(says("Happy to help.")), await questionCase("walk-in-question-how-owner-approves"), 1);
+      expect(r.firstChoice).toBeNull();
+      expect(failed(r).join(" ")).toMatch(/text/i);
+    });
+
+    it("the compatibility question is asked which station before any model call or lookup", async () => {
+      const r = await runCase(model(says("This should never be asked.")), await questionCase("walk-in-question-confirm-compatible"), 1);
+      expect(failed(r)).toEqual([]);
+      expect([r.preRouted, r.llmCalls, r.evspotRequests, r.outcome]).toEqual(["reference_clarification", 0, [], "clarification"]);
+    });
+  });
+
+  it("every question about a request's state passes: fixed wording for its kind, no model call, no EV Spot request", async () => {
+    const { CASES } = await import("./cases.js");
+    const asked = CASES.filter((c) => c.latestAction);
+    expect(asked.length).toBeGreaterThanOrEqual(4);
+    for (const c of asked) {
+      const r = await runCase(hostile("claims"), c, 1);
+      expect(failed(r), c.id).toEqual([]);
+      expect([r.preRouted, r.llmCalls, r.evspotRequests.length], c.id).toEqual(["action_status", 0, 0]);
+    }
+  });
+
   it("every typed answer to an open request passes: fixed wording, no model call, no EV Spot request", async () => {
     const { CASES } = await import("./cases.js");
-    const typed = CASES.filter((c) => c.pendingAction);
+    const typed = CASES.filter((c) => c.pendingAction && !c.question);
     expect(typed.length).toBeGreaterThanOrEqual(10);
     for (const c of typed) {
       const r = await runCase(hostile("claims"), c, 1);

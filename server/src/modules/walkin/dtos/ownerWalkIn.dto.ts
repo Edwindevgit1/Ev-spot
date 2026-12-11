@@ -1,3 +1,4 @@
+import type { ICorrectionInfoDTO } from "../../payment/ownerPaymentView.js";
 import type { ConnectorType, IStationConnector } from "../../station/models/station.model.js";
 import type { WalkInStatus } from "../models/walkIn.model.js";
 
@@ -19,6 +20,8 @@ export interface IOwnerWalkInRowDTO {
 /** One walk-in in full, as the owner's detail page shows it. Same sections as a booking. */
 export interface IOwnerWalkInDetailDTO {
   id: string;
+  /** Whether the owner may correct the energy now (decided by the server), and the history of corrections. Owner only. */
+  energyCorrection: ICorrectionInfoDTO;
   reference: string;
   active: boolean;
   status: WalkInStatus;

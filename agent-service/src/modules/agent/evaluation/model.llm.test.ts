@@ -12,7 +12,7 @@ import { OllamaProvider } from "../../llm/providers/ollama.provider.js";
 import { EvSpotApi } from "../../evspot/evspot.api.js";
 import { createDriverTools } from "../tools/index.js";
 import { assertExplicitExpectations, CASES, CONVERSATIONS } from "./cases.js";
-import { type CaseResult, conversationStepCase, failed, METRIC_DEFINITIONS, runCase, runConversation, summarise } from "./harness.js";
+import { type CaseResult, conversationStepCase, failed, METRIC_DEFINITIONS, readOnlyView, runCase, runConversation, summarise } from "./harness.js";
 import { migrate, type RegressionEntry, updateRegressions } from "./regressionStore.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -52,12 +52,12 @@ async function evaluate(fetched: string[]): Promise<void> {
   const show = (await (await fetch(`${baseUrl}/api/show`, { method: "POST", body: JSON.stringify({ model }) })).json()) as { details?: Record<string, unknown> };
   const version = ((await (await fetch(`${baseUrl}/api/version`)).json()) as { version: string }).version;
 
-  // No write is even possible: the EV Spot client the tools get has read methods only, and the tool allowlist is read-only.
-  expect(
-    Object.getOwnPropertyNames(EvSpotApi.prototype)
-      .filter((n) => n !== "constructor" && n !== "get")
-      .sort(),
-  ).toEqual(["bookingSlots", "chargerAvailability", "drivingRoute", "listCars", "nearbyStations"]);
+  // No write is even possible: the EV Spot view the tools get has the five read methods only (no booking or walk-in method of
+  // any kind, as in production), and the tool allowlist is read-only. EvSpotApi itself has more (Phases 5 and 6), which the
+  // tools are never given.
+  const view = readOnlyView(new EvSpotApi({} as never));
+  expect(Object.keys(view).sort()).toEqual(["bookingSlots", "chargerAvailability", "drivingRoute", "listCars", "nearbyStations"]);
+  for (const n of ["createBooking", "createWalkIn", "listBookings", "listWalkIns", "closeBookingRequest", "bookingQuote", "walletBalance"]) expect(n in view, n).toBe(false);
   const READ_ONLY_TOOLS = ["get_selected_vehicle", "find_compatible_stations", "get_charger_availability", "get_booking_slots", "compare_stations"];
   expect(createDriverTools({} as never, { info() {}, warn() {}, error() {} }).names()).toEqual(READ_ONLY_TOOLS);
   // The agent's database is never opened during the evaluation.

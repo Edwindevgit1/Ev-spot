@@ -83,3 +83,5 @@ export interface VehicleData {
   vehicle: { id: string; nickname: string; registrationNumber?: string; connectorType: string; batteryKwh?: number };
   notRecordedByEvSpot: string[];
 }
+
+export type { SessionStatusData, SessionStatusRow } from "./sessionStatusReader.js";

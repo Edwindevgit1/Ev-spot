@@ -56,6 +56,12 @@ import { OwnerBookingService } from "../../modules/booking/services/ownerBooking
 import { SubscriptionController } from "../../modules/subscription/controllers/subscription.controller.js";
 import { SubscriptionRepository } from "../../modules/subscription/repositories/subscription.repository.js";
 import { CommissionService } from "../../modules/subscription/services/commission.service.js";
+import { StuckPaymentService } from "../../modules/payment/stuckPayment.service.js";
+import { StuckPaymentController } from "../../modules/payment/stuckPayment.controller.js";
+import { User } from "../../modules/auth/models/user/user.model.js";
+import { PaymentAttentionService } from "../../modules/payment/paymentAttention.service.js";
+import { EnergyPaymentService } from "../../modules/payment/energyPayment.service.js";
+import { bookingAdapter, walkInAdapter } from "../../modules/payment/energyPayment.adapters.js";
 import { SignedPaymentGateway } from "../../modules/subscription/services/paymentGateway.js";
 import { ownerHasLiveSubscription } from "../../modules/subscription/services/ownerAccess.js";
 import { SubscriptionService } from "../../modules/subscription/services/subscription.service.js";
@@ -122,17 +128,32 @@ const commissionService = new CommissionService(subscriptionRepository);
 export const subscriptionController = new SubscriptionController(
   new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd, walletService),
 );
-export const bookingService = new BookingService(new BookingRepository(), walletService, new CarRepository(), new StationRepository(), notify, commissionService, new BookingRequestRepository());
-export const bookingController = new BookingController(bookingService);
-export const ownerBookingController = new OwnerBookingController(
-  new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify, (id) => ownerHasLiveSubscription(id)),
+// The driver's payment for the energy and the owner's payout, for bookings and walk-ins (Phase 7a). Swept by EnergyPaymentReconciler.
+export const energyPayments = new EnergyPaymentService([bookingAdapter, walkInAdapter], walletService, commissionService, notify);
+export const bookingService = new BookingService(
+  new BookingRepository(),
+  walletService,
+  new CarRepository(),
+  new StationRepository(),
+  notify,
+  commissionService,
+  new BookingRequestRepository(),
+  energyPayments,
 );
+export const bookingController = new BookingController(bookingService);
+const ownerBookingService = new OwnerBookingService(new BookingRepository(), new StationRepository(), bookingService, notify, (id) => ownerHasLiveSubscription(id));
+export const ownerBookingController = new OwnerBookingController(ownerBookingService);
 export const carController = new CarController(new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)));
 const walkInRepository = new WalkInRepository();
-export const walkInController = new WalkInController(new WalkInService(walkInRepository, walletService, new CarRepository(), new StationRepository(), notify, commissionService));
-export const ownerWalkInController = new OwnerWalkInController(
-  new OwnerWalkInService(walkInRepository, new StationRepository(), new BookingRepository(), notify, (id) => ownerHasLiveSubscription(id)),
-);
+export const walkInController = new WalkInController(new WalkInService(walkInRepository, new CarRepository(), new StationRepository(), notify, energyPayments));
+const ownerWalkInService = new OwnerWalkInService(walkInRepository, new StationRepository(), new BookingRepository(), notify, (id) => ownerHasLiveSubscription(id));
+export const ownerWalkInController = new OwnerWalkInController(ownerWalkInService);
+// Phase 7e: the owner's energy correction and the admin's write-off of a stuck payment (bookings and walk-ins).
+export const stuckPaymentService = new StuckPaymentService([bookingAdapter, walkInAdapter], new StationRepository(), energyPayments, notify);
+/** Display names for the admin's payment list: names only. */
+const driverNames = async (ids: string[]): Promise<Map<string, string>> => new Map((await User.find({ _id: { $in: ids } }).select("name")).map((u) => [u._id.toString(), u.name]));
+const paymentAttention = new PaymentAttentionService([bookingAdapter, walkInAdapter], driverNames);
+export const stuckPaymentController = new StuckPaymentController(stuckPaymentService, ownerBookingService, ownerWalkInService, paymentAttention);
 export const favoriteController = new FavoriteController(new FavoriteService(new FavoriteRepository(), (stationIds) => new StationRepository().findApprovedByIds(stationIds)));
 
 export const stationController = new StationController(new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)));

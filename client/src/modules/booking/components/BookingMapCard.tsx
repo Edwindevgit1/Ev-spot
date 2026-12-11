@@ -1,8 +1,6 @@
 import { RefreshCw, X } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
-import { APP_ROUTES } from "../../../constants/appRoutes";
-import { Button } from "../../../components/ui/button";
+import { useRef, useState } from "react";
+import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { Card } from "../../../components/ui/card";
 import { formatRupees } from "../../wallet/services/wallet.service";
 import { istDate, istTime } from "../constants/format";
@@ -11,7 +9,7 @@ import { BOOKING_STATUS_LABEL, type Booking } from "../services/booking.service"
 interface Props {
   booking: Booking;
   /** Pays the energy from the wallet. */
-  onPay: () => Promise<void>;
+  onPay: (expectedAmountPaise: number) => Promise<void>;
   /** Reads the booking again, for a change the station made since it was last read. */
   onRefresh: () => void;
   /** Only for a booking that is over: clears the card from the map. */
@@ -24,14 +22,16 @@ interface Props {
 export function BookingMapCard({ booking: b, onPay, onRefresh, onDismiss, balancePaise }: Props) {
   const [busy, setBusy] = useState(false);
   const live = b.status === "pending" || b.status === "confirmed" || b.status === "ongoing" || b.status === "awaiting_payment";
-  const due = b.energyDuePaise ?? 0;
-  const short = balancePaise !== null && balancePaise < due;
 
-  const pay = async () => {
+  const locked = useRef(false);
+  const pay = async (shownPaise: number) => {
+    if (locked.current) return;
+    locked.current = true;
     setBusy(true);
     try {
-      await onPay();
+      await onPay(shownPaise);
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   };
@@ -40,7 +40,7 @@ export function BookingMapCard({ booking: b, onPay, onRefresh, onDismiss, balanc
     <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-label={`Booking at ${b.stationName}`} aria-live="polite">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow">Your booking · {BOOKING_STATUS_LABEL[b.status]}</p>
+          <p className="eyebrow">Your booking · {BOOKING_STATUS_LABEL[b.status] ?? b.status}</p>
           <h2 className="truncate text-lg font-semibold">{b.stationName}</h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -55,28 +55,10 @@ export function BookingMapCard({ booking: b, onPay, onRefresh, onDismiss, balanc
         </div>
       </div>
 
-      <p className="text-sm">{STATUS_TEXT[b.status](b)}</p>
+      <p className="text-sm">{(STATUS_TEXT[b.status] ?? (() => ""))(b)}</p>
 
-      {b.status === "awaiting_payment" && (
-        <div className="rounded-xl border border-line p-3">
-          <p className="text-xs text-ink-secondary">
-            {b.consumedKwh} kWh delivered at {b.chargerId ?? "the charger"}
-          </p>
-          <p className="text-2xl font-semibold">{formatRupees(due)}</p>
-          {short && (
-            <p className="mt-1 text-xs text-ink-secondary">
-              Your wallet has {formatRupees(balancePaise ?? 0)}.{" "}
-              <Link to={APP_ROUTES.USER.WALLET} className="font-semibold underline">
-                Add money
-              </Link>{" "}
-              to pay.
-            </p>
-          )}
-          <Button variant="primary" size="sm" className="mt-3" isLoading={busy} disabled={short} onClick={pay}>
-            Pay {formatRupees(due)} from wallet
-          </Button>
-        </div>
-      )}
+      <ChargingInfoPanel charging={b.charging} />
+      <DriverPayment sessionStatus={b.status} payment={b.payment} legacyDuePaise={b.energyDuePaise} balancePaise={balancePaise} paying={busy} locked={busy} onPay={pay} />
     </Card>
   );
 }
@@ -89,4 +71,5 @@ const STATUS_TEXT: Record<Booking["status"], (b: Booking) => string> = {
   completed: (b) => `Paid ${formatRupees(b.consumedPaise ?? 0)}. Session complete.`,
   rejected: (b) => `The station rejected this booking${b.statusNote ? `: ${b.statusNote}` : "."}`,
   cancelled: (b) => `Cancelled${b.statusNote ? `: ${b.statusNote}` : "."}`,
+  written_off: (b) => `${b.statusNote ?? "EV Spot support closed this payment."} You were not charged for the energy.`,
 };

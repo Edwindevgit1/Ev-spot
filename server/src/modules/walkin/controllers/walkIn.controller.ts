@@ -17,8 +17,13 @@ export class WalkInController {
   });
 
   request = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const walkIn = await this._walkIns.request(req.user!.userId, req.body.stationId, req.body.carId);
-    ResponseHelper.success<IWalkInWrapperDTO>(res, StatusCode.CREATED, WALKIN_MESSAGES.REQUESTED, { walkIn: toWalkInDTO(walkIn) });
+    const { stationId, carId, clientRequestId } = req.body as { stationId: string; carId: string; clientRequestId?: string };
+    const { walkIn, replayed } = await this._walkIns.request(req.user!.userId, stationId, carId, clientRequestId);
+    // 201 for a new walk-in; 200 for a repeat of one made earlier with the same key. `replayed` only for callers that sent a key.
+    ResponseHelper.success<IWalkInWrapperDTO>(res, replayed ? StatusCode.OK : StatusCode.CREATED, WALKIN_MESSAGES.REQUESTED, {
+      walkIn: toWalkInDTO(walkIn),
+      ...(clientRequestId ? { replayed } : {}),
+    });
   });
 
   cancel = catchAsync(async (req: Request, res: Response): Promise<void> => {
@@ -27,7 +32,7 @@ export class WalkInController {
   });
 
   pay = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const walkIn = await this._walkIns.pay(req.user!.userId, String(req.params.id));
+    const walkIn = await this._walkIns.pay(req.user!.userId, String(req.params.id), (req.body as { expectedAmountPaise?: number } | undefined)?.expectedAmountPaise);
     ResponseHelper.success<IWalkInWrapperDTO>(res, StatusCode.OK, WALKIN_MESSAGES.PAID, { walkIn: toWalkInDTO(walkIn) });
   });
 }

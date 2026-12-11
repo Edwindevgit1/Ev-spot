@@ -12,8 +12,16 @@ chargers, lists free booking times, and shows the results as cards in the chat a
 ₹30 fee and the approval deadline. Only the card's **Approve** sends it (and only its **Reject** turns it down): chat text never
 does either. A sent request is `pending` until the station confirms it in EV Spot.
 
-**What it does not do:** start a walk-in, pay, cancel a booking, or book from chat. The assistant itself (the model) cannot make,
-approve or reject a request.
+**Walk-in requests (Phase 6f):** a walk-in is charging now, with no slot. On a current station or charger-records card the driver
+presses "Review walk-in request" and gets a walk-in request card: the station, their car and its connector, the price, the owner's
+reported status, the fitting chargers EV Spot records (and whether a session or booking is recorded on each), the server's
+warnings and wording, and the approval deadline. Only the card's **Approve** sends it and only its **Reject** turns it down; chat
+text never does either. A sent request is only "sent to the station": the owner still has to accept it and choose the charger, it
+does not start charging, no booking fee is taken, and the driver pays for the energy used after charging. The map's own walk-in
+card then shows it.
+
+**What it does not do:** pay, cancel a booking or a walk-in, or book or request a walk-in from chat. The assistant itself (the model)
+cannot make, approve or reject a request.
 
 ## Structure
 
@@ -45,19 +53,23 @@ Flow: `component -> useAgent -> agent.service -> api.ts -> /api/agent/*`. Compon
 Paths are in `client/src/constants/apiRoutes.ts` (`API_ROUTES.AGENT`) and go through the same-origin `/api/agent` proxy, so the
 driver's httpOnly session cookies reach the agent service.
 
-| Call                                                      | Used for                                                                       |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `GET /agent/conversations`                                | the history list (newest first)                                                |
-| `POST /agent/conversations`                               | create a conversation (done lazily, when the first message is sent)            |
-| `GET /agent/conversations/:id`                            | one conversation with its latest 50 messages; `?before=<id>` = older           |
-| `DELETE /agent/conversations/:id`                         | delete a conversation (a 404 counts as deleted)                                |
-| `POST /agent/conversations/:id/messages`                  | send a message (1 to 1000 characters); 130 s timeout                           |
-| `POST /agent/conversations/:id/booking-proposals`         | prepare a booking request for review (slot, battery levels, selected car only) |
-| `POST /agent/conversations/:id/actions/:actionId/approve` | the card's Approve: sends only the request's own `paramsHash`                  |
-| `POST /agent/conversations/:id/actions/:actionId/reject`  | the card's Reject                                                              |
+| Call                                                              | Used for                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /agent/conversations`                                        | the history list (newest first)                                                |
+| `POST /agent/conversations`                                       | create a conversation (done lazily, when the first message is sent)            |
+| `GET /agent/conversations/:id`                                    | one conversation with its latest 50 messages; `?before=<id>` = older           |
+| `DELETE /agent/conversations/:id`                                 | delete a conversation (a 404 counts as deleted)                                |
+| `POST /agent/conversations/:id/messages`                          | send a message (1 to 1000 characters); 130 s timeout                           |
+| `POST /agent/conversations/:id/booking-proposals`                 | prepare a booking request for review (slot, battery levels, selected car only) |
+| `POST /agent/conversations/:id/actions/:actionId/approve`         | the card's Approve: sends only the request's own `paramsHash`                  |
+| `POST /agent/conversations/:id/actions/:actionId/reject`          | the card's Reject                                                              |
+| `POST /agent/conversations/:id/walk-in-proposals`                 | prepare a walk-in request for review (the station and the selected car only)   |
+| `POST /agent/conversations/:id/walk-in-actions/:actionId/approve` | a walk-in card's Approve: only the request's own `paramsHash`                  |
+| `POST /agent/conversations/:id/walk-in-actions/:actionId/reject`  | a walk-in card's Reject                                                        |
 
-`GET /agent/conversations/:id` also returns `actions`: the conversation's booking requests (the open one and the latest
-finished ones). Reading it is what makes the agent service settle an expired request or check an unknown outcome with EV Spot.
+`GET /agent/conversations/:id` also returns `actions`: the conversation's booking and walk-in requests (the open one and the latest
+finished ones), told apart by `kind` (`booking` or `walk_in`). A kind this build does not know is left out; a known kind that is
+malformed rejects the read. Booking and walk-in requests have their own routes and the hook sends each to its own by `kind`. Reading it is what makes the agent service settle an expired request or check an unknown outcome with EV Spot.
 
 ## How the conversation works
 
@@ -124,6 +136,24 @@ history, marked as such, with no map buttons and without availability claims.
   session is made (straight away, or once an unknown outcome turns out to have succeeded).
 - Requests are shown in time order among the messages (`components/messageRows.ts`).
 
+## Walk-in requests
+
+Same rules as booking requests (state from the request's status only, Approve and Reject only while it is `proposed` and inside
+the server's deadline, one click per request, unknown outcomes read again and never sent again), with these differences:
+
+- **Nothing is worked out on the client.** The card shows the agent service's snapshot (`walkIn`), its `warnings`, `notice` and
+  `availabilityNotice`. There is no charger pick, slot, estimate, fee or wallet: a walk-in has none until the owner accepts.
+  Availability is EV Spot's records of sessions and bookings (always worded "recorded"), never a live reading of a charger.
+- **Views** (`components/cards/walkIn.ts`): review, processing, expired, details changed (the price moved: Review again),
+  unavailable (car, station or connector no longer fits: nothing to retry), already active (it is on the map), succeeded
+  (sent, owner still to accept), unknown outcome (checked, never shown as failed or sent), failed, rejected, superseded, cancelled.
+- **Entry.** "Review walk-in request" on a current stations card row and a charger-records station (`ReviewWalkInButton`); it needs the
+  map's selected car, prepares the request and sends nothing. Review again re-prepares the same station and car.
+- **Map.** `useAgent({ onWalkInRequested })`: `MapHome`'s `showRequestedWalkIn` reads the driver's walk-ins and shows the one that
+  was made on the existing walk-in card, once, when a request approved in this session was sent (straight away, or once an unknown
+  outcome turns out to have succeeded). It only means "requested". No timer, no polling for the walk-in itself: the driver
+  refreshes the map's card as before.
+
 ## Map integration (`MapHome`)
 
 - `MapHome` calls `useAgent({ context })` and renders `AgentLauncher` (in `MapPanel`'s right-hand buttons) and `AgentPanel`.
@@ -184,6 +214,9 @@ service on a throwaway database: `cd agent-service && npm run fixtures:capture`.
 - Chat history is the server's; nothing is kept in the browser.
 - Text only: no voice, no streaming, and no booking, walk-in or payment actions by the assistant (the model).
 - "Pick another slot" after a slot was taken is a pointer to the slots list, not a button: asking for slots again is a chat message.
-- A booking request has no driver car name: the agent service sends only the car id.
+- A booking request has no driver car name: the agent service sends only the car id. A walk-in request has the car's label and connector.
+- A walk-in request's card shows no address or distance (the agent service's availability read does not return them).
+- Cancelling a walk-in is on the map's walk-in card, not in the chat; typed "cancel" only sends a message.
+- The walk-in card on the map is refreshed once when a request is sent; later changes by the owner show when the driver presses Refresh or reopens the map.
 - `refreshBooking` keeps the booking the map card already shows, if any (existing behaviour); a new booking shows there when the
   card had none.

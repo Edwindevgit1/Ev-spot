@@ -9,6 +9,8 @@ export const API_ROUTES = {
   OWNER_BOOKINGS: "/owner/bookings",
   ownerBooking: (id: string) => `/owner/bookings/${id}`,
   ownerBookingAction: (id: string, action: "confirm" | "reject" | "cancel" | "start" | "complete") => `/owner/bookings/${id}/${action}`,
+  ownerBookingCorrection: (id: string) => `/owner/bookings/${id}/energy-correction`,
+  ownerBookingCorrectionPreview: (id: string, kwh: number) => `/owner/bookings/${id}/energy-correction/preview?consumedKwh=${encodeURIComponent(String(kwh))}`,
   ownerBookingIssues: (id: string) => `/owner/bookings/${id}/issues`,
   /** The owner's answer to a driver's late cancellation request. */
   ownerBookingCancellation: (id: string, decision: "approve" | "reject") => `/owner/bookings/${id}/cancellation/${decision}`,
@@ -49,6 +51,8 @@ export const API_ROUTES = {
   walkInAction: (id: string, action: "cancel" | "pay") => `/walk-ins/${id}/${action}`,
   /** Station owners: walk-ins at their stations. */
   OWNER_WALK_INS: "/owner/walk-ins",
+  ownerWalkInCorrection: (id: string) => `/owner/walk-ins/${id}/energy-correction`,
+  ownerWalkInCorrectionPreview: (id: string, kwh: number) => `/owner/walk-ins/${id}/energy-correction/preview?consumedKwh=${encodeURIComponent(String(kwh))}`,
   ownerWalkIn: (id: string) => `/owner/walk-ins/${id}`,
   ownerWalkInAction: (id: string, action: "accept" | "reject" | "cancel" | "start" | "finish") => `/owner/walk-ins/${id}/${action}`,
   favoriteStation: (id: string) => `/favorites/${id}`,
@@ -60,6 +64,9 @@ export const API_ROUTES = {
     bookingProposals: (id: string) => `/agent/conversations/${encodeURIComponent(id)}/booking-proposals`,
     approveAction: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/approve`,
     rejectAction: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/reject`,
+    walkInProposals: (id: string) => `/agent/conversations/${encodeURIComponent(id)}/walk-in-proposals`,
+    approveWalkIn: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/walk-in-actions/${encodeURIComponent(actionId)}/approve`,
+    rejectWalkIn: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/walk-in-actions/${encodeURIComponent(actionId)}/reject`,
   },
   ADMIN: {
     SUBSCRIPTION_PLANS: "/admin/subscriptions/plans",
@@ -71,6 +78,9 @@ export const API_ROUTES = {
     SUBSCRIPTION_PAYMENTS: "/admin/subscriptions/payments",
     SUBSCRIPTION_COMMISSIONS: "/admin/subscriptions/commissions",
     OWNERS: "/admin/owners",
+    /** Sessions waiting for their energy payment, and the write-off of one (an admin closes it without charging the driver). */
+    PAYMENTS_ATTENTION: "/admin/payments/attention",
+    writeOff: (kind: "booking" | "walk_in", id: string) => (kind === "booking" ? `/admin/bookings/${id}/write-off` : `/admin/walk-ins/${id}/write-off`),
     /** Every account, newest first. Filtering happens in the page. */
     USERS: "/admin/users",
     userDetail: (id: string) => `/admin/users/${id}`,

@@ -3,6 +3,7 @@ import type { IBookingDTO, ICancellationDTO } from "../dtos/booking.dto.js";
 import { FREE_CANCEL_HOURS } from "../constants/booking.constants.js";
 import { DEFAULT_TARIFF_PAISE_PER_KWH } from "../../station/models/station.model.js";
 import { paidParts } from "../rules/booking.rules.js";
+import { toChargingInfo, toPaymentInfo } from "../../payment/sessionStatus.mapper.js";
 
 /** Short booking ID shown to drivers and owners, e.g. BKG-1A2B3C4D. */
 export const bookingReference = (id: { toString(): string }): string => `BKG-${id.toString().slice(-8).toUpperCase()}`;
@@ -54,5 +55,7 @@ export const toBookingDTO = (b: IBooking): IBookingDTO => {
     ...(b.statusNote ? { statusNote: b.statusNote } : {}),
     freeCancelUntil: new Date(b.startsAt.getTime() - FREE_CANCEL_HOURS * 60 * 60 * 1000).toISOString(),
     ...(cancellation ? { cancellation } : {}),
+    payment: toPaymentInfo("booking", b),
+    charging: toChargingInfo("booking", b),
   };
 };

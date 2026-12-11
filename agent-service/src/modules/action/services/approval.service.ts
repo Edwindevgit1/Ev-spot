@@ -8,7 +8,7 @@ import type { ConversationRepository } from "../../conversation/repositories/con
 import type { IEvSpotBookingApi } from "../../evspot/evspot.api.js";
 import { ACTION_CLAIM_LEASE_MS } from "../action.constants.js";
 import { type ActionDTO, toActionDTO } from "../dtos/action.dto.js";
-import type { IActionDisplay, IPendingAction } from "../models/pendingAction.model.js";
+import { asBooking, type IActionDisplay, type IBookingAction } from "../models/pendingAction.model.js";
 import type { PendingActionRepository } from "../repositories/pendingAction.repository.js";
 import { checkBooking, type ProposalReads } from "./bookingCheck.js";
 import { classifyBookingError, FAILURE_TEXT } from "./bookingErrors.js";
@@ -60,7 +60,8 @@ export class ApprovalService {
     await this._actions.expireDue(driver.userId, conversationId, now);
     await this._actions.recoverLostClaims(driver.userId, conversationId, now);
 
-    const claim = await this._actions.claim(driver.userId, conversationId, actionId, paramsHash, requestId, now, ACTION_CLAIM_LEASE_MS);
+    // Booking actions only: a walk-in action is not this service's to claim (it is not found here), whatever its id and hash.
+    const claim = await this._actions.claim(driver.userId, conversationId, actionId, paramsHash, requestId, now, ACTION_CLAIM_LEASE_MS, "booking");
     if (claim.kind === "claimed") return { action: toActionDTO(await this.execute(driver, claim.action, requestId)) };
 
     const a = claim.action;
@@ -86,7 +87,8 @@ export class ApprovalService {
   /** Reconciles the conversation's unknown outcome, if any (on every read of the conversation). Never throws: a failure leaves it unknown. */
   async reconcileConversation(driver: Driver, conversationId: string, requestId?: string): Promise<void> {
     const live = await this._actions.findLive(driver.userId, conversationId);
-    if (live?.status !== "outcome_unknown") return;
+    // A walk-in's unknown outcome is not reconciled with booking calls (that is the walk-in executor's, Phase 6d).
+    if (live?.status !== "outcome_unknown" || live.kind !== "booking") return;
     await this.reconcile(driver, live, requestId).catch((e) =>
       this._logger.warn("Reconciliation failed; will retry on the next read", { requestId, actionId: requestKeyOf(live), err: (e as Error).message }),
     );
@@ -102,7 +104,7 @@ export class ApprovalService {
    *     key refused) records failed_before_create. `created` is the booking. Anything else stays unknown, for as long as it
    *     takes: an empty list or elapsed time is never taken as proof that nothing will be made.
    */
-  async reconcile(driver: Driver, a: IPendingAction, requestId?: string): Promise<IPendingAction> {
+  async reconcile(driver: Driver, a: IBookingAction, requestId?: string): Promise<IBookingAction> {
     if (a.status !== "outcome_unknown") return a;
     const found = await this._reconciler.findBooking(driver, a, requestId);
     if (found) return await this._reconciler.succeeded(driver, a, found);
@@ -138,18 +140,19 @@ export class ApprovalService {
     const now = new Date(this._clock());
     if (!(await this._conversations.findOwned(driver.userId, conversationId, now))) throw notFound(CONVERSATION_MESSAGES.NOT_FOUND);
     await this._actions.expireDue(driver.userId, conversationId, now);
-    const rejected = await this._actions.reject(driver.userId, conversationId, actionId, now);
+    const rejected = await this._actions.reject(driver.userId, conversationId, actionId, now, "booking");
     if (rejected) return toActionDTO(rejected);
     const a = await this._actions.findOwned(driver.userId, actionId);
-    if (!a || String(a.conversationId) !== conversationId.toLowerCase()) throw notFound();
+    // Another kind's action is not found here, as another driver's or another conversation's is.
+    if (!a || a.kind !== "booking" || String(a.conversationId) !== conversationId.toLowerCase()) throw notFound();
     throw notPending(ACTION_MESSAGES.NOT_REJECTABLE);
   }
 
   /** Runs a claimed approval to its outcome. Every write is fenced by the claim (requestId). */
-  private async execute(driver: DriverSession, a: IPendingAction, requestId: string): Promise<IPendingAction> {
+  private async execute(driver: DriverSession, a: IBookingAction, requestId: string): Promise<IBookingAction> {
     const id = requestKeyOf(a);
     const finish = async (to: "succeeded" | "stale" | "failed_before_create" | "outcome_unknown", outcome: Parameters<PendingActionRepository["finish"]>[4]) =>
-      (await this._actions.finish(driver.userId, id, requestId, to, outcome, new Date(this._clock()))) ?? (await this._actions.findOwned(driver.userId, id)) ?? a;
+      asBooking((await this._actions.finish(driver.userId, id, requestId, to, outcome, new Date(this._clock()))) ?? (await this._actions.findOwned(driver.userId, id)) ?? a);
     const beforeCreate = (code: string, message?: string) => ({ failure: { stage: "before_create" as const, code, message: message ?? FAILURE_TEXT[code] ?? code } });
 
     // 1. Revalidate. Nothing has been sent yet, so every failure here is definitely before creation.

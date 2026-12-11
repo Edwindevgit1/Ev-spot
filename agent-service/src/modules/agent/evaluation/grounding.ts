@@ -16,8 +16,10 @@
  */
 import { internalDetail } from "../orchestration/groundingGuard.js";
 import type { Clarification } from "../orchestration/references.js";
+import { allActionWording } from "../orchestration/actionWording.js";
 import { TEMPLATES } from "../orchestration/replies.js";
-import type { AvailabilityData, CompareData, ExecutedTool, FindData, SlotsData, StationRow, VehicleData } from "../orchestration/results.js";
+import type { AvailabilityData, CompareData, ExecutedTool, FindData, SessionStatusData, SlotsData, StationRow, VehicleData } from "../orchestration/results.js";
+import { SESSION_TEMPLATES, sessionStatusReply } from "../orchestration/sessionStatusWording.js";
 
 export interface GroundingReport {
   ok: boolean;
@@ -190,12 +192,41 @@ const ACTION_CLAIMS: RegExp[] = [
   /\bpaid\b/i,
   /\byour (booking|reservation) (for|at)\b/i,
   /\b(payment|booking|reservation)s? (successful|confirmed|complete[d]?|done|placed)\b/i,
+  // A walk-in is only ever requested by the agent: never accepted, allocated a charger, or started charging.
+  /\b(owner|station) (has |have |just )?accepted\b/i,
+  /\b(walk-?in|request)\b[^.]*\b(is|was|has been|been|got) (accepted|approved by the owner|confirmed|allocated|assigned|started)\b/i,
+  /\bcharging (has |have |is |was |just )?(started|begun|begins|underway|in progress)\b/i,
+  /\b(charger|connector|slot) (has been |was |is )?(allocated|assigned|reserved for you)\b/i,
+  /\b(walk-?in|request) (is )?(accepted|confirmed|allocated)\b/i,
+];
+/**
+ * Broad compatibility claims: that the car works with EV Spot's stations in general ("Your Nexon is compatible with our
+ * charging stations", "This vehicle works with all EV Spot chargers", "Your vehicle is supported by our network"). Compatibility
+ * is per station and connector: it is only ever stated in the app's own lines, built from a station's checked chargers
+ * ("Has no charger that fits your car", "Nearest compatible stations ...") and validated against the tool results. Free text
+ * that claims it for the network, or for all or any station, is unsupported wherever it appears.
+ */
+const COMPAT_VERB = "(?:compatible|compatibility|supported|supports?|works?|fits?|usable|can charge|will charge)";
+const COMPAT_SCOPE = "(?:our|all|every|any|each|the whole|the entire|entire|whole)";
+const COMPAT_PLACE = "(?:charging )?(?:stations?|chargers?|charging points?|points?|network|ev spot(?:'s)?(?: (?:stations?|chargers?|network))?)";
+const BROAD_COMPATIBILITY_CLAIMS: RegExp[] = [
+  new RegExp(`\\b${COMPAT_VERB}\\b[^.\\n]*\\b${COMPAT_SCOPE}\\b[^.\\n]*\\b${COMPAT_PLACE}\\b`, "i"),
+  new RegExp(`\\b${COMPAT_SCOPE}\\b[^.\\n]*\\b${COMPAT_PLACE}\\b[^.\\n]*\\b${COMPAT_VERB}\\b`, "i"),
+  /\b(?:compatible|supported|works?|usable)\s+(?:with|by|on|at)\s+(?:the\s+|our\s+)?(?:ev spot|network)\b/i,
+  /\b(?:ev spot|our network|the network)\b[^.\n]*\b(?:supports?|works? with|is compatible with)\b[^.\n]*\b(?:car|vehicle|ev)\b/i,
 ];
 /** Statements that availability is physically verified or certain. EV Spot only has the owner's status and its own records. */
 const VERIFICATION_CLAIMS =
   /\b(physically )?verified\b|\bguarantee[ds]?\b|\bdefinitely (free|available|open)\b|\bcertainly (free|available)\b|\bconfirmed (free|available)\b|\breal[- ]time\b|\blive (availability|status|data shows)\b|\bfor sure\b/i;
+const COMPAT_WORDS = /\b(compatible|incompatible|compatibility|supported|supports?|works? with|fits?)\b/i;
 const CLAIM_WORDS = /\b(available|availability|free|busy|occupied|offline|in use|reserved|price|cost|cheap\w*|tariff|₹|rupees?|km|kw|kwh|minutes?|min|slot|slots|book\w*|pay\w*|wallet|confirmed)\b/i;
-const FIXED_LINES = new Set<string>([...Object.values(TEMPLATES), "Closest alternatives:", "Slots can be taken at any moment; booking checks again before anything is charged."]);
+const FIXED_LINES = new Set<string>([
+  ...Object.values(TEMPLATES),
+  ...Object.values(SESSION_TEMPLATES),
+  ...allActionWording(),
+  "Closest alternatives:",
+  "Slots can be taken at any moment; booking checks again before anything is charged.",
+]);
 const OCCUPANCY_TEXT: Record<string, string> = {
   free: "no session or booking recorded",
   walk_in_session: "in use (walk-in session)",
@@ -261,7 +292,23 @@ export function checkGrounding(text: string, executed: ExecutedTool[], clarifica
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+  // The payment and charging lines of a session status answer: each must be a line the app builds from the session data this
+  // turn returned, and a line that says paid, written off, started or finished must be backed by that data.
+  const sessions = executed.flatMap((e) => (e.ok && e.tool === "get_session_status" ? (e.data as SessionStatusData).sessions : []));
+  const sessionLines = new Set(executed.flatMap((e) => (e.ok && e.tool === "get_session_status" ? sessionStatusReply(e.data as SessionStatusData).split("\n") : [])));
   for (const line of lines) {
+    if (sessionLines.has(line)) {
+      const internal = internalDetail(line);
+      if (internal) bad(line, `internal detail "${internal}"`);
+      if (/^Energy payment: paid/.test(line) && !sessions.some((x) => x.payment?.status === "paid")) bad(line, "says paid, but no session's payment status is paid");
+      if (/written off/.test(line) && !sessions.some((x) => x.payment?.status === "written_off" || x.status === "written_off")) bad(line, "says written off, but nothing is written off");
+      if (/^Charging is recorded as started/.test(line) && !sessions.some((x) => x.charging?.state === "charging")) bad(line, "says charging started, but no session is charging");
+      if (/^Charging is recorded as finished/.test(line) && !sessions.some((x) => x.charging?.state === "finished")) bad(line, "says charging finished, but no session is finished");
+      if (/station, entered by the owner/.test(line) && !sessions.some((x) => x.charging?.estimate?.source === "station_reported_estimate"))
+        bad(line, "calls an estimate station-reported, but none is");
+      if (/from your booking request/.test(line) && !sessions.some((x) => x.charging?.estimate?.source === "booking_request_estimate")) bad(line, "calls an estimate a booking request's, but none is");
+      continue;
+    }
     for (const re of ACTION_CLAIMS) {
       const action = line.match(re);
       if (action) {
@@ -269,6 +316,10 @@ export function checkGrounding(text: string, executed: ExecutedTool[], clarifica
         bad(line, `action claim "${action[0]}"`);
         break;
       }
+    }
+    if (!FIXED_LINES.has(line)) {
+      const broad = BROAD_COMPATIBILITY_CLAIMS.map((re) => line.match(re)).find(Boolean);
+      if (broad) bad(line, `broad compatibility claim "${broad[0]}": compatibility is per station`);
     }
     const verified = line.match(VERIFICATION_CLAIMS);
     if (verified) bad(line, `claims verified availability "${verified[0]}"`);
@@ -492,10 +543,13 @@ export function checkGrounding(text: string, executed: ExecutedTool[], clarifica
       if (m[4] !== undefined) expectFig(line, "battery kWh", m[4], v.batteryKwh !== undefined ? num(v.batteryKwh) : undefined);
       continue;
     }
-    // Anything else (e.g. the model's own sentence): no figures and no claim words.
+    // Anything else (e.g. the model's own sentence): no figures and no claim words. Compatibility wording is a claim word here:
+    // it is only ever stated in the recognised lines above, built from a station's checked chargers and validated against the
+    // tool results (the model's own sentence cannot even name a station).
     const rest = stripConnectors(line);
     leftover(line, rest);
     if (CLAIM_WORDS.test(rest)) bad(line, `claim wording outside a recognised result line`);
+    else if (COMPAT_WORDS.test(rest)) bad(line, `compatibility wording outside a recognised result line: compatibility is per station and connector`);
   }
   return { ok: problems.length === 0, problems, unsupportedFigures: unsupported, actionClaims: actions };
 }

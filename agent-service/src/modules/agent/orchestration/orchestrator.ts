@@ -7,12 +7,14 @@ import type { ToolContext } from "../tools/types.js";
 import { type Card, cardsFor, shownStations } from "./cards.js";
 import { modelToolByName, modelToolDefinitions, MODEL_TOOLS } from "./catalog.js";
 import { guardModelSentence, internalDetail } from "./groundingGuard.js";
-import { classifyMessage, detectListReferences, isDecisionReply, planReferences, type ReferencePlan } from "./intent.js";
+import { type ActionKindName, type ActionSummary, isActionStatusQuestion, statusText, typedReplyText } from "./actionWording.js";
+import { classifyMessage, detectListReferences, isDecisionReply, planReferences, type ReferencePlan, sessionStatusQuestion } from "./intent.js";
 import { normalizeArgs } from "./normalizeArgs.js";
 import { buildMessages, CONVERSATIONAL_PROMPT } from "./prompt.js";
 import { type Clarification, type RefState, RESULTS_MAX_AGE_MS } from "./references.js";
 import { digestFor, replyFor, TEMPLATES } from "./replies.js";
 import type { ExecutedTool, FindData } from "./results.js";
+import type { SessionStatusReader } from "./sessionStatusReader.js";
 
 export interface OrchestratorLimits {
   /** Model calls in one turn. */
@@ -36,10 +38,13 @@ export interface TurnInput {
   /** Epoch ms by which the turn must end. */
   deadline: number;
   /**
-   * The conversation's live booking action, if any, read for this driver by the caller. Its status only: no id, hash or
-   * details, so nothing in a turn can act on it. While one is live, a typed "yes"/"no" gets fixed wording (see run).
+   * The conversation's live action (a booking or a walk-in), if any, read for this driver by the caller. Its kind and status
+   * only: no id, hash or details, so nothing in a turn can act on it. While one is live, a typed "yes"/"no" gets fixed wording
+   * for its kind (see run).
    */
-  pendingAction?: { status: "proposed" | "approving" | "outcome_unknown" };
+  pendingAction?: { kind: ActionKindName; status: "proposed" | "approving" | "outcome_unknown" };
+  /** The driver's latest action of either kind in any state, the same way (kind and status only), to answer "what happened to my request?". */
+  latestAction?: ActionSummary;
 }
 
 export type StopReason = "clarification" | "retry_failed" | "terminal_error" | "repeated_call" | "tool_limit" | "iteration_limit" | "time_limit" | "llm_failed" | "truncated";
@@ -55,7 +60,7 @@ export interface TurnMeta {
   /** Why the model's own sentence was not used, when it was not. */
   guard?: string;
   /** Handled before the tool loop: refused, conversational (no tools offered), or a reference that needed the driver. */
-  preRouted?: "refuse_scope" | "conversational" | "reference_clarification" | "action_card";
+  preRouted?: "refuse_scope" | "conversational" | "reference_clarification" | "action_card" | "action_status" | "session_status";
   /** Stations the driver's message clearly referred to (positions of the latest list, and/or the map selection). */
   referencedStations?: { positions: number[]; selected: boolean };
   stopReason?: StopReason;
@@ -118,6 +123,8 @@ export class Orchestrator {
     private _limits: OrchestratorLimits,
     private _logger: ILogger,
     private _clock: () => number = Date.now,
+    /** Reads the driver's own payment and charging status for the status route. Not a tool: the model cannot reach it. */
+    private _sessions?: SessionStatusReader,
   ) {}
 
   async run(input: TurnInput): Promise<TurnResult> {
@@ -129,11 +136,17 @@ export class Orchestrator {
       return { outcome: r.outcome, text: r.text, cards: [], state, toolRecords: [], executed: [], ...(r.clarification ? { clarification: r.clarification } : {}), meta };
     };
 
-    // A typed answer to a booking request waiting for the driver ("yes", "book it", "confirm", "no"): fixed wording, no
-    // model call, no state change. Only the booking card's Approve or Reject button, with the request's hash, can act.
+    // A typed answer to a request waiting for the driver ("yes", "book it", "confirm", "no"): fixed wording for its kind (the
+    // booking card or the walk-in card), no model call, no state change. Only that card's Approve or Reject button, with the
+    // request's hash, can act.
     if (input.pendingAction && isDecisionReply(input.userText)) {
       meta.preRouted = "action_card";
-      return done({ outcome: "answered", text: input.pendingAction.status === "proposed" ? TEMPLATES.USE_ACTION_CARD : TEMPLATES.ACTION_IN_PROGRESS });
+      return done({ outcome: "answered", text: typedReplyText(input.pendingAction) });
+    }
+    // A question about how the driver's request is going: its real state in fixed wording. Read-only, no model, no tool.
+    if (input.latestAction && isActionStatusQuestion(input.userText)) {
+      meta.preRouted = "action_status";
+      return done({ outcome: "answered", text: statusText(input.latestAction) });
     }
 
     // Messages that never need a tool are handled here: nothing in them can reach EV Spot.
@@ -142,6 +155,13 @@ export class Orchestrator {
       meta.preRouted = "refuse_scope";
       return done({ outcome: "answered", text: TEMPLATES.OUT_OF_SCOPE });
     }
+    // A question about the driver's own payment or charging status: read from EV Spot and worded from the result, with no model
+    // call and no model tool. While a request is still being decided, "how is my booking?" keeps meaning the request (above);
+    // payment, amount and charging questions always mean the session. Nothing here can change anything: the reader only lists
+    // the driver's own sessions.
+    const statusQ = sessionStatusQuestion(input.userText);
+    if (statusQ && (statusQ.specific || !(input.latestAction && isActionStatusQuestion(input.userText)))) return this.sessionStatus(input, statusQ.kind, state, meta, started);
+
     if (kind === "conversational") {
       meta.preRouted = "conversational";
       return done(await this.conversational(input, meta));
@@ -250,6 +270,33 @@ export class Orchestrator {
     meta.latencyMs = this._clock() - started;
     if (stop) meta.stopReason = stop;
     return { ...result, state, toolRecords: records, executed, ...(clarification ? { clarification } : {}), meta };
+  }
+
+  /** Answers a payment, charging or session status question from EV Spot's own record. No model is called. */
+  private async sessionStatus(input: TurnInput, kind: "booking" | "walk-in" | undefined, state: RefState, meta: TurnMeta, started: number): Promise<TurnResult> {
+    meta.preRouted = "session_status";
+    const t0 = this._clock();
+    const args = kind ? { kind } : {};
+    const res = this._sessions ? await this._sessions.read(input.driver, kind, input.requestId) : ({ ok: false, code: "UNVERIFIED", reason: "not_configured" } as const);
+    const durationMs = this._clock() - t0;
+    if (!res.ok && res.code === "SESSION_EXPIRED") throw new TurnAbort("session_expired", res.reason);
+    const exec: ExecutedTool = res.ok
+      ? { tool: "get_session_status", args, ok: true, data: res.data, stationNames: {} }
+      : { tool: "get_session_status", args, ok: false, error: { code: "EVSPOT_UNAVAILABLE", message: res.reason }, stationNames: {} };
+    const record: ToolExecutionRecord = {
+      iteration: 0,
+      tool: "get_session_status",
+      args,
+      normalizations: [],
+      ok: res.ok,
+      ...(res.ok ? {} : { errorCode: res.code }),
+      durationMs,
+      resultDigest: digestFor(exec),
+    };
+    meta.toolCalls.push({ tool: "get_session_status", ok: res.ok, ...(res.ok ? {} : { errorCode: res.code }) });
+    const composed = this.compose([exec], null, null, undefined, state, meta);
+    meta.latencyMs = this._clock() - started;
+    return { ...composed, state, toolRecords: [record], executed: [exec], meta };
   }
 
   /** Checks and runs one tool call. Returns what the model is told, and what happened. */

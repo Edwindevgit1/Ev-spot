@@ -291,6 +291,26 @@ export const FIELD_MESSAGES = {
   CODE_INVALID: "Enter the 6-digit code from your email.",
 } as const;
 
+/** Stuck payments (Phase 7e): the owner's energy correction, the admin's write-off, and the driver's amount confirmation. */
+export const STUCK_PAYMENT_MESSAGES = {
+  AMOUNT_CHANGED: "The amount due has changed. Check the new amount and try again.",
+  IN_PROGRESS: "A payment is being processed for this session. Try again in a moment.",
+  NOT_AWAITING_PAYMENT: "This session is not waiting for payment.",
+  CHANGED_MEANWHILE: "This session changed while you were working on it. Reload it and try again.",
+  REASON_SHORT_CORRECTION: "Give a reason of at least 3 characters.",
+  REASON_SHORT_WRITE_OFF: "Give a reason of at least 10 characters.",
+  KWH_INVALID: "Enter the energy delivered in kWh (more than 0). It can't be more than the car's battery holds.",
+  KWH_UNCHANGED: "That is the energy already recorded. Enter a different amount.",
+  CORRECTION_LIMIT: "This session's energy has already been corrected the most times allowed (3).",
+  CORRECTION_NO_PAYMENT_DUE: "The energy would leave nothing to pay. Enter a larger amount.",
+  CORRECTED: "Energy corrected.",
+  PREVIEWED: "Correction priced.",
+  ATTENTION_FETCHED: "Payments waiting for attention fetched.",
+  WRITTEN_OFF: "Payment written off.",
+  WRITE_OFF_PREPAID: "This booking has energy paid up front, which a write-off cannot settle. It needs a manual review.",
+  DRIVER_NOTE_WRITTEN_OFF: "EV Spot support closed this payment. Nothing more is due.",
+} as const;
+
 export const WALKIN_MESSAGES = {
   FETCHED: "Walk-in sessions fetched.",
   REQUESTED: "Request sent. The station will check a charger for you.",
@@ -303,6 +323,8 @@ export const WALKIN_MESSAGES = {
   NOT_FOUND: "Walk-in session not found.",
   STATION_NOT_FOUND: "Charging station not found.",
   ALREADY_ACTIVE: "You already have a walk-in in progress. Finish or cancel it first.",
+  REQUEST_ID_INVALID: "clientRequestId must be 16-64 letters, digits or dashes.",
+  IDEMPOTENCY_KEY_REUSED: "That request ID was already used for a different walk-in request. Start a new request.",
   CANNOT_CANCEL: "This walk-in can no longer be cancelled.",
   OWNER_CANCELLED: "Reservation cancelled. The driver has been told.",
   NOT_REQUESTED: "This request is no longer waiting for a charger.",
@@ -312,7 +334,7 @@ export const WALKIN_MESSAGES = {
   CHARGER_INVALID: "Choose a charger of this station.",
   CHARGER_IN_USE: "That charger is already in use.",
   CHARGER_BUSY: "That charger is busy with a booking right now.",
-  CONSUMED_INVALID: "Enter the energy delivered in kWh (more than 0, up to 1000).",
+  CONSUMED_INVALID: "Enter the energy delivered in kWh (more than 0). It can't be more than the car's battery holds.",
   REASON_REQUIRED: "Give a short reason.",
   SOC_INVALID: "Enter the battery levels: current from 0 to 99 and target above it, up to 100.",
 } as const;

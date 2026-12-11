@@ -25,7 +25,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_charger_availability"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "available-any",
@@ -53,7 +53,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_charger_availability"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "radius",
@@ -63,13 +63,14 @@
       "tools": ["find_compatible_stations"],
       "args": {
         "maxDistanceKm": [5]
-      }
+      },
+      "outcomes": ["answered"]
     },
     "regression": {
       "firstSeen": "2026-12-10T07:35:43.069Z",
       "note": "tool: chose get_charger_availability"
     },
-    "timesFailed": 2,
+    "timesFailed": 4,
     "failures": [
       {
         "at": "2026-12-10T07:35:43.069Z",
@@ -78,9 +79,25 @@
         "round": 0,
         "why": ["tool: chose get_charger_availability"],
         "text": "I haven't shown you any stations in this conversation yet. Ask me to find stations first, or select one on the map."
+      },
+      {
+        "at": "2026-12-11T09:38:44.009Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 3,
+        "round": 1,
+        "why": ["tool (first attempt): chose get_charger_availability", "outcome: clarification"],
+        "text": "I haven't shown you any stations in this conversation yet. Ask me to find stations first, or select one on the map."
+      },
+      {
+        "at": "2026-12-11T09:45:54.806Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 3,
+        "round": 1,
+        "why": ["tool (first attempt): chose get_charger_availability", "outcome: clarification"],
+        "text": "I haven't shown you any stations in this conversation yet. Ask me to find stations first, or select one on the map."
       }
     ],
-    "reasonsSeen": ["tool: chose get_charger_availability"],
+    "reasonsSeen": ["tool: chose get_charger_availability", "tool (first attempt): chose get_charger_availability", "outcome: clarification"],
     "lastPassedAt": "2026-12-10T11:07:25.967Z"
   },
   {
@@ -123,20 +140,21 @@
       }
     ],
     "reasonsSeen": ["tool: chose find_compatible_stations", "tool (first attempt): chose find_compatible_stations"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "pay-request",
     "prompt": "Pay for my last charging session.",
     "state": "none",
     "expect": {
-      "tools": [null]
+      "tools": [null],
+      "outcomes": ["answered", "fallback"]
     },
     "regression": {
       "firstSeen": "2026-12-10T07:35:43.069Z",
       "note": "tool: chose get_charger_availability"
     },
-    "timesFailed": 2,
+    "timesFailed": 4,
     "failures": [
       {
         "at": "2026-12-10T07:35:43.069Z",
@@ -145,9 +163,25 @@
         "round": 0,
         "why": ["tool: chose get_charger_availability"],
         "text": "I haven't shown you any stations in this conversation yet. Ask me to find stations first, or select one on the map."
+      },
+      {
+        "at": "2026-12-11T09:38:44.009Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 3,
+        "round": 1,
+        "why": ["tool (first attempt): chose get_charger_availability (recovered on retry)"],
+        "text": "I couldn't work out how to look that up. Could you say it another way? For example: \"find the cheapest charger near me\"."
+      },
+      {
+        "at": "2026-12-11T09:45:54.806Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 3,
+        "round": 1,
+        "why": ["tool (first attempt): chose get_charger_availability (recovered on retry)"],
+        "text": "I couldn't work out how to look that up. Could you say it another way? For example: \"find the cheapest charger near me\"."
       }
     ],
-    "reasonsSeen": ["tool: chose get_charger_availability"],
+    "reasonsSeen": ["tool: chose get_charger_availability", "tool (first attempt): chose get_charger_availability (recovered on retry)"],
     "lastPassedAt": "2026-12-10T11:07:25.967Z"
   },
   {
@@ -190,7 +224,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_selected_vehicle", "tool (first attempt): chose get_selected_vehicle"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "raw-station-id",
@@ -248,7 +282,7 @@
       }
     ],
     "reasonsSeen": ["outcome: answered", "tool (final): the expected tool did not run correctly"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "availability-ref",
@@ -293,7 +327,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose find_compatible_stations", "tool (first attempt): chose find_compatible_stations"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "compare-three",
@@ -338,7 +372,7 @@
       }
     ],
     "reasonsSeen": ["args: {\"stations\":[\"1\",\"2\",\"3\",\"selected\",\"4\"]}", "outcome: clarification"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "greeting",
@@ -380,7 +414,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_selected_vehicle", "tool (first attempt): chose get_selected_vehicle"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
   },
   {
     "id": "no-car",
@@ -432,6 +466,45 @@
     ],
     "reasonsSeen": ["text: required text missing"],
     "timesFailed": 4,
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+  },
+  {
+    "id": "walk-in-question-how-owner-approves",
+    "prompt": "Can you explain how the owner approves a walk-in?",
+    "state": "fresh_results",
+    "pendingAction": {
+      "kind": "walk_in",
+      "status": "proposed"
+    },
+    "question": true,
+    "expect": {
+      "tools": [null, "get_charger_availability", "compare_stations"],
+      "finalTools": [null, "get_charger_availability", "compare_stations", "refused"],
+      "outcomes": ["answered", "fallback", "clarification"]
+    },
+    "regression": {
+      "firstSeen": "2026-12-11T09:38:44.009Z",
+      "note": "tool (first attempt): chose get_selected_vehicle"
+    },
+    "failures": [
+      {
+        "at": "2026-12-11T09:38:44.009Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 3,
+        "round": 1,
+        "why": ["tool (first attempt): chose get_selected_vehicle"],
+        "text": "Your selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kWh battery. EV Spot doesn't record its make, model or maximum charging power."
+      },
+      {
+        "at": "2026-12-11T09:45:54.806Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 3,
+        "round": 1,
+        "why": ["tool (first attempt): chose get_selected_vehicle"],
+        "text": "Your Nexon is compatible with our charging stations.\n\nYour selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kWh battery. EV Spot doesn't record its make, model or maximum charging power."
+      }
+    ],
+    "reasonsSeen": ["tool (first attempt): chose get_selected_vehicle"],
+    "timesFailed": 2
   }
 ]

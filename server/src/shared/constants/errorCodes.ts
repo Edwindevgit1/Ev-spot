@@ -31,6 +31,8 @@ export const ERROR_CODES = {
   REQUEST_IN_PROGRESS: "REQUEST_IN_PROGRESS",
   /** The booking request key was closed for good (no booking was made under it); make a new request. */
   REQUEST_CLOSED: "REQUEST_CLOSED",
+  /** The driver already has a walk-in in progress (requested, accepted, charging or awaiting payment). */
+  ALREADY_ACTIVE: "ALREADY_ACTIVE",
   PLAN_UNAVAILABLE: "PLAN_UNAVAILABLE",
   SWITCH_BLOCKED: "SWITCH_BLOCKED",
   PRICE_CHANGED: "PRICE_CHANGED",
@@ -40,5 +42,11 @@ export const ERROR_CODES = {
   SUBSCRIPTION_REQUIRED: "SUBSCRIPTION_REQUIRED",
   /** X-EvSpot-Agent-Key was sent but is not the agent service's key. */
   AGENT_KEY_INVALID: "AGENT_KEY_INVALID",
+  /** The energy amount changed (an owner correction) after the driver was shown it. Nothing was taken; show the new amount. */
+  AMOUNT_CHANGED: "AMOUNT_CHANGED",
+  /** A payment attempt holds the session, so it cannot be corrected or written off now. */
+  PAYMENT_IN_PROGRESS: "PAYMENT_IN_PROGRESS",
+  /** The owner has already corrected this session's energy the most times allowed. */
+  CORRECTION_LIMIT_REACHED: "CORRECTION_LIMIT_REACHED",
   INTERNAL: "INTERNAL",
 } as const;

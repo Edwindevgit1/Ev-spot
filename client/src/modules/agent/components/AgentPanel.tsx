@@ -10,6 +10,7 @@ import { ConversationList } from "./ConversationList";
 import { BannerAction, ErrorBanner } from "./ErrorBanner";
 import { AgentActionCard, AgentCards } from "./cards/AgentCards";
 import type { SlotBooking } from "./cards/BookingSlotsCard";
+import type { WalkInRequest } from "./cards/ReviewWalkInButton";
 import type { MapLink } from "./cards/StationRecommendationCard";
 import { computeFreshness } from "./cards/freshness";
 import { MessageList } from "./MessageList";
@@ -44,7 +45,7 @@ export function AgentPanel({ agent, mapLink, className }: Props) {
   const resultsExpiresAt = agent.conversation?.state.resultsExpiresAt ?? null;
   const freshness = useMemo(() => computeFreshness(agent.messages, resultsExpiresAt), [agent.messages, resultsExpiresAt]);
   const [reviewing, setReviewing] = useState<string | null>(null);
-  const { proposeBooking, reviewAgain: reviewAgainRequest, carSelected } = agent;
+  const { proposeBooking, proposeWalkIn, reviewAgain: reviewAgainRequest, carSelected } = agent;
   // Slots cards prepare a request here; its card then shows in the chat. Nothing is booked until the driver approves it there.
   const slotBooking = useMemo<SlotBooking>(
     () => ({
@@ -55,6 +56,17 @@ export function AgentPanel({ agent, mapLink, className }: Props) {
       },
     }),
     [carSelected, proposeBooking],
+  );
+  // Station cards prepare a walk-in request here; its card then shows in the chat. Nothing is requested until the driver approves it there.
+  const walkInRequest = useMemo<WalkInRequest>(
+    () => ({
+      carSelected,
+      propose: async (stationId) => {
+        const r = await proposeWalkIn(stationId);
+        return r.ok ? null : r.error.message;
+      },
+    }),
+    [carSelected, proposeWalkIn],
   );
   const reviewAgain = async (actionId: string) => {
     setReviewing(actionId);
@@ -163,7 +175,7 @@ export function AgentPanel({ agent, mapLink, className }: Props) {
             onRetry={(id) => void agent.retryMessage(id)}
             onDiscard={agent.discardMessage}
             onMoveToNewChat={agent.moveMessageToNewConversation}
-            renderCards={(cards, message) => <AgentCards cards={cards} message={message} freshness={freshness} mapLink={mapLink} slotBooking={slotBooking} />}
+            renderCards={(cards, message) => <AgentCards cards={cards} message={message} freshness={freshness} mapLink={mapLink} slotBooking={slotBooking} walkInRequest={walkInRequest} />}
             actions={agent.actions}
             renderAction={(a) => (
               <AgentActionCard

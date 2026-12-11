@@ -139,7 +139,9 @@ export class OwnerWalkInService {
     const { walkIn } = await this.load(ownerId, id);
     if (walkIn.status !== "charging") throw conflict(WALKIN_MESSAGES.NOT_CHARGING);
     const consumed = Math.round(consumedKwh * 100) / 100;
-    if (!(consumed > 0 && consumed <= 1000)) throw new AppError(WALKIN_MESSAGES.CONSUMED_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    // The same cap as a booking (OwnerBookingService.complete): the energy delivered cannot be more than the car's battery
+    // holds, compared as the owner entered it, before rounding. A walk-in also needs some energy (more than 0 once rounded).
+    if (!(Number.isFinite(consumedKwh) && consumed > 0 && consumedKwh <= walkIn.carBatteryKwh)) throw new AppError(WALKIN_MESSAGES.CONSUMED_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
     const consumedPaise = Math.round(consumed * walkIn.tariffPaisePerKwh);
     const updated = await this._walkIns.transition(walkIn._id, ["charging"], {
       status: "awaiting_payment",

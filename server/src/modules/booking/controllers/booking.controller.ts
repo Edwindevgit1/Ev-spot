@@ -64,7 +64,7 @@ export class BookingController {
   });
 
   pay = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const booking = await this._bookings.payForEnergy(req.user!.userId, String(req.params.id));
+    const booking = await this._bookings.payForEnergy(req.user!.userId, String(req.params.id), (req.body as { expectedAmountPaise?: number } | undefined)?.expectedAmountPaise);
     ResponseHelper.success<IBookingWrapperDTO>(res, StatusCode.OK, BOOKING_MESSAGES.PAID, { booking: toBookingDTO(booking) });
   });
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage } from "../hooks/agentReducer";
 import { MessageBubble, type MessageActions } from "./MessageBubble";
 import { TypingIndicator } from "./TypingIndicator";
-import type { AgentCard, BookingAction } from "../types";
+import type { AgentCard, ChatAction } from "../types";
 import { interleave } from "./messageRows";
 
 interface Props extends MessageActions {
@@ -18,9 +18,9 @@ interface Props extends MessageActions {
   /** Shown when the conversation has no messages. */
   empty?: ReactNode;
   renderCards?: (cards: AgentCard[], message: ChatMessage) => ReactNode;
-  /** The conversation's booking requests (any order). Each is shown in time order among the messages, by `renderAction`. */
-  actions?: readonly BookingAction[];
-  renderAction?: (action: BookingAction) => ReactNode;
+  /** The conversation's booking and walk-in requests (any order). Each is shown in time order among the messages, by `renderAction`. */
+  actions?: readonly ChatAction[];
+  renderAction?: (action: ChatAction) => ReactNode;
 }
 
 /** The conversation, oldest first, scrolled to the newest message. */

@@ -1,6 +1,7 @@
 import { shownStations } from "./cards.js";
 import { calendarDay, clean, clock, km, kw, rupeesPerKwh } from "./format.js";
-import type { AvailabilityData, ChargerRow, CompareData, ExecutedTool, FindData, SlotsData, StationRow, VehicleData } from "./results.js";
+import { SESSION_TEMPLATES, sessionStatusDigest, sessionStatusReply } from "./sessionStatusWording.js";
+import type { AvailabilityData, ChargerRow, CompareData, ExecutedTool, FindData, SessionStatusData, SlotsData, StationRow, VehicleData } from "./results.js";
 
 /*
  * Fixed-wording replies built only from structured tool results. Every price, distance, power, time and availability
@@ -9,7 +10,7 @@ import type { AvailabilityData, ChargerRow, CompareData, ExecutedTool, FindData,
 
 export const TEMPLATES = {
   CAPABILITIES:
-    "I can find and compare charging stations for your car, check their chargers, and show free booking slots. I can't book, approve, start charging or take payments: a booking request is only sent when you review it and press Approve on the booking card yourself.",
+    "I can find and compare charging stations for your car, check their chargers, and show free booking slots. I can't book, approve, start charging or take payments. A booking request is only sent when you review it and press Approve on the booking card yourself, and the station owner still needs to confirm it. A walk-in request is only sent when you press Approve on the walk-in card: the owner then has to accept it and choose the charger, no booking fee is taken, approving doesn't start charging, and you pay for the energy you actually use after charging.",
   /** A typed "yes", "book it", "confirm", "no" or "cancel" while a booking request is waiting for the driver. Nothing changes. */
   USE_ACTION_CARD: "Typing a reply doesn't approve or reject a booking request. Use Approve or Reject on the booking card.",
   /** The same, while the driver's approved request is still being sent or checked. Nothing changes. */
@@ -128,6 +129,8 @@ function vehicleReply(d: VehicleData): string {
 
 /** The reply text for one executed tool. Errors use their own message, written by this service or by the EV Spot server. */
 export function replyFor(e: ExecutedTool): string {
+  // A status that could not be read is never guessed at: whatever the cause, the driver is told it cannot be verified.
+  if (!e.ok && e.tool === "get_session_status" && e.error?.code !== "SESSION_EXPIRED") return SESSION_TEMPLATES.UNVERIFIED;
   if (!e.ok) return INTERNAL_ERROR_CODES.has(e.error?.code ?? "") || !e.error?.message ? TEMPLATES.GENERIC_ERROR : clean(e.error.message, 400);
   switch (e.tool) {
     case "get_selected_vehicle":
@@ -142,6 +145,8 @@ export function replyFor(e: ExecutedTool): string {
     }
     case "compare_stations":
       return compareReply(e.data as CompareData);
+    case "get_session_status":
+      return sessionStatusReply(e.data as SessionStatusData);
     default:
       return "";
   }
@@ -149,6 +154,7 @@ export function replyFor(e: ExecutedTool): string {
 
 /** What the model reads after a tool ran: what happened and what the driver now sees, without ids or figures to repeat. */
 export function digestFor(e: ExecutedTool): string {
+  if (e.ok && e.tool === "get_session_status") return sessionStatusDigest(e.data as SessionStatusData);
   if (!e.ok) return `Tool error ${e.error?.code}: ${clean(e.error?.message ?? "", 300)}`;
   switch (e.tool) {
     case "get_selected_vehicle": {

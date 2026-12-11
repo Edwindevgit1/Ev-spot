@@ -2,8 +2,29 @@ import type { z } from "zod";
 import { API_ROUTES } from "../../../constants/apiRoutes";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
-import type { AgentContextInput, AgentConversation, AgentMessage, AgentTurn, AgentWireContext, BookingAction, BookingProposalInput, MessageDraft } from "../types";
-import { actionResponseSchema, approveResponseSchema, conversationCreatedSchema, conversationDetailSchema, conversationListSchema, turnResponseSchema } from "./agent.schemas";
+import type {
+  AgentContextInput,
+  AgentConversation,
+  AgentMessage,
+  AgentTurn,
+  AgentWireContext,
+  BookingAction,
+  BookingProposalInput,
+  ChatAction,
+  MessageDraft,
+  WalkInAction,
+  WalkInProposalInput,
+} from "../types";
+import {
+  actionResponseSchema,
+  approveResponseSchema,
+  conversationCreatedSchema,
+  conversationDetailSchema,
+  conversationListSchema,
+  turnResponseSchema,
+  walkInActionResponseSchema,
+  walkInApproveResponseSchema,
+} from "./agent.schemas";
 
 /*
  * The charging assistant's HTTP calls. Same client, same session cookies and X-Session-Role header as every other call
@@ -63,10 +84,10 @@ export const createConversation = async (): Promise<AgentConversation> => {
 };
 
 /**
- * One conversation, a page (the latest 50) of its messages, oldest first, and its booking requests. `before` is a message id,
+ * One conversation, a page (the latest 50) of its messages, oldest first, and its booking and walk-in requests. `before` is a message id,
  * to page backwards. Reading it also brings the booking requests up to date on the server (expiry, unknown outcomes).
  */
-export const getConversation = async (id: string, options: { before?: string } = {}): Promise<{ conversation: AgentConversation; messages: AgentMessage[]; actions: BookingAction[] }> => {
+export const getConversation = async (id: string, options: { before?: string } = {}): Promise<{ conversation: AgentConversation; messages: AgentMessage[]; actions: ChatAction[] }> => {
   const res = await api.get<ApiEnvelope<unknown>>(API_ROUTES.AGENT.conversation(id), { params: options.before ? { before: options.before } : undefined });
   return parseData("GET /conversations/:id", conversationDetailSchema, res.data);
 };
@@ -178,4 +199,30 @@ export const approveAction = async (conversationId: string, action: Pick<Booking
 export const rejectAction = async (conversationId: string, actionId: string): Promise<BookingAction> => {
   const res = await api.post<ApiEnvelope<unknown>>(API_ROUTES.AGENT.rejectAction(conversationId, actionId), {});
   return parseData("POST /conversations/:id/actions/:actionId/reject", actionResponseSchema, res.data).action;
+};
+
+/* ---------------- walk-in requests ---------------- */
+
+/**
+ * Asks the agent service to prepare a walk-in request for the driver to review. Nothing is requested or charged: the service
+ * reads the station and the car from EV Spot as the driver and stores a request that only the driver's Approve can send. The
+ * body is only the station and the car; every figure on the card, and who the driver is, comes from the server.
+ */
+export const createWalkInProposal = async (conversationId: string, input: WalkInProposalInput & { selectedCarId: string }): Promise<WalkInAction> => {
+  const body = { stationId: input.stationId, selectedCarId: input.selectedCarId };
+  const res = await api.post<ApiEnvelope<unknown>>(API_ROUTES.AGENT.walkInProposals(conversationId), body);
+  return parseData("POST /conversations/:id/walk-in-proposals", walkInActionResponseSchema, res.data).action;
+};
+
+/** The driver's Approve of a walk-in request: only its own `paramsHash`, unchanged. A repeat returns the stored result (`replayed`). */
+export const approveWalkInAction = async (conversationId: string, action: Pick<WalkInAction, "id" | "paramsHash">): Promise<{ action: WalkInAction; replayed: boolean; inProgress: boolean }> => {
+  const res = await api.post<ApiEnvelope<unknown>>(API_ROUTES.AGENT.approveWalkIn(conversationId, action.id), { paramsHash: action.paramsHash });
+  const data = parseData("POST /conversations/:id/walk-in-actions/:actionId/approve", walkInApproveResponseSchema, res.data);
+  return { action: data.action, replayed: data.replayed ?? false, inProgress: data.inProgress ?? false };
+};
+
+/** The driver's Reject of a walk-in request. Repeating it is harmless. */
+export const rejectWalkInAction = async (conversationId: string, actionId: string): Promise<WalkInAction> => {
+  const res = await api.post<ApiEnvelope<unknown>>(API_ROUTES.AGENT.rejectWalkIn(conversationId, actionId), {});
+  return parseData("POST /conversations/:id/walk-in-actions/:actionId/reject", walkInActionResponseSchema, res.data).action;
 };

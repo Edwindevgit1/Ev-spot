@@ -1,5 +1,8 @@
 import type { Types } from "mongoose";
 import type { IBooking } from "../models/booking.model.js";
+import { bookingAdapter } from "../../payment/energyPayment.adapters.js";
+import type { PayableSession } from "../../payment/energyPayment.service.js";
+import { toCorrectionInfo } from "../../payment/ownerPaymentView.js";
 import type { IOwnerBookingDetailDTO, IOwnerBookingRowDTO } from "../dtos/ownerBooking.dto.js";
 import { bookingReference, toCancellationDTO } from "./booking.mapper.js";
 import { isCancellationOpen, paidParts } from "../rules/booking.rules.js";
@@ -83,6 +86,7 @@ export const toOwnerDetailDTO = (b: IBooking): IOwnerBookingDetailDTO => {
       energyKwh: b.energyKwh,
       bookedAt: b.createdAt.toISOString(),
     },
+    energyCorrection: toCorrectionInfo(bookingAdapter, b as unknown as PayableSession),
     payment: {
       amountPaise: b.amountPaise,
       bookingFeePaise: feePaise,

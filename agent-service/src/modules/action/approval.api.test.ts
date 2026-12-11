@@ -32,6 +32,7 @@ import { PendingActionRepository } from "./repositories/pendingAction.repository
 import { type ApprovalApi, ApprovalService } from "./services/approval.service.js";
 import { type ProposalReads, ProposalService } from "./services/proposal.service.js";
 import { ReconcileService } from "./services/reconcile.service.js";
+import { parseWalkInParams } from "./rules/walkInParams.js";
 
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const database = new AgentDatabase(process.env.MONGODB_URI!.replace(/\/[^/?]+(\?|$)/, "/evspot_agent_approval_test$1"));
@@ -904,5 +905,94 @@ describe("typed answers in chat never approve, reject or change an action (Phase
     expect(bookings.createBooking).not.toHaveBeenCalled();
     expect((await approve(app, old.convId, fresh.id, fresh.paramsHash)).body.data.action.status).toBe("succeeded");
     expect(bookings.createBooking).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("walk-in actions are not the booking routes' to approve, reject, show or reconcile (Phase 6b)", () => {
+  const walkIn = parseWalkInParams({ stationId: S1, carId: CAR_ID });
+  /** A live walk-in action in a new conversation, made through the repository (the proposal API for walk-ins is Phase 6c). */
+  async function walkInProposal(app: App, id = DRIVER_ID) {
+    const convId = await newConversation(app, id);
+    const r = await actions.create(id, convId, {
+      kind: "walk_in",
+      params: walkIn.params,
+      paramsHash: walkIn.paramsHash,
+      expiresAt: new Date(Date.now() + 300_000),
+      retainUntil: new Date(Date.now() + 86_400_000),
+    });
+    if (r.kind !== "created") throw new Error("expected a walk-in proposal");
+    return { convId, id: String(r.action._id), hash: walkIn.paramsHash };
+  }
+  const bookingCalls = (b: ReturnType<typeof build>["bookings"]) => b.createBooking.mock.calls.length + b.listBookings.mock.calls.length + b.closeBookingRequest.mock.calls.length;
+
+  it("approving it through the booking route, with its real hash, finds nothing: no claim, no booking call, still proposed", async () => {
+    const { app, bookings } = build();
+    const w = await walkInProposal(app);
+    const res = await approve(app, w.convId, w.id, w.hash);
+    expect([res.status, res.body.code]).toEqual([404, "NOT_FOUND"]);
+    expect(bookingCalls(bookings)).toBe(0);
+    const doc = (await row(w.id))!;
+    expect(doc).toMatchObject({ status: "proposed", live: true });
+    expect(doc.claim).toBeUndefined();
+    expect(doc.history).toHaveLength(1);
+  });
+
+  it("rejecting it through the booking route finds nothing and changes nothing", async () => {
+    const { app } = build();
+    const w = await walkInProposal(app);
+    const res = await reject(app, w.convId, w.id);
+    expect([res.status, res.body.code]).toEqual([404, "NOT_FOUND"]);
+    expect((await row(w.id))!.status).toBe("proposed");
+  });
+
+  it("reading the conversation lists both kinds, newest first, and leaves the walk-in action alone (no booking call, no change)", async () => {
+    const { app, bookings } = build();
+    const first = await proposed(app); // a booking proposal in its own conversation, then finished
+    await reject(app, first.convId, first.action.id);
+    const r = await actions.create(DRIVER_ID, first.convId, {
+      kind: "walk_in",
+      params: walkIn.params,
+      paramsHash: walkIn.paramsHash,
+      expiresAt: new Date(Date.now() + 300_000),
+      retainUntil: new Date(Date.now() + 86_400_000),
+    });
+    expect(r.kind).toBe("created");
+    const res = await request(app).get(`/conversations/${first.convId}`).set(as(DRIVER_ID));
+    expect(res.status).toBe(200);
+    expect(res.body.data.actions.map((a: { id: string; kind: string; status: string }) => [a.kind, a.status])).toEqual([
+      ["walk_in", "proposed"],
+      ["booking", "rejected"],
+    ]);
+    expect(res.body.data.actions[1].id).toBe(first.action.id);
+    expect(bookingCalls(bookings)).toBe(0);
+  });
+
+  it("a walk-in whose outcome is unknown is not reconciled with the booking calls when the conversation is read", async () => {
+    const { app, bookings } = build();
+    const w = await walkInProposal(app);
+    await actions.claim(DRIVER_ID, w.convId, w.id, w.hash, "r-held", new Date(), 60_000, "walk_in");
+    await actions.finish(DRIVER_ID, w.id, "r-held", "outcome_unknown", { failure: { stage: "after_unknown", code: "TIMEOUT" } });
+    for (let i = 0; i < 3; i++) expect((await request(app).get(`/conversations/${w.convId}`).set(as(DRIVER_ID))).status).toBe(200);
+    expect(bookingCalls(bookings)).toBe(0);
+    expect((await row(w.id))!.status).toBe("outcome_unknown");
+  });
+
+  it("another driver gets the same 404 as for any action that is not theirs", async () => {
+    const { app } = build();
+    const w = await walkInProposal(app);
+    expect((await approve(app, w.convId, w.id, w.hash, OTHER_DRIVER_ID)).status).toBe(404);
+    expect((await reject(app, w.convId, w.id, OTHER_DRIVER_ID)).status).toBe(404);
+    expect((await row(w.id))!.status).toBe("proposed");
+  });
+
+  it("deleting the conversation cancels a walk-in proposal, and is refused while a walk-in is being approved (as for a booking)", async () => {
+    const { app } = build();
+    const open = await walkInProposal(app);
+    expect((await request(app).delete(`/conversations/${open.convId}`).set(as(DRIVER_ID))).status).toBe(204);
+    const busy = await walkInProposal(app);
+    await actions.claim(DRIVER_ID, busy.convId, busy.id, busy.hash, "r-held", new Date(), 60_000, "walk_in");
+    const refused = await request(app).delete(`/conversations/${busy.convId}`).set(as(DRIVER_ID));
+    expect([refused.status, refused.body.code]).toEqual([409, "ACTION_IN_PROGRESS"]);
+    expect((await row(busy.id))!.status).toBe("approving");
   });
 });

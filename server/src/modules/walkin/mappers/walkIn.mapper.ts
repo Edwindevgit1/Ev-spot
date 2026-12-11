@@ -1,11 +1,13 @@
 import type { IWalkIn } from "../models/walkIn.model.js";
 import type { IWalkInDTO } from "../dtos/walkIn.dto.js";
+import { toChargingInfo, toPaymentInfo } from "../../payment/sessionStatus.mapper.js";
 
 /** Only these fields leave the server. Controllers never return Mongoose documents. */
 export const toWalkInDTO = (w: IWalkIn): IWalkInDTO => {
   const iso = (d?: Date) => (d ? d.toISOString() : undefined);
   return {
     id: w._id.toString(),
+    ...(w.clientRequestId ? { clientRequestId: w.clientRequestId } : {}),
     active: w.active,
     status: w.status,
     stationId: w.stationId.toString(),
@@ -30,5 +32,7 @@ export const toWalkInDTO = (w: IWalkIn): IWalkInDTO => {
     completedAt: iso(w.completedAt),
     rejectedAt: iso(w.rejectedAt),
     cancelledAt: iso(w.cancelledAt),
+    payment: toPaymentInfo("walk_in", w),
+    charging: toChargingInfo("walk_in", w),
   };
 };

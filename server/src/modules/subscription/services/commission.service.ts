@@ -2,9 +2,11 @@ import type { Types } from "mongoose";
 import type { ICommissionTransaction } from "../models/subscription.model.js";
 import type { SubscriptionRepository } from "../repositories/subscription.repository.js";
 
-/** The parts of a booking the commission needs. */
+/** The parts of a booking or walk-in the commission needs. */
 export interface CommissionBooking {
   _id: Types.ObjectId;
+  /** Which kind of session this is. Left out, it is a booking. */
+  sessionKind?: "booking" | "walk_in";
   ownerId?: Types.ObjectId;
   stationId: Types.ObjectId;
   userId: Types.ObjectId;
@@ -40,6 +42,7 @@ export class CommissionService {
       ownerId: booking.ownerId,
       subscriptionId: sub._id,
       bookingId: booking._id,
+      ...(booking.sessionKind ? { sessionKind: booking.sessionKind } : {}),
       stationId: booking.stationId,
       driverId: booking.userId,
       grossPaise,
@@ -54,6 +57,37 @@ export class CommissionService {
     });
     if (!record) return { netPaise: 0, record: null, alreadyProcessed: true };
     return { netPaise: record.ownerNetPaise, record, alreadyProcessed: false };
+  }
+
+  /**
+   * The commission decision for a session's payout, safe to ask again after a crash. Returns what the owner is credited and the
+   * record, if the owner is on the commission plan. The record is the authority: if one exists for the session it is used
+   * as it is (never `alreadyProcessed`, which only says a record exists and nothing about whether the owner was credited:
+   * whether they were is the wallet's marker, and the record's `settlement`, which stays `pending_owner_credit` until markCredited).
+   * A record for the same session with another gross amount is refused loudly instead of used.
+   */
+  async decideFor(session: CommissionBooking, grossPaise: number): Promise<{ netPaise: number; record: ICommissionTransaction | null }> {
+    const existing = await this._repo.findCommissionByBooking(session._id);
+    if (existing) return this.use(existing, grossPaise);
+    const split = await this.split(session, grossPaise);
+    if (split.record) return { netPaise: split.netPaise, record: split.record };
+    if (split.alreadyProcessed) {
+      // Another worker made the record between our look and our create.
+      const made = await this._repo.findCommissionByBooking(session._id);
+      if (!made) throw new Error(`Commission for ${session._id.toString()} was reported as made but cannot be found.`);
+      return this.use(made, grossPaise);
+    }
+    return { netPaise: grossPaise, record: null };
+  }
+
+  /** The commission record for a session (booking or walk-in), if there is one. */
+  async findFor(sessionId: Types.ObjectId | string): Promise<ICommissionTransaction | null> {
+    return await this._repo.findCommissionByBooking(sessionId);
+  }
+
+  private use(record: ICommissionTransaction, grossPaise: number): { netPaise: number; record: ICommissionTransaction } {
+    if (record.grossPaise !== grossPaise) throw new Error(`The commission record for ${record.bookingId.toString()} is for ${record.grossPaise} paise, not ${grossPaise}.`);
+    return { netPaise: record.ownerNetPaise, record };
   }
 
   /** The owner's wallet now holds the net amount, so the commission has been retained by the platform. */

@@ -5,6 +5,7 @@ import { APP_ROUTES } from "../constants/appRoutes";
 import AdminDashboard from "../pages/admin/AdminDashboard";
 import StationOwners from "../pages/admin/StationOwners";
 import StationReviews from "../pages/admin/StationReviews";
+import PaymentsAttention from "../pages/admin/PaymentsAttention";
 import StationReviewDetail from "../pages/admin/StationReviewDetail";
 import StationOwnerDetail from "../pages/admin/StationOwnerDetail";
 import AdminUsers from "../pages/admin/AdminUsers";
@@ -84,6 +85,7 @@ export default function AppRoutes() {
             <Route path={APP_ROUTES.ADMIN.STATIONS} element={<StationReviews />} />
             <Route path={APP_ROUTES.ADMIN.STATION_DETAIL} element={<StationReviewDetail />} />
             <Route path={APP_ROUTES.ADMIN.SUBSCRIPTIONS} element={<AdminSubscriptions />} />
+            <Route path={APP_ROUTES.ADMIN.PAYMENTS} element={<PaymentsAttention />} />
             <Route path={APP_ROUTES.ADMIN.USERS} element={<AdminUsers />} />
             <Route path={APP_ROUTES.ADMIN.USER_DETAIL} element={<AdminUserDetail />} />
           </Route>

@@ -16,6 +16,8 @@ import { createSessionRouter } from "./modules/auth/routes/session.route.js";
 import { createActionRouter } from "./modules/action/routes/action.route.js";
 import type { ApprovalService } from "./modules/action/services/approval.service.js";
 import type { ProposalService } from "./modules/action/services/proposal.service.js";
+import type { WalkInApprovalService } from "./modules/action/services/walkInApproval.service.js";
+import type { WalkInProposalService } from "./modules/action/services/walkInProposal.service.js";
 import { createConversationRouter } from "./modules/conversation/routes/conversation.route.js";
 import type { ConversationService } from "./modules/conversation/services/conversation.service.js";
 import { createHealthRouter } from "./modules/health/routes/health.route.js";
@@ -25,7 +27,8 @@ export interface AppDependencies {
   driverAuth: IDriverAuthService;
   conversations: ConversationService;
   /** Booking proposals and their approval. Optional so apps built for other tests need not provide them; production always does. */
-  actions?: { proposals: ProposalService; approvals: ApprovalService };
+  /** Booking proposals and approvals; the walk-in proposal service when walk-in proposals are served. */
+  actions?: { proposals: ProposalService; approvals: ApprovalService; walkInProposals?: WalkInProposalService; walkInApprovals?: WalkInApprovalService };
   /** Chat turns per driver per minute. */
   turnsPerMinute: number;
   readiness: IReadinessService;
@@ -71,10 +74,16 @@ export function createApp(deps: AppDependencies): Application {
   conversationRoutes.use(createConversationRouter(deps.conversations, turnLimit));
   if (deps.actions) {
     conversationRoutes.use(
-      createActionRouter(deps.actions.proposals, deps.actions.approvals, {
-        propose: driverRateLimiter(PROPOSALS_PER_MINUTE, 60_000, deps.rateLimits),
-        approve: driverRateLimiter(APPROVALS_PER_MINUTE, 60_000, deps.rateLimits),
-      }),
+      createActionRouter(
+        deps.actions.proposals,
+        deps.actions.approvals,
+        {
+          propose: driverRateLimiter(PROPOSALS_PER_MINUTE, 60_000, deps.rateLimits),
+          approve: driverRateLimiter(APPROVALS_PER_MINUTE, 60_000, deps.rateLimits),
+        },
+        deps.actions.walkInProposals,
+        deps.actions.walkInApprovals,
+      ),
     );
   }
   const driverRoutes: [string, Router][] = [

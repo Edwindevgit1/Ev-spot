@@ -1,4 +1,6 @@
+import type { EnergyCorrectionInfo } from "../../payment/payment.types";
 import type { CarConnectorType } from "../../car/constants/connectors";
+import type { ChargingInfo, PaymentInfo } from "../../../types/sessionStatus.types";
 
 /** A charging station's charger, as the owner lists it. */
 export interface StationConnector {
@@ -6,7 +8,7 @@ export interface StationConnector {
   powerKw?: number;
 }
 
-export type WalkInStatus = "requested" | "accepted" | "charging" | "awaiting_payment" | "completed" | "rejected" | "cancelled";
+export type WalkInStatus = "requested" | "accepted" | "charging" | "awaiting_payment" | "completed" | "rejected" | "cancelled" | "written_off";
 
 /** A walk-in as the driver sees it. Money is in paise. */
 export interface WalkIn {
@@ -37,6 +39,10 @@ export interface WalkIn {
   completedAt?: string;
   rejectedAt?: string;
   cancelledAt?: string;
+  /** The payment for the energy, worked out by the server. Always sent by this server; optional so an older one still parses. */
+  payment?: PaymentInfo;
+  /** What the station has recorded about the charging (not live data). */
+  charging?: ChargingInfo;
 }
 
 export interface StationConnector {
@@ -62,6 +68,8 @@ export interface OwnerWalkInRow {
 /** One walk-in in full, for the owner's detail page. Same sections as a booking. */
 export interface OwnerWalkInDetail {
   id: string;
+  /** Whether the server would accept an energy correction now, and the corrections made so far. */
+  energyCorrection?: EnergyCorrectionInfo;
   reference: string;
   active: boolean;
   status: WalkInStatus;
@@ -85,6 +93,7 @@ export const WALK_IN_STATUS_LABEL: Record<WalkInStatus, string> = {
   completed: "Completed",
   rejected: "Declined",
   cancelled: "Cancelled",
+  written_off: "Closed by support",
 };
 
 /** Statuses where something is still to happen. */

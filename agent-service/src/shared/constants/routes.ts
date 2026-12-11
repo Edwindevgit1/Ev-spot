@@ -25,6 +25,7 @@ export const EVSPOT_ROUTES = {
   CHARGER_AVAILABILITY: "/map/stations/availability",
   BOOKING_SLOTS: "/bookings/slots",
   BOOKINGS: "/bookings",
+  WALK_INS: "/walk-ins",
   BOOKING_REQUEST_CLOSE: (clientRequestId: string) => `/bookings/requests/${encodeURIComponent(clientRequestId)}/close`,
   BOOKING_QUOTE: "/bookings/quote",
   WALLET: "/wallet",

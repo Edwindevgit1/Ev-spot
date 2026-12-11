@@ -1,5 +1,6 @@
-import { Wallet, WalletTransaction, type IWallet, type IWalletTransaction, type WalletTxnType } from "../models/wallet.model.js";
+import { Wallet, WalletTransaction, type IEnergyMarker, type IWallet, type IWalletTransaction, type WalletTxnType } from "../models/wallet.model.js";
 import { Types } from "mongoose";
+import { MARKER_RETENTION_MS } from "../../payment/energyPayment.constants.js";
 
 export class WalletRepository {
   /** The driver's wallet, created with a zero balance the first time it is needed. */
@@ -115,6 +116,73 @@ export class WalletRepository {
   async holdEntry(userId: string, key: string): Promise<{ key: string; gen: number; state: "held" | "released" | "settled"; cycle?: number } | null> {
     const wallet = await Wallet.findOne({ userId }).select("+requestHolds").lean();
     return wallet?.requestHolds?.find((h) => h.key === key) ?? null;
+  }
+
+  /**
+   * Takes an energy payment from the driver, at most once for this key, however often and from however many workers it is
+   * called. The balance check, the debit and the marker are ONE atomic update (a pipeline update, so the marker can carry the
+   * balance the debit left), which means the marker exists exactly when the money moved. `debited`: this call took it.
+   * `already`: an earlier call did (the marker says how much, and the balance then); nothing is taken again.
+   * `insufficient`: the balance is short and there is no marker; nothing moved.
+   */
+  async debitEnergyOnce(userId: string, amountPaise: number, key: string, now: Date): Promise<{ status: "debited" | "already"; marker: IEnergyMarker } | { status: "insufficient" }> {
+    const wallet = await this.applyEnergyOnce({ userId, balancePaise: { $gte: amountPaise } }, -amountPaise, amountPaise, key, now);
+    if (wallet) return { status: "debited", marker: { key, amountPaise, balanceAfterPaise: wallet.balancePaise, at: now } };
+    const marker = await this.energyMarker(userId, key);
+    return marker ? { status: "already", marker } : { status: "insufficient" };
+  }
+
+  /**
+   * Credits an energy payout to the owner, at most once for this key, with its marker in the same atomic update (as above).
+   * The owner's wallet is created first if they have none. `credited` or `already`.
+   */
+  async creditEnergyOnce(userId: string, amountPaise: number, key: string, now: Date): Promise<{ status: "credited" | "already"; marker: IEnergyMarker }> {
+    await this.ensure(userId);
+    const wallet = await this.applyEnergyOnce({ userId }, amountPaise, amountPaise, key, now);
+    if (wallet) return { status: "credited", marker: { key, amountPaise, balanceAfterPaise: wallet.balancePaise, at: now } };
+    const marker = await this.energyMarker(userId, key);
+    if (!marker) throw new Error(`The wallet could not record the energy payout ${key}.`);
+    return { status: "already", marker };
+  }
+
+  /** The balance change and the marker for `key` in one atomic update, only while no marker for the key exists. Markers that are settled and older than the retention are dropped in the same update; an unsettled marker is never dropped. Null when the filter does not match. */
+  private async applyEnergyOnce(filter: Record<string, unknown>, deltaPaise: number, amountPaise: number, key: string, now: Date): Promise<IWallet | null> {
+    const cutoff = new Date(now.getTime() - MARKER_RETENTION_MS);
+    const balanceAfter = { $add: ["$balancePaise", deltaPaise] };
+    return await Wallet.findOneAndUpdate(
+      { ...filter, "energyMarkers.key": { $ne: key } },
+      [
+        {
+          $set: {
+            balancePaise: balanceAfter,
+            energyMarkers: {
+              $concatArrays: [
+                { $filter: { input: { $ifNull: ["$energyMarkers", []] }, as: "m", cond: { $or: [{ $ne: ["$$m.settled", true] }, { $gte: ["$$m.at", cutoff] }] } } },
+                [{ key, amountPaise, balanceAfterPaise: balanceAfter, at: now }],
+              ],
+            },
+            updatedAt: now,
+          },
+        },
+      ],
+      { returnDocument: "after", updatePipeline: true },
+    );
+  }
+
+  /** Marks the marker for `key` as settled (its payment or payout is finished), so it may be dropped once old. Repeatable. */
+  async settleEnergyMarker(userId: string, key: string): Promise<void> {
+    await Wallet.updateOne({ userId, "energyMarkers.key": key }, { $set: { "energyMarkers.$.settled": true } });
+  }
+
+  /** The marker for this key, whoever wrote it, or null. */
+  async energyMarker(userId: string, key: string): Promise<IEnergyMarker | null> {
+    const wallet = await Wallet.findOne({ userId }).select("+energyMarkers").lean();
+    return wallet?.energyMarkers?.find((m) => m.key === key) ?? null;
+  }
+
+  /** The history line with this type and request key, or null. History is never trimmed. */
+  async findLine(userId: string, type: WalletTxnType, requestKey: string): Promise<IWalletTransaction | null> {
+    return await WalletTransaction.findOne({ userId, type, requestKey });
   }
 
   /** Writes a history line for a request key unless it already exists. Returns the line's id either way. */
