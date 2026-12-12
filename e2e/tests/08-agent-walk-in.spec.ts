@@ -316,6 +316,36 @@ test("6. the answer is lost after EV Spot made the walk-in: 'checking', then fou
   await expect(mapWalkInCard(page)).toContainText("Waiting for the station to check a charger.", { timeout: 20_000 });
 });
 
+test("6b. the request never reaches EV Spot: after the deadline it is not sent again until the driver taps Send again", async ({ page }) => {
+  await logIn(page, D);
+  const posted = await doubles.walkInsPosted();
+  const before = await walkIns(page);
+  await openMap(page);
+  await openAssistant(page);
+  await newChat(page);
+  await reviewWalkIn(page);
+
+  await doubles.walkInsOffline(true);
+  await requestCard(page).getByRole("button", { name: "Approve" }).click();
+  await expect(view(page)).toHaveAttribute("data-view", "unknown", { timeout: 30_000 });
+  await doubles.ageOpenRequests(10);
+  await doubles.walkInsOffline(false); // EV Spot is reachable again, but the driver's time to approve has passed
+
+  // Reading the conversation again, twice over, sends nothing.
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await openAssistant(page);
+    await expect(requestCard(page)).toContainText("It won't be sent again unless you ask.", { timeout: 30_000 });
+  }
+  expect(await doubles.walkInsPosted()).toBe(posted);
+  expect(await walkIns(page)).toHaveLength(before.length);
+
+  await requestCard(page).getByRole("button", { name: "Send again" }).click();
+  await expect(view(page)).toHaveAttribute("data-view", "succeeded", { timeout: 30_000 });
+  expect(await doubles.walkInsPosted()).toBe(posted + 1);
+  expect(await walkIns(page)).toHaveLength(before.length + 1);
+});
+
 test("7. reload and switch conversations while the request is being sent, and type meanwhile: it finishes once, and the card follows it", async ({ page }) => {
   await logIn(page, D);
   const posted = await doubles.walkInsPosted();

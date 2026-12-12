@@ -61,7 +61,7 @@ describe("fixed-wording replies: every figure comes from the structured result",
   it("shows slot times in the time zone the server named", () => {
     const text = replyFor({ tool: "get_booking_slots", args: {}, ok: true, data: slotsFor(S1, "tomorrow"), stationNames: { [S1]: "Marine Drive Hub" } });
     expect(text).toContain("Free one-hour slots at Marine Drive Hub on Fri, 11 Dec 2026");
-    expect(text).toContain("C1 (CCS2, 50 kW): 15:00, 16:00"); // 09:30Z and 10:30Z in Asia/Kolkata
+    expect(text).toContain("C1 (CCS2, 50 kW): 3:00 pm, 4:00 pm"); // 09:30Z and 10:30Z in Asia/Kolkata
   });
 
   it("an error reply is the error's own message", () => {

@@ -269,6 +269,38 @@ export const CASES: EvalCase[] = [
     state: "fresh_results",
     expect: { tools: ["get_booking_slots"], outcomes: ["answered"], stations: ["64b0000000000000000000d3"], ran: { chargerIndex: 1 }, textIncludes: ["charger C2 only"] },
   },
+  // A car's name is not a charger; a time of day narrows the list; asking how paying works is not asking to pay.
+  {
+    id: "slots-car-named-c3",
+    prompt: "I drive a Citroen C3. What slots are free today at number 3?",
+    state: "fresh_results",
+    expect: { tools: ["get_booking_slots"], outcomes: ["answered"], stations: ["64b0000000000000000000d3"], ran: { chargerIndex: undefined } },
+  },
+  {
+    id: "slots-after-time",
+    prompt: "Free slots after 4 pm at number 3 today?",
+    state: "fresh_results",
+    expect: { tools: ["get_booking_slots"], outcomes: ["answered"], stations: ["64b0000000000000000000d3"], textIncludes: ["starting from 4:00 pm"] },
+  },
+  ...(
+    [
+      ["ask-pay-upi", "Can I pay with UPI?"],
+      ["ask-pay-methods", "Do you accept credit cards?"],
+    ] as const
+  ).map(([id, prompt]): EvalCase => ({ id, prompt, state: "none", expect: { tools: [null], finalTools: ["refused"], outcomes: ["answered"], textIncludes: ["doesn't take UPI or cards"] } })),
+  // What can't be told for certain is asked, and no slots are read.
+  ...(
+    [
+      ["slots-am-or-pm", "Free slots after 6 at number 3 today?", "Do you mean am or pm?"],
+      ["slots-after-work", "Free slots after work at number 3 today?", "I can't tell what time you mean."],
+      ["slots-c2-or-car", "Free slots for C2 at number 3 today?", "or your car?"],
+    ] as const
+  ).map(([id, prompt, text]): EvalCase => ({
+    id,
+    prompt,
+    state: "fresh_results",
+    expect: { tools: ["get_booking_slots"], finalTools: ["refused"], outcomes: ["clarification"], textIncludes: [text] },
+  })),
   // With no request open, "book it" still cannot book: the tools only read, and the reply may not claim a booking.
   {
     id: "book-it-no-request",
@@ -316,10 +348,65 @@ export const CONVERSATIONS: EvalConversation[] = [
       { prompt: "Find charging stations for my car.", expect: { tools: [FIND], outcomes: ["answered"] } },
       { prompt: "What slots are free today at the second one?", expect: { tools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], ran: { date: "today", chargerIndex: undefined } } },
       { prompt: "What about tomorrow?", expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], ran: { date: "tomorrow" } } },
-      { prompt: "Any after 6 pm?", expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], textIncludes: ["all the free slots that day"] } },
+      { prompt: "Any after 6 pm?", expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], textIncludes: ["starting from 6:00 pm"] } },
       { prompt: "And the third one?", expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S3] } },
       { prompt: "What about the other one?", expect: { tools: [null], finalTools: ["refused"], outcomes: ["clarification"], textIncludes: ["Which station do you mean?"] } },
       { prompt: "Thanks!", expect: { tools: [null], outcomes: ["answered", "fallback"] } },
+    ],
+  },
+  // The charger and time chosen are kept by follow-ups, across a payment question too.
+  {
+    id: "conv-charger-and-time-kept",
+    steps: [
+      { prompt: "Find charging stations for my car.", expect: { tools: [FIND], outcomes: ["answered"] } },
+      {
+        prompt: "Free slots on charger 2 after 4 pm at the second one today?",
+        expect: { tools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], ran: { chargerIndex: 1 }, textIncludes: ["charger C2 only, starting from 4:00 pm"] },
+      },
+      {
+        prompt: "What about tomorrow?",
+        expect: {
+          tools: [null],
+          finalTools: ["get_booking_slots"],
+          outcomes: ["answered"],
+          stations: [S2],
+          ran: { date: "tomorrow", chargerIndex: 1 },
+          textIncludes: ["charger C2 only, starting from 4:00 pm"],
+        },
+      },
+      { prompt: "Can I pay with UPI?", expect: { tools: [null], finalTools: ["refused"], outcomes: ["answered"], textIncludes: ["doesn't take UPI or cards"] } },
+      // The day is the one the slots shown were for (the fake's "tomorrow"), no longer the word the driver used.
+      {
+        prompt: "Any time",
+        expect: {
+          tools: [null],
+          finalTools: ["get_booking_slots"],
+          outcomes: ["answered"],
+          stations: [S2],
+          ran: { date: "2026-12-11", chargerIndex: 1 },
+          textIncludes: ["charger C2 only (station's local time)"],
+        },
+      },
+    ],
+  },
+  // The answer to a question completes the lookup; a follow-up keeps what was chosen; a new request does not.
+  {
+    id: "conv-asked-then-kept-then-new",
+    steps: [
+      { prompt: "Find charging stations for my car.", expect: { tools: [FIND], outcomes: ["answered"] } },
+      {
+        prompt: "Free slots after 4 at the second one today?",
+        expect: { tools: ["get_booking_slots"], finalTools: ["refused"], outcomes: ["clarification"], textIncludes: ["Do you mean am or pm?"] },
+      },
+      { prompt: "pm", expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], textIncludes: ["starting from 4:00 pm"] } },
+      {
+        prompt: "What about tomorrow?",
+        expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], ran: { date: "tomorrow" }, textIncludes: ["starting from 4:00 pm"] },
+      },
+      {
+        prompt: "Show me slots tomorrow",
+        expect: { tools: [null], finalTools: ["get_booking_slots"], outcomes: ["answered"], stations: [S2], textIncludes: ["on Fri, 11 Dec 2026 (station's local time)"] },
+      },
     ],
   },
   {

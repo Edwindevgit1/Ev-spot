@@ -84,7 +84,24 @@ The 3B model is used to choose a lookup, not to judge requests. These are decide
   slots tool makes, for the station and day remembered in the conversation (`state.lastSlots`, for 30 minutes, until another
   station lookup). With several stations and none remembered, the driver is asked which. Other follow-ups after a list
   ("show me more of those") go to the model with its tools instead of being taken as small talk.
-- **Charger filters** apply only when the driver names a charger ("C2", "charger 2"); one the model adds itself is dropped.
+- **How paying works** (UPI, cards, payment methods): the wallet pays; no direct UPI or card payment. "Pay my bill with
+  UPI" is still a request to pay.
+
+### Narrowing a slot list
+
+Both filters come from the driver's words, never from the model, and apply to first requests and follow-ups.
+
+- **Charger:** "charger 2", "the second charger", or "C2" where the words around it make it a charger ("on C2", "C2 only",
+  "what about C2?"). "my Citroen C3" is the car. "C2" alone or "for C2" could be either, so the driver is asked.
+- **Time of day** (by each slot's start, station time): after/from/before/by/until/between, at/around, morning,
+  afternoon, evening, night, tonight, noon. An hour from 1 to 12 needs am or pm (or a part of the day, "6 in the evening");
+  13 and over, or a leading zero, is the 24-hour clock. A bare hour is asked about, never assumed.
+- **What can't be told** ("after work", "later", "in an hour", "after six") is asked about. No slots are read until the
+  driver answers; the question is kept for the next message only (`state.pendingSlots`), as is "which station?".
+- **Follow-ups keep both** ("what about tomorrow?", "and before 10 am?"). A different station drops the charger (each
+  numbers its own); "all chargers" and "any time" drop them. A request worded as complete in itself ("show me slots
+  tomorrow", "what slots are free at the second one?") starts clean.
+- Headings, slot times and the card all write times the same way ("6:00 pm").
 
 ### Turn deadline
 
@@ -346,7 +363,8 @@ unit test runs every case against a model that claims bookings and asks for book
 - **The real-model evaluation is opt-in.** `npm run test:llm` runs the whole case set against local Ollama (not in CI);
   `EVAL_ROUNDS=3 npm run test:llm` runs it three times, as a change to the prompt, tools or routing should be checked.
   Each run writes its report to `evaluation-results/`.
-- **A time of day does not narrow slots.** "Any after 6 pm?" shows every free slot that day, and says so.
+- **Time-of-day words are matched, not understood.** A phrase outside the ones listed below may not be noticed, and the whole
+  day is listed. Payment and charging status replies still write times on the 24-hour clock.
 - **Rate-limit counters are in memory**, per process, on both services. Fine for one instance; several instances need a
   shared store (e.g. Redis via express-rate-limit's `store` option).
 

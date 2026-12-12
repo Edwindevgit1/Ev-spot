@@ -22,11 +22,15 @@ export const doubles = {
   /** The next POST /walk-ins reaches the real server, which makes the walk-in; then its answer is lost, or held for `ms`. */
   loseNextWalkInAnswer: () => post("walk-in-fault", { mode: "lose" }),
   holdNextWalkInAnswer: (ms: number) => post("walk-in-fault", { mode: "hold", ms }),
+  /** While true, a POST /walk-ins is lost on its way to EV Spot: nothing is made. */
+  walkInsOffline: (offline: boolean) => post("walk-ins-offline", { offline }),
   /** How many POST /walk-ins reached the real server since the last reset. */
   walkInsPosted: async () => ((await (await fetch(`${DOUBLES_URL}/__doubles/walk-ins-posted`)).json()) as { count: number }).count,
   /** Time passes for the agent service's open requests: their approval deadline moves `minutes` into the past (throwaway agent database only). */
   ageOpenRequests: (minutes: number) => post("age-actions", { minutes }),
   /** How many POST /bookings reached the real server since the last reset. */
   bookingsPosted: async () => ((await (await fetch(`${DOUBLES_URL}/__doubles/bookings-posted`)).json()) as { count: number }).count,
+  /** The query of every slot read the agent service sent to EV Spot since the last reset. */
+  slotsAsked: async () => ((await (await fetch(`${DOUBLES_URL}/__doubles/slots-asked`)).json()) as { asked: { date: string; chargerIndex?: string }[] }).asked,
   reset: () => post("reset"),
 };

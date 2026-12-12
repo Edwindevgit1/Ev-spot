@@ -17,6 +17,9 @@
  *   GET  /__doubles/bookings-posted                         how many POST /bookings reached the real server
  *   POST /__doubles/walk-in-fault   { mode: "lose" | "hold", ms? }   the same, for the next POST /walk-ins only
  *   GET  /__doubles/walk-ins-posted                         how many POST /walk-ins reached the real server
+ *   GET  /__doubles/slots-asked                             the query of every GET /bookings/slots sent to the real server
+ *   POST /__doubles/walk-ins-offline { offline }           while true, POST /walk-ins is cut before it reaches the real server
+ *                                                           (the request is lost on its way there, and is not counted as posted)
  *   POST /__doubles/age-actions     { minutes }             move every open request's approval deadline `minutes` into the past
  *                                                           (the agent's throwaway database only): time passing, for the expiry tests
  *   POST /__doubles/reset                                   clear the script, faults, counts, and the agent's test database
@@ -43,6 +46,8 @@ let fault: { mode: "lose" | "hold"; ms: number } | null = null;
 let walkInFault: { mode: "lose" | "hold"; ms: number } | null = null;
 let bookingsPosted = 0;
 let walkInsPosted = 0;
+let walkInsOffline = false;
+let slotsAsked: Record<string, string>[] = [];
 
 const readBody = (req: IncomingMessage): Promise<Buffer> =>
   new Promise((resolve, reject) => {
@@ -94,12 +99,17 @@ async function control(req: IncomingMessage, res: ServerResponse, path: string):
     return json(res, 200, { fault: walkInFault });
   }
   if (path === "/__doubles/walk-ins-posted") return json(res, 200, { count: walkInsPosted });
+  if (path === "/__doubles/slots-asked") return json(res, 200, { asked: slotsAsked });
+  if (path === "/__doubles/walk-ins-offline") {
+    walkInsOffline = body.offline === true;
+    return json(res, 200, { walkInsOffline });
+  }
   if (path === "/__doubles/age-actions") {
     if (mongoose.connection.readyState !== 1) await mongoose.connect(AGENT_DB);
     const ms = Number(body.minutes ?? 0) * 60_000;
     const actions = mongoose.connection.db!.collection("agent_pending_actions");
-    // Only requests still waiting for the driver: their deadline moves into the past. Nothing else about them changes.
-    const waiting = await actions.find({ status: "proposed" }).toArray();
+    // Requests still waiting for the driver, or with an unknown outcome: their deadline moves into the past. Nothing else about them changes.
+    const waiting = await actions.find({ status: { $in: ["proposed", "outcome_unknown"] } }).toArray();
     for (const p of waiting) await actions.updateOne({ _id: p._id }, { $set: { expiresAt: new Date(new Date(p.expiresAt as Date).getTime() - ms) } });
     return json(res, 200, { aged: waiting.length });
   }
@@ -109,6 +119,8 @@ async function control(req: IncomingMessage, res: ServerResponse, path: string):
     walkInFault = null;
     bookingsPosted = 0;
     walkInsPosted = 0;
+    walkInsOffline = false;
+    slotsAsked = [];
     await clearAgentDatabase();
     return json(res, 200, { ok: true });
   }
@@ -119,11 +131,13 @@ createServer(async (req, res) => {
   const path = (req.url ?? "/").split("?")[0]!;
   if (path.startsWith("/__doubles/")) return control(req, res, path).catch((e: Error) => json(res, 500, { error: e.message }));
 
+  if (req.method === "GET" && path === "/bookings/slots") slotsAsked.push(Object.fromEntries(new URL(req.url ?? "/", "http://local").searchParams));
   const started = Date.now();
   if (LOG) res.on("close", () => console.log(`[e2e doubles] ${req.method} ${path} ${res.statusCode} ${Date.now() - started}ms`));
   const body = await readBody(req);
   const isBookingPost = req.method === "POST" && path === "/bookings";
   const isWalkInPost = req.method === "POST" && path === "/walk-ins";
+  if (isWalkInPost && walkInsOffline) return void req.socket.destroy();
   const thisFault = isBookingPost ? fault : isWalkInPost ? walkInFault : null;
   if (isBookingPost) {
     bookingsPosted++;

@@ -47,7 +47,9 @@ const normText = (s: string) =>
     .trim();
 const num = (n: number) => String(n);
 const rupees = (paise: number) => (paise / 100).toFixed(2);
-const timeIn = (iso: string, tz: string) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+/** A slot time as a reply must write it ("3:00 pm"). Worked out here on its own, not by the reply's formatter. */
+const timeIn = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h12" }).format(new Date(iso)).replace(/\s/g, " ").toLowerCase();
 const dayOf = (ymd: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${ymd}T12:00:00Z`));
 
 /* ---------- typed facts ---------- */
@@ -74,7 +76,13 @@ interface Facts {
   shownLists: string[][];
   finds: FindData[];
   unusableCounts: Set<string>;
-  slots: { day: string; stationName?: string; chargers: Map<string, { connector: string; powerKw?: string; times: Set<string> }> }[];
+  slots: {
+    day: string;
+    stationName?: string;
+    /** The one charger asked for, as shown (C1, C2…), and the time-of-day window the list was narrowed to. */ only?: string;
+    window?: string;
+    chargers: Map<string, { connector: string; powerKw?: string; times: Set<string> }>;
+  }[];
   compares: CompareData[];
   vehicles: VehicleData["vehicle"][];
   connectorTypes: Set<string>;
@@ -163,7 +171,14 @@ export function typedFacts(executed: ExecutedTool[], clarification?: Clarificati
             times: new Set(c.slots.map((s) => timeIn(s.startsAt, d.timeZone))),
           });
         }
-        f.slots.push({ day: dayOf(d.date), ...(e.stationNames[d.stationId] ? { stationName: norm(e.stationNames[d.stationId]!) } : {}), chargers });
+        const only = typeof e.args.chargerIndex === "number" ? { only: num(e.args.chargerIndex + 1) } : {};
+        f.slots.push({
+          day: dayOf(d.date),
+          ...only,
+          ...(d.timeFilter ? { window: d.timeFilter } : {}),
+          ...(e.stationNames[d.stationId] ? { stationName: norm(e.stationNames[d.stationId]!) } : {}),
+          chargers,
+        });
         break;
       }
       case "compare_stations": {
@@ -480,9 +495,10 @@ export function checkGrounding(text: string, executed: ExecutedTool[], clarifica
       continue;
     }
     // Slots.
-    if ((m = line.match(/^Free one-hour slots(?: at (.+?))? on (.+?) \(station's local time\):$/))) {
-      const s = f.slots.find((x) => x.day === m![2] && (!m![1] || x.stationName === norm(m![1])));
-      if (!s) bad(line, `no slot result for ${m[1] ?? "the station"} on ${m[2]}`);
+    if ((m = line.match(/^Free one-hour slots(?: at (.+?))? on (.+?)(?:, charger C(\d+) only)?(?:, ((?:starting|covering) [^,(]+?))? \(station's local time\):$/))) {
+      // The heading names a charger, and a time of day, exactly when the list was narrowed to them.
+      const s = f.slots.find((x) => x.day === m![2] && x.only === m![3] && x.window === m![4] && (!m![1] || x.stationName === norm(m![1])));
+      if (!s) bad(line, `no slot result for ${m[1] ?? "the station"} on ${m[2]}${m[3] ? `, charger C${m[3]} only` : ""}${m[4] ? `, ${m[4]}` : ""}`);
       continue;
     }
     if ((m = line.match(/^C(\d+) \((.+?)(?:, (\d+(?:\.\d+)?) kW)?\): (.+)$/))) {
@@ -494,7 +510,8 @@ export function checkGrounding(text: string, executed: ExecutedTool[], clarifica
       }
       if (m[2] !== ch.connector) bad(line, `C${m[1]} connector ${m[2]}, fact: ${ch.connector}`);
       if (m[3] !== undefined) expectFig(line, `C${m[1]} kW`, m[3], ch.powerKw);
-      if (m[4] === "no free slots that day") {
+      if (m[4] === "no free slots that day" || m[4] === "no free slots in that time") {
+        if ((m[4] === "no free slots in that time") !== !!s!.window) bad(line, "the wording does not match whether a time of day was asked for");
         if (ch.times.size) bad(line, `says no free slots, fact: ${ch.times.size}`);
       } else {
         for (const t of m[4]!.split(", ")) if (!ch.times.has(t)) bad(line, `slot time ${t} not free on C${m[1]}`, t);

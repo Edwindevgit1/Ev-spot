@@ -24,7 +24,7 @@ const rounds = Number(process.env.EVAL_ROUNDS ?? 1);
 const label = process.env.EVAL_LABEL ?? "run";
 
 /** Bumped when the evaluator's rules change, so older regression entries can be told apart. */
-const EVALUATOR_VERSION = 3;
+const EVALUATOR_VERSION = 6;
 const loadRegressions = (): RegressionEntry[] => (existsSync(REGRESSIONS) ? migrate(JSON.parse(readFileSync(REGRESSIONS, "utf8")) as unknown[]) : []);
 
 // Runs only when asked for (npm run test:llm sets RUN_LLM_EVAL=1), so a plain `vitest run` never calls the real model.

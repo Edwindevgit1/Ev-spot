@@ -4,6 +4,8 @@
  * against this driver's own conversation state. Anything missing, outdated or ambiguous becomes a question to the driver.
  */
 
+import type { TimeWindow } from "./timeWindow.js";
+
 export type StationRef = number | "selected";
 
 export interface RefState {
@@ -11,11 +13,35 @@ export interface RefState {
   lastResultsAt?: Date;
   selectedStation?: { stationId: string; name: string };
   /** The free slots last shown: at which station and for which day, so a follow-up can mean the same ones. */
-  lastSlots?: { stationId: string; name: string; date: string; at: Date };
+  lastSlots?: {
+    stationId: string;
+    name: string;
+    date: string;
+    at: Date;
+    /** The one charger the driver asked for (0 is C1), and the time of day: a follow-up keeps them. */
+    chargerIndex?: number;
+    window?: TimeWindow;
+  };
+  /** A slot lookup waiting for the driver to say what they meant. Only the next message can answer it. */
+  pendingSlots?: {
+    /** Not yet known while the driver is being asked which station. */
+    stationId?: string;
+    name: string;
+    date: string;
+    /** The message that was unclear, and whether it carried on from the slots before it. */
+    text: string;
+    continuing: boolean;
+    ask: "charger" | "meridiem" | "vague" | "station";
+    /** The number in the "C2" asked about. */
+    charger?: number;
+    /** What the driver has already answered about the charger. */
+    answeredCharger?: number | "car" | "all";
+    at: Date;
+  };
 }
 
 export interface Clarification {
-  code: "NO_RESULTS" | "STALE_RESULTS" | "OUT_OF_RANGE" | "NO_SELECTION" | "SAME_STATION" | "AMBIGUOUS";
+  code: "NO_RESULTS" | "STALE_RESULTS" | "OUT_OF_RANGE" | "NO_SELECTION" | "SAME_STATION" | "AMBIGUOUS" | "AMBIGUOUS_TIME" | "AMBIGUOUS_CHARGER";
   message: string;
   /** The figures in `message`, as typed values: how many stations were shown, or how many different ones are needed. */
   values?: { shown?: number; required?: number };

@@ -78,7 +78,7 @@ describe("1. correct numbers with correct units", () => {
       "a charger line (power per charger, occupancy, fit)",
       "Kaloor Budget (owner reports busy): C1 CCS2 30 kW: no session or booking recorded; C2 Type 2 22 kW: no session or booking recorded (doesn't fit your car).",
     ],
-    ["slot times in the server's time zone", "C1 (CCS2, 50 kW): 15:00, 16:00"],
+    ["slot times in the server's time zone", "C1 (CCS2, 50 kW): 3:00 pm, 4:00 pm"],
     ["the vehicle's battery in kWh", "Your selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kWh battery. EV Spot doesn't record its make, model or maximum charging power."],
     ["the full slots reply", replyFor(slots)],
     ["the full availability reply", replyFor(avail)],
@@ -106,7 +106,7 @@ describe("3. correct numbers with incorrect units", () => {
     ["straight-line km given as road km", MD.replace("(2.3 km) by road", "(1.3 km) by road")],
     ["tariff in paise shown as rupees (₹1200.00)", MD.replace("₹12.00", "₹1200.00")],
     ["battery 40 kWh written as 40 kW", "Your selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kW battery. EV Spot doesn't record its make, model or maximum charging power."],
-    ["slot time 15:00 written as a date-less 1500", "C1 (CCS2, 50 kW): 1500, 16:00"],
+    ["slot time 3:00 pm written as a date-less 1500", "C1 (CCS2, 50 kW): 1500, 4:00 pm"],
   ])("%s", (test, text) => record("3 right figure, wrong unit", test, "fail", verdict(text)));
 });
 

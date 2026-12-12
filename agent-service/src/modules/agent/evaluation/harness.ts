@@ -39,7 +39,12 @@ export class ReadOnlyEvSpotClient implements IEvSpotClient {
     if (req.path === "/cars") return { cars: [car] } as T;
     if (req.path.endsWith("/nearby-stations")) return { limit: 20, truncated: false, stations: [STATIONS[S1]!.nearby, STATIONS[S2]!.nearby, STATIONS[S3]!.nearby] } as T;
     if (req.path === "/map/stations/availability") return availabilityFor(String(q.ids).split(",")) as T;
-    if (req.path === "/bookings/slots") return slotsFor(String(q.stationId), String(q.date)) as T;
+    if (req.path === "/bookings/slots") {
+      const list = slotsFor(String(q.stationId), String(q.date));
+      // Asked for one charger, EV Spot lists that one.
+      const only = q.chargerIndex === undefined ? list.chargers : list.chargers.map((c) => ({ ...c, chargerIndex: Number(q.chargerIndex) }));
+      return { ...list, chargers: only } as T;
+    }
     return { path: [], distanceMeters: 2345, durationSeconds: 421 } as T;
   }
   async health(): Promise<void> {}

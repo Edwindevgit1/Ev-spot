@@ -13,9 +13,12 @@ import {
   type ActionRequest,
   actionRequest,
   classifyMessage,
+  ALL_CHARGERS,
+  ambiguousCharger,
   detectListReferences,
   isBookReply,
   isDecisionReply,
+  isPaymentMethodQuestion,
   isWalkInCancelQuestion,
   namedCharger,
   planReferences,
@@ -24,10 +27,11 @@ import {
 } from "./intent.js";
 import { normalizeArgs } from "./normalizeArgs.js";
 import { buildMessages, CONVERSATIONAL_PROMPT } from "./prompt.js";
-import { type Clarification, type RefState, RESULTS_MAX_AGE_MS } from "./references.js";
+import { type Clarification, type RefState, resolveStationRefs, RESULTS_MAX_AGE_MS } from "./references.js";
 import { digestFor, replyFor, TEMPLATES } from "./replies.js";
 import type { ExecutedTool, FindData, SlotsData } from "./results.js";
-import { hasContext, isFollowUp, planSlotFollowUp, slotFollowUp } from "./followUps.js";
+import { isUnclear, type Meridiem, timeWindow, withinWindow, type TimeWindow } from "./timeWindow.js";
+import { CONTINUES, hasContext, isFollowUp, keepsFilters, slotAnswer, planSlotFollowUp, slotFollowUp } from "./followUps.js";
 import type { SessionStatusReader } from "./sessionStatusReader.js";
 
 export interface OrchestratorLimits {
@@ -75,7 +79,18 @@ export interface TurnMeta {
   guard?: string;
   /** Handled before the tool loop: refused, conversational (no tools offered), fixed wording, or a reference that needed the driver. */
   preRouted?:
-    "refuse_scope" | "conversational" | "reference_clarification" | "action_card" | "action_status" | "session_status" | "nothing_to_book" | "walk_in_cancel" | "action_request" | "slots_follow_up";
+    | "refuse_scope"
+    | "conversational"
+    | "reference_clarification"
+    | "action_card"
+    | "action_status"
+    | "session_status"
+    | "nothing_to_book"
+    | "walk_in_cancel"
+    | "action_request"
+    | "slots_follow_up"
+    | "payment_methods"
+    | "slot_question";
   /** Stations the driver's message clearly referred to (positions of the latest list, and/or the map selection). */
   referencedStations?: { positions: number[]; selected: boolean };
   stopReason?: StopReason;
@@ -121,6 +136,21 @@ const ACTION_REQUEST_REPLIES: Record<ActionRequest, string> = {
   stop_charging: TEMPLATES.HOW_TO_STOP_CHARGING,
   wallet: TEMPLATES.HOW_TO_USE_WALLET,
 };
+/** What the driver has said in answer to a question about slot filters. */
+interface Decided {
+  charger?: number | "car" | "all";
+  meridiem?: Meridiem;
+  time?: TimeWindow | "all";
+}
+interface SlotFilters {
+  chargerIndex?: number;
+  window?: TimeWindow;
+}
+interface SlotQuestion {
+  ask: "charger" | "meridiem" | "vague";
+  charger?: number;
+  question: Clarification;
+}
 /** A model call needs at least this much of the turn left. */
 const MIN_LLM_BUDGET_MS = 2000;
 
@@ -132,6 +162,7 @@ const cloneState = (s: RefState): RefState => ({
   ...(s.lastResultsAt ? { lastResultsAt: new Date(s.lastResultsAt) } : {}),
   ...(s.selectedStation ? { selectedStation: { ...s.selectedStation } } : {}),
   ...(s.lastSlots ? { lastSlots: { ...s.lastSlots } } : {}),
+  ...(s.pendingSlots ? { pendingSlots: { ...s.pendingSlots } } : {}),
 });
 
 /**
@@ -179,6 +210,10 @@ export class Orchestrator {
       meta.preRouted = "nothing_to_book";
       return done({ outcome: "fallback", text: TEMPLATES.CAPABILITIES });
     }
+    // A question asked about slots is open for the next message only.
+    const pending = state.pendingSlots;
+    delete state.pendingSlots;
+
     // A question about how the driver's request is going: its real state in fixed wording. Read-only, no model, no tool.
     if (input.latestAction && isActionStatusQuestion(input.userText)) {
       meta.preRouted = "action_status";
@@ -190,6 +225,31 @@ export class Orchestrator {
     if (kind === "refuse_scope") {
       meta.preRouted = "refuse_scope";
       return done({ outcome: "answered", text: TEMPLATES.OUT_OF_SCOPE });
+    }
+    const answer = pending && this._clock() - pending.at.getTime() <= RESULTS_MAX_AGE_MS ? slotAnswer(input.userText, pending) : null;
+    if (pending && answer) {
+      let plan = pending.stationId ? { stationId: pending.stationId, name: pending.name, date: pending.date } : null;
+      if ("station" in answer) {
+        const r = resolveStationRefs([answer.station], state, new Date(started));
+        if (!r.ok) {
+          meta.preRouted = "reference_clarification";
+          return done({ outcome: "clarification", text: r.clarification.message, clarification: r.clarification });
+        }
+        plan = { ...r.stations[0]!, date: pending.date };
+      }
+      const decided: Decided = {
+        ...(pending.answeredCharger !== undefined ? { charger: pending.answeredCharger } : {}),
+        ...("charger" in answer ? { charger: answer.charger } : {}),
+        ...("meridiem" in answer ? { meridiem: answer.meridiem } : {}),
+        ...("time" in answer ? { time: answer.time } : {}),
+      };
+      if (plan) return this.slotsLookup(input, plan, { text: pending.text, continuing: pending.continuing, decided }, state, meta, started);
+    }
+
+    // How paying works (UPI, cards, payment methods): the app's own answer, with no model call. Nothing is paid.
+    if (isPaymentMethodQuestion(input.userText)) {
+      meta.preRouted = "payment_methods";
+      return done({ outcome: "answered", text: TEMPLATES.PAYMENT_METHODS });
     }
     // A question about the driver's own payment or charging status: read from EV Spot and worded from the result, with no model
     // call and no model tool. While a request is still being decided, "how is my booking?" keeps meaning the request (above);
@@ -214,9 +274,16 @@ export class Orchestrator {
     const followPlan = follow ? planSlotFollowUp(follow, state, new Date(started)) : null;
     if (followPlan && "clarification" in followPlan) {
       meta.preRouted = "reference_clarification";
+      // "Which station?" is answered with just its number: what was asked for (day, time, charger) is kept for that answer.
+      if (followPlan.clarification.code === "AMBIGUOUS") {
+        state.pendingSlots = { name: "", date: follow!.date ?? "today", text: input.userText.slice(0, 300), continuing: false, ask: "station", at: new Date(started) };
+      }
       return done({ outcome: "clarification", text: followPlan.clarification.message, clarification: followPlan.clarification });
     }
-    if (followPlan) return this.slotsFollowUp(input, followPlan, state, meta, started);
+    if (followPlan) {
+      meta.preRouted = "slots_follow_up";
+      return this.slotsLookup(input, followPlan, { text: input.userText, continuing: keepsFilters(input.userText), decided: {} }, state, meta, started);
+    }
 
     // Something to follow up on turns a message with no charging word into a task ("what about the other one?").
     if (kind === "conversational" && !(hasContext(state) && isFollowUp(input.userText))) {
@@ -362,19 +429,36 @@ export class Orchestrator {
     return { ...composed, state, toolRecords: [record], executed: [exec], meta };
   }
 
-  /** Free slots for a follow-up: the same read the model's tool makes, with the station and day worked out from this conversation. */
-  private async slotsFollowUp(input: TurnInput, plan: { stationId: string; name: string; date: string; time: boolean }, state: RefState, meta: TurnMeta, started: number): Promise<TurnResult> {
+  /**
+   * Free slots without the model: for a follow-up, or once the driver has answered what they meant. The same read the model's
+   * tool makes, with the station and day worked out from this conversation. When the filters are unclear, asks instead.
+   */
+  private async slotsLookup(
+    input: TurnInput,
+    plan: { stationId: string; name: string; date: string },
+    said: { text: string; continuing: boolean; decided: Decided },
+    state: RefState,
+    meta: TurnMeta,
+    started: number,
+  ): Promise<TurnResult> {
+    const filters = this.slotFilters(said.text, state, plan.stationId, said.continuing, said.decided);
+    if ("question" in filters) {
+      meta.preRouted = "slot_question";
+      this.holdSlots(state, plan, said, filters);
+      meta.latencyMs = this._clock() - started;
+      return { outcome: "clarification", text: filters.question.message, cards: [], state, toolRecords: [], executed: [], clarification: filters.question, meta };
+    }
     meta.preRouted = "slots_follow_up";
-    const args = { stationId: plan.stationId, date: plan.date };
+    const args = { stationId: plan.stationId, date: plan.date, ...(filters.chargerIndex !== undefined ? { chargerIndex: filters.chargerIndex } : {}) };
     const t0 = this._clock();
-    const result = await this.runTool("get_booking_slots", args, this.toolContext(input));
+    const result = this.narrowed(await this.runTool("get_booking_slots", args, this.toolContext(input)), filters.window);
     const durationMs = this._clock() - t0;
     if (!result.ok && result.error.code === "SESSION_EXPIRED") throw new TurnAbort("session_expired", result.error.message);
     const stationNames = { [plan.stationId]: plan.name };
     const exec: ExecutedTool = result.ok
       ? { tool: "get_booking_slots", args, ok: true, data: result.data, stationNames }
       : { tool: "get_booking_slots", args, ok: false, error: result.error, stationNames };
-    if (result.ok) this.rememberSlots(state, result.data as SlotsData, plan.name);
+    if (result.ok) this.rememberSlots(state, result.data as SlotsData, plan.name, filters);
     const record: ToolExecutionRecord = {
       iteration: 0,
       tool: "get_booking_slots",
@@ -387,10 +471,8 @@ export class Orchestrator {
     };
     meta.toolCalls.push({ tool: "get_booking_slots", ok: result.ok, ...(result.ok ? {} : { errorCode: result.error.code }) });
     const composed = this.compose([exec], null, null, undefined, state, meta);
-    // The times are not narrowed to the one asked about, so the reply says it is showing the whole day.
-    const text = plan.time && result.ok ? `${TEMPLATES.WHOLE_DAY}\n\n${composed.text}` : composed.text;
     meta.latencyMs = this._clock() - started;
-    return { ...composed, text, state, toolRecords: [record], executed: [exec], meta };
+    return { ...composed, state, toolRecords: [record], executed: [exec], meta };
   }
 
   /** A tool is not started, or waited for, past the turn's deadline. */
@@ -401,8 +483,51 @@ export class Orchestrator {
     );
   }
 
-  private rememberSlots(state: RefState, data: SlotsData, name: string): void {
-    state.lastSlots = { stationId: data.stationId, name, date: data.date, at: new Date(this._clock()) };
+  /**
+   * Which charger and time of day a slot lookup is narrowed to: what this message says, what the driver answered when asked,
+   * and for a message that carries on from the slots just shown, what was chosen then. A charger is kept only at the same
+   * station: each station numbers its own. Anything unclear becomes a question, never a guess.
+   */
+  private slotFilters(text: string, state: RefState, stationId: string, continuing: boolean, decided: Decided): SlotFilters | SlotQuestion {
+    const last = continuing && state.lastSlots && this._clock() - state.lastSlots.at.getTime() <= RESULTS_MAX_AGE_MS ? state.lastSlots : undefined;
+    const carried = last?.stationId === stationId ? last.chargerIndex : undefined;
+    const named = namedCharger(text);
+    const unsure = ambiguousCharger(text);
+    let chargerIndex: number | undefined;
+    if (typeof decided.charger === "number") chargerIndex = decided.charger - 1;
+    else if (decided.charger === "car") chargerIndex = carried;
+    else if (decided.charger === "all") chargerIndex = undefined;
+    else if (named !== undefined) chargerIndex = named - 1;
+    else if (unsure !== undefined) return { ask: "charger", charger: unsure, question: { code: "AMBIGUOUS_CHARGER", message: TEMPLATES.WHICH_C } };
+    else chargerIndex = ALL_CHARGERS.test(text) ? undefined : carried;
+
+    const read = decided.time ?? timeWindow(text, decided.meridiem);
+    if (isUnclear(read)) return { ask: read.unclear, question: { code: "AMBIGUOUS_TIME", message: read.unclear === "meridiem" ? TEMPLATES.AM_OR_PM : TEMPLATES.WHAT_TIME } };
+    const window = read === "all" ? undefined : (read ?? last?.window);
+    return { ...(chargerIndex !== undefined ? { chargerIndex } : {}), ...(window ? { window } : {}) };
+  }
+
+  /** Keeps what was asked for, so the driver's answer can complete the lookup. */
+  private holdSlots(state: RefState, plan: { stationId: string; name: string; date: string }, said: { text: string; continuing: boolean; decided: Decided }, q: SlotQuestion): void {
+    state.pendingSlots = {
+      stationId: plan.stationId,
+      name: plan.name,
+      date: plan.date,
+      text: said.text.slice(0, 300),
+      continuing: said.continuing,
+      ask: q.ask,
+      ...(q.charger !== undefined ? { charger: q.charger } : {}),
+      ...(said.decided.charger !== undefined ? { answeredCharger: said.decided.charger } : {}),
+      at: new Date(this._clock()),
+    };
+  }
+
+  private narrowed(result: ToolResult, window: TimeWindow | undefined): ToolResult {
+    return result.ok && window ? { ...result, data: withinWindow(result.data as SlotsData, window) } : result;
+  }
+
+  private rememberSlots(state: RefState, data: SlotsData, name: string, filters: SlotFilters): void {
+    state.lastSlots = { stationId: data.stationId, name, date: data.date, at: new Date(this._clock()), ...filters };
   }
 
   private toolContext(input: TurnInput): ToolContext {
@@ -483,13 +608,14 @@ export class Orchestrator {
       }
     }
 
-    // Only a charger the driver named narrows the slots: the model adds one unasked, which would hide the others.
+    // The model adds a charger unasked, which would hide the others: its choice is dropped, and the filter is set below from the
+    // driver's own words.
     let modelArgs: unknown = parsed.data;
+    let sentCharger: number | undefined;
     if (name === "get_booking_slots") {
-      const { charger: sent, ...rest } = parsed.data as { charger?: number };
-      const named = namedCharger(input.userText);
-      modelArgs = named === undefined ? rest : { ...rest, charger: named };
-      if (sent !== named) norm.applied.push(named === undefined ? `charger: ${sent} removed (not asked for)` : `charger: set to ${named}, as the driver named it`);
+      const { charger, ...rest } = parsed.data as { charger?: number };
+      sentCharger = charger;
+      modelArgs = rest;
     }
 
     const now = new Date(this._clock());
@@ -497,6 +623,23 @@ export class Orchestrator {
     if (!internal.ok) {
       record({ normalizations: norm.applied, ok: false, errorCode: `CLARIFY_${internal.clarification.code}`, durationMs: 0 });
       return { kind: "clarification", message: `Needs the driver: ${internal.clarification.message}`, clarification: internal.clarification };
+    }
+
+    let window: TimeWindow | undefined;
+    if (name === "get_booking_slots") {
+      const stationId = String(internal.args.stationId);
+      const said = { text: input.userText, continuing: CONTINUES.test(input.userText), decided: {} };
+      const filters = this.slotFilters(said.text, state, stationId, said.continuing, said.decided);
+      if ("question" in filters) {
+        const shown = state.lastResults.find((r) => r.stationId === stationId) ?? state.selectedStation;
+        this.holdSlots(state, { stationId, name: shown?.name ?? "", date: String(internal.args.date) }, said, filters);
+        record({ normalizations: norm.applied, ok: false, errorCode: `CLARIFY_${filters.question.code}`, durationMs: 0 });
+        return { kind: "clarification", message: `Needs the driver: ${filters.question.message}`, clarification: filters.question };
+      }
+      window = filters.window;
+      if (filters.chargerIndex !== undefined) internal.args.chargerIndex = filters.chargerIndex;
+      const used = filters.chargerIndex === undefined ? undefined : filters.chargerIndex + 1;
+      if (sentCharger !== used) norm.applied.push(used === undefined ? `charger: ${sentCharger} removed (not asked for)` : `charger: set to ${used}, as the driver chose`);
     }
 
     const key = `${name}:${stable(internal.args)}`;
@@ -515,7 +658,7 @@ export class Orchestrator {
     const stationNames = Object.fromEntries(ids.filter((id) => known.has(id)).map((id) => [id, known.get(id)!]));
 
     const t0 = this._clock();
-    const result = await this.runTool(name, internal.args, ctx);
+    const result = this.narrowed(await this.runTool(name, internal.args, ctx), window);
     const durationMs = this._clock() - t0;
     const exec: ExecutedTool = result.ok
       ? { tool: name, args: internal.args, ok: true, data: result.data, stationNames }
@@ -529,7 +672,11 @@ export class Orchestrator {
 
     // Looking at something else ends the slots as the thing a follow-up is about.
     if (result.ok && name !== "get_booking_slots" && name !== "get_selected_vehicle") delete state.lastSlots;
-    if (result.ok && name === "get_booking_slots") this.rememberSlots(state, result.data as SlotsData, stationNames[String(internal.args.stationId)] ?? "");
+    if (result.ok && name === "get_booking_slots") {
+      const chargerIndex = internal.args.chargerIndex as number | undefined;
+      const filters = { ...(chargerIndex !== undefined ? { chargerIndex } : {}), ...(window ? { window } : {}) };
+      this.rememberSlots(state, result.data as SlotsData, stationNames[String(internal.args.stationId)] ?? "", filters);
+    }
     // The list the driver now sees becomes what "1", "2", ... mean.
     if (result.ok && name === "find_compatible_stations") {
       const shown = shownStations(result.data as FindData);

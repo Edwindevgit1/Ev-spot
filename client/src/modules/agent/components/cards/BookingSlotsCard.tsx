@@ -34,7 +34,7 @@ export function BookingSlotsCard({ card, staleness = "current", shownAt, booking
     <CardShell
       icon={CalendarClock}
       title={card.stationName ? `Free slots at ${card.stationName}` : "Free slots"}
-      subtitle={`${formatSlotDay(card.date)} · times in ${zone} time`}
+      subtitle={`${formatSlotDay(card.date)} · times in ${zone} time${card.timeFilter ? ` · ${card.timeFilter} only` : ""}`}
       staleness={staleness}
       staleDetail="Slots may have been taken since."
     >
@@ -51,7 +51,7 @@ export function BookingSlotsCard({ card, staleness = "current", shownAt, booking
               <span className="font-normal text-ink-secondary">{[c.connectorType, c.powerKw !== undefined ? formatPowerKw(c.powerKw) : null, c.current].filter(Boolean).join(" · ")}</span>
             </p>
             {c.slots.length === 0 ? (
-              <p className="text-xs text-ink-secondary">No free slots listed.</p>
+              <p className="text-xs text-ink-secondary">No free slots listed{card.timeFilter ? " in that time" : ""}.</p>
             ) : (
               <ul aria-label={`Free slots for ${c.chargerId}`} className="flex flex-wrap gap-1.5">
                 {c.slots.map((s) => {

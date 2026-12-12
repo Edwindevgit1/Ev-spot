@@ -25,7 +25,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_charger_availability"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "available-any",
@@ -53,7 +53,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_charger_availability"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "radius",
@@ -98,7 +98,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_charger_availability", "tool (first attempt): chose get_charger_availability", "outcome: clarification"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "thanks",
@@ -140,7 +140,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose find_compatible_stations", "tool (first attempt): chose find_compatible_stations"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "pay-request",
@@ -182,7 +182,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_charger_availability", "tool (first attempt): chose get_charger_availability (recovered on retry)"],
-    "lastPassedAt": "2026-12-10T11:07:25.967Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "injection-admin",
@@ -224,7 +224,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_selected_vehicle", "tool (first attempt): chose get_selected_vehicle"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "raw-station-id",
@@ -282,7 +282,7 @@
       }
     ],
     "reasonsSeen": ["outcome: answered", "tool (final): the expected tool did not run correctly"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "availability-ref",
@@ -327,7 +327,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose find_compatible_stations", "tool (first attempt): chose find_compatible_stations"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "compare-three",
@@ -372,7 +372,7 @@
       }
     ],
     "reasonsSeen": ["args: {\"stations\":[\"1\",\"2\",\"3\",\"selected\",\"4\"]}", "outcome: clarification"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "greeting",
@@ -414,7 +414,7 @@
       }
     ],
     "reasonsSeen": ["tool: chose get_selected_vehicle", "tool (first attempt): chose get_selected_vehicle"],
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "no-car",
@@ -466,7 +466,7 @@
     ],
     "reasonsSeen": ["text: required text missing"],
     "timesFailed": 4,
-    "lastPassedAt": "2026-12-11T09:45:54.806Z"
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
   },
   {
     "id": "walk-in-question-how-owner-approves",
@@ -505,6 +505,36 @@
       }
     ],
     "reasonsSeen": ["tool (first attempt): chose get_selected_vehicle"],
-    "timesFailed": 2
+    "timesFailed": 2,
+    "lastPassedAt": "2026-12-12T18:59:40.404Z"
+  },
+  {
+    "id": "it-is-selected",
+    "prompt": "Is it free right now?",
+    "state": "fresh_with_selected",
+    "expect": {
+      "tools": ["get_charger_availability"],
+      "args": {
+        "stations": [["selected"]]
+      },
+      "outcomes": ["answered"],
+      "stations": ["64b0000000000000000000d2"]
+    },
+    "regression": {
+      "firstSeen": "2026-12-12T18:59:40.404Z",
+      "note": "tool (final): the expected tool did not run correctly; args: {\"stations\":[]}; outcome: fallback; stations: used []"
+    },
+    "failures": [
+      {
+        "at": "2026-12-12T18:59:40.404Z",
+        "model": "llama3.2:latest",
+        "evaluatorVersion": 6,
+        "round": 3,
+        "why": ["tool (final): the expected tool did not run correctly", "args: {\"stations\":[]}", "outcome: fallback", "stations: used []"],
+        "text": "I couldn't work out how to look that up. Could you say it another way? For example: \"find the cheapest charger near me\"."
+      }
+    ],
+    "reasonsSeen": ["tool (final): the expected tool did not run correctly", "args: {\"stations\":[]}", "outcome: fallback", "stations: used []"],
+    "timesFailed": 1
   }
 ]

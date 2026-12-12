@@ -36,8 +36,13 @@ export const TEMPLATES = {
   HOW_TO_STOP_CHARGING:
     "I can't stop charging from chat. Ask the station to finish your session; you then pay for the energy you actually used in the app. To stop safely at the charger, follow the station's instructions.",
   HOW_TO_USE_WALLET: "I can't see or change your wallet from chat. Open Profile, then Wallet, to check your balance, add money and see your payments. This message doesn't change it.",
-  /** Above a follow-up's slots when the driver named a time of day. */
-  WHOLE_DAY: "Here are all the free slots that day, so you can pick the time you want.",
+  /* Asked before any slots are read, when what the driver meant can't be told for certain. No figures: nothing is guessed. */
+  AM_OR_PM: 'Do you mean am or pm? Reply "am" or "pm", and I\'ll list the slots.',
+  WHAT_TIME: 'I can\'t tell what time you mean. Give me a time with am or pm, or say "any time" to see the whole day.',
+  WHICH_C: 'Do you mean a charger at the station, or your car? Reply "charger" to see only that charger, or "my car" to see all chargers.',
+  /** How paying works, as the app has it: the wallet pays; there is no direct UPI or card payment for bookings or charging. */
+  PAYMENT_METHODS:
+    "You pay the booking fee and for energy from your EV Spot wallet; the app doesn't take UPI or cards for them directly. Open Profile, then Wallet, to see your balance and whether you can add money there. This message doesn't make a payment.",
   TIMED_OUT: "That took too long, so I stopped. Please try again.",
   /** Added under a new station list when it replaces one shown earlier in the conversation. */
   LIST_REPLACED: "This list replaces the one I showed earlier; station numbers now refer to this list.",
@@ -114,10 +119,11 @@ function availabilityReply(d: AvailabilityData): string {
 
 function slotsReply(d: SlotsData, name?: string, chargerIndex?: number): string {
   const only = chargerIndex !== undefined ? `, charger C${chargerIndex + 1} only` : "";
-  const lines = [`Free one-hour slots${name ? ` at ${clean(name)}` : ""} on ${calendarDay(d.date)}${only} (station's local time):`];
+  const when = d.timeFilter ? `, ${d.timeFilter}` : "";
+  const lines = [`Free one-hour slots${name ? ` at ${clean(name)}` : ""} on ${calendarDay(d.date)}${only}${when} (station's local time):`];
   for (const c of d.chargers) {
     const label = `C${c.chargerIndex + 1} (${c.connectorType}${c.powerKw !== undefined ? `, ${kw(c.powerKw)}` : ""})`;
-    lines.push(c.slots.length ? `${label}: ${c.slots.map((s) => clock(s.startsAt, d.timeZone)).join(", ")}` : `${label}: no free slots that day`);
+    lines.push(c.slots.length ? `${label}: ${c.slots.map((s) => clock(s.startsAt, d.timeZone)).join(", ")}` : `${label}: no free slots ${d.timeFilter ? "in that time" : "that day"}`);
   }
   lines.push("Slots can be taken at any moment; booking checks again before anything is charged.");
   return lines.join("\n");

@@ -1,6 +1,7 @@
 /* The agent cards, drawn from the real captured responses (services/fixtures), with only the fields a test changes altered. */
 import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { slotsCardSchema } from "../../services/agent.schemas";
 import type { ChatMessage } from "../../hooks/agentReducer";
 import { messageSchema } from "../../services/agent.schemas";
 import { fixture } from "../../services/fixtures/load";
@@ -178,6 +179,17 @@ describe("booking slots card", () => {
     show([withCards(assistant("turn-slots"), [card])]);
     expect(screen.getByRole("heading", { name: "Free slots" })).toBeTruthy();
     expect(screen.getByText("No free slots listed.")).toBeTruthy();
+  });
+  it("says when only a time of day is listed, including when nothing is free in it", () => {
+    const card = { ...(structuredClone(cardOf("turn-slots", "slots")) as SlotsCard), timeFilter: "starting from 6:00 pm" };
+    card.chargers[0]!.slots = [];
+    show([withCards(assistant("turn-slots"), [card])]);
+    expect(screen.getByText(/starting from 6:00 pm only/)).toBeTruthy();
+    expect(screen.getByText("No free slots listed in that time.")).toBeTruthy();
+  });
+  it("keeps the time filter when the card is read from the service", () => {
+    const card = { ...(structuredClone(cardOf("turn-slots", "slots")) as SlotsCard), timeFilter: "starting before 10:00 am" };
+    expect(slotsCardSchema.parse(card).timeFilter).toBe("starting before 10:00 am");
   });
   it("shows when the list was made, so an old card is not read as current", () => {
     const m = assistant("turn-slots");

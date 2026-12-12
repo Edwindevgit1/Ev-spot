@@ -137,6 +137,8 @@ export const slotsCardSchema = z.object({
   /** The day the slots are for (YYYY-MM-DD) in `timeZone`. */
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   timeZone: z.string().min(1),
+  /** Set when only the slots of a time of day are listed, e.g. "starting from 6:00 pm". */
+  timeFilter: z.string().optional(),
   chargers: z.array(
     z.object({
       chargerIndex: count,

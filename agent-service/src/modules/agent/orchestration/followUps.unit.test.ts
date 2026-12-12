@@ -4,7 +4,6 @@ import { createDriverTools } from "../tools/index.js";
 import { isFollowUp, slotFollowUp } from "./followUps.js";
 import { Orchestrator, type TurnInput } from "./orchestrator.js";
 import type { RefState } from "./references.js";
-import { TEMPLATES } from "./replies.js";
 
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const list = [
@@ -45,10 +44,12 @@ describe("a follow-up about the slots just shown", () => {
     expect(r.state.lastSlots?.stationId).toBe(stationId);
   });
 
-  it("a time of day is not used to hide slots, and the reply says the whole day is shown", async () => {
+  it("a time of day narrows the slots, and the reply says which time it listed", async () => {
     const { run } = setup();
-    const r = await run("Any after 6 pm?", afterSlots());
-    expect(r.text.startsWith(TEMPLATES.WHOLE_DAY)).toBe(true);
+    const r = await run("Any after 4 pm?", afterSlots()); // the fake's slots start at 3:00 and 4:00 pm India time
+    expect(r.text).toContain("starting from 4:00 pm");
+    expect(r.text).toContain("4:00 pm");
+    expect(r.text).not.toContain("3:00 pm");
   });
 
   it("is remembered from a slot lookup the model asked for", async () => {

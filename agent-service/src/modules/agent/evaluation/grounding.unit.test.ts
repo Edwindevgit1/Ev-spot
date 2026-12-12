@@ -120,7 +120,7 @@ describe("catches what a looser check would miss", () => {
   });
 
   it("a slot time that is not free", () => {
-    expect(checkGrounding("C1 (CCS2, 50 kW): 15:00, 17:00", [slots]).unsupportedFigures).toEqual(["17:00"]);
+    expect(checkGrounding("C1 (CCS2, 50 kW): 3:00 pm, 5:00 pm", [slots]).unsupportedFigures).toEqual(["5:00 pm"]);
   });
 
   it("a battery size from nowhere", () => {
@@ -158,5 +158,23 @@ describe("catches what a looser check would miss", () => {
   it("digits inside names are names, not figures", () => {
     const e = find({ stations: [row(S1, 0, { name: "Ring Road 18 Hub" })] });
     expect(checkGrounding(replyFor(e), [e]).problems).toEqual([]);
+  });
+});
+
+describe("the heading of a one-charger slot reply", () => {
+  const one: ExecutedTool = { ...slots, args: { chargerIndex: 0 } };
+  const reply = (index?: number) => replyFor({ ...slots, args: index === undefined ? {} : { chargerIndex: index } });
+  const audit = (text: string, e: ExecutedTool) => checkGrounding(text, [e]);
+
+  it("is grounded when the lookup was for that charger", () => {
+    expect(audit(reply(0), one).ok).toBe(true);
+  });
+
+  it.each([
+    ["names a charger the lookup did not filter to", reply(0), slots],
+    ["names the wrong charger", reply(1), one],
+    ["leaves the charger out of a filtered lookup", reply(), one],
+  ])("is caught when it %s", (_l, text, e) => {
+    expect(audit(text, e).ok).toBe(false);
   });
 });

@@ -16,7 +16,7 @@ export type Card =
       checkedAt?: string;
     }
   | { type: "availability"; stations: AvailabilityData["stations"]; unavailableStationIds: string[]; notice: string; checkedAt: string }
-  | { type: "slots"; stationId: string; stationName?: string; date: string; timeZone: string; chargers: SlotsData["chargers"] }
+  | { type: "slots"; stationId: string; stationName?: string; date: string; timeZone: string; timeFilter?: string; chargers: SlotsData["chargers"] }
   | { type: "comparison"; stations: StationRow[]; best: CompareData["best"]; bestScope: string }
   | { type: "vehicle"; vehicle: VehicleData["vehicle"]; notRecordedByEvSpot: string[] }
   | { type: "vehicle_required"; cars: { id: string; nickname: string; registrationNumber?: string; connectorType: string }[] }
@@ -66,6 +66,7 @@ export function cardsFor(executed: ExecutedTool[]): Card[] {
           ...(e.stationNames[d.stationId] ? { stationName: e.stationNames[d.stationId] } : {}),
           date: d.date,
           timeZone: d.timeZone,
+          ...(d.timeFilter ? { timeFilter: d.timeFilter } : {}),
           chargers: d.chargers,
         });
         break;

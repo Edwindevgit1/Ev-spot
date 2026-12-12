@@ -41,11 +41,59 @@ const ACTIONS_SHOWN = 5;
 const notFound = () => new AppError(CONVERSATION_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
 const busy = () => new AppError(CONVERSATION_MESSAGES.BUSY, 409, ERROR_CODES.CONVERSATION_BUSY);
 
+const toRefPending = (p: NonNullable<IConversationState["pendingSlots"]>): NonNullable<RefState["pendingSlots"]> => ({
+  ...(p.stationId ? { stationId: String(p.stationId) } : {}),
+  name: p.name ?? "",
+  date: p.date,
+  text: p.text ?? "",
+  continuing: p.continuing,
+  ask: p.ask,
+  ...(p.charger != null ? { charger: p.charger } : {}),
+  ...(p.answeredCharger ? { answeredCharger: p.answeredCharger === "car" || p.answeredCharger === "all" ? p.answeredCharger : Number(p.answeredCharger) } : {}),
+  at: p.at,
+});
+const toDbPending = (p: NonNullable<RefState["pendingSlots"]>): NonNullable<IConversationState["pendingSlots"]> => ({
+  ...(p.stationId ? { stationId: new MongooseTypes.ObjectId(p.stationId) } : {}),
+  name: p.name.slice(0, 80),
+  date: p.date,
+  text: p.text.slice(0, 300),
+  continuing: p.continuing,
+  ask: p.ask,
+  ...(p.charger !== undefined ? { charger: p.charger } : {}),
+  ...(p.answeredCharger !== undefined ? { answeredCharger: String(p.answeredCharger) } : {}),
+  at: p.at,
+});
+const toRefSlots = (l: NonNullable<IConversationState["lastSlots"]>): NonNullable<RefState["lastSlots"]> => {
+  const window = {
+    ...(l.fromMinute != null ? { from: l.fromMinute } : {}),
+    ...(l.toMinute != null ? { to: l.toMinute } : {}),
+    ...(l.coversMinute != null ? { covers: l.coversMinute } : {}),
+  };
+  return {
+    stationId: String(l.stationId),
+    name: l.name ?? "",
+    date: l.date,
+    at: l.at,
+    ...(l.chargerIndex != null ? { chargerIndex: l.chargerIndex } : {}),
+    ...(Object.keys(window).length ? { window } : {}),
+  };
+};
+const toDbSlots = (l: NonNullable<RefState["lastSlots"]>): NonNullable<IConversationState["lastSlots"]> => ({
+  stationId: new MongooseTypes.ObjectId(l.stationId),
+  name: l.name.slice(0, 80),
+  date: l.date,
+  at: l.at,
+  ...(l.chargerIndex !== undefined ? { chargerIndex: l.chargerIndex } : {}),
+  ...(l.window?.from !== undefined ? { fromMinute: l.window.from } : {}),
+  ...(l.window?.to !== undefined ? { toMinute: l.window.to } : {}),
+  ...(l.window?.covers !== undefined ? { coversMinute: l.window.covers } : {}),
+});
 const toRefState = (s: IConversationState | undefined): RefState => ({
   lastResults: (s?.lastResults ?? []).map((r) => ({ position: r.position, stationId: String(r.stationId), name: r.name })),
   ...(s?.lastResultsAt ? { lastResultsAt: s.lastResultsAt } : {}),
   ...(s?.selectedStation ? { selectedStation: { stationId: String(s.selectedStation.stationId), name: s.selectedStation.name } } : {}),
-  ...(s?.lastSlots ? { lastSlots: { stationId: String(s.lastSlots.stationId), name: s.lastSlots.name ?? "", date: s.lastSlots.date, at: s.lastSlots.at } } : {}),
+  ...(s?.lastSlots ? { lastSlots: toRefSlots(s.lastSlots) } : {}),
+  ...(s?.pendingSlots ? { pendingSlots: toRefPending(s.pendingSlots) } : {}),
 });
 const toDbState = (s: RefState, previous: IConversationState | undefined): IConversationState => ({
   lastResults: s.lastResults.map((r) => ({ position: r.position, stationId: new MongooseTypes.ObjectId(r.stationId), name: r.name.slice(0, 80) })),
@@ -59,7 +107,8 @@ const toDbState = (s: RefState, previous: IConversationState | undefined): IConv
         },
       }
     : {}),
-  ...(s.lastSlots ? { lastSlots: { stationId: new MongooseTypes.ObjectId(s.lastSlots.stationId), name: s.lastSlots.name.slice(0, 80), date: s.lastSlots.date, at: s.lastSlots.at } } : {}),
+  ...(s.lastSlots ? { lastSlots: toDbSlots(s.lastSlots) } : {}),
+  ...(s.pendingSlots ? { pendingSlots: toDbPending(s.pendingSlots) } : {}),
 });
 const titleFrom = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
 

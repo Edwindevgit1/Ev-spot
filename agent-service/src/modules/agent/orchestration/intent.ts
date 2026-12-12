@@ -228,23 +228,78 @@ const SEARCH_INTENT = /\b(find|search|look for|nearest|nearby|near me|closest|ch
 
 /* ---------- chargers named in the message ---------- */
 
-/** "C2", "charger 2", "charger number 2", "the second charger". Not a power ("charger 50 kW"). C1 is 1. */
-const CHARGER_NUMBER = /\b(?:c\s?|(?:charger|plug)\s*(?:(?:number|no\.?)\s*|#\s*)?)(\d{1,2})\b(?!\s*(?:kw|km))/gi;
+/** For station references only: anything that looks like a charger's number is not a station's. */
+const CHARGER_MENTION = /\b(?:c\s?|(?:charger|plug)\s*(?:(?:number|no\.?)\s*|#\s*)?)(\d{1,2})\b(?!\s*(?:kw|km))/gi;
 const CHARGER_ORDINAL = /\b(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:charger|plug)\b/gi;
+/*
+ * What names a charger to filter by. Several cars are called C3 or C5, so a bare "C3" is a charger only where the words
+ * around it say so: "on C2", "only C2", "C2 only", "what about C2". "my Citroen C3" is the car. "C2" alone or "for C2"
+ * could be either: the driver is asked (ambiguousCharger).
+ */
+const CHARGER_WORD = /\b(?:charger|plug)\s*(?:(?:number|no\.?)\s*|#\s*)?(\d{1,2})\b(?!\s*(?:kw|km))/gi;
+const C_AFTER = /\b(?:on|at|only|just|about|charger|plug|use)\s+c(\d{1,2})\b/gi;
+const C_BEFORE = /\bc(\d{1,2})\s+(?:only|slots?|charger|instead)\b/gi;
+const C_PAIR = /\bc(\d{1,2})\s*(?:,|\/|&|\bor\b|\band\b)\s*c(\d{1,2})\b/gi;
+const CAR_BEFORE = /(?:citro[eë]n|\bcar\s+is|[eë]-)\s*$/i;
+const CAR_AFTER = /^\s*(?:aircross|picasso|hatchback|suv)\b/i;
 
-/** The one charger the message names, or undefined when it names none or several. */
+/** The one charger the message names, or undefined when it names none or several. C1 is 1. */
 export function namedCharger(text: string): number | undefined {
   const named = new Set<number>();
-  for (const m of text.matchAll(CHARGER_NUMBER)) named.add(Number(m[1]));
+  for (const m of text.matchAll(CHARGER_WORD)) named.add(Number(m[1]));
   for (const m of text.matchAll(CHARGER_ORDINAL)) named.add(ORDINALS[m[1]!.toLowerCase()]!);
+  for (const re of [C_AFTER, C_BEFORE]) {
+    for (const m of text.matchAll(re)) {
+      const at = m.index + m[0].toLowerCase().indexOf(`c${m[1]}`);
+      if (CAR_BEFORE.test(text.slice(0, at)) || CAR_AFTER.test(text.slice(at + m[1]!.length + 1))) continue;
+      named.add(Number(m[1]));
+    }
+  }
+  // "C1 or C2": two chargers, so neither is the filter.
+  if (named.size) for (const m of text.matchAll(C_PAIR)) named.add(Number(m[1])).add(Number(m[2]));
   const [only] = named;
   return named.size === 1 && only! >= 1 && only! <= 21 ? only : undefined;
+}
+
+/** Words that make a following "C3" the driver's car, and words after it that do. */
+const OWN_CAR = /(?:\b(?:my|a|an|drive|drives|driving|own|have|got)|citro[eë]n|\bcar\s+is|[eë]-)\s*$/i;
+
+/** The number of a "C2" that could be a charger or a car, when nothing in the message says which. */
+export function ambiguousCharger(text: string): number | undefined {
+  if (namedCharger(text) !== undefined || /citro[eë]n/i.test(text) || [...text.matchAll(C_PAIR)].length) return undefined;
+  const unsure = new Set<number>();
+  for (const m of text.matchAll(/\bc(\d{1,2})\b/gi)) {
+    if (!OWN_CAR.test(text.slice(0, m.index)) && !CAR_AFTER.test(text.slice(m.index + m[0].length))) unsure.add(Number(m[1]));
+  }
+  const [only] = unsure;
+  return unsure.size === 1 && only! >= 1 && only! <= 21 ? only : undefined;
+}
+
+/** "all chargers", "any charger": the driver drops the charger chosen earlier. */
+export const ALL_CHARGERS = /\b(?:all|any|every)\s+(?:of\s+the\s+)?(?:chargers?|plugs?)\b/i;
+
+/* ---------- questions about how paying works ---------- */
+
+const PAY_METHOD =
+  /\b(?:upi|g[- ]?pay|google\s+pay|phone\s?pe|paytm|bhim|net[- ]?banking|(?:credit|debit)\s+cards?|(?:by|with|using|via)\s+(?:a\s+|my\s+)?(?:card|cash)|(?:accept|take|support)s?\s+(?:cards?|cash)|(?:cards?|cash)\s+(?:accepted|supported|allowed)|payment\s+(?:method|mode|option|type)s?|ways?\s+(?:to|of)\s+pay(?:ing)?)\b/i;
+const METHOD_FOLLOW_UP =
+  /^\s*(?:and|or|what\s+about|how\s+about)\s+(?:(?:by|with|using|via)\s+)?(?:a\s+|my\s+)?(?:upi|cards?|cash|credit\s+cards?|debit\s+cards?|net[- ]?banking|g[- ]?pay|google\s+pay|phone\s?pe|paytm)\s*[?.!]*\s*$/i;
+/** Asked as a question, about paying in general or by the driver themselves: not the assistant being told to pay. */
+const ASKS_HOW =
+  /^\s*(?:(?:hey|hi|ok|okay|so|and|also)[,!\s]+)*(?:can\s+(?:i|we)|could\s+i|may\s+i|do(?:es)?\s+(?!(?:it|this|that)\s+now)|is\b|are\b|what\b|which\b|how\b|will\b|where\b|any\b)|\b(?:accepted|supported|allowed)\s*\?/i;
+const OWN_PAYMENT_STATE = /\b(?:gone|went|through|status|failed|pending|owe|owed|due|did\s+i|have\s+i)\b/i;
+const TELLS_TO_PAY = /^\s*(?:please\s+)?pay\b|\b(?:can|could|will|would)\s+(?:you|u)\s+(?:please\s+)?pay\b/i;
+
+/** "Can I pay with UPI?", "Do you take cards?": asks how paying works. Answered with what the app accepts; nothing is paid. */
+export function isPaymentMethodQuestion(text: string): boolean {
+  if (METHOD_FOLLOW_UP.test(text)) return true;
+  return PAY_METHOD.test(text) && ASKS_HOW.test(text) && !TELLS_TO_PAY.test(text) && !OWN_PAYMENT_STATE.test(text) && !SEARCH_INTENT.test(text);
 }
 
 export function detectListReferences(text: string): DetectedRefs {
   if (SEARCH_INTENT.test(text)) return { kind: "none" };
   // A charger's number is not a station's.
-  let t = ` ${text.toLowerCase()} `.replace(CHARGER_ORDINAL, " ").replace(CHARGER_NUMBER, " ");
+  let t = ` ${text.toLowerCase()} `.replace(CHARGER_ORDINAL, " ").replace(CHARGER_MENTION, " ");
   const positions = new Set<number>();
   let selected = false;
 

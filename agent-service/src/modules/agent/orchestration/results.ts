@@ -70,6 +70,8 @@ export interface SlotsData {
   stationId: string;
   date: string;
   timeZone: string;
+  /** Set when only the slots of the time of day asked for are listed: how that window reads. */
+  timeFilter?: string;
   chargers: { chargerIndex: number; chargerId: string; connectorType: string; powerKw?: number; slots: { startsAt: string; endsAt: string }[]; excluded: Record<string, number> }[];
 }
 export interface CompareData {

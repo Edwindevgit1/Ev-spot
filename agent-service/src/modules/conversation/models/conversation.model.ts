@@ -19,7 +19,19 @@ export interface IConversationState {
   /** The station the driver selected on the map (checked against EV Spot when it was set). */
   selectedStation?: { stationId: Types.ObjectId; name: string; selectedAt: Date };
   /** The free slots last shown, so a follow-up ("and tomorrow?") can mean the same station and day. */
-  lastSlots?: { stationId: Types.ObjectId; name: string; date: string; at: Date };
+  lastSlots?: { stationId: Types.ObjectId; name: string; date: string; at: Date; chargerIndex?: number; fromMinute?: number; toMinute?: number; coversMinute?: number };
+  /** A slot lookup waiting for the driver to say what they meant (am or pm, a charger or their car). */
+  pendingSlots?: {
+    stationId?: Types.ObjectId;
+    name: string;
+    date: string;
+    text: string;
+    continuing: boolean;
+    ask: "charger" | "meridiem" | "vague" | "station";
+    charger?: number;
+    answeredCharger?: string;
+    at: Date;
+  };
 }
 
 export interface IConversation extends Document {
@@ -58,6 +70,22 @@ const conversationSchema = new Schema<IConversation>(
           { _id: false },
         ),
       },
+      pendingSlots: {
+        type: new Schema(
+          {
+            stationId: { type: Schema.Types.ObjectId },
+            name: { type: String, default: "", maxlength: 80 },
+            date: { type: String, required: true, maxlength: 10 },
+            text: { type: String, default: "", maxlength: 300 },
+            continuing: { type: Boolean, required: true },
+            ask: { type: String, required: true, enum: ["charger", "meridiem", "vague", "station"] },
+            charger: { type: Number, min: 1, max: 21 },
+            answeredCharger: { type: String, maxlength: 4 },
+            at: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      },
       lastSlots: {
         type: new Schema(
           {
@@ -65,6 +93,10 @@ const conversationSchema = new Schema<IConversation>(
             name: { type: String, default: "", maxlength: 80 },
             date: { type: String, required: true, maxlength: 10 },
             at: { type: Date, required: true },
+            chargerIndex: { type: Number, min: 0, max: 20 },
+            fromMinute: { type: Number, min: 0, max: 1500 },
+            toMinute: { type: Number, min: 0, max: 1500 },
+            coversMinute: { type: Number, min: 0, max: 1500 },
           },
           { _id: false },
         ),

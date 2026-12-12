@@ -4,8 +4,21 @@ export const rupeesPerKwh = (paise: number): string => `₹${(paise / 100).toFix
 export const km = (value: number): string => `${value} km`;
 export const kw = (value: number): string => `${value} kW`;
 
-/** A slot time as the EV Spot server's time zone shows it (the zone name comes with every slot answer). */
-export const clock = (iso: string, timeZone: string): string => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+/** "6:00 pm": the one way a slot list writes a time, in its heading and in its slots, as the app's cards do. */
+export const timeText = (minuteOfDay: number): string => {
+  const h = Math.floor(minuteOfDay / 60) % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(minuteOfDay % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+};
+
+/** Minutes after midnight of an instant, in a time zone (the zone name comes with every slot answer). */
+export const minuteOfDay = (iso: string, timeZone: string): number => {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  return part("hour") * 60 + part("minute");
+};
+
+/** A slot time as the EV Spot server's time zone shows it. */
+export const clock = (iso: string, timeZone: string): string => timeText(minuteOfDay(iso, timeZone));
 
 /** "2026-12-11" -> "Fri 11 Dec 2026". A calendar date, so it is formatted as such, not as an instant. */
 export const calendarDay = (ymd: string): string => {

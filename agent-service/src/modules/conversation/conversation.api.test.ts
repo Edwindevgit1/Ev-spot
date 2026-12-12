@@ -522,6 +522,45 @@ describe("follow-ups across turns", () => {
     // Internal to the conversation: the web app's view of the state is unchanged.
     expect(res.body.data.conversation.state).not.toHaveProperty("lastSlots");
   });
+
+  it("the charger and time of day chosen are stored, kept by the next turns, and survive a payment question", async () => {
+    const { app, llm, mocks } = build([calls(call("find_compatible_stations", {})), says("Here you go."), calls(call("get_booking_slots", { station: 2, date: "today" })), says("Here you go.")]);
+    const id = await newConversation(app);
+    await send(app, id, "Find stations for my car.");
+    await send(app, id, "Free slots on charger 2 after 4 pm at the second one today?");
+    const stored = async () => (await Conversation.findById(id))!.state.lastSlots!;
+    expect([(await stored()).chargerIndex, (await stored()).fromMinute]).toEqual([1, 16 * 60]);
+
+    const before = llm.requests.length;
+    await send(app, id, "Can I pay with UPI?");
+    const res = await send(app, id, "What about tomorrow?");
+    expect(res.status).toBe(200);
+    expect(llm.requests).toHaveLength(before);
+    expect(mocks.bookingSlots.mock.calls.at(-1)![1]).toMatchObject({ stationId: S2, date: "tomorrow", chargerIndex: 1 });
+    const card = res.body.data.assistantMessage.cards[0];
+    expect([card.type, card.timeFilter]).toEqual(["slots", "starting from 4:00 pm"]);
+    expect([(await stored()).chargerIndex, (await stored()).fromMinute]).toEqual([1, 16 * 60]);
+  });
+
+  it("a question about an unclear time or station is stored, and the next message completes the lookup", async () => {
+    const { app, mocks } = build([calls(call("find_compatible_stations", {})), says("Here you go.")]);
+    const id = await newConversation(app);
+    await send(app, id, "Find stations for my car.");
+    const stored = async () => (await Conversation.findById(id))!.state.pendingSlots;
+
+    await send(app, id, "slots after 6 tomorrow?");
+    expect((await stored())?.ask).toBe("station");
+    const asked = await send(app, id, "2");
+    expect([asked.status, asked.body.data.outcome, (await stored())?.ask]).toEqual([200, "clarification", "meridiem"]);
+    expect(mocks.bookingSlots).not.toHaveBeenCalled();
+    // Internal to the conversation: not part of the web app's view.
+    expect(asked.body.data.conversation.state).not.toHaveProperty("pendingSlots");
+
+    const done = await send(app, id, "pm");
+    expect(mocks.bookingSlots.mock.calls.at(-1)![1]).toMatchObject({ stationId: S2, date: "tomorrow" });
+    expect(done.body.data.assistantMessage.cards[0]).toMatchObject({ type: "slots", timeFilter: "starting from 6:00 pm" });
+    expect(await stored()).toBeFalsy();
+  });
 });
 
 describe("questions answered without a model call", () => {
