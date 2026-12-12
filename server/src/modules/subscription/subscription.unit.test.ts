@@ -190,20 +190,24 @@ describe("SubscriptionService: renewal window and payment checks", () => {
   const NOW = new Date("2026-12-10T00:00:00.000Z");
   const ownerId = id().toString();
 
-  function make(options: { gatewaySecret?: string; testPayments?: boolean } = {}) {
+  function make(options: { gatewaySecret?: string; testPayments?: boolean; wallet?: object } = {}) {
     const repo = {
       expireLapsedFixed: vi.fn(),
       markRenewalDue: vi.fn(),
       findByStatus: vi.fn(),
       openPaymentFor: vi.fn().mockResolvedValue(null),
+      findById: vi.fn(),
       createPayment: vi.fn(async (data: Record<string, unknown>) => ({ _id: id(), createdAt: NOW, ...data })),
       findPayment: vi.fn(),
       findPaymentByOrder: vi.fn(),
       settlePayment: vi.fn(),
+      capturePayment: vi.fn(),
+      claimGatewayPayment: vi.fn(),
+      noteCapture: vi.fn(),
     };
     const gateway = new SignedPaymentGateway("gatewaySecret" in options ? options.gatewaySecret : "a-test-secret-that-is-long");
     const findOwner = vi.fn().mockResolvedValue({ role: "owner", ownerStatus: "approved", blocked: false });
-    const service = new SubscriptionService(repo as never, gateway, vi.fn(), findOwner, options.testPayments ?? true);
+    const service = new SubscriptionService(repo as never, gateway, vi.fn(), findOwner, options.testPayments ?? true, options.wallet as never);
     return { service, repo, gateway, findOwner };
   }
   const activeFixed = (expiresInDays: number) => ({
@@ -243,6 +247,45 @@ describe("SubscriptionService: renewal window and payment checks", () => {
     repo.findByStatus.mockResolvedValue(null);
     await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 409, message: M.RENEW_NOT_ACTIVE });
     expect(repo.createPayment).not.toHaveBeenCalled();
+  });
+
+  it("marks what it opens as simulated only while payments are simulated", async () => {
+    for (const simulated of [true, false]) {
+      const { service, repo } = make({ testPayments: simulated });
+      repo.findByStatus.mockResolvedValue(activeFixed(3));
+      await service.renew(ownerId);
+      expect((repo.createPayment.mock.calls[0]![0] as { mode?: string }).mode).toBe(simulated ? "simulated" : undefined);
+    }
+  });
+
+  it("a genuine gateway result with simulation off is given no mode, so nothing calls it real or simulated", async () => {
+    const { service, repo, gateway } = make({ testPayments: false, wallet: { markerSeq: vi.fn().mockResolvedValue(0) } });
+    const payment = {
+      _id: id(),
+      ownerId: new mongoose.Types.ObjectId(ownerId),
+      subscriptionId: id(),
+      kind: "initial",
+      amountPaise: 49_900,
+      status: "created",
+      provider: gateway.provider,
+      providerOrderId: "order_1",
+      createdAt: NOW,
+    };
+    repo.findPayment.mockResolvedValue(payment);
+    repo.findById.mockResolvedValue(null);
+    // The capture is saved; what follows finds the record already finished.
+    repo.findPaymentByOrder.mockResolvedValue(payment);
+    repo.claimGatewayPayment.mockResolvedValue(true);
+    repo.capturePayment.mockImplementation(async () => {
+      repo.findPayment.mockResolvedValue({ ...payment, status: "paid", providerPaymentId: "pay_1" });
+      return payment;
+    });
+    const event = { event: "payment.captured", orderId: "order_1", paymentId: "pay_1", amount: 49_900, currency: "INR" };
+    const raw = JSON.stringify(event);
+    await service.handleWebhook(raw, createHmac("sha256", "a-test-secret-that-is-long").update(raw).digest("hex"), event);
+    // The capture writes no mode, and nothing else is written over the record's.
+    expect(repo.capturePayment.mock.calls[0]).toEqual([payment._id, "pay_1"]);
+    expect(repo.settlePayment).not.toHaveBeenCalled();
   });
 
   it("refuses payments when no gateway secret is configured", async () => {

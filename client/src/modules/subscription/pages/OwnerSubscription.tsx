@@ -230,7 +230,7 @@ export default function OwnerSubscription() {
 
           {active?.model === "fixed" && current.canRenew && (
             <div className="flex flex-wrap items-center gap-3">
-              <Button leftIcon={<RefreshCw className="size-4" />} isLoading={busy} disabled={busy || !current.paymentsConfigured} onClick={renew}>
+              <Button leftIcon={<RefreshCw className="size-4" />} isLoading={busy} disabled={busy} onClick={renew}>
                 Renew for {formatRupees(active.pricing.monthlyAmountPaise ?? 0)}
               </Button>
               <p className="text-xs text-ink-muted">Adds one month after your current expiry date.</p>

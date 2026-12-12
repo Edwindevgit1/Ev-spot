@@ -48,7 +48,7 @@ interface Session {
   driverId: string;
   ownerAgent: Agent;
   driverAgent: Agent;
-  adminAgent: Promise<Agent>;
+  adminAgent: Agent;
   stationId: string;
   carId: string;
 }
@@ -88,7 +88,9 @@ async function begin(kind: SessionKind): Promise<Session> {
     expect(asked.status).toBe(201);
     id = asked.body.data.walkIn.id as string;
   }
-  return { kind, id, driverId: driver.id, ownerAgent, driverAgent, adminAgent: signedIn({ role: "admin" }).then((a) => a.agent), stationId: station.id, carId };
+  // Signed in now, not left running: a sign-in still in flight when the file drops its database fails with a 500.
+  const { agent: adminAgent } = await signedIn({ role: "admin" });
+  return { kind, id, driverId: driver.id, ownerAgent, driverAgent, adminAgent, stationId: station.id, carId };
 }
 
 /** The owner's next actions, one at a time. */
@@ -114,9 +116,7 @@ const correct = async (s: Session, kwh: number) =>
     .expect(200));
 const pay = (s: Session) => (s.kind === "booking" ? s.driverAgent.patch(`/bookings/${s.id}/pay`) : s.driverAgent.post(`/walk-ins/${s.id}/pay`)).send({});
 const writeOff = async (s: Session) =>
-  void (await (
-    await s.adminAgent
-  )
+  void (await s.adminAgent
     .patch(`/admin/${s.kind === "booking" ? "bookings" : "walk-ins"}/${s.id}/write-off`)
     .send({ reason: "Driver cannot pay; confirmed with the station" })
     .expect(200));

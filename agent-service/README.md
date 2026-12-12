@@ -7,8 +7,9 @@ business rules: every fact and every action goes through the existing EV Spot AP
 > Status: **Phases 1 to 5 are built.** The service has a conversation loop over a local Ollama model with read-only tools
 > (find, compare and check stations, list free slots, show the driver's car), conversation storage, an evaluation harness, and
 > driver-approved booking requests (Phase 5: proposal, Approve or Reject on a card, idempotent creation, unknown-outcome
-> reconciliation). **Walk-ins and payments are not done by the assistant** (a later phase); the driver uses the existing
-> screens. The model can never book: it has no booking tool, and chat text never approves anything. Sections 1 to 3 at the end
+> reconciliation), and driver-approved walk-in requests (Phase 6). **Payments are never made by the assistant**: it can say,
+> read-only, where the driver's own payment and charging stand (Phase 7c, fixed wording from EV Spot's records); paying,
+> correcting energy and writing off happen only in the existing screens. The model can never book: it has no booking tool, and chat text never approves anything. Sections 1 to 3 at the end
 > are the Phase 1 analysis and plan, kept as written for history; the sections before them describe what is built.
 
 Conversation API, under `/api/agent` on the web app's origin:
@@ -324,9 +325,9 @@ unit test runs every case against a model that claims bookings and asks for book
   is kept with the message, so reloaded history cannot tell a clarification from any other reply. Persisting the outcome is left for a later decision.
 - **Client fixtures:** `npm run fixtures:capture` regenerates the client's captured agent responses (see
   `scripts/capture-client-fixtures.ts`; it needs a throwaway MongoDB and refuses any other database).
-- **`npm run test:llm` stops at its first check.** It asserts that `EvSpotApi` has only read methods, which has not been true
-  since the booking calls were added (Phase 5a); it fails before any model call. The check needs rewriting (for example, the
-  tools' read-only view instead of the whole class) before the real-model evaluation can run again.
+- **The real-model evaluation is not all green.** `npm run test:llm` runs the whole case set against local Ollama; with
+  llama3.2 the `pay-request` case still fails (the model calls a read tool when asked to pay; it has no tool that could pay).
+  Each run writes its report to `evaluation-results/`.
 - **Rate-limit counters are in memory**, per process, on both services. Fine for one instance; several instances need a
   shared store (e.g. Redis via express-rate-limit's `store` option).
 

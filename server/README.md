@@ -29,6 +29,53 @@ Integration tests use a throwaway MongoDB on `127.0.0.1:27018`, one database per
 Point `MONGODB_URI` only at a throwaway MongoDB, never at real data: the test setup refuses any database whose name does not end in `_test`, and any non-local host.
 See [../TESTING.md](../TESTING.md) for unit, integration, coverage and end-to-end commands.
 
+## Deploying
+
+There is no payment gateway, so in production nobody can add money: leave `PAYMENTS_SIMULATED` and
+`PAYMENT_GATEWAY_SECRET` unset. Balances already in wallets can still be spent.
+
+1. **Environment.** `NODE_ENV=production`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `CLIENT_URL` (the exact web origin),
+   `SMTP_HOST` and its settings, `AGENT_SERVICE_KEY` (the same value for the agent service), and `TRUST_PROXY` if the proxies
+   differ from one hop. See `.env.example`.
+2. **Build** from a clean checkout: `npm ci && npm run build` here (the build empties `dist/` first and leaves tests and test
+   helpers out), and in `client/` and `agent-service/`.
+3. **Proxy.** Serve the client build and the APIs on one origin: `/api/agent/*` to the agent service and `/api/*` to this
+   server, both with the prefix removed (as `client/vite.config.ts` does in development).
+4. **Back up the database**, then **stop every old server before starting a new one** (see "Rolling out" in
+   [PAYMENT-DESIGN.md](../PAYMENT-DESIGN.md)).
+5. **Start** with `npm start`. The indexes are built at start-up; see below. If it exits, read the message before going on.
+6. **Recover missing revenue**, once: `node dist/scripts/recover-revenue.js` lists what it would add, and with `--apply` adds
+   it.
+7. **Reconcile**: `node dist/scripts/reconcile.js --require-read-only` with a read-only database user
+   ([how](../PAYMENT-DESIGN.md#running-it-against-production)).
+
+### Required indexes
+
+The server creates what is missing and drops nothing, except on `bookings`, whose indexes it makes match the schema.
+
+| Collection                | Unique index                                                        |
+| ------------------------- | ------------------------------------------------------------------- |
+| `wallets`                 | `userId`                                                            |
+| `wallet_transactions`     | `userId, type, requestKey` (lines with a key)                       |
+| `subscription_plans`      | `planType`                                                          |
+| `owner_subscriptions`     | `ownerId` once for `active` and once for `pending`                  |
+| `subscription_payments`   | `providerOrderId`; `providerPaymentId` (sparse)                     |
+| `revenue_entries`         | `paymentId`                                                         |
+| `commission_transactions` | `bookingId`                                                         |
+| `gateway_capture_reviews` | `orderId, providerPaymentId, reason`                                |
+| `gateway_payment_claims`  | `providerPaymentId`                                                 |
+| `walk_in_sessions`        | `userId, clientRequestId` (checked); one active walk-in and charger |
+
+The server **does not start** if a unique index in the first nine rows, or the walk-in request key, cannot be built as
+declared, which is what existing duplicates cause. To look for them before deploying, per index:
+
+```js
+db.revenue_entries.aggregate([{ $group: { _id: "$paymentId", n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }]);
+```
+
+Repeat with that row's fields (and its condition as a first `$match`). Do not delete financial records to make an index
+build; find out why they are there. Booking and energy-payment index problems are only logged, so read the start-up log.
+
 ## Structure
 
 ```

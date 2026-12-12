@@ -6,6 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { setupIntegration, type Agent } from "../../test/integration.js";
+import { overlapping } from "../../test/overlapping.js";
 
 const { signedIn } = await setupIntegration("evspot_payment_revision_test");
 const mongoose = (await import("mongoose")).default;
@@ -287,6 +288,7 @@ describe("payment revision: sessions from before the counter existed", () => {
   });
 });
 
+const sessions = (kind: SessionKind) => (kind === "booking" ? Booking : WalkIn) as unknown as import("mongoose").Model<{ payment?: { audit?: unknown[] } }>;
 describe("payment revision: concurrent amount changes", () => {
   const TRIALS = 6;
   for (const kind of KINDS) {
@@ -302,18 +304,35 @@ describe("payment revision: concurrent amount changes", () => {
       }
     });
 
-    it(`${kind}: a write-off racing a correction ends at revision exactly 1, matching whichever won`, async () => {
-      for (let i = 0; i < TRIALS; i++) {
+    for (const first of ["write-off", "correction"] as const) {
+      it(`${kind}: a write-off racing a correction ends at revision exactly 1, the ${first} writing first`, async () => {
         const w = await awaiting(kind);
         const stuck = makeStuck();
-        const [wo, c] = await Promise.allSettled([stuck.writeOff(kind, w.ownerId, w.id, "Driver cannot pay; confirmed with the station"), stuck.correctEnergy(kind, w.ownerId, w.id, 12, REASON)]);
-        expect([wo.status, c.status].filter((x) => x === "fulfilled")).toHaveLength(1);
+        const [wo, c] = await overlapping(
+          sessions(kind),
+          first,
+          () => stuck.writeOff(kind, w.ownerId, w.id, "Driver cannot pay; confirmed with the station"),
+          () => stuck.correctEnergy(kind, w.ownerId, w.id, 12, REASON),
+        );
+        expect([wo!.status, c!.status]).toEqual(first === "write-off" ? ["fulfilled", "rejected"] : ["rejected", "fulfilled"]);
         expect(await storedRevision(w)).toBe(1);
         const row = await seen(w);
         expect(row.payment.revision).toBe(1);
-        expect(row.payment.status).toBe(wo.status === "fulfilled" ? "written_off" : "unpaid");
+        expect(row.payment.status).toBe(first === "write-off" ? "written_off" : "unpaid");
         await expectConsistent(w);
-      }
+      });
+    }
+
+    it(`${kind}: a write-off that reads after a correction closes the corrected amount`, async () => {
+      const w = await awaiting(kind);
+      const stuck = makeStuck();
+      await stuck.correctEnergy(kind, w.ownerId, w.id, 12, REASON);
+      await stuck.writeOff(kind, w.ownerId, w.id, "Driver cannot pay; confirmed with the station");
+      expect(await storedRevision(w)).toBe(2);
+      expect((await seen(w)).payment.status).toBe("written_off");
+      const stored = (await sessions(kind).findById(w.id))!;
+      expect(stored.payment!.audit!.at(-1)).toMatchObject({ action: "written_off", paiseBefore: 12 * TARIFF, paiseAfter: 0, revisionAfter: 2 });
+      await expectConsistent(w);
     });
 
     it(`${kind}: simultaneous write-offs bump it once`, async () => {

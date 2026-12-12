@@ -50,7 +50,9 @@ Flow: `page -> service -> api.ts -> server`. Pages never contain a URL string; s
 
 ### Feature modules
 
-`src/modules/<feature>/` holds the feature areas (map, booking, walk-in, wallet, car, ...). The **charging assistant** is in
+`src/modules/<feature>/` holds the feature areas (map, booking, walk-in, payment, wallet, car, ...). `payment/` is shared by the
+driver's and owner's screens (what is due, the guarded Pay, the owner's energy correction); the client prices nothing and decides no
+eligibility, and after any conflict (409) it reads the session again instead of retrying. The **charging assistant** is in
 `src/modules/agent/`; see [its README](src/modules/agent/README.md) for the chat, the cards and the map integration.
 
 ### Adding a feature

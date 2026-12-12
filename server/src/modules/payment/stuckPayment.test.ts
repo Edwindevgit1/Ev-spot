@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { setupIntegration, type Agent } from "../../test/integration.js";
+import { overlapping } from "../../test/overlapping.js";
 
 const { app, signedIn } = await setupIntegration("evspot_stuck_payment_test");
 const mongoose = (await import("mongoose")).default;
@@ -607,24 +608,29 @@ describe("races never charge an amount the driver was not shown", () => {
       expect(seen.paid + seen.writtenOff).toBe(TRIALS);
     });
 
-    it(`${kind}: an admin write-off versus an owner correction: exactly one wins`, async () => {
-      for (let i = 0; i < TRIALS; i++) {
+    for (const first of ["write-off", "correction"] as const) {
+      it(`${kind}: an overlapping admin write-off and owner correction: exactly one wins, the ${first} writing first`, async () => {
         const w = await awaiting(kind);
         const { stuck } = makeStuck();
-        const [wo, c] = await Promise.allSettled([stuck.writeOff(kind, w.ownerId, w.id, ADMIN_REASON), stuck.correctEnergy(kind, w.ownerId, w.id, 12, OWNER_REASON)]);
-        expect([wo.status, c.status].filter((x) => x === "fulfilled")).toHaveLength(1);
+        const [wo, c] = await overlapping(
+          model(kind) as typeof Booking,
+          first,
+          () => stuck.writeOff(kind, w.ownerId, w.id, ADMIN_REASON),
+          () => stuck.correctEnergy(kind, w.ownerId, w.id, 12, OWNER_REASON),
+        );
+        expect([wo!.status, c!.status]).toEqual(first === "write-off" ? ["fulfilled", "rejected"] : ["rejected", "fulfilled"]);
         const audit = await auditOf(w);
         expect(audit).toHaveLength(1);
         const s = await sessionOf(w);
-        if (wo.status === "fulfilled") {
+        if (wo!.status === "fulfilled") {
           expect([s.status, audit[0]!.action]).toEqual(["written_off", "written_off"]);
           expect(await dueNow(w)).toBe(DUE); // a write-off leaves the recorded amount as it was
         } else {
           expect([s.status, audit[0]!.action]).toEqual(["awaiting_payment", "energy_corrected"]);
           expect(await dueNow(w)).toBe(14_400);
         }
-      }
-    });
+      });
+    }
 
     it(`${kind}: simultaneous corrections each apply in turn or are refused; the audit chain is unbroken and never exceeds 3`, async () => {
       for (let i = 0; i < 4; i++) {

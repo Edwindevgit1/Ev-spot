@@ -9,7 +9,7 @@ export interface UseEnergyPayOptions<T> {
   pay: (id: string, expectedAmountPaise: number) => Promise<T>;
   /** The server confirmed the payment: show its result. Called only after the server says so. */
   onPaid: (updated: T) => void;
-  /** Read the session (and so its amount and payment status) again. Called on AMOUNT_CHANGED, never followed by an automatic retry. */
+  /** Read the session (and so its amount and payment status) again. Called on AMOUNT_CHANGED or any other conflict, never followed by an automatic retry. */
   refresh: () => void;
   /** Called after any attempt that failed, to refresh what depends on it (the wallet). */
   onFailed?: () => void;
@@ -50,6 +50,8 @@ export function useEnergyPay<T extends { id: string }>(o: UseEnergyPayOptions<T>
         } else {
           if (parsed.code === "INSUFFICIENT_BALANCE") setInsufficientFor(id);
           notify.error(parsed.message);
+          // Any other conflict (being processed, already paid, written off) means what is on screen is out of date.
+          if (parsed.status === 409) o.refresh();
         }
         o.onFailed?.();
       } finally {

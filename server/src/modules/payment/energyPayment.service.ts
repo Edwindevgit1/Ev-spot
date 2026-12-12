@@ -4,9 +4,10 @@ import { ERROR_CODES } from "../../shared/constants/errorCodes.js";
 import { STUCK_PAYMENT_MESSAGES, WALLET_MESSAGES } from "../../shared/constants/messages.js";
 import { StatusCode } from "../../shared/constants/statusCode.js";
 import { AppError } from "../../shared/errors/AppError.js";
+import { failureReason, type OnSweepFailure } from "../../shared/utils/sweepFailure.js";
 import type { CommissionService } from "../subscription/services/commission.service.js";
 import type { WalletService } from "../wallet/services/wallet.service.js";
-import { creditLineKey, energyKey, PAYMENT_LEASE_MS, PAYOUT_RETRY_BASE_MS, PAYOUT_RETRY_MAX_MS, SWEEP_BATCH } from "./energyPayment.constants.js";
+import { creditLineKey, energyKey, PAYMENT_LEASE_MS, PAYOUT_RETRY_BASE_MS, retryDelay, SWEEP_BATCH } from "./energyPayment.constants.js";
 import type { IEnergyPayment, IEnergyPayout } from "./energyPayment.types.js";
 import { revisionFilter, revisionOf } from "./paymentRevision.js";
 
@@ -66,6 +67,9 @@ export interface SessionAdapter {
 }
 
 /** The independent write boundaries, in order. `afterStep` (tests) runs after each one has been written. */
+/** What the sweep records about a claim it cannot recover; cleared whenever the claim is released or the session completes. */
+const RECOVERY_FIELDS = { "payment.recoveryAttempts": "", "payment.nextRecoveryAt": "", "payment.recoverySince": "", "payment.lastRecoveryAt": "", "payment.lastError": "" } as const;
+
 export const PAYMENT_STEPS = ["claimed", "debited", "history", "completed"] as const;
 export const PAYOUT_STEPS = ["commission_record", "payout_decided", "owner_credited", "owner_history", "commission_settled", "payout_done", "markers_settled"] as const;
 export type PaymentStep = (typeof PAYMENT_STEPS)[number] | (typeof PAYOUT_STEPS)[number];
@@ -98,6 +102,9 @@ export class EnergyPaymentService {
     this._leaseMs = _options.leaseMs ?? PAYMENT_LEASE_MS;
     this._now = _options.now ?? (() => new Date());
   }
+
+  /** Where the next pass over unsettled markers starts, per kind of session. */
+  private readonly _markerCursor = new Map<SessionKind, Types.ObjectId>();
 
   private adapter(kind: SessionKind): SessionAdapter {
     const a = this._adapters.find((x) => x.kind === kind);
@@ -132,7 +139,7 @@ export class EnergyPaymentService {
       if (now && now.status === "awaiting_payment" && a.dueOf(now) > 0 && (a.dueOf(now) !== a.dueOf(session) || revisionOf(now.payment) !== revisionOf(session.payment))) throw amountChanged();
       throw conflict(a.notAwaitingMessage);
     }
-    const result = await this.carryOut(a, claim.session, claim.token);
+    const result = await this.carryOut(a, claim.session, claim.token, claim.seen);
     if (result.kind === "insufficient") throw new AppError(WALLET_MESSAGES.INSUFFICIENT, StatusCode.BAD_REQUEST, ERROR_CODES.INSUFFICIENT_BALANCE);
     if (result.kind === "lost") throw conflict(a.notAwaitingMessage);
     await this.afterCompleted(a, result.session);
@@ -144,11 +151,13 @@ export class EnergyPaymentService {
    * and either has no attempt (also every session from before attempts existed), has a released one, or has one older than
    * the lease. The amount is frozen in the claim, and the claim is refused if the amount on the session is not the one read.
    */
-  private async claim(a: SessionAdapter, session: PayableSession): Promise<{ session: PayableSession; token: string } | null> {
+  private async claim(a: SessionAdapter, session: PayableSession, bySweep = false): Promise<{ session: PayableSession; token: string; seen: number } | null> {
     const due = a.dueOf(session);
     if (due <= 0) return null;
     const now = this._now();
     const token = randomUUID();
+    // Noted before the claim, which is the read that says the session is unpaid: whatever settles it later is numbered higher.
+    const seen = await this._wallet.markerSeq(session.userId.toString());
     const claimed = await a.model.findOneAndUpdate(
       filter({
         _id: session._id,
@@ -162,31 +171,42 @@ export class EnergyPaymentService {
       {
         $set: { "payment.state": "processing", "payment.key": energyKey(session._id.toString()), "payment.claimToken": token, "payment.claimedAt": now, "payment.amountPaise": due },
         $inc: { "payment.gen": 1 },
+        // A new attempt by the driver starts clean, so it can be recovered at once if it dies; the sweep's own takeover keeps what it recorded.
+        ...(bySweep ? {} : { $unset: RECOVERY_FIELDS }),
       },
       { returnDocument: "after" },
     );
-    return claimed ? { session: claimed, token } : null;
+    return claimed ? { session: claimed, token, seen } : null;
   }
 
-  /** Gives up a claim that moved no money. Only the holder's token can do it. */
-  private async releaseClaim(a: SessionAdapter, sessionId: Types.ObjectId, token: string): Promise<void> {
-    await a.model.updateOne(filter({ _id: sessionId, "payment.state": "processing", "payment.claimToken": token }), {
+  /**
+   * Gives up a claim that moved no money. The wallet is told first that this attempt, and any older one, may no longer debit:
+   * an attempt that is stalled, not dead, could otherwise wake up and take money after the session was corrected or written
+   * off. False when nothing was released: the money has moved (the sweep completes it), or someone else holds the claim now.
+   */
+  private async releaseClaim(a: SessionAdapter, session: PayableSession, token: string): Promise<boolean> {
+    const fenced = await this._wallet.fenceEnergyDebit(session.userId.toString(), energyKey(session._id.toString()), session.payment?.gen ?? 0);
+    if (!fenced) return false;
+    const res = await a.model.updateOne(filter({ _id: session._id, "payment.state": "processing", "payment.claimToken": token }), {
       $set: { "payment.state": "due" },
-      $unset: { "payment.claimToken": "", "payment.claimedAt": "" },
+      $unset: { "payment.claimToken": "", "payment.claimedAt": "", ...RECOVERY_FIELDS },
     });
+    return res.modifiedCount > 0;
   }
 
   /** S2 to S4, for the claim the caller holds. Each step is repeatable: a later attempt that finds the marker does not debit again. */
-  private async carryOut(a: SessionAdapter, session: PayableSession, token: string): Promise<CarryOut> {
+  private async carryOut(a: SessionAdapter, session: PayableSession, token: string, seen: number): Promise<CarryOut> {
     await this.step("claimed", session._id);
     const key = energyKey(session._id.toString());
     const due = session.payment?.amountPaise ?? a.dueOf(session);
     const userId = session.userId.toString();
 
     // S2: the balance check, the debit and the marker, in one atomic wallet update.
-    const debit = await this._wallet.debitEnergyOnce(userId, due, key, this._now());
+    const debit = await this._wallet.debitEnergyOnce(userId, due, key, this._now(), session.payment?.gen ?? 0, seen);
+    // This attempt's claim was released, or it stalled so long that the session has since been finished: it takes nothing.
+    if (debit.status === "fenced") return { kind: "lost" };
     if (debit.status === "insufficient") {
-      await this.releaseClaim(a, session._id, token);
+      await this.releaseClaim(a, session, token);
       return { kind: "insufficient" };
     }
     await this.step("debited", session._id);
@@ -228,6 +248,7 @@ export class EnergyPaymentService {
           "payment.state": "paid",
           payout: { state: "pending", grossPaise: a.grossOf(session, due), attempts: 0, nextAttemptAt: new Date(now.getTime() + PAYOUT_RETRY_BASE_MS) },
         },
+        $unset: RECOVERY_FIELDS,
       },
       { returnDocument: "after" },
     );
@@ -254,6 +275,10 @@ export class EnergyPaymentService {
    */
   async runPayout(kind: SessionKind, id: string): Promise<"done" | "nothing_owed"> {
     const a = this.adapter(kind);
+    const found = await a.model.findOne(filter({ _id: id }));
+    if (!found?.payout || found.payout.state !== "pending") return "nothing_owed";
+    // The owner's wallet number first, then the read that says the payout is still owed (see IWallet.markerFloor).
+    const seen = found.ownerId ? await this._wallet.markerSeq(found.ownerId.toString()) : 0;
     const session = await a.model.findOne(filter({ _id: id }));
     if (!session?.payout || session.payout.state !== "pending") return "nothing_owed";
     const gross = session.payout.grossPaise;
@@ -286,7 +311,12 @@ export class EnergyPaymentService {
 
     let creditTransactionId: string | null = null;
     if (net > 0) {
-      const credit = await this._wallet.creditEnergyOnce(ownerId, net, key, this._now());
+      const credit = await this._wallet.creditEnergyOnce(ownerId, net, key, this._now(), seen);
+      if (credit.status === "stale") {
+        // Another worker finished this payout and its marker may be gone: nothing is credited, written or settled again.
+        if (!(await a.model.exists(filter({ _id: session._id, "payout.state": "pending" })))) return "nothing_owed";
+        throw new Error(`The payout for ${id} is still owed but this attempt is too old to make it; it will be tried again.`);
+      }
       await this.step("owner_credited", session._id);
       const record = recordId ? await this._commission.findFor(session._id) : null;
       const note = record ? `${WALLET_MESSAGES.EARNING_NOTE} (after ${record.commissionPercent}% platform commission)` : WALLET_MESSAGES.EARNING_NOTE;
@@ -309,7 +339,10 @@ export class EnergyPaymentService {
    * so the sweep settles them: a leak of two small entries, never a repeated credit or debit.
    */
   private async finishPayout(a: SessionAdapter, session: PayableSession): Promise<void> {
-    await a.model.updateOne(filter({ _id: session._id, "payout.state": "pending" }), { $set: { "payout.state": "done", "payout.settleMarkers": true } });
+    await a.model.updateOne(filter({ _id: session._id, "payout.state": "pending" }), {
+      $set: { "payout.state": "done", "payout.settleMarkers": true },
+      $unset: { "payout.lastAttemptAt": "", "payout.lastError": "" },
+    });
     await this.step("payout_done", session._id);
     await this.settleMarkers(a, session);
     await this.step("markers_settled", session._id);
@@ -332,21 +365,40 @@ export class EnergyPaymentService {
    *  - A payout that is pending and due for a try: applied (and its next try pushed out first, so workers do not pile on one).
    * It never cancels a session, changes an amount, or writes anything off.
    */
-  async sweep(): Promise<{ resumed: number; released: number; payouts: number; failed: number }> {
+  async sweep(onFailure?: OnSweepFailure): Promise<{ resumed: number; released: number; payouts: number; failed: number }> {
     const totals = { resumed: 0, released: 0, payouts: 0, failed: 0 };
     for (const a of this._adapters) {
       const now = this._now();
+      // Never-tried claims sort first (no nextRecoveryAt), so ones that keep failing can never crowd a new one out of the batch.
       const stale = await a.model
-        .find(filter({ status: "awaiting_payment", "payment.state": "processing", "payment.claimedAt": { $lt: new Date(now.getTime() - this._leaseMs) } }))
-        .sort({ "payment.claimedAt": 1 })
+        .find(
+          filter({
+            status: "awaiting_payment",
+            "payment.state": "processing",
+            "payment.claimedAt": { $lt: new Date(now.getTime() - this._leaseMs) },
+            $or: [{ "payment.nextRecoveryAt": null }, { "payment.nextRecoveryAt": { $lte: now } }],
+          }),
+        )
+        .sort({ "payment.nextRecoveryAt": 1, "payment.claimedAt": 1 })
         .limit(SWEEP_BATCH);
       for (const s of stale) {
+        const attempts = (s.payment?.recoveryAttempts ?? 0) + 1;
         try {
+          // Before trying: push the next try out. Only one worker gets this attempt, and a failure of any kind, or a death,
+          // leaves the claim waiting its turn. It touches neither the token nor the generation that fence the claim.
+          const leased = await a.model.updateOne(
+            filter({ _id: s._id, "payment.state": "processing", "payment.claimToken": s.payment?.claimToken ?? null, "payment.nextRecoveryAt": s.payment?.nextRecoveryAt ?? null }),
+            {
+              $set: { "payment.recoveryAttempts": attempts, "payment.nextRecoveryAt": new Date(now.getTime() + retryDelay(attempts)), "payment.lastRecoveryAt": now },
+              $min: { "payment.recoverySince": s.payment?.claimedAt ?? now },
+            },
+          );
+          if (leased.modifiedCount === 0) continue;
           const key = energyKey(s._id.toString());
           if (await this._wallet.energyDebitExists(s.userId.toString(), key)) {
-            const claim = await this.claim(a, s);
+            const claim = await this.claim(a, s, true);
             if (!claim) continue;
-            const result = await this.carryOut(a, claim.session, claim.token);
+            const result = await this.carryOut(a, claim.session, claim.token, claim.seen);
             if (result.kind === "completed") {
               await this.afterCompleted(a, result.session);
               totals.resumed++;
@@ -354,27 +406,32 @@ export class EnergyPaymentService {
           } else {
             const token = s.payment?.claimToken;
             if (!token) continue;
-            await a.model.updateOne(filter({ _id: s._id, "payment.state": "processing", "payment.claimToken": token, "payment.claimedAt": { $lt: new Date(now.getTime() - this._leaseMs) } }), {
-              $set: { "payment.state": "due" },
-              $unset: { "payment.claimToken": "", "payment.claimedAt": "" },
-            });
-            totals.released++;
+            // A takeover since the read has a new token and a newer generation: neither is touched.
+            if (await this.releaseClaim(a, s, token)) totals.released++;
           }
-        } catch {
+        } catch (e) {
           totals.failed++;
+          const reason = failureReason(e);
+          await a.model.updateOne(filter({ _id: s._id, "payment.state": "processing" }), { $set: { "payment.lastError": reason } }).catch(() => undefined);
+          onFailure?.({ entity: a.kind, id: s._id.toString(), obligation: "payment_claim", attempts, reason });
         }
       }
 
-      // Payouts that are done whose markers a crash left unsettled.
+      // Payouts that are done whose markers a crash left unsettled. A cursor moves through them (kept in memory only), so
+      // ones that keep failing do not fill every pass; it wraps round at the end and starts over after a restart.
+      const after = this._markerCursor.get(a.kind);
       const unsettled = await a.model
-        .find(filter({ "payout.state": "done", "payout.settleMarkers": true }))
+        .find(filter({ "payout.state": "done", "payout.settleMarkers": true, ...(after ? { _id: { $gt: after } } : {}) }))
         .sort({ _id: 1 })
         .limit(SWEEP_BATCH);
+      if (unsettled.length === SWEEP_BATCH) this._markerCursor.set(a.kind, unsettled[unsettled.length - 1]!._id);
+      else this._markerCursor.delete(a.kind);
       for (const s of unsettled) {
         try {
           await this.settleMarkers(a, s);
-        } catch {
+        } catch (e) {
           totals.failed++;
+          onFailure?.({ entity: a.kind, id: s._id.toString(), obligation: "wallet_marker", attempts: 0, reason: failureReason(e) });
         }
       }
 
@@ -385,7 +442,7 @@ export class EnergyPaymentService {
       for (const s of owed) {
         try {
           const attempts = (s.payout?.attempts ?? 0) + 1;
-          const wait = Math.min(PAYOUT_RETRY_BASE_MS * 2 ** (attempts - 1), PAYOUT_RETRY_MAX_MS);
+          const wait = retryDelay(attempts);
           const leased = await a.model.findOneAndUpdate(
             filter({ _id: s._id, "payout.state": "pending", "payout.nextAttemptAt": { $lte: now } }),
             { $set: { "payout.attempts": attempts, "payout.nextAttemptAt": new Date(now.getTime() + wait) } },
@@ -393,8 +450,12 @@ export class EnergyPaymentService {
           );
           if (!leased) continue;
           if ((await this.runPayout(a.kind, s._id.toString())) === "done") totals.payouts++;
-        } catch {
+        } catch (e) {
           totals.failed++;
+          const reason = failureReason(e);
+          // It stays pending; only the record of the failure is added.
+          await a.model.updateOne(filter({ _id: s._id, "payout.state": "pending" }), { $set: { "payout.lastAttemptAt": now, "payout.lastError": reason } }).catch(() => undefined);
+          onFailure?.({ entity: a.kind, id: s._id.toString(), obligation: "owner_payout", attempts: (s.payout?.attempts ?? 0) + 1, reason });
         }
       }
     }

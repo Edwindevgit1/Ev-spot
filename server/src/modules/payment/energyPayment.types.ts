@@ -42,6 +42,15 @@ export interface IEnergyPayment {
   claimedAt?: Date;
   /** The amount the claim is for, in paise, frozen when the claim was made. */
   amountPaise?: number;
+  /**
+   * Set only while the sweep is failing to recover this claim, and removed when the claim is released or completed: how often
+   * it has tried, when it may try again (backoff), since when the claim has been stuck, and why the last try failed.
+   */
+  recoveryAttempts?: number;
+  nextRecoveryAt?: Date;
+  recoverySince?: Date;
+  lastRecoveryAt?: Date;
+  lastError?: string;
 }
 
 /** pending: owed to the owner and not yet fully applied. done: applied. */
@@ -58,6 +67,9 @@ export interface IEnergyPayout {
   settleMarkers?: boolean;
   /** When the sweep may try again. Each try pushes it out, so one stuck payout cannot hold up the others. */
   nextAttemptAt?: Date;
+  /** The last failed try, when and why. Removed once the payout is done. */
+  lastAttemptAt?: Date;
+  lastError?: string;
 }
 
 /** The two sub-documents' fields for a Mongoose schema. Declared once so both collections stay identical. */
@@ -94,6 +106,11 @@ export const energyPaymentSchemaFields = () => ({
         gen: { type: Number, min: 0 },
         claimedAt: { type: Date },
         amountPaise: { type: Number, min: 0 },
+        recoveryAttempts: { type: Number, min: 0 },
+        nextRecoveryAt: { type: Date },
+        recoverySince: { type: Date },
+        lastRecoveryAt: { type: Date },
+        lastError: { type: String, maxlength: 200 },
       },
       { _id: false },
     ),
@@ -108,6 +125,8 @@ export const energyPaymentSchemaFields = () => ({
         attempts: { type: Number, min: 0 },
         settleMarkers: { type: Boolean },
         nextAttemptAt: { type: Date },
+        lastAttemptAt: { type: Date },
+        lastError: { type: String, maxlength: 200 },
       },
       { _id: false },
     ),

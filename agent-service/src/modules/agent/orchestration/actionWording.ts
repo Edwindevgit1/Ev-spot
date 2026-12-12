@@ -30,6 +30,9 @@ export const WALK_IN_TEMPLATES = {
   USE_ACTION_CARD: "Typing a reply doesn't approve or reject a walk-in request. Use Approve or Reject on the walk-in card.",
   ACTION_IN_PROGRESS: "Your walk-in request is still being sent. The walk-in card shows its current status; typing a reply doesn't change it.",
   OUTCOME_UNKNOWN: "I'm still checking whether your walk-in request went through. The walk-in card shows the result as soon as it's known; typing a reply doesn't change it.",
+  /** A question about cancelling a walk-in. EV Spot lets the driver cancel while it is requested or accepted (not once charging). */
+  HOW_TO_CANCEL:
+    "I can't cancel a walk-in from chat. You can cancel it yourself before charging starts: press Cancel on the walk-in card on the map, or Cancel walk-in in your profile. Nothing is charged, and the station is told. A request you haven't approved hasn't been sent to the station: use Reject on its walk-in card in this chat.",
 } as const;
 
 /** The booking request that is still unknown reads as before: still being processed. */

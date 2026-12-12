@@ -10,7 +10,7 @@ const router = Router();
 router.use(authMiddleware.authenticate, authMiddleware.authorize("owner"));
 
 router.get("/", walletController.getOwner);
-// Test top-up, as for drivers. Off in production. Owners need money here to pay for a plan.
+// Test top-up, as for drivers. Only while payments are simulated. Owners need money here to pay for a plan.
 router.post("/topup", rateLimiter(20, 15 * 60_000), validateRequest(topUpSchema), walletController.topUp);
 
 export default router;

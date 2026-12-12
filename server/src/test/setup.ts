@@ -6,6 +6,8 @@ import mongoose from "mongoose";
 import { assertTestDatabase } from "./testDatabase.js";
 
 process.env.NODE_ENV = "test";
+// Tests move pretend money. A test of the switched-off behaviour sets this itself.
+process.env.PAYMENTS_SIMULATED = "true";
 // A fixed, test-only secret. Real secrets come from .env, which tests never need.
 process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
 // Integration tests hash many passwords; the lowest bcrypt cost keeps them fast. Production uses the configured cost.

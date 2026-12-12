@@ -34,6 +34,8 @@ export interface Subscription {
   createdAt: string;
 }
 
+export type PaymentMode = "simulated" | "live";
+
 export interface SubscriptionPayment {
   id: string;
   ownerId: string;
@@ -43,6 +45,8 @@ export interface SubscriptionPayment {
   status: "created" | "paid" | "failed";
   providerOrderId: string;
   providerPaymentId: string | null;
+  /** Whether the money was real. Null on records made before it was stored. */
+  mode?: PaymentMode | null;
   failureReason: string | null;
   paidAt: string | null;
   periodStart: string | null;
@@ -65,6 +69,7 @@ export interface CommissionRecord {
   refundedPaise: number;
   status: "accrued" | "partially_refunded" | "reversed";
   settlement: "retained" | "pending_owner_credit";
+  mode: PaymentMode | null;
   createdAt: string;
   ownerName?: string;
   ownerEmail?: string;
@@ -113,11 +118,17 @@ export interface SubscriptionSummary {
   /** Active excludes cancelled fixed plans, which are counted under cancelled until their month ends. */
   counts: { active: number; pending: number; expired: number; ended: number; cancelled: number };
   byModel: { fixed: number; commission: number };
+  /** Real money only. Simulated and unclassified payments are given apart. */
   fixedRevenuePaise: number;
   fixedPaymentCount: number;
+  simulatedRevenuePaise: number;
+  unclassifiedRevenuePaise: number;
   commissionEarnedPaise: number;
   commissionGrossPaise: number;
   commissionCount: number;
+  /** Not part of the three figures above, which are real money only. */
+  simulatedCommissionPaise: number;
+  unclassifiedCommissionPaise: number;
 }
 
 export const MODEL_LABEL: Record<PlanModel, string> = { fixed: "Fixed monthly plan", commission: "Commission-based plan" };
@@ -169,13 +180,34 @@ export interface RevenueEntry {
   planType: PlanModel;
   kind: "initial" | "renewal";
   amountPaise: number;
+  mode: PaymentMode | null;
   createdAt: string;
 }
+export interface MoneyTotal {
+  totalPaise: number;
+  count: number;
+}
+/** A paid payment that has no revenue record, so it is in none of the revenue totals. */
+export interface MissingRevenue {
+  paymentId: string;
+  ownerId: string;
+  ownerName: string | null;
+  kind: "initial" | "renewal";
+  amountPaise: number;
+  mode: PaymentMode | null;
+  paidAt: string | null;
+}
 export interface RevenueWallet {
+  /** Real money collected. */
   balancePaise: number;
   count: number;
+  simulated: MoneyTotal;
+  unclassified: MoneyTotal;
   entries: RevenueEntry[];
+  missing: MoneyTotal & { payments: MissingRevenue[] };
 }
+/** A record without a mode is unclassified, never real. */
+export const modeLabel = (mode: PaymentMode | null | undefined): string => (mode === "live" ? "Real" : mode === "simulated" ? "Simulated" : "Unclassified");
 export const getAdminRevenue = async (): Promise<RevenueWallet> => data(await api.get<ApiEnvelope<RevenueWallet>>(A.SUBSCRIPTION_REVENUE));
 export const getAdminSummary = async (): Promise<SubscriptionSummary> => data(await api.get<ApiEnvelope<SubscriptionSummary>>(A.SUBSCRIPTION_SUMMARY));
 export const getAdminOwnerSubscriptions = async (): Promise<AdminOwnerSubscription[]> => data(await api.get<ApiEnvelope<{ owners: AdminOwnerSubscription[] }>>(A.SUBSCRIPTION_OWNERS)).owners;

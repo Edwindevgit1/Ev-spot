@@ -8,6 +8,7 @@ import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
 import { SubscriptionStatusBadge, type DisplayStatus } from "../../modules/subscription/components/SubscriptionStatusBadge";
 import {
+  modeLabel,
   MODEL_LABEL,
   formatDate,
   formatDateTime,
@@ -119,12 +120,18 @@ export default function AdminSubscriptions() {
         <Card className="grid gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-sm text-ink-muted">Revenue wallet</p>
+              <p className="text-sm text-ink-muted">Revenue wallet · real money collected</p>
               <p className="text-3xl font-semibold">{revenue ? formatRupees(revenue.balancePaise) : "—"}</p>
             </div>
-            <p className="text-sm text-ink-secondary">{revenue ? `${revenue.count} subscription payments, from owners' wallets and the gateway.` : ""}</p>
+            <p className="text-sm text-ink-secondary">{revenue ? `${revenue.count} real subscription payments.` : ""}</p>
           </div>
-          {revenue && revenue.entries.length === 0 && <p className="text-sm text-ink-secondary">No subscription revenue yet.</p>}
+          {revenue && (
+            <p className="text-sm text-ink-secondary">
+              Not included: simulated {formatRupees(revenue.simulated.totalPaise)} ({revenue.simulated.count}), unclassified {formatRupees(revenue.unclassified.totalPaise)} (
+              {revenue.unclassified.count}). Unclassified records were made before real and simulated money were told apart.
+            </p>
+          )}
+          {revenue && revenue.entries.length === 0 && <p className="text-sm text-ink-secondary">No subscription revenue records yet.</p>}
           {revenue && revenue.entries.length > 0 && (
             <ul className="grid gap-2">
               {revenue.entries.map((e) => (
@@ -132,10 +139,10 @@ export default function AdminSubscriptions() {
                   <div>
                     <p className="font-semibold">{e.ownerName ?? "Unknown owner"}</p>
                     <p className="text-xs text-ink-muted">
-                      {MODEL_LABEL[e.planType]} · {e.kind === "initial" ? "first month" : "renewal"} · {formatDateTime(e.createdAt)}
+                      {MODEL_LABEL[e.planType]} · {e.kind === "initial" ? "first month" : "renewal"} · {formatDateTime(e.createdAt)} · {modeLabel(e.mode)}
                     </p>
                   </div>
-                  <p className="font-semibold">+{formatRupees(e.amountPaise)}</p>
+                  <p className="font-semibold">{e.mode === "live" ? `+${formatRupees(e.amountPaise)}` : formatRupees(e.amountPaise)}</p>
                 </li>
               ))}
             </ul>
@@ -143,16 +150,52 @@ export default function AdminSubscriptions() {
         </Card>
       </section>
 
+      {revenue && revenue.missing.count > 0 && (
+        <section aria-label="Payments missing revenue records" className="grid gap-4">
+          <Card className="grid gap-3">
+            <p className="font-semibold">
+              Paid, but no revenue record: {formatRupees(revenue.missing.totalPaise)} ({revenue.missing.count})
+            </p>
+            <p className="text-sm text-ink-secondary">These payments are in none of the revenue totals.</p>
+            <ul className="grid gap-2">
+              {revenue.missing.payments.map((m) => (
+                <li key={m.paymentId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
+                  <div>
+                    <p className="font-semibold">{m.ownerName ?? "Unknown owner"}</p>
+                    <p className="text-xs text-ink-muted">
+                      {m.kind === "initial" ? "first month" : "renewal"} · {formatDateTime(m.paidAt)} · {modeLabel(m.mode)}
+                    </p>
+                  </div>
+                  <p className="font-semibold">{formatRupees(m.amountPaise)}</p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
+
       <section aria-label="Summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Stat label="Active" value={summary ? String(summary.counts.active) : "—"} hint={summary ? `${summary.byModel.fixed} fixed · ${summary.byModel.commission} commission` : ""} />
         <Stat label="Cancelled" value={summary ? String(summary.counts.cancelled) : "—"} hint="Fixed plans running to month end" />
         <Stat label="Pending" value={summary ? String(summary.counts.pending) : "—"} hint="Chosen, not yet paid or accepted" />
         <Stat label="Expired" value={summary ? String(summary.counts.expired) : "—"} hint="Fixed months that ran out" />
-        <Stat label="Fixed plan revenue" value={summary ? formatRupees(summary.fixedRevenuePaise) : "—"} hint={summary ? `${summary.fixedPaymentCount} verified payments` : ""} />
         <Stat
-          label="Commission earned"
+          label="Fixed plan revenue (real)"
+          value={summary ? formatRupees(summary.fixedRevenuePaise) : "—"}
+          hint={
+            summary
+              ? `${summary.fixedPaymentCount} real payments · not included: ${formatRupees(summary.simulatedRevenuePaise)} simulated, ${formatRupees(summary.unclassifiedRevenuePaise)} unclassified`
+              : ""
+          }
+        />
+        <Stat
+          label="Commission earned (real)"
           value={summary ? formatRupees(summary.commissionEarnedPaise) : "—"}
-          hint={summary ? `on ${formatRupees(summary.commissionGrossPaise)} of charging, ${summary.commissionCount} sessions` : ""}
+          hint={
+            summary
+              ? `on ${formatRupees(summary.commissionGrossPaise)} of charging, ${summary.commissionCount} sessions · not included: ${formatRupees(summary.simulatedCommissionPaise)} simulated, ${formatRupees(summary.unclassifiedCommissionPaise)} unclassified`
+              : ""
+          }
         />
       </section>
 
@@ -225,7 +268,7 @@ export default function AdminSubscriptions() {
                       {p.ownerName ?? "Owner"} · {formatRupees(p.amountPaise)} · {p.kind === "renewal" ? "Renewal" : "New"}
                     </p>
                     <p className="text-xs text-ink-muted">
-                      {formatDateTime(p.paidAt ?? p.createdAt)} · {p.providerOrderId}
+                      {formatDateTime(p.paidAt ?? p.createdAt)} · {p.providerOrderId} · {modeLabel(p.mode)}
                       {p.failureReason ? ` · ${p.failureReason}` : ""}
                     </p>
                   </div>
@@ -248,7 +291,7 @@ export default function AdminSubscriptions() {
                       {c.ownerName ?? "Owner"} · BKG-{c.bookingId.slice(-8).toUpperCase()}
                     </p>
                     <p className="text-xs text-ink-muted">
-                      {formatDateTime(c.createdAt)} · {formatRupees(c.grossPaise)} paid × {c.commissionPercent}%
+                      {formatDateTime(c.createdAt)} · {formatRupees(c.grossPaise)} paid × {c.commissionPercent}% · {modeLabel(c.mode)}
                       {c.refundedPaise > 0 ? ` · ${formatRupees(c.refundedPaise)} refunded (${c.status === "reversed" ? "reversed" : "adjusted"})` : ""}
                       {c.settlement === "pending_owner_credit" ? " · owner credit pending" : ""}
                     </p>

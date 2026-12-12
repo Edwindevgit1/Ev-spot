@@ -26,12 +26,12 @@ export const totalsFrom = (byType: Record<WalletTxnType, number>): WalletTotals 
 });
 
 /** How many key entries the wallet keeps beyond those that must stay (held ones, and released ones without a refund line). */
-const REQUEST_HOLDS_KEPT = 200;
+const REQUEST_HOLDS_UNCHECKED = 200;
 
 export class WalletService {
   constructor(
     private _wallet: WalletRepository,
-    /** Adding money is a test top-up for now (no payment gateway). Off in production. */
+    /** Adding money is a test top-up for now (no payment gateway). Only while payments are simulated. */
     private _topUpEnabled: boolean,
   ) {}
 
@@ -73,8 +73,8 @@ export class WalletService {
     key: string,
     gen: number,
   ): Promise<{ status: "paid"; transactionId: string; cycle: number } | { status: "settled" | "fenced" }> {
-    const held = await this._wallet.holdForRequest(userId, amountPaise, key, gen);
-    if (held.status === "held") await this.pruneHolds(userId, amountPaise).catch(() => undefined);
+    const held = await this._wallet.holdForRequest(userId, amountPaise, key, gen, bookingId);
+    if (held.status === "held") await this.repairHoldHistory(userId, amountPaise).catch(() => undefined);
     if (held.status === "insufficient") throw new AppError(WALLET_MESSAGES.INSUFFICIENT, StatusCode.BAD_REQUEST, ERROR_CODES.INSUFFICIENT_BALANCE);
     if (held.status === "settled" || held.status === "fenced") return { status: held.status };
     // The history line comes after the money moved. If an earlier attempt crashed in between, this attempt writes it.
@@ -127,8 +127,8 @@ export class WalletService {
     const wallet = await this._wallet.releaseForBooking(userId, amountPaise, key, cycle);
     const entry = await this._wallet.holdEntry(userId, key);
     if (!wallet) {
-      // Not flipped: either given back already, or this key's entry was pruned. A pruned entry only ever goes once its refund
-      // line exists, so a line for this exact cycle means it is back. With neither, the fee is credited together with a
+      // Not flipped: either given back already, or an older server dropped this key's entry. It dropped a released one only once
+      // its refund line existed, so a line for this exact cycle means it is back. With neither, the fee is credited together with a
       // released entry in one atomic update, so a repeat of this call (after a crash, or from another path) cannot credit it again.
       if (entry && (entry.cycle ?? 0) >= cycle) return { status: "already" };
       if (await this._wallet.refundLineExists(userId, `${key}#${cycle}`)) return { status: "already" };
@@ -159,42 +159,85 @@ export class WalletService {
     return { status: "refunded", transactionId };
   }
 
+  /** Fees the reconciler has to look at (see WalletRepository.dueHolds). */
+  dueHolds(cutoff: Date, now: Date) {
+    return this._wallet.dueHolds(cutoff, now);
+  }
+
+  /** The debit line of a fee, written if a crash left it out: a no-op when it is there. */
+  async recordFeeTaken(userId: string, amountPaise: number, key: string, cycle: number, bookingId?: mongoose.Types.ObjectId): Promise<void> {
+    await this._wallet.recordOnce({
+      userId,
+      type: "booking",
+      direction: "debit",
+      amountPaise,
+      balanceAfterPaise: await this._wallet.balanceOf(userId),
+      note: WALLET_MESSAGES.BOOKING_PAID_NOTE,
+      ...(bookingId ? { bookingId } : {}),
+      requestKey: `${key}#${cycle}`,
+    });
+  }
+
+  adoptHold(userId: string, key: string, gen: number): Promise<boolean> {
+    return this._wallet.adoptHold(userId, key, gen);
+  }
+
+  /** Gives an abandoned fee back, once. The caller has already made sure no booking exists or can be made for it. */
+  async releaseAbandonedHold(userId: string, amountPaise: number, key: string, gen: number): Promise<boolean> {
+    return (await this._wallet.releaseAbandonedHold(userId, amountPaise, key, gen)) !== null;
+  }
+
+  /** The history of an abandoned fee that was given back: its debit line if missing, and its refund line. */
+  async writeAbandonedLines(userId: string, amountPaise: number, key: string, cycle: number, bookingId?: mongoose.Types.ObjectId): Promise<void> {
+    await this.recordFeeTaken(userId, amountPaise, key, cycle, bookingId);
+    await this._wallet.recordOnce({
+      userId,
+      type: "refund",
+      direction: "credit",
+      amountPaise,
+      balanceAfterPaise: await this._wallet.balanceOf(userId),
+      note: WALLET_MESSAGES.BOOKING_REFUND_NOTE,
+      ...(bookingId ? { bookingId } : {}),
+      requestKey: `${key}#${cycle}`,
+    });
+    await this._wallet.clearHoldWork(userId, key);
+  }
+
+  deferHold(userId: string, key: string, attempts: number, retryAt: Date, reason: string): Promise<void> {
+    return this._wallet.deferHold(userId, key, attempts, retryAt, reason);
+  }
+
   /**
-   * Keeps the wallet's key entries to about the newest 200 without ever dropping evidence of a refund. Only entries beyond
-   * the newest 200 are looked at. A settled one goes. A released one goes only once its refund line is in the history; if the
-   * line is missing (the process died between the credit and the line) it is written first, since the entry was released in
-   * the same atomic update as the credit. A held one never goes. Safe to run at any time and from any number of workers.
+   * Writes the refund line a crash left out: a fee can be back in the wallet (credited in the same atomic update that released
+   * its entry) with the process gone before the line. Only entries beyond the newest 200 are looked at, so a request that is
+   * still running writes its own, and each only until its line is known to be there. No entry is ever removed. Safe to run at
+   * any time and from any number of workers.
    */
-  async pruneHolds(userId: string, amountPaise: number): Promise<void> {
+  async repairHoldHistory(userId: string, amountPaise: number): Promise<void> {
     const entries = await this._wallet.holdEntries(userId);
-    if (entries.length <= REQUEST_HOLDS_KEPT) return;
-    const drop: { key: string; state: "settled" | "released"; cycle?: number }[] = [];
-    for (const e of entries.slice(0, entries.length - REQUEST_HOLDS_KEPT)) {
-      if (e.state === "settled") drop.push({ key: e.key, state: "settled", cycle: e.cycle ?? 0 });
-      else if (e.state === "released") {
-        const requestKey = `${e.key}#${e.cycle ?? 0}`;
-        if (!(await this._wallet.refundLineExists(userId, requestKey))) {
-          await this._wallet.recordOnce({
-            userId,
-            type: "refund",
-            direction: "credit",
-            amountPaise,
-            balanceAfterPaise: await this._wallet.balanceOf(userId),
-            note: WALLET_MESSAGES.BOOKING_REFUND_NOTE,
-            requestKey,
-          });
-        }
-        drop.push({ key: e.key, state: "released", cycle: e.cycle ?? 0 });
+    for (const e of entries.slice(0, -REQUEST_HOLDS_UNCHECKED)) {
+      if (e.state !== "released" || e.owesLines || e.lined) continue;
+      const requestKey = `${e.key}#${e.cycle ?? 0}`;
+      if (!(await this._wallet.refundLineExists(userId, requestKey))) {
+        await this._wallet.recordOnce({
+          userId,
+          type: "refund",
+          direction: "credit",
+          amountPaise,
+          balanceAfterPaise: await this._wallet.balanceOf(userId),
+          note: WALLET_MESSAGES.BOOKING_REFUND_NOTE,
+          requestKey,
+        });
       }
+      await this._wallet.markHoldLined(userId, e.key, e.cycle ?? 0);
     }
-    await this._wallet.dropHolds(userId, drop);
   }
 
   /**
    * True only when the fee that funded THIS booking (its key and cycle) is definitively back in the wallet:
    *  - the entry for the key is in a newer cycle (a fee can only be taken again after it was given back), or
    *  - it is this cycle and released, or
-   *  - the entry is gone (the wallet keeps the last 200) but the history has the refund line for this exact cycle.
+   *  - the entry is gone (an older server dropped it) but the history has the refund line for this exact cycle.
    * Anything else, including a missing entry with no refund line, is NOT proof: the booking is treated as funded.
    */
   async isFeeReleased(userId: string, key: string, cycle: number): Promise<boolean> {
@@ -222,8 +265,25 @@ export class WalletService {
    * marker is the only proof the money moved (a separately written history line is not). It is never dropped while the payment is
    * unresolved: see settleEnergyMarker.
    */
-  async debitEnergyOnce(userId: string, amountPaise: number, key: string, now: Date = new Date()): Promise<{ status: "debited" | "already"; marker: IEnergyMarker } | { status: "insufficient" }> {
-    return await this._wallet.debitEnergyOnce(userId, amountPaise, key, now);
+  async debitEnergyOnce(
+    userId: string,
+    amountPaise: number,
+    key: string,
+    now: Date = new Date(),
+    gen = 1,
+    seen?: number,
+  ): Promise<{ status: "debited" | "already"; marker: IEnergyMarker } | { status: "insufficient" } | { status: "fenced" }> {
+    return await this._wallet.debitEnergyOnce(userId, amountPaise, key, now, gen, seen);
+  }
+
+  /** Before a claim is released: attempts of generation `gen` or older may no longer debit. False when the money already moved. */
+  async fenceEnergyDebit(userId: string, key: string, gen: number): Promise<boolean> {
+    return await this._wallet.fenceEnergyDebit(userId, key, gen);
+  }
+
+  /** Note this before reading what a session owes, and pass it to the write (see IWallet.markerFloor). */
+  async markerSeq(userId: string): Promise<number> {
+    return await this._wallet.markerSeq(userId);
   }
 
   /** True when the energy payment for `key` has taken the driver's money, which only its atomic marker proves. */
@@ -251,8 +311,14 @@ export class WalletService {
   }
 
   /** Credits an owner's payout for `key`, at most once however often it is called. */
-  async creditEnergyOnce(ownerId: string, amountPaise: number, key: string, now: Date = new Date()): Promise<{ status: "credited" | "already"; marker: IEnergyMarker }> {
-    return await this._wallet.creditEnergyOnce(ownerId, amountPaise, creditLineKey(key), now);
+  async creditEnergyOnce(
+    ownerId: string,
+    amountPaise: number,
+    key: string,
+    now: Date = new Date(),
+    seen?: number,
+  ): Promise<{ status: "credited" | "already"; marker: IEnergyMarker } | { status: "stale" }> {
+    return await this._wallet.creditEnergyOnce(ownerId, amountPaise, creditLineKey(key), now, seen);
   }
 
   /** Writes the owner's history line for a payout, once. Returns its id, also when the line was already there. */
@@ -269,11 +335,62 @@ export class WalletService {
     });
   }
 
-  /** Takes money for a subscription plan. Refuses, and takes nothing, when the balance is short. */
-  async spend(userId: string, amountPaise: number, note: string): Promise<string> {
-    const wallet = await this._wallet.debit(userId, amountPaise);
-    if (!wallet) throw new AppError(WALLET_MESSAGES.INSUFFICIENT, StatusCode.BAD_REQUEST, ERROR_CODES.INSUFFICIENT_BALANCE);
-    return await this._wallet.record({ userId, type: "subscription", direction: "debit", amountPaise, balanceAfterPaise: wallet.balancePaise, note });
+  /**
+   * Credits a refund for `key`, at most once however often it is called and from however many workers: the credit and its
+   * marker are one atomic wallet update, and the history line is written once from the marker, so a crash between them is
+   * finished by the next call. Settle the marker (settleEnergyMarker) only after the caller has durably recorded it as done.
+   */
+  async refundOnce(userId: string, amountPaise: number, key: string, bookingId: mongoose.Types.ObjectId | undefined, note: string, seen?: number): Promise<string | null> {
+    const credit = await this._wallet.creditEnergyOnce(userId, amountPaise, key, new Date(), seen);
+    // Too old to be trusted: what it read as owed has since been settled. Nothing moved and there is nothing to write.
+    if (credit.status === "stale") return null;
+    const { marker } = credit;
+    return await this._wallet.recordOnce({
+      userId,
+      type: "refund",
+      direction: "credit",
+      amountPaise: marker.amountPaise,
+      balanceAfterPaise: marker.balanceAfterPaise,
+      note,
+      bookingId,
+      requestKey: key,
+    });
+  }
+
+  /**
+   * Takes money for a subscription plan, at most once for this payment's key: the debit and its marker are one atomic update,
+   * as for an energy payment (see debitEnergyOnce).
+   */
+  async debitPlanOnce(userId: string, amountPaise: number, key: string, seen: number) {
+    return await this._wallet.debitEnergyOnce(userId, amountPaise, key, new Date(), 1, seen);
+  }
+
+  /** Writes the history line of a plan debit, once. */
+  async recordPlanDebit(userId: string, marker: IEnergyMarker, key: string, note: string): Promise<string> {
+    return await this._wallet.recordOnce({
+      userId,
+      type: "subscription",
+      direction: "debit",
+      amountPaise: marker.amountPaise,
+      balanceAfterPaise: marker.balanceAfterPaise,
+      note,
+      requestKey: debitLineKey(key),
+    });
+  }
+
+  /** What the wallet holds now. For a first answer only: a debit checks the balance itself. */
+  async balanceOf(userId: string): Promise<number> {
+    return await this._wallet.balanceOf(userId);
+  }
+
+  /** True when no attempt of generation `gen` or older may ever debit for `key` (see fenceEnergyDebit). */
+  async debitBlocked(userId: string, key: string, gen: number): Promise<boolean> {
+    return await this._wallet.energyDebitFenced(userId, key, gen);
+  }
+
+  /** True when the debit for `key` has taken the money. */
+  async debitTaken(userId: string, key: string): Promise<boolean> {
+    return !!(await this._wallet.energyMarker(userId, key));
   }
 
   /** Gives money back for a booking that was cancelled or could not be saved, or for a plan payment that could not be completed. */

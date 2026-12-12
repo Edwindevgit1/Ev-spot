@@ -3,7 +3,7 @@ import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
 import { SUBSCRIPTION_MESSAGES as M } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
-import { AGREEMENT_VERSION, RENEW_WINDOW_DAYS } from "../constants/subscription.constants.js";
+import { AGREEMENT_VERSION, GATEWAY_CURRENCY, RENEW_WINDOW_DAYS, WALLET_PROVIDER, type CaptureReviewReason } from "../constants/subscription.constants.js";
 import type {
   IAdminOwnerSubscriptionDTO,
   ICommissionDTO,
@@ -20,11 +20,12 @@ import { toCommissionDTO, toPaymentDTO, toPlanDTO, toSubscriptionDTO } from "../
 import type { IOwnerSubscription, ISubscriptionPayment, ISubscriptionPlan, PlanModel, SubscriptionStatus } from "../models/subscription.model.js";
 import type { SubscriptionRepository } from "../repositories/subscription.repository.js";
 import type { IPaymentGateway } from "./paymentGateway.js";
+import { addMonth } from "./addMonth.js";
+import { periodOf, WalletPlanPayments } from "./walletPlanPayments.js";
 import { accessFor, ownerHasLiveSubscription } from "./ownerAccess.js";
 import type { WalletService } from "../../wallet/services/wallet.service.js";
 
 /** The payment provider recorded for a plan paid from the owner's wallet. */
-const WALLET_PROVIDER = "wallet";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export type Notify = (userId: string, title: string, body: string) => Promise<void>;
@@ -33,15 +34,23 @@ export type FindOwner = (userId: string) => Promise<{ role?: string; ownerStatus
 const isDuplicateKey = (e: unknown): boolean => (e as { code?: number }).code === 11000;
 const conflict = (message: string, code: string = ERROR_CODES.SUBSCRIPTION_CONFLICT) => new AppError(message, StatusCode.CONFLICT, code);
 
-/** One calendar month later, clamped to the end of a shorter month (31 Jan becomes 28 Feb). */
-export const addMonth = (from: Date): Date => {
-  const d = new Date(from.getTime());
-  const day = d.getUTCDate();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() + 1);
-  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
-  return d;
-};
+export { addMonth };
+
+/** What a gateway result led to. `awaitingConfirmation`: kept until the gateway's own report confirms the amount. */
+export interface SettleResult {
+  payment: IPaymentDTO;
+  subscription: ISubscriptionDTO | null;
+  awaitingConfirmation?: true;
+}
+export interface GatewayEvent {
+  event?: string;
+  orderId?: string;
+  paymentId?: string;
+  reason?: string;
+  /** In paise, and its currency: what was captured. */
+  amount?: unknown;
+  currency?: unknown;
+}
 
 /** A plan can be chosen only when the admin enabled it and gave it a valid price. */
 const isOffered = (p: ISubscriptionPlan | null): p is ISubscriptionPlan =>
@@ -61,11 +70,29 @@ export class SubscriptionService {
     private _gateway: IPaymentGateway,
     private _notify: Notify,
     private _findOwner: FindOwner,
-    /** Outside production an owner can complete or fail a payment from the app, with a real signature, without a hosted gateway. */
-    private _testPayments: boolean,
+    /**
+     * Payments are pretend money: an owner can complete or fail one from the app, with a real signature, without a hosted
+     * gateway, and every payment and revenue line is stored as simulated.
+     */
+    private _simulated: boolean,
     /** Plans are paid from the owner's wallet; the money then goes to the platform's revenue. */
-    private _wallet?: WalletService,
-  ) {}
+    wallet?: WalletService,
+  ) {
+    this.walletPayments = wallet ? new WalletPlanPayments(_repo, wallet, _notify) : undefined;
+  }
+
+  /** Charging and recovery of plans paid from the wallet. */
+  readonly walletPayments: WalletPlanPayments | undefined;
+
+  /** Stored on whatever is paid for while payments are simulated. It comes from configuration, never from a request. */
+  private stamp(): { mode?: "simulated" } {
+    return this._simulated ? { mode: "simulated" } : {};
+  }
+
+  /** A wallet payment is settled where the money is taken, so no gateway result may touch one. */
+  private assertGatewayPayment(payment: ISubscriptionPayment): void {
+    if (payment.provider !== this._gateway.provider) throw new AppError(M.NOT_GATEWAY_PAYMENT, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+  }
 
   // ------------------------------------------------------------------ owner
 
@@ -105,7 +132,7 @@ export class SubscriptionService {
       nextRenewalDate: nextRenewal ? nextRenewal.toISOString() : null,
       canRenew: !!nextRenewal && nextRenewal.getTime() - Date.now() <= RENEW_WINDOW_DAYS * DAY_MS,
       switching: { fixed: this.switchRule(active, planOf("fixed"), "fixed"), commission: this.switchRule(active, planOf("commission"), "commission") },
-      testPaymentsEnabled: this._testPayments,
+      testPaymentsEnabled: this._simulated,
       paymentsConfigured: this._gateway.configured,
     };
   }
@@ -181,9 +208,13 @@ export class SubscriptionService {
   private async endPending(ownerId: string, reason: string): Promise<void> {
     const pending = await this._repo.findByStatus(ownerId, "pending");
     if (!pending) return;
-    const open = await this._repo.openPaymentFor(pending._id);
-    if (open) await this._repo.settlePayment(open._id, { status: "failed", failureReason: reason });
+    const open = await this._repo.openPayments(pending._id);
+    // A wallet payment in flight may have taken money, so it is not simply marked failed.
+    const inWallet = (p: ISubscriptionPayment) => !!this.walletPayments && p.provider === WALLET_PROVIDER && p.providerOrderId.startsWith("wallet:");
+    for (const p of open.filter((x) => !inWallet(x) && !x.capturedAt)) await this._repo.failUncaptured(p._id, reason);
     await this._repo.transition(pending._id, "pending", { status: "ended", endedAt: new Date(), endedReason: reason });
+    // Now that the selection is over: what was taken, by either route, is returned; what was not is given up. The sweep repeats a failure.
+    for (const p of open.filter((x) => inWallet(x) || (x.capturedAt && this.walletPayments))) await this.walletPayments!.complete(p._id).catch(() => undefined);
   }
 
   /** The pending selection, still at the price the owner saw. Otherwise it is dropped and the owner must choose again. */
@@ -240,52 +271,35 @@ export class SubscriptionService {
   async payFromWallet(ownerId: string, subscriptionId: string): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
     await this.assertEligibleOwner(ownerId);
     await this.sync();
+    const resumed = await this.wallet().resume(ownerId, (p) => p.subscriptionId.toString() === subscriptionId);
+    if (resumed) return await this.paidResult(resumed);
+    // A request that arrives as another completes the same selection is answered with that payment, not a second charge.
     const { sub } = await this.loadPending(ownerId, subscriptionId, "fixed");
-    return await this.chargeWallet(ownerId, sub, "initial");
+    return await this.paidResult(await this.wallet().pay(sub, "initial", this.stamp()));
   }
 
   /** Pays the next month of the active fixed plan from the owner's wallet, at the price they agreed to. */
   async renewFromWallet(ownerId: string): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
     await this.assertEligibleOwner(ownerId);
     await this.sync();
+    // First: a renewal that stopped half way may already have moved the expiry that the rules below read.
+    const resumed = await this.wallet().resume(ownerId, (p) => p.kind === "renewal");
+    if (resumed) return await this.paidResult(resumed);
     const active = await this._repo.findByStatus(ownerId, "active");
     if (!active || active.planType !== "fixed" || !active.expiryDate) throw conflict(M.RENEW_NOT_ACTIVE);
     if (active.cancelledAt) throw conflict(M.RENEW_CANCELLED);
     if (active.expiryDate.getTime() - Date.now() > RENEW_WINDOW_DAYS * DAY_MS) throw conflict(M.RENEW_TOO_EARLY);
-    return await this.chargeWallet(ownerId, active, "renewal");
+    return await this.paidResult(await this.wallet().pay(active, "renewal", this.stamp()));
   }
 
-  /**
-   * Takes the monthly amount from the owner's wallet, then settles the payment as paid, which activates or extends the
-   * plan and records the revenue. If the plan cannot be settled, the money goes back to the wallet.
-   */
-  private async chargeWallet(ownerId: string, sub: IOwnerSubscription, kind: "initial" | "renewal"): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
-    if (!this._wallet) throw new AppError(M.PAYMENTS_NOT_CONFIGURED, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.PAYMENTS_NOT_CONFIGURED);
-    const amountPaise = sub.pricing.monthlyAmountPaise!;
-    const paymentId = new mongoose.Types.ObjectId();
-    const reference = `wallet_${paymentId.toString()}`;
-    // Refuses, and takes nothing, when the balance is short.
-    await this._wallet.spend(ownerId, amountPaise, kind === "initial" ? M.WALLET_NOTE_INITIAL : M.WALLET_NOTE_RENEWAL);
-    try {
-      const payment = await this._repo.createPayment({
-        _id: paymentId,
-        ownerId: sub.ownerId,
-        subscriptionId: sub._id,
-        kind,
-        amountPaise,
-        status: "created",
-        provider: WALLET_PROVIDER,
-        providerOrderId: reference,
-      });
-      return await this.settle(payment, { outcome: "paid", providerPaymentId: reference });
-    } catch (e) {
-      const saved = await this._repo.findPayment(paymentId.toString());
-      // The payment was settled, so the plan is in place and the money stays with the platform.
-      if (saved?.status === "paid") throw e;
-      await this._repo.settlePayment(paymentId, { status: "failed", failureReason: M.WALLET_REFUND_NOTE }).catch(() => undefined);
-      await this._wallet.refund(ownerId, amountPaise, undefined, M.WALLET_REFUND_NOTE);
-      throw e;
-    }
+  private wallet(): WalletPlanPayments {
+    if (!this.walletPayments) throw new AppError(M.PAYMENTS_NOT_CONFIGURED, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.PAYMENTS_NOT_CONFIGURED);
+    return this.walletPayments;
+  }
+
+  private async paidResult(payment: ISubscriptionPayment): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
+    const sub = await this._repo.findById(payment.subscriptionId.toString());
+    return { payment: toPaymentDTO(payment), subscription: sub ? toSubscriptionDTO(sub) : null };
   }
 
   /** Starts (or returns the open) payment for a pending fixed selection. */
@@ -314,28 +328,55 @@ export class SubscriptionService {
   }
 
   private async openOrCreatePayment(sub: IOwnerSubscription, kind: "initial" | "renewal"): Promise<ISubscriptionPayment> {
-    const open = await this._repo.openPaymentFor(sub._id);
-    if (open) return open;
+    const period = periodOf(kind, sub);
+    const open = await this._repo.openPaymentFor(sub._id, period);
+    // A wallet payment left unsettled is not one the gateway can finish.
+    if (open && open.provider === this._gateway.provider) return open;
     // The amount is the owner's agreed snapshot, never something the client sends.
     const amountPaise = sub.pricing.monthlyAmountPaise!;
     const { orderId } = await this._gateway.createOrder(amountPaise, sub._id.toString());
-    return await this._repo.createPayment({ ownerId: sub.ownerId, subscriptionId: sub._id, kind, amountPaise, status: "created", provider: this._gateway.provider, providerOrderId: orderId });
+    return await this._repo.createPayment({
+      ownerId: sub.ownerId,
+      subscriptionId: sub._id,
+      kind,
+      amountPaise,
+      status: "created",
+      provider: this._gateway.provider,
+      providerOrderId: orderId,
+      period,
+      currency: GATEWAY_CURRENCY,
+      ...this.stamp(),
+    });
   }
 
-  /** The checkout result, checked against its signature. Only a verified payment can activate anything. */
-  async verifyPayment(ownerId: string, paymentId: string, providerPaymentId: string, signature: string): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
+  /**
+   * The checkout result, checked against its signature. The signature covers the order and the payment but no amount, so
+   * nothing is applied from it: the capture is kept until the gateway's own report, which carries the amount. If that report
+   * came first, this answers with what became of the payment.
+   */
+  async verifyPayment(ownerId: string, paymentId: string, providerPaymentId: string, signature: string): Promise<SettleResult> {
     const payment = await this.ownedPayment(ownerId, paymentId);
+    this.assertGatewayPayment(payment);
     if (!this._gateway.verifyPayment(payment.providerOrderId, providerPaymentId, signature)) throw new AppError(M.INVALID_SIGNATURE, StatusCode.BAD_REQUEST, ERROR_CODES.INVALID_SIGNATURE);
-    return await this.settle(payment, { outcome: "paid", providerPaymentId });
+    const captured =
+      (payment.providerPaymentId === providerPaymentId && (!!payment.capturedAt || payment.status === "paid")) || !!payment.extraCaptures?.some((e) => e.providerPaymentId === providerPaymentId);
+    if (captured) return await this.settle(payment, { outcome: "paid", providerPaymentId });
+    if (await this._repo.findPaymentByProviderId(providerPaymentId)) throw conflict(M.PAYMENT_ALREADY_USED);
+    await this._repo.noteCapture({ orderId: payment.providerOrderId, providerPaymentId, reason: "awaiting_amount", paymentId: payment._id, ownerId: payment.ownerId });
+    return { payment: toPaymentDTO(payment), subscription: null, awaitingConfirmation: true };
   }
 
-  /** Test mode: completes or fails the payment, signing it exactly as a gateway would so it takes the same verified path. */
-  async testPayment(ownerId: string, paymentId: string, outcome: "success" | "failure"): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
-    if (!this._testPayments) throw new AppError(M.TEST_PAYMENTS_OFF, StatusCode.FORBIDDEN, ERROR_CODES.FORBIDDEN);
+  /**
+   * Test mode: completes or fails the payment as a gateway would, for the amount of the order. Only for orders that were opened
+   * as simulated, whatever the configuration says now.
+   */
+  async testPayment(ownerId: string, paymentId: string, outcome: "success" | "failure"): Promise<SettleResult> {
+    if (!this._simulated) throw new AppError(M.TEST_PAYMENTS_OFF, StatusCode.FORBIDDEN, ERROR_CODES.FORBIDDEN);
     const payment = await this.ownedPayment(ownerId, paymentId);
+    this.assertGatewayPayment(payment);
+    if (payment.mode !== "simulated") throw new AppError(M.TEST_PAYMENTS_OFF, StatusCode.FORBIDDEN, ERROR_CODES.FORBIDDEN);
     if (outcome === "failure") return await this.settle(payment, { outcome: "failed", reason: "Test payment failed" });
-    const providerPaymentId = `pay_test_${payment._id.toString()}`;
-    return await this.verifyPayment(ownerId, paymentId, providerPaymentId, this._gateway.sign(payment.providerOrderId, providerPaymentId));
+    return await this.settle(payment, { outcome: "paid", providerPaymentId: `pay_test_${payment._id.toString()}` });
   }
 
   private async ownedPayment(ownerId: string, paymentId: string): Promise<ISubscriptionPayment> {
@@ -344,70 +385,80 @@ export class SubscriptionService {
     return payment;
   }
 
-  /** The gateway's server-to-server call. The body is only trusted after its signature checks out. */
-  async handleWebhook(rawBody: Buffer | string, signature: string | undefined, event: { event?: string; orderId?: string; paymentId?: string; reason?: string }): Promise<void> {
+  /**
+   * The gateway's server-to-server call. The body is only trusted after its signature checks out. A reported capture is never
+   * answered with success until it is applied, returned, or saved for review.
+   */
+  async handleWebhook(rawBody: Buffer | string, signature: string | undefined, event: GatewayEvent): Promise<void> {
     if (!signature || !this._gateway.verifyWebhook(rawBody, signature)) throw new AppError(M.WEBHOOK_BAD, StatusCode.UNAUTHORIZED, ERROR_CODES.INVALID_SIGNATURE);
-    if (!event.orderId) return;
-    const payment = await this._repo.findPaymentByOrder(event.orderId);
+    if (event.event === "payment.captured") return await this.captureReported(event);
+    if (event.event !== "payment.failed" || !event.orderId) return;
+    const payment = await this._repo.findPaymentByOrder(String(event.orderId));
     if (!payment) return;
-    if (event.event === "payment.captured" && event.paymentId) await this.settle(payment, { outcome: "paid", providerPaymentId: event.paymentId });
-    else if (event.event === "payment.failed") await this.settle(payment, { outcome: "failed", reason: event.reason ?? "Payment failed" });
+    this.assertGatewayPayment(payment);
+    await this.settle(payment, { outcome: "failed", reason: event.reason ?? "Payment failed" });
+  }
+
+  private async captureReported(event: GatewayEvent): Promise<void> {
+    const orderId = typeof event.orderId === "string" ? event.orderId : "";
+    const providerPaymentId = typeof event.paymentId === "string" ? event.paymentId : "";
+    const amountPaise = typeof event.amount === "number" ? event.amount : undefined;
+    const currency = typeof event.currency === "string" ? event.currency.slice(0, 10) : undefined;
+    const payment = orderId ? await this._repo.findPaymentByOrder(orderId) : null;
+    const keep = async (reason: CaptureReviewReason): Promise<void> => {
+      await this._repo.noteCapture({
+        orderId,
+        providerPaymentId,
+        reason,
+        ...(payment ? { paymentId: payment._id, ownerId: payment.ownerId } : {}),
+        ...(amountPaise === undefined ? {} : { amountPaise }),
+        ...(currency === undefined ? {} : { currency }),
+      });
+    };
+    if (!orderId || !providerPaymentId) return await keep("incomplete");
+    if (!payment) return await keep("unknown_order");
+    if (payment.provider !== this._gateway.provider) {
+      await keep("not_a_gateway_order");
+      return this.assertGatewayPayment(payment);
+    }
+    if (amountPaise === undefined || currency === undefined) return await keep("amount_missing");
+    if (amountPaise !== payment.amountPaise) return await keep("amount_mismatch");
+    if (currency !== (payment.currency ?? GATEWAY_CURRENCY)) return await keep("currency_mismatch");
+    try {
+      await this.settle(payment, { outcome: "paid", providerPaymentId });
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      if (e.code === ERROR_CODES.PAYMENT_ID_USED) return await keep("payment_id_used");
+      // Returned, or recorded as owed: dealt with.
+      if (e.code !== ERROR_CODES.PAYMENT_NOT_APPLIED) throw e;
+    }
   }
 
   /**
-   * Applies a payment result once. A payment already settled is returned as it is, so the checkout call and the webhook
-   * can both arrive, in any order, and the month is only bought once.
+   * Applies a payment result. A capture is saved and then either buys the month its order was opened for or is returned, once
+   * (see WalletPlanPayments). The checkout call and the webhook can both arrive, in any order, any number of times.
    */
-  private async settle(payment: ISubscriptionPayment, result: PaymentOutcome): Promise<{ payment: IPaymentDTO; subscription: ISubscriptionDTO | null }> {
-    const ownerId = payment.ownerId.toString();
+  private async settle(payment: ISubscriptionPayment, result: PaymentOutcome): Promise<SettleResult> {
     if (result.outcome === "failed") {
-      const failed = await this._repo.settlePayment(payment._id, {
-        status: "failed",
-        failureReason: result.reason,
-        ...(result.providerPaymentId ? { providerPaymentId: result.providerPaymentId } : {}),
-      });
-      return { payment: toPaymentDTO(failed ?? payment), subscription: null };
+      // Never over a capture: a failure reported for an order whose money was taken changes nothing.
+      const failed = await this._repo.failUncaptured(payment._id, result.reason);
+      return { payment: toPaymentDTO(failed ?? (await this._repo.findPayment(payment._id.toString())) ?? payment), subscription: null };
     }
 
-    const sub = await this._repo.findById(payment.subscriptionId.toString());
-    const now = new Date();
-    let periodStart = now;
-    if (payment.kind === "renewal" && sub?.expiryDate && sub.expiryDate > now) periodStart = sub.expiryDate;
-    let settled: ISubscriptionPayment | null;
+    const used = () => conflict(M.PAYMENT_ALREADY_USED, ERROR_CODES.PAYMENT_ID_USED);
+    let outcome: { payment: ISubscriptionPayment; applied: boolean } | null;
     try {
-      settled = await this._repo.settlePayment(payment._id, { status: "paid", providerPaymentId: result.providerPaymentId, paidAt: now, periodStart, periodEnd: addMonth(periodStart) });
+      outcome = await this.wallet().capture(payment, result.providerPaymentId);
     } catch (e) {
-      if (isDuplicateKey(e)) throw conflict(M.PAYMENT_ALREADY_USED);
+      // One gateway payment id belongs to one order.
+      if (isDuplicateKey(e)) throw used();
       throw e;
     }
-    if (!settled) {
-      const current = sub && sub.status === "active" ? toSubscriptionDTO(sub) : null;
-      return { payment: toPaymentDTO(payment), subscription: current };
-    }
-    if (!sub) return { payment: toPaymentDTO(settled), subscription: null };
-
-    const periodEnd = settled.periodEnd!;
-    let activated: IOwnerSubscription;
-    if (payment.kind === "initial") {
-      const previous = await this._repo.findByStatus(ownerId, "active");
-      activated = await this.activate(ownerId, sub, previous, { startDate: periodStart, expiryDate: periodEnd, paymentStatus: "paid", renewalStatus: "scheduled" });
-    } else {
-      let extended = await this._repo.transition(sub._id, "active", { expiryDate: periodEnd, paymentStatus: "paid", renewalStatus: "scheduled" });
-      // The month ran out while the payment was in flight. The owner has paid, so bring the same plan back, if nothing else took its place.
-      if (!extended && sub.status !== "pending") {
-        extended = await this._repo.reactivateExpired(sub._id, { startDate: now, expiryDate: addMonth(now), paymentStatus: "paid", renewalStatus: "scheduled" }).catch(() => null);
-      }
-      if (!extended) throw conflict(M.NOT_PENDING);
-      activated = extended;
-    }
-    await this._notify(
-      ownerId,
-      M.NOTIFY_ACTIVE_TITLE,
-      `Your fixed plan is paid until ${periodEnd.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}.`,
-    );
-    // The money is now the platform's. Recorded once per payment, so a repeated settle cannot count it twice.
-    await this._repo.creditRevenue({ paymentId: settled._id, ownerId: sub.ownerId, subscriptionId: sub._id, kind: payment.kind, planType: sub.planType, amountPaise: settled.amountPaise });
-    return { payment: toPaymentDTO(settled), subscription: toSubscriptionDTO(activated) };
+    if (!outcome) throw used();
+    if (outcome.applied) return await this.paidResult(outcome.payment);
+    // The capture is on record. It bought nothing: say what became of the money.
+    const simulated = outcome.payment.mode === "simulated";
+    throw conflict(simulated ? M.PAYMENT_RETURNED : M.PAYMENT_REFUND_DUE, ERROR_CODES.PAYMENT_NOT_APPLIED);
   }
 
   // ------------------------------------------------------------------ admin
@@ -442,13 +493,15 @@ export class SubscriptionService {
     return toPlanDTO(saved!);
   }
 
-  /** The platform's revenue wallet: what subscription payments have brought in, with the latest payments. */
+  /** The platform's revenue wallet: real money collected, with pretend and unclassified money kept apart from it. */
   async revenue(): Promise<IRevenueDTO> {
-    const [entries, totals] = await Promise.all([this._repo.listRevenueEntries(100), this._repo.revenueTotals()]);
-    const names = await this._repo.userNames(entries.map((e) => e.ownerId));
+    const [entries, totals, missing] = await Promise.all([this._repo.listRevenueEntries(100), this._repo.revenueTotals(), this._repo.paidWithoutRevenue()]);
+    const names = await this._repo.userNames([...entries, ...missing.payments].map((e) => e.ownerId));
     return {
-      balancePaise: totals.totalPaise,
-      count: totals.count,
+      balancePaise: totals.live.totalPaise,
+      count: totals.live.count,
+      simulated: totals.simulated,
+      unclassified: totals.unclassified,
       entries: entries.map((e) => {
         const who = names.get(e.ownerId.toString());
         return {
@@ -460,9 +513,23 @@ export class SubscriptionService {
           planType: e.planType,
           kind: e.kind,
           amountPaise: e.amountPaise,
+          mode: e.mode ?? null,
           createdAt: e.createdAt.toISOString(),
         };
       }),
+      missing: {
+        totalPaise: missing.totalPaise,
+        count: missing.count,
+        payments: missing.payments.map((p) => ({
+          paymentId: p._id.toString(),
+          ownerId: p.ownerId.toString(),
+          ownerName: names.get(p.ownerId.toString())?.name ?? null,
+          kind: p.kind,
+          amountPaise: p.amountPaise,
+          mode: p.mode ?? null,
+          paidAt: p.paidAt ? p.paidAt.toISOString() : null,
+        })),
+      },
     };
   }
 
@@ -470,8 +537,8 @@ export class SubscriptionService {
     await this.sync();
     const [counts, revenue, commission, activeByModel, cancelled] = await Promise.all([
       this._repo.statusCounts(),
-      this._repo.paidTotals(),
-      this._repo.commissionTotals(),
+      this._repo.revenueTotals(),
+      this._repo.commissionTotalsByMode(),
       this._repo.activeByModel(),
       this._repo.cancelledRunningCount(),
     ]);
@@ -480,11 +547,15 @@ export class SubscriptionService {
       // A cancelled fixed plan is still status "active" until its month ends. It is shown as cancelled, not active.
       counts: { active: n("active") - cancelled, pending: n("pending"), expired: n("expired"), ended: n("ended"), cancelled },
       byModel: { fixed: activeByModel.fixed ?? 0, commission: activeByModel.commission ?? 0 },
-      fixedRevenuePaise: revenue.totalPaise,
-      fixedPaymentCount: revenue.count,
-      commissionEarnedPaise: commission.commissionPaise,
-      commissionGrossPaise: commission.grossPaise,
-      commissionCount: commission.count,
+      fixedRevenuePaise: revenue.live.totalPaise,
+      fixedPaymentCount: revenue.live.count,
+      simulatedRevenuePaise: revenue.simulated.totalPaise,
+      unclassifiedRevenuePaise: revenue.unclassified.totalPaise,
+      commissionEarnedPaise: commission.live.commissionPaise,
+      commissionGrossPaise: commission.live.grossPaise,
+      commissionCount: commission.live.count,
+      simulatedCommissionPaise: commission.simulated.commissionPaise,
+      unclassifiedCommissionPaise: commission.unclassified.commissionPaise,
     };
   }
 

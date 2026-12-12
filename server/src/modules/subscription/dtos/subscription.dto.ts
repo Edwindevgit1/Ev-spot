@@ -1,3 +1,4 @@
+import type { PaymentMode } from "../constants/subscription.constants.js";
 import type { IOwnerAccessDTO } from "../services/ownerAccess.js";
 import type { PlanModel, RenewalStatus, SubscriptionPaymentStatus, SubscriptionStatus } from "../models/subscription.model.js";
 
@@ -39,6 +40,8 @@ export interface IPaymentDTO {
   status: SubscriptionPaymentStatus;
   providerOrderId: string;
   providerPaymentId: string | null;
+  /** Null on records made before it was stored. */
+  mode: PaymentMode | null;
   failureReason: string | null;
   paidAt: string | null;
   periodStart: string | null;
@@ -64,6 +67,7 @@ export interface ICommissionDTO {
   createdAt: string;
   ownerName?: string;
   ownerEmail?: string;
+  mode: PaymentMode | null;
 }
 
 export interface ISwitchRuleDTO {
@@ -81,7 +85,7 @@ export interface ICurrentSubscriptionDTO {
   nextRenewalDate: string | null;
   canRenew: boolean;
   switching: Record<PlanModel, ISwitchRuleDTO>;
-  /** True outside production: the owner can complete or fail a payment without a real gateway. */
+  /** True while payments are simulated: the owner can complete or fail a payment without a real gateway. */
   testPaymentsEnabled: boolean;
   paymentsConfigured: boolean;
 }
@@ -105,11 +109,18 @@ export interface ISubscriptionSummaryDTO {
   /** Active excludes cancelled fixed plans, which still run to their month end and are counted here. */
   counts: { active: number; pending: number; expired: number; ended: number; cancelled: number };
   byModel: { fixed: number; commission: number };
+  /** Real money only: revenue lines of live payments. */
   fixedRevenuePaise: number;
   fixedPaymentCount: number;
+  /** Pretend money, and lines from before the mode was stored. Neither is part of fixedRevenuePaise. */
+  simulatedRevenuePaise: number;
+  unclassifiedRevenuePaise: number;
   commissionEarnedPaise: number;
   commissionGrossPaise: number;
   commissionCount: number;
+  /** Pretend and unclassified commission. Neither is part of the three figures above, which are real money only. */
+  simulatedCommissionPaise: number;
+  unclassifiedCommissionPaise: number;
 }
 
 /** One paid subscription payment, as the platform's revenue. */
@@ -122,12 +133,33 @@ export interface IRevenueEntryDTO {
   planType: PlanModel;
   kind: "initial" | "renewal";
   amountPaise: number;
+  mode: PaymentMode | null;
   createdAt: string;
 }
 
+export interface IMoneyTotalDTO {
+  totalPaise: number;
+  count: number;
+}
+
+/** A paid payment that has no revenue line, so it is in none of the revenue totals. */
+export interface IMissingRevenueDTO {
+  paymentId: string;
+  ownerId: string;
+  ownerName: string | null;
+  kind: "initial" | "renewal";
+  amountPaise: number;
+  mode: PaymentMode | null;
+  paidAt: string | null;
+}
+
 export interface IRevenueDTO {
-  /** Everything subscription payments have brought in, in paise. */
+  /** Real money collected from subscription payments, in paise: live lines only. */
   balancePaise: number;
   count: number;
+  simulated: IMoneyTotalDTO;
+  /** Lines from before the mode was stored. Not counted as real. */
+  unclassified: IMoneyTotalDTO;
   entries: IRevenueEntryDTO[];
+  missing: IMoneyTotalDTO & { payments: IMissingRevenueDTO[] };
 }

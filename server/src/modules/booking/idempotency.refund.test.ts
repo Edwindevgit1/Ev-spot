@@ -91,8 +91,7 @@ const closeAsRejected = (id: string) =>
   Booking.findById(id)
     .lean()
     .then((row) => bookingService.close(row!, { status: "rejected", note: "no", from: ["pending"], refundPaise: FEE, refundNote: "refund" }));
-const entries = async (userId: string) => ((await Wallet.findOne({ userId }).select("+requestHolds").lean())?.requestHolds ?? []).length;
-/** 205 real keyed fees, each taking the fee through the wallet service as a booking would: this is what prunes. */
+/** 205 real keyed fees, each taking the fee through the wallet service as a booking would: much later wallet use. */
 async function activity(userId: string, n = 205) {
   const { Types } = await import("mongoose");
   await new WalletRepository().credit(userId, n * FEE);
@@ -116,9 +115,9 @@ describe("refund evidence is durable", () => {
     expect(await balance(b.d)).toBe(START);
     // More than 200 later wallet entries.
     await activity(b.d.id);
-    // The only evidence was the released entry. It was not dropped unproven: the history line was written first, then the entry went.
+    // The history line the crash left out has been written, and the entry is still there.
     expect(await lineFor(b.d.id, b.key)).toBe(1);
-    expect(await entries(b.d.id)).toBeLessThanOrEqual(210);
+    expect(await holdOf(b.d.id, b.key)).toMatchObject({ state: "released", lined: true });
     // Restart, then reconcile, repeatedly.
     (bookingService as unknown as { _sweepAfter: unknown })._sweepAfter = null;
     for (let i = 0; i < 3; i++) await bookingService.reconcileOrphans(500);
@@ -220,10 +219,10 @@ describe("the plain-refund fallback cannot credit twice", () => {
     expect(await refundLines(b.d.id)).toBe(1);
   });
 
-  it("the entry is pruned again after a refund: the history line keeps a later retry from crediting", async () => {
+  it("the entry is dropped again after a refund (by an older server): the history line keeps a later retry from crediting", async () => {
     const b = await pruned();
     expect(await closeAsRejected(b.id)).not.toBeNull();
-    await activity(b.d.id); // the released entry is pruned (its line exists)
+    await trimEntries(b.d.id);
     expect(await holdOf(b.d.id, b.key)).toBeUndefined();
     expect((await walletService.refundBookingFee(b.d.id, FEE, b.id as never, b.key, 0, "refund")).status).toBe("already");
     expect(await balance(b.d)).toBe(START);

@@ -5,6 +5,7 @@ import { catchAsync } from "../../../shared/utils/catchAsync.js";
 import { ResponseHelper } from "../../../shared/utils/ResponseHelper.js";
 import type { PlanModel, SubscriptionStatus } from "../models/subscription.model.js";
 import type { PlanPricingInput, SubscriptionService } from "../services/subscription.service.js";
+import type { GatewayEvent } from "../services/subscription.service.js";
 
 const owner = (req: Request) => req.user!.userId;
 
@@ -63,7 +64,9 @@ export class SubscriptionController {
 
   verifyPayment = catchAsync(async (req: Request, res: Response) => {
     const body = req.body as { providerPaymentId: string; signature: string };
-    ResponseHelper.success(res, StatusCode.OK, M.PAYMENT_VERIFIED, await this._service.verifyPayment(owner(req), String(req.params.id), body.providerPaymentId, body.signature));
+    const result = await this._service.verifyPayment(owner(req), String(req.params.id), body.providerPaymentId, body.signature);
+    if (result.awaitingConfirmation) return void ResponseHelper.success(res, StatusCode.ACCEPTED, M.PAYMENT_AWAITING_CONFIRMATION, result);
+    ResponseHelper.success(res, StatusCode.OK, M.PAYMENT_VERIFIED, result);
   });
 
   testPayment = catchAsync(async (req: Request, res: Response) => {
@@ -112,7 +115,7 @@ export class SubscriptionController {
   // ---- gateway webhook
   webhook = catchAsync(async (req: Request, res: Response) => {
     const raw = (req as Request & { rawBody?: Buffer }).rawBody ?? "";
-    const body = (req.body ?? {}) as { event?: string; orderId?: string; paymentId?: string; reason?: string };
+    const body = (req.body ?? {}) as GatewayEvent;
     await this._service.handleWebhook(raw, req.header("x-signature") ?? undefined, body);
     res.status(StatusCode.OK).json({ success: true, message: "ok" });
   });

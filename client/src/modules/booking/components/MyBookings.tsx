@@ -173,7 +173,7 @@ export function MyBookings() {
                 {b.status === "pending" && <p className="text-sm text-ink-secondary">Waiting for the station to confirm. Your booking fee is refunded if it is rejected.</p>}
                 {(b.status === "rejected" || b.status === "cancelled" || b.status === "written_off") && b.statusNote && (
                   <p className="text-sm text-ink-secondary">
-                    <span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : "Cancelled:"}</span> {b.statusNote}
+                    <span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : b.status === "written_off" ? "Closed by support:" : "Cancelled:"}</span> {b.statusNote}
                   </p>
                 )}
                 {b.cancellation && (

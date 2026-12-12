@@ -24,11 +24,12 @@ export interface IBookingRequest extends Document {
   /** How many workers have ever taken the request (the first, each takeover, each restart). Absent on records made before it was counted. */
   claims?: number;
   leaseUntil: Date;
-  expiresAt: Date;
+  /** When a finished request may be forgotten. Absent while it is being carried out: an unresolved claim is never removed. */
+  expiresAt?: Date;
   createdAt: Date;
 }
 
-/** How long a finished request is remembered. The booking itself keeps the key for good, so replays do not depend on this. */
+/** How long a finished request is remembered, from when it finished. The booking itself keeps the key for good, so replays do not depend on this. */
 export const BOOKING_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /* Collection `booking_requests`. Owned by the booking module. */
@@ -42,7 +43,7 @@ const bookingRequestSchema = new Schema<IBookingRequest>(
     gen: { type: Number, required: true },
     claims: { type: Number, min: 0 },
     leaseUntil: { type: Date, required: true },
-    expiresAt: { type: Date, required: true },
+    expiresAt: { type: Date },
   },
   { timestamps: { createdAt: true, updatedAt: false }, collection: "booking_requests" },
 );

@@ -152,6 +152,28 @@ describe("owner energy correction: the form", () => {
   });
 });
 
+describe("owner energy correction: a stale page", () => {
+  const sendOnce = async (error: unknown) => {
+    const onStale = vi.fn();
+    render(<EnergyCorrection info={info()} preview={vi.fn().mockResolvedValue(PREVIEW)} submit={vi.fn().mockRejectedValue(error)} onStale={onStale} />);
+    open();
+    typeKwh("12");
+    typeReason("Meter read wrongly");
+    fireEvent.click(screen.getByRole("button", { name: "Show new amount" }));
+    await screen.findByTestId("correction-preview");
+    fireEvent.click(confirmBtn());
+    await screen.findByRole("alert");
+    return onStale;
+  };
+
+  it("a conflict asks the page to read the session again", async () => {
+    expect(await sendOnce(apiError(409, "This session is not awaiting payment."))).toHaveBeenCalledTimes(1);
+  });
+  it("another refusal does not", async () => {
+    expect(await sendOnce(apiError(400, "Enter a valid energy."))).not.toHaveBeenCalled();
+  });
+});
+
 describe("owner energy correction: history", () => {
   it("lists each entry with who, when, the reason, the energy and the amounts", () => {
     setup(

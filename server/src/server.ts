@@ -1,3 +1,4 @@
+import { WalletPlanReconciler } from "./modules/subscription/services/walletPlanReconciler.js";
 import "dotenv/config";
 import { createServer, type Server } from "node:http";
 import App from "./app.js";
@@ -6,10 +7,15 @@ import { env } from "./shared/config/env.js";
 import { Logger } from "./shared/utils/logger.js";
 import { Booking } from "./modules/booking/models/booking.model.js";
 import { ensureWalkInIndexes } from "./modules/walkin/models/walkIn.model.js";
+import { ExpiryReconciler } from "./modules/booking/jobs/expiryReconciler.js";
+import { HoldReconciler } from "./modules/booking/jobs/holdReconciler.js";
+import { BookingRepository } from "./modules/booking/repositories/booking.repository.js";
+import { BookingRequestRepository } from "./modules/booking/repositories/bookingRequest.repository.js";
 import { OrphanReconciler } from "./modules/booking/jobs/orphanReconciler.js";
 import { EnergyPaymentReconciler } from "./modules/payment/energyPaymentReconciler.js";
 import { ensureEnergyPaymentIndexes } from "./modules/payment/energyPayment.indexes.js";
-import { bookingService, energyPayments } from "./shared/config/dependencies.js";
+import { bookingService, energyPayments, walletService, walletPlanPayments } from "./shared/config/dependencies.js";
+import { ensureMoneyIndexes } from "./shared/config/moneyIndexes.js";
 
 class ServerApp {
   private _server: Server;
@@ -28,6 +34,8 @@ class ServerApp {
     // The walk-in request-key index (one walk-in per driver and key). Only adds what is missing; drops nothing. No catch: if
     // it cannot be built or is not as required, start() fails before listen() and the process exits (see below).
     await ensureWalkInIndexes();
+    // Likewise the unique indexes of the wallet and of plan payments and revenue: without them money can be counted twice.
+    await ensureMoneyIndexes();
     // The sweeps' indexes for energy payments (additive; see ensureEnergyPaymentIndexes). A gap is logged, never fatal.
     await ensureEnergyPaymentIndexes()
       .then((missing) => missing.length > 0 && Logger.warn("Energy payment indexes are missing", { missing }))
@@ -42,10 +50,23 @@ class ServerApp {
     // Energy payments and owner payouts that a crash left half done are finished on a timer too: see EnergyPaymentReconciler.
     const paymentReconciler = new EnergyPaymentReconciler(energyPayments, Logger, env.ORPHAN_SWEEP_INTERVAL_MS);
     paymentReconciler.start();
+    // Bookings nobody answered before their slot began are closed and refunded on a timer too: see ExpiryReconciler.
+    const expiry = new ExpiryReconciler(bookingService, Logger, env.ORPHAN_SWEEP_INTERVAL_MS);
+    expiry.start();
+    // Booking fees taken for a request that never finished are settled or returned: see HoldReconciler.
+    const holds = new HoldReconciler(new BookingRepository(), new BookingRequestRepository(), walletService, Logger, env.ORPHAN_SWEEP_INTERVAL_MS);
+    holds.start();
+
+    // Plan payments from the wallet that stopped half way are finished on a timer too: see WalletPlanReconciler.
+    const planPayments = new WalletPlanReconciler(walletPlanPayments, Logger, env.ORPHAN_SWEEP_INTERVAL_MS);
+    planPayments.start();
 
     const shutdown = async () => {
       reconciler.stop();
       paymentReconciler.stop();
+      expiry.stop();
+      holds.stop();
+      planPayments.stop();
       this._server.close();
       await this._db.disconnect();
       process.exit(0);

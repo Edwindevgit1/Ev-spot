@@ -115,7 +115,16 @@ export interface IBooking extends Document {
    */
   payment?: IEnergyPayment;
   payout?: IEnergyPayout;
-  refundObligation?: { state: "pending" | "done"; amountPaise: number; note: string; attempts?: number; nextAttemptAt?: Date; claimToken?: string };
+  refundObligation?: { state: "pending" | "done"; amountPaise: number; note: string; attempts?: number; nextAttemptAt?: Date; claimToken?: string; lastAttemptAt?: Date; lastError?: string };
+  /**
+   * The same promise for money the key's wallet entry does not track: the refund owed by the closure or completion of an
+   * unkeyed booking, or of unused energy an older booking paid up front. Written in the same update as that change and
+   * applied once, by a wallet marker (see BookingService.settleClosureRefund). A field of its own, so an older server never
+   * mistakes it for a keyed fee. Absent on everything closed before it existed: nothing is ever paid for those.
+   */
+  closureRefund?: { state: "pending" | "done"; amountPaise: number; note: string; attempts?: number; nextAttemptAt?: Date; lastAttemptAt?: Date; lastError?: string };
+  /** Set only when closing an unanswered booking failed: it is tried again after a delay. See BookingService.expireStale. */
+  expiryFailure?: { attempts: number; lastAttemptAt?: Date; nextAttemptAt?: Date; lastError?: string };
   /** True while the booking keeps its charger slot (pending, confirmed, ongoing, completed). */
   holdsSlot?: boolean;
   /** The rejection reason, or who cancelled. */
@@ -199,6 +208,35 @@ const bookingSchema = new Schema<IBooking>(
           attempts: { type: Number, default: 0, min: 0 },
           nextAttemptAt: { type: Date },
           claimToken: { type: String },
+          lastAttemptAt: { type: Date },
+          lastError: { type: String, maxlength: 200 },
+        },
+        { _id: false },
+      ),
+      required: false,
+    },
+    closureRefund: {
+      type: new Schema(
+        {
+          state: { type: String, enum: ["pending", "done"], required: true },
+          amountPaise: { type: Number, required: true, min: 1 },
+          note: { type: String, required: true },
+          attempts: { type: Number, default: 0, min: 0 },
+          nextAttemptAt: { type: Date },
+          lastAttemptAt: { type: Date },
+          lastError: { type: String, maxlength: 200 },
+        },
+        { _id: false },
+      ),
+      required: false,
+    },
+    expiryFailure: {
+      type: new Schema(
+        {
+          attempts: { type: Number, required: true, min: 0 },
+          lastAttemptAt: { type: Date },
+          nextAttemptAt: { type: Date },
+          lastError: { type: String, maxlength: 200 },
         },
         { _id: false },
       ),
@@ -235,6 +273,7 @@ bookingSchema.index({ userId: 1, startsAt: 1 }, { unique: true, partialFilterExp
 // One booking per driver and idempotency key. Bookings made without a key are left out, so they are unaffected.
 // The sweep finds refunds still owed. Only pending ones are indexed, so it stays tiny.
 bookingSchema.index({ "refundObligation.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "refundObligation.state": "pending" } });
+bookingSchema.index({ "closureRefund.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "closureRefund.state": "pending" } });
 bookingSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
 bookingSchema.index({ userId: 1, startsAt: -1 });
 bookingSchema.index({ stationId: 1, createdAt: -1 });

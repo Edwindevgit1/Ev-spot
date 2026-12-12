@@ -1,6 +1,7 @@
 import { API_ROUTES } from "../../../constants/apiRoutes";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
+import { parseApiError } from "../../../utils/apiError";
 import type { ChargingInfo, PaymentInfo } from "../../../types/sessionStatus.types";
 
 /**
@@ -127,9 +128,63 @@ export const getTakenStarts = async (stationId: string, chargerIndex: number, fr
   return res.data.data!.starts;
 };
 
+/*
+ * One key per booking the driver is trying to make, kept until the server has answered it, across closing the dialog and
+ * reloading the page. Sending it again cannot take a second fee or make a second booking. Without sessionStorage (blocked,
+ * say) it is kept for as long as the page is.
+ */
+const requestKeys = new Map<string, string>();
+const STORE = "evspot.bookingRequest:";
+
+const newKey = (): string => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+const keyFor = (details: string): string => {
+  let key = requestKeys.get(details);
+  try {
+    key ??= sessionStorage.getItem(STORE + details) ?? undefined;
+  } catch {
+    // Kept in memory only.
+  }
+  key ??= newKey();
+  requestKeys.set(details, key);
+  try {
+    sessionStorage.setItem(STORE + details, key);
+  } catch {
+    // Kept in memory only.
+  }
+  return key;
+};
+
+const forgetKey = (details: string): void => {
+  requestKeys.delete(details);
+  try {
+    sessionStorage.removeItem(STORE + details);
+  } catch {
+    // Nothing was stored.
+  }
+};
+
+/** Statuses of a booking that is over: a replay of one is an old answer, not the booking being asked for now. */
+const OVER: BookingStatus[] = ["cancelled", "rejected", "completed", "written_off"];
+
 export const createBooking = async (stationId: string, carId: string, startsAt: string, chargerIndex: number, soc: Soc): Promise<Booking> => {
-  const res = await api.post<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.BOOKINGS, { stationId, carId, startsAt, chargerIndex, socCurrent: soc.current, socTarget: soc.target });
-  return res.data.data!.booking;
+  const request = { stationId, carId, startsAt, chargerIndex, socCurrent: soc.current, socTarget: soc.target };
+  const details = JSON.stringify(Object.values(request));
+  const send = async () => (await api.post<ApiEnvelope<{ booking: Booking; replayed?: boolean }>>(API_ROUTES.BOOKINGS, { ...request, clientRequestId: keyFor(details) })).data.data!;
+
+  let answer: Awaited<ReturnType<typeof send>> | null = null;
+  try {
+    answer = await send();
+  } catch (e) {
+    // The server closed the key: nothing was booked under it and nothing will be, so asking afresh is safe.
+    if (parseApiError(e).code !== "REQUEST_CLOSED") throw e;
+  }
+  if (!answer || (answer.replayed && OVER.includes(answer.booking.status))) {
+    forgetKey(details);
+    answer = await send();
+  }
+  forgetKey(details);
+  return answer.booking;
 };
 
 /**

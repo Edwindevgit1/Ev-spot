@@ -1,5 +1,6 @@
 import type { BookingService } from "../services/booking.service.js";
 import type { ILogger } from "../../../shared/utils/logger.js";
+import { logSweepFailure } from "../../../shared/utils/sweepFailure.js";
 
 /**
  * Runs the orphan sweep on a timer, in this process. There is no other scheduler in the app, and none is needed: the sweep
@@ -33,7 +34,7 @@ export class OrphanReconciler {
     if (this._running) return false;
     this._running = true;
     try {
-      const { scanned, voided, failed, refunded = 0 } = await this._bookings.reconcileOrphans();
+      const { scanned, voided, failed, refunded = 0 } = await this._bookings.reconcileOrphans(undefined, undefined, (f) => logSweepFailure(this._log, f));
       if (voided > 0 || failed > 0 || refunded > 0) this._log.warn("Orphan booking sweep", { scanned, voided, failed, refunded });
     } catch (e) {
       this._log.error("Orphan booking sweep failed", e);

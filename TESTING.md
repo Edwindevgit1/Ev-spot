@@ -70,14 +70,23 @@ pages and the chat card is checked to stay "sent" (it is a record of what the dr
 **No real language model runs in the end-to-end tests.** In `06` and `08` the agent service is the real one, unchanged; only its two
 outside systems are test doubles (`agent-service/src/test/e2eDoubles.ts`): a model that speaks the Ollama API and answers from a
 script each test sets, and a transparent proxy to the test API that can lose or delay one booking answer (a lost response
-after the booking was made). The real-model evaluation is separate (`npm run test:llm` in `agent-service`, needs Ollama); it
-currently stops at a stale first check (see the agent service README, Known limits).
+after the booking was made). The real-model evaluation is separate (`npm run test:llm` in `agent-service`, needs Ollama; see
+the agent service README, Known limits).
 
 Set `EVSPOT_SHOTS=<folder>` to save screenshots of each layout in `05`. To see the agent's logs during a run:
 `E2E_AGENT_LOG_LEVEL=info`, and one line per proxied EV Spot call: `E2E_DOUBLES_LOG=1`.
 
 These are full-browser runs with a software-rendered map: on a machine short of memory or CPU, map loads take longer and the
 fixed waits in `05` can run out. If a spec fails on a timeout, check the machine's load before reading it as a regression.
+
+## Payments and payouts (Phase 7)
+
+The server suites under `server/src/modules/payment/` run against a throwaway MongoDB: `energyPayment.test.ts` (the crash matrix,
+retries, concurrency, payouts and commission once), `stuckPayment.test.ts` (owner correction, admin write-off, races),
+`staleAttempt.test.ts` (an attempt that stalls past its lease and then resumes), `paymentViews.test.ts` (owner and admin reads and
+authorization) and `sessionStatus.test.ts` (the driver's payment and charging blocks). Crashes are simulated by throwing from the
+engine's `afterStep` hook; "time passing" by giving the engine a later clock. No process is actually killed, and no test runs two
+server processes.
 
 ## How the end-to-end tests stay safe
 
@@ -93,7 +102,7 @@ fixed waits in `05` can run out. If a spec fails on a timeout, check the machine
 - The test API seeds known accounts (`e2e/support/seed.ts`: an admin, an owner, three drivers, one of them with an empty
   wallet) and resets them at the start of every run; the agent's test database is emptied at the same time.
 - Emails stay in memory; the tests read the 6-digit codes from a test-only route that exists only in the test server.
-- Wallet top-ups and subscription payments use the app's own test mode. No real payment is made.
+- Wallet top-ups and subscription payments use the app's own test mode (`PAYMENTS_SIMULATED=true`, set by the test setup and the end-to-end server). No real payment is made.
 - Every request to the internet is blocked or answered locally (`isolateFromInternet` in `e2e/support/fixtures.ts`):
   the map gets a blank basemap, geocoding returns nothing, and Google scripts never load.
 

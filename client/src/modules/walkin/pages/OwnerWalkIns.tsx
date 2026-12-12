@@ -27,6 +27,7 @@ const STATUS_TABS: { value: StatusFilter; label: string }[] = [
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
   { value: "rejected", label: "Declined" },
+  { value: "written_off", label: "Closed by support" },
 ];
 
 /** True when the owner has something to do on this walk-in. */

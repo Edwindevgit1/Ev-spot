@@ -2,11 +2,20 @@ import "dotenv/config";
 import { z } from "zod";
 import { parseTrustProxy } from "./trustProxy.js";
 
+/**
+ * Signs payments while payments are simulated and no secret is set. It is public (it is here), so it must never verify
+ * anything where simulation is off.
+ */
+export const DEV_PAYMENT_SECRET = "evspot-development-payment-secret";
+
 const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().default(4001),
-    /** How often the server looks for orphan bookings (a live booking whose fee was already given back). 0 turns it off. */
+    /**
+     * How often the background sweeps run: orphan bookings and owed refunds, energy payments and owner payouts, and the
+     * expiry of unanswered bookings. 0 turns all of them off.
+     */
     ORPHAN_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(60_000),
     MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/evspot"),
     /** Signs access tokens. At least 32 characters. Never commit the real value. */
@@ -30,7 +39,12 @@ const schema = z
     OSRM_WALKING_URL: z.string().url().optional(),
     /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
     GOOGLE_CLIENT_ID: z.string().optional(),
-    /** Signs and verifies subscription payments and gateway webhooks. At least 16 characters. Without it, fixed-plan payments are refused in production. */
+    /**
+     * "true" turns on everything that pretends money moved: test wallet top-ups, test plan payments and the development
+     * payment secret. Off unless set, and refused in production. Payments made with it on are stored as simulated.
+     */
+    PAYMENTS_SIMULATED: z.enum(["true", "false"]).default("false"),
+    /** Signs and verifies subscription payments and gateway webhooks. At least 16 characters. Without it, gateway payments are refused unless payments are simulated. */
     PAYMENT_GATEWAY_SECRET: z.string().min(16, "PAYMENT_GATEWAY_SECRET must be at least 16 characters").optional(),
     /**
      * The reverse proxies in front of this server: a hop count, or a comma-separated list of proxy addresses / CIDR
@@ -43,6 +57,14 @@ const schema = z
      * development default is used.
      */
     AGENT_SERVICE_KEY: z.string().min(32, "AGENT_SERVICE_KEY must be at least 32 characters").optional(),
+  })
+  .refine((e) => e.NODE_ENV !== "production" || e.PAYMENTS_SIMULATED !== "true", {
+    message: "PAYMENTS_SIMULATED cannot be true in production",
+    path: ["PAYMENTS_SIMULATED"],
+  })
+  .refine((e) => e.PAYMENTS_SIMULATED === "true" || e.PAYMENT_GATEWAY_SECRET !== DEV_PAYMENT_SECRET, {
+    message: "PAYMENT_GATEWAY_SECRET is the public development secret, which is only allowed while payments are simulated",
+    path: ["PAYMENT_GATEWAY_SECRET"],
   })
   .refine((e) => e.NODE_ENV !== "production" || !!e.SMTP_HOST, {
     message: "SMTP_HOST is required in production",
@@ -69,6 +91,8 @@ export const env = {
   agentServiceKey: parsed.data.AGENT_SERVICE_KEY ?? (parsed.data.NODE_ENV === "production" ? undefined : DEV_AGENT_SERVICE_KEY),
   isProd: parsed.data.NODE_ENV === "production",
   isTest: parsed.data.NODE_ENV === "test",
+  paymentsSimulated: parsed.data.PAYMENTS_SIMULATED === "true",
+  paymentSecret: parsed.data.PAYMENT_GATEWAY_SECRET ?? (parsed.data.PAYMENTS_SIMULATED === "true" ? DEV_PAYMENT_SECRET : undefined),
   clientOrigins: parsed.data.CLIENT_URL.split(",")
     .map((s) => s.trim())
     .filter(Boolean),

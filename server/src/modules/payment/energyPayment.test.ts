@@ -585,7 +585,7 @@ describe("the wallet: energy markers", () => {
     const results = await Promise.all(Array.from({ length: 10 }, () => repo.creditEnergyOnce(u, 1_500, "energy:x#earn", new Date())));
     expect(results.filter((r) => r.status === "credited")).toHaveLength(1);
     expect(await balance(u)).toBe(1_500);
-    expect(results.find((r) => r.status === "credited")?.marker.balanceAfterPaise).toBe(1_500);
+    expect(results.find((r) => r.status === "credited")).toMatchObject({ marker: { balanceAfterPaise: 1_500 } });
   });
 
   it("drops a settled marker older than 30 days when the next one is written, but never an unsettled one", async () => {

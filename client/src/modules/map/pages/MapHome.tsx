@@ -135,7 +135,8 @@ export default function MapHome() {
       } catch (e) {
         const parsed = parseApiError(e);
         notify.error(parsed.code === "AMOUNT_CHANGED" ? "The station corrected the energy, so the amount has changed. Check the new amount and pay again." : parsed.message);
-        if (parsed.code === "AMOUNT_CHANGED") refreshBooking();
+        // A conflict means the card is out of date (amount corrected, being processed, paid or written off): read it again.
+        if (parsed.status === 409) refreshBooking();
         getWallet()
           .then((w) => setBookingBalance(w.balancePaise))
           .catch(() => undefined);
@@ -154,7 +155,7 @@ export default function MapHome() {
       } catch (e) {
         const parsed = parseApiError(e);
         notify.error(parsed.code === "AMOUNT_CHANGED" ? "The station corrected the energy, so the amount has changed. Check the new amount and pay again." : parsed.message);
-        if (parsed.code === "AMOUNT_CHANGED") refreshWalkIn();
+        if (parsed.status === 409) refreshWalkIn();
       }
     },
     [walkIn, refreshWalkIn],

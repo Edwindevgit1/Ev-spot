@@ -356,6 +356,11 @@ export default function OwnerBookingDetail() {
                 You earned {formatRupees(p.ownerEarnedPaise ?? 0)}.
               </p>
             )}
+            {b.status === "written_off" && (
+              <p className="text-sm text-ink-secondary">
+                <span className="font-semibold text-ink">Closed by support.</span> The unpaid energy was written off by EV Spot support. The driver was not charged for it.
+              </p>
+            )}
             {b.status === "cancelled" && (
               <p className="text-sm text-ink-secondary">
                 <span className="font-semibold text-ink">Cancelled.</span> {b.statusNote ?? ""}
@@ -406,6 +411,8 @@ export default function OwnerBookingDetail() {
                   <>
                     {formatRupees(p.amountPaise)} paid · {formatRupees(p.energyDuePaise ?? 0)} due
                   </>
+                ) : b.status === "written_off" ? (
+                  <>{formatRupees(p.amountPaise)} paid · energy written off</>
                 ) : b.status === "completed" ? (
                   formatRupees(totalSoFar)
                 ) : (
@@ -426,6 +433,7 @@ export default function OwnerBookingDetail() {
               info={b.energyCorrection}
               preview={(kwh) => previewCorrection("booking", b.id, kwh)}
               submit={async (kwh, reason) => setB(await sendCorrection<Detail>("booking", b.id, kwh, reason))}
+              onStale={() => void getOwnerBooking(b.id).then(setB, () => undefined)}
             />
             <Row label="Paid with">
               <span className="capitalize">{p.method}</span>

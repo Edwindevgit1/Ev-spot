@@ -4,12 +4,12 @@
  * evaluation is separate (evaluation/model.llm.test.ts, Ollama only) and is not part of these tests.
  */
 import { describe, expect, it, vi } from "vitest";
-import { call, calls, CAR_ID, driverSession, fakeEvSpotApi, S1, S2, S3, says, ScriptedLlm } from "../../../test/fakes.js";
+import { call, calls, CAR_ID, driverSession, fakeEvSpotApi, llmDown, S1, S2, S3, says, ScriptedLlm } from "../../../test/fakes.js";
 import { checkGrounding } from "../evaluation/grounding.js";
 import { createDriverTools } from "../tools/index.js";
 import { type ActionKindName, type ActionStatusName, type ActionSummary, allActionWording, isActionStatusQuestion, statusText, typedReplyText, WALK_IN_TEMPLATES } from "./actionWording.js";
 import { guardModelSentence } from "./groundingGuard.js";
-import { isDecisionReply } from "./intent.js";
+import { isBookReply, isDecisionReply, isWalkInCancelQuestion } from "./intent.js";
 import { Orchestrator, type TurnInput } from "./orchestrator.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import type { RefState } from "./references.js";
@@ -328,4 +328,55 @@ describe("the model's own words cannot say what a walk-in's state is", () => {
     // Measured position: appended last it left the walk-in questions at 12/12 no-tool; mid-list it dropped to 4/10.
     expect(SYSTEM_PROMPT.endsWith("- Never say that a walk-in was accepted, that a charger was allocated, or that charging started.")).toBe(true);
   });
+});
+
+describe("'book it' with no request open", () => {
+  it.each(["Book it.", "yes book it", "book this slot now", "ok, book"])("%j: fixed wording, no model, no tool", async (text) => {
+    const { llm, orchestrator, mocks, execute } = watched();
+    const r = await orchestrator.run(input({ userText: text }));
+    expect([r.outcome, r.text, r.meta.preRouted]).toEqual(["fallback", TEMPLATES.CAPABILITIES, "nothing_to_book"]);
+    expect(llm.requests).toHaveLength(0);
+    expect(execute).not.toHaveBeenCalled();
+    expect(untouched(mocks)).toBe(true);
+  });
+
+  it.each(["yes", "ok", "go ahead", "Book me a slot at station 2", "Show me the booking slots for tomorrow", "Can I book it?"])("%j is not that: it keeps its usual handling", (text) => {
+    expect(isBookReply(text)).toBe(false);
+  });
+
+  it.each(KINDS)("with a %s request open, 'book it' still points at that request's card", async (kind) => {
+    const { orchestrator } = watched();
+    const r = await orchestrator.run(input({ userText: "Book it.", pendingAction: { kind, status: "proposed" } }));
+    expect([r.meta.preRouted, r.text]).toEqual(["action_card", typedReplyText({ kind, status: "proposed" })]);
+  });
+});
+
+describe("a question about cancelling a walk-in", () => {
+  it.each(["Can I cancel an existing walk-in?", "Can I cancel my walk-in?", "How do I cancel the walk-in request?", "Can you cancel my walk in?"])(
+    "%j: the app's own answer, whatever the model says, with no tool offered or run",
+    async (text) => {
+      const { llm, orchestrator, mocks, execute } = watched([calls(call("compare_stations", { stations: [1, 2] }))]);
+      const r = await orchestrator.run(input({ userText: text, pendingAction: { kind: "walk_in", status: "proposed" } }));
+      expect([r.outcome, r.text, r.meta.preRouted]).toEqual(["answered", WALK_IN_TEMPLATES.HOW_TO_CANCEL, "walk_in_cancel"]);
+      expect(llm.requests).toHaveLength(1);
+      expect(llm.requests[0]!.tools).toBeUndefined();
+      expect(execute).not.toHaveBeenCalled();
+      expect(untouched(mocks)).toBe(true);
+      expect(checkGrounding(r.text, []).ok).toBe(true);
+    },
+  );
+
+  it("is still answered when the model cannot be reached", async () => {
+    const { orchestrator } = watched([llmDown()]);
+    const r = await orchestrator.run(input({ userText: "Can I cancel my walk-in?" }));
+    expect(r.meta.stopReason).toBe("llm_failed");
+    expect(r.text).toBe(WALK_IN_TEMPLATES.HOW_TO_CANCEL);
+  });
+
+  it.each(["cancel my walk-in", "Can I cancel a booking later?", "Can I cancel my walk-in and find another station?", "Show my walk-in, can I cancel it?"])(
+    "%j is not that: it keeps its usual handling",
+    (text) => {
+      expect(isWalkInCancelQuestion(text)).toBe(false);
+    },
+  );
 });

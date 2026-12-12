@@ -1,8 +1,8 @@
 # Payment, charging status and stuck sessions: design (Phase 7)
 
-Status: **design only.** Phase 7-0 (this document) and 7-cap (the walk-in energy cap) are done. Nothing below the "Planned" headings exists in
-the code yet. The sections marked **Found** describe the code as it is today and were checked by reading it and, for indexes, by querying
-throwaway test databases.
+Status: **Phase 7 is built** (7-0, 7-cap, 7a, 7e, 7b, 7c, 7d, 7f). Sections 1 to 3 are kept as written when the design was made: **Found**
+describes the code as it was before Phase 7, **Planned** the design. What was built is in the "as implemented" sections, which win
+where they differ. The state tables and the sweep are collected in "Phase 7f" at the end.
 
 Decisions already made for Phase 7: no agent-initiated payment (payment stays in the driver's UI); a new terminal status `written_off`; at most
 three owner energy corrections, each with a mandatory reason, increases and decreases both allowed; any admin may write off, with a reason of at
@@ -176,7 +176,7 @@ Code: `server/src/modules/payment/` (engine, adapters, reconciler, index check).
 
 **Commission identity:** `bookingId` stays the unique field; `sessionKind` marks walk-ins. **Indexes:** two partial indexes per collection, declared in the schemas, so `Booking.syncIndexes()` keeps them.
 
-**Known limits:** no lazy resume on read; markers are kept 30 days (history line covers later retries); `BookingService` keeps its old inline pay path when no engine is injected (tests only).
+**Known limits:** no lazy resume on read; a settled marker is dropped after 30 days (see "Dropping old markers" under Phase 7f); `BookingService` keeps its old inline pay path when no engine is injected (tests only).
 
 ## Phase 7e: as implemented
 
@@ -248,10 +248,430 @@ The screens show what the server decides; they price nothing, decide no eligibil
 - `GET /owner/{bookings,walk-ins}/:id/energy-correction/preview?consumedKwh=` returns `{currentKwh, currentPaise, proposedKwh, proposedPaise}`. It uses the same checks as the correction (`StuckPaymentService.priced`, shared so they cannot disagree), is owner-scoped (another owner's session is a 404), and writes nothing.
 - `GET /admin/payments/attention` (admin router only) lists bookings and walk-ins awaiting payment, oldest first, capped at 100 with a `truncated` flag: kind, id, booking reference, driver name, station name, `payment {status: unpaid|processing, amountDuePaise, revision, corrections}`, `awaitingSince`, `processingSince?`, and server-computed `canWriteOff` with `writeOffBlockedReason` (`payment_in_progress`, `prepaid_needs_review`). Only the driver's display name is read.
 
-**Driver:** `modules/payment/` holds the pure view helpers (`resolvePayment`, `chargingView`), the guarded hook (`useEnergyPay`: a ref lock so a second click in the same moment sends nothing, the displayed amount is sent as `expectedAmountPaise`, `AMOUNT_CHANGED` reads the session again and explains, nothing is retried) and the shared panels. Pay exists only for `unpaid` on a session awaiting payment with an amount due; processing, paid, written off, not due, and any status the client does not know show no Pay. A server without the payment block is read the old way. Charging info is the station's record (estimate with its source label, delivered energy "Entered by the owner"), never live data. Used by My Bookings, My Walk-ins and both map cards.
+**Driver:** `modules/payment/` holds the pure view helpers (`resolvePayment`, `chargingView`), the guarded hook (`useEnergyPay`: a ref lock so a second click in the same moment sends nothing, the displayed amount is sent as `expectedAmountPaise`, `AMOUNT_CHANGED` reads the session again and explains, as does any other conflict (409), nothing is retried) and the shared panels. Pay exists only for `unpaid` on a session awaiting payment with an amount due; processing, paid, written off, not due, and any status the client does not know show no Pay. A server without the payment block is read the old way. Charging info is the station's record (estimate with its source label, delivered energy "Entered by the owner"), never live data. Used by My Bookings, My Walk-ins and both map cards.
 
 **Owner:** `EnergyCorrection` on both detail pages: the action appears only when `canCorrect`; the owner enters kWh, asks the server to price it, sees current and new amounts, gives a reason of 3 or more characters, and only then can send; history and "n of 3" are shown.
 
 **Admin:** `/admin/payments` ("Payments needing attention", sidebar entry): list, Write off only where `canWriteOff`, a confirmation saying the driver is not charged and the station is not paid for the energy, a reason of 10 or more characters, conflicts (409) shown with the list read again. The booking fee rule is the server's (7e); the client implements none of it. No polling anywhere: data is read on open, on Refresh, and after an action.
 
 **Not done here (known limits):** the map cards keep their existing AMOUNT_CHANGED toast wording and do not keep the "changed from" note the list screens show; no automatic payment timeout, no refund of prepaid legacy bookings, no charger telemetry, no agent payment or owner-control tools.
+
+## Phase 7f: integration audit, state tables and the sweep
+
+### A claim released while its attempt was only stalled (found and fixed in 7f)
+
+A claim is released when its 60-second lease has passed (the sweep), or when a later attempt that took it over finds the balance short.
+The earlier attempt may not be dead, only stalled between the claim and the debit. Before 7f it could wake up and debit anyway: after
+an owner correction it took the old amount, and after a write-off it charged a driver for a closed session.
+
+The fix is a fence in the driver's wallet, where the debit is decided. **Before any claim goes back to `due`**, the wallet records that
+attempts of that generation (`payment.gen`) or older may no longer debit (`energyFences`), in one atomic update that applies only while
+there is no debit marker. The debit's own filter refuses a fenced generation. So exactly one of the two happens: the money moves (the
+claim is then never released; the sweep completes it) or the claim is released (the stalled attempt takes nothing and answers 409).
+A later claim has a higher generation and is not fenced. The entry is removed when the payment is finished; for a session written off it
+stays. Additive field, no migration, no new business rule. Tests: `server/src/modules/payment/staleAttempt.test.ts`.
+
+### Dropping old markers
+
+A settled marker (its payment, payout or refund is finished) is dropped by the next energy write to the same wallet once it is 30
+days old. The history line does **not** protect the money after that: it is deduplicated, but it is written after the balance has
+moved. A worker that stalled before its write could therefore wake up, find no marker, and debit the driver or credit the owner or
+driver again, with history still showing one line. Settlement also removes the key's fences, so nothing else stopped it.
+
+The guard is two numbers on the wallet, checked in the same atomic update as the balance:
+
+- `markerSeq` counts settlements; a settled marker keeps its number (`settledSeq`).
+- `markerFloor` is the highest number of any marker dropped so far.
+- A worker notes `markerSeq` **before** the read that says the money is still owed (the claim for a debit, the payout for a credit,
+  the booking for a closure refund) and shows it when it writes. A lower number than the floor means a marker it needs may be
+  gone: nothing moves. Anything settled after that read has a higher number than the one noted, so this cannot be missed.
+
+A refused debit answers like a released claim (409; the sweep releases the claim, the driver pays again). A refused credit leaves the
+payout or refund owed for the next sweep. Both can happen without real danger when an old, long-unfinished payment of the same
+wallet is settled and dropped while a worker is in flight. A marker settled before these fields existed is numbered by one write
+and dropped by a later one. The fields are optional; no migration. **An old server still drops markers without raising the floor**, so
+the protection is complete only when the last old server has stopped, and it does not repair a repeat that already happened.
+Tests: `server/src/modules/payment/markerRetention.test.ts`.
+
+### Payment states (`payment.state` with the session status)
+
+| Session status     | `payment.state` | Meaning                                  | Next                                                                  |
+| ------------------ | --------------- | ---------------------------------------- | --------------------------------------------------------------------- |
+| `awaiting_payment` | missing / `due` | the driver owes; no attempt holds it     | claim → `processing`; correction → `due`; write-off → `written_off`   |
+| `awaiting_payment` | `processing`    | one attempt holds it (token, generation) | debited → `completed`; nothing debited (short, or lease over) → `due` |
+| `completed`        | `done`          | paid; final                              | the payout                                                            |
+| `written_off`      | as before       | closed by support; final                 | booking only: the fee payout                                          |
+
+### Payout states (`payout.state`)
+
+| State     | Meaning                                                           | Next                                             |
+| --------- | ----------------------------------------------------------------- | ------------------------------------------------ |
+| missing   | nothing is owed to the owner yet                                  | the completion (or booking write-off) records it |
+| `pending` | owed; written in the same update as the completion or write-off   | commission, credit, history, then `done`         |
+| `done`    | credited once, commission once; `settleMarkers` until tidied away | final                                            |
+
+### The sweep (`EnergyPaymentReconciler`)
+
+Runs in the server process every `ORPHAN_SWEEP_INTERVAL_MS` (default 60 s; 0 turns it off) and skips a tick while a pass is running.
+All retry state is in the database, so a restart loses nothing. Each pass, for bookings and walk-ins, up to 50 of each:
+
+1. **Stale claims** (`processing`, older than 60 s, and due for another try): if the wallet shows the debit, take the claim over and
+   complete; otherwise fence and release it. It never takes money.
+2. **Unsettled markers** of finished payouts are tidied.
+3. **Pending payouts** that are due are applied, with backoff (30 s doubling to 15 min).
+
+It never cancels a session, changes an amount or writes anything off. A short balance is not retried: the driver pays again.
+
+**Failing claims do not block others.** Before each try the sweep pushes `payment.nextRecoveryAt` out (30 s doubling to 15 min), with
+an update that only one worker can win and that leaves the claim token, generation and `claimedAt` alone. Claims never tried sort
+first. Before this, 50 claims that always failed stayed the 50 oldest and filled every batch. Marker tidying moves through its
+backlog with an in-memory cursor, which starts over after a restart.
+
+### Limits left as they are
+
+- Wallet top-ups are still a plain credit outside this engine: a crash in between leaves one without its line. (The booking fee
+  and plan payments were too; see "Booking creation fee: crash safety" and "Plan payments: wallet and gateway".)
+- `BookingService` still has its old inline pay path for when no engine is injected (unit tests only; production always injects it).
+- For energy payments and payouts, crashes and stalls are simulated in tests with the engine's step hook and clock; old and
+  new servers side by side were checked by hand. Only the plan payment tests kill a real server process
+  (`subscription/walletPlanCrash.test.ts`).
+
+### Closure and completion money (7f follow-up)
+
+Cancelling, rejecting, expiring or completing a booking moves money besides the energy payment. Each debt is now recorded **in the same
+update that changes the status**, then applied at once; if that fails or the process dies, a sweep applies it. The rules (who gets
+what) are unchanged.
+
+| Owed                                                                                   | Record                        | Applied once because                                         | Retried by    |
+| -------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------ | ------------- |
+| Keyed booking's fee back (agent bookings)                                              | `refundObligation` (existing) | the wallet's hold for the key                                | orphan sweep  |
+| Any other refund: bookings made without a key, unused prepaid energy of older bookings | `closureRefund` (new)         | wallet marker `closure:<bookingId>`, written with the credit | orphan sweep  |
+| Fee kept on a rejected late cancellation                                               | `payout`, `netPaise` preset   | wallet marker `energy:<bookingId>#earn`; no commission       | payment sweep |
+| Owner's earnings when an older booking completes with nothing to collect               | `payout`                      | the same; commission once, as for any completed session      | payment sweep |
+
+Bookings closed before this have neither record and are never paid by a sweep. Money already lost to a crash there is not repaired
+automatically. A crash after the refund is marked done but before its marker is tidied leaves one small marker in the wallet.
+
+### Rolling out
+
+No data migration. New: `closureRefund` with one partial index (built at startup); `energyFences`, `markerSeq` and `markerFloor` on
+wallets and `settledSeq` on their markers, all optional.
+
+- **Old server = the Phase 7 engine without these changes** (commit `ccd6e7d`): **do not run both at once, and do not roll back to
+  it.** Stop every old server, then start the new ones. Run side by side against one database, an old server:
+  drops booking-fee entries beyond the newest 200 on its next booking fee for that wallet (a late worker can then take a fee twice);
+  drops settled energy markers without raising `markerFloor` (a stalled worker can then debit again); debits past `energyFences`;
+  gives a fee back without fencing the booking id; puts `expiresAt` on `processing` request records, so they can expire; keeps
+  `owesLines` and the earlier `at` when it retakes a released fee (the new reconciler then writes a refund line for a fee still
+  held); fails to write the history line for a 64-character request key after taking the fee; and removes the `closureRefund`
+  index at start-up (speed only; the new server rebuilds it). Nothing the new server writes can stop an old one doing these.
+- **Old server = before Phase 7**: do not run both at once. Its energy payment does not use claims or markers, so it and the new
+  engine can both debit one session. Stop every old server, then start the new ones.
+- **Plan payments** (added after these): `ccd6e7d` charges a plan without a key or marker, does not note the payment on the
+  subscription, and applies a gateway capture without checking its amount, so beside a new server a month can be paid twice. Stop
+  it first here too. The new server also builds the money indexes before it takes requests, and does not start if one cannot be
+  built (the list is in [server/README.md](server/README.md#required-indexes)).
+- **Order:** deploy the server first; the client and agent service need no change for this. Before rolling back, check for
+  `closureRefund.state: "pending"`: an old server will not apply those (they wait, and are applied when a new one runs again).
+- **Rolling back past Phase 7:** first make sure no booking or walk-in has `payment.state: "processing"` or `payout.state: "pending"`, and
+  no booking has a pending `closureRefund`; then stop every server before starting the old ones. A half-finished payment can otherwise
+  be charged a second time by the old server.
+
+Checked in the final audit with the real old (`ccd6e7d`, `0158386`) and current servers as separate processes on one throwaway
+database: the double charge with `0158386`; `ccd6e7d` leaving `closureRefund` alone, paying a preset payout once, dropping the new
+index at startup (rebuilt by the next new server); and pending work surviving `kill -9`.
+
+**Watching for stuck work.** See "Operational visibility" below.
+
+### Scheduled expiry
+
+`expireStale` ran only when bookings were read (the two booking lists, the owner's booking page and the taken-slots lookup); it was
+written as lazy clean-up and nothing called it on a timer, so a refund could wait until somebody looked. `ExpiryReconciler` now also
+runs it every `ORPHAN_SWEEP_INTERVAL_MS`. The rules are the same method: an unanswered pending booking is rejected and refunded in
+full, an unanswered late cancellation is approved; nothing else is cancelled. Reads still run it.
+
+Each closure is a conditional update, so jobs, reads and several servers close a booking once, and only the winner notifies. A booking
+that cannot be closed records `expiryFailure` (attempts, times, reason), waits (30 s doubling to 15 min) and no longer stops the rest
+of the batch or fails the read request.
+
+### Operational visibility
+
+Each failed try is stored on the booking or walk-in and logged with entity, id, obligation, attempts and reason. Nothing is ever
+marked done because it failed.
+
+| Obligation               | Recorded in                                                                |
+| ------------------------ | -------------------------------------------------------------------------- |
+| Driver refund            | `closureRefund.attempts`, `lastAttemptAt`, `lastError`                     |
+| Keyed booking-fee refund | `refundObligation.attempts`, `lastAttemptAt`, `lastError`                  |
+| Owner payout             | `payout.attempts`, `lastAttemptAt`, `lastError`                            |
+| Payment claim            | `payment.recoveryAttempts`, `recoverySince`, `lastRecoveryAt`, `lastError` |
+| Unanswered booking       | `expiryFailure`                                                            |
+
+A reason is the error's class and database code plus the first line of its message with documents, quoted values, URLs, emails, ids,
+tokens and long numbers removed (`shared/utils/sweepFailure.ts`). No amounts, names or credentials are logged.
+
+**Finding what is stuck** (needs database access; there is no admin screen for this):
+
+- Logs: `Obligation failed, will retry` (warn), and `Obligation stuck` (error) from the fifth attempt.
+- `npm run obligations:report` in `server/` lists every open refund, payout, claim and unanswered booking, oldest first. `STUCK` means
+  owed for 15 minutes (`--stuck-after=<minutes>`) or five attempts. Exit code 2 when anything is stuck, so a scheduled job can alert.
+  `--stuck-only`, `--json`. It only reads.
+
+The report does not cover leftover wallet markers (no money owed), orphan-booking clean-up failures (logged only), top-ups or
+subscription payments. It does list booking fees not yet settled. Obligations skipped because `ORPHAN_SWEEP_INTERVAL_MS=0` show up in
+the report by age, not in the logs.
+
+The new fields are optional and additive: no migration, no new index. An old server ignores them.
+
+### Booking creation fee: crash safety
+
+**Before.** A booking without a key (the web app) debited the wallet, wrote the line and inserted the booking as three unrelated
+writes. Nothing recorded the intent. A keyed booking (the agent) was retry-safe, but a fee taken by a server that then died stayed
+held if no retry ever came.
+
+**Shared path.** Every booking now goes through the keyed path. No second mechanism:
+
+- The web app sends a `clientRequestId`, kept for the same booking details until it has an answer.
+- A request without a key (an old web client, another caller) gets one made by the server. It is used for the request record and the
+  wallet hold only. The booking stores no key, so its contract and its closure (`closureRefund`) are unchanged.
+
+**State** (`booking_requests.state` with the wallet's `requestHolds` entry for the key):
+
+| Request               | Hold            | Meaning                                | Leaves by                                        |
+| --------------------- | --------------- | -------------------------------------- | ------------------------------------------------ |
+| `processing`, leased  | none            | claimed, no money moved                | take the fee; refuse; lease ends                 |
+| `processing`, leased  | `held`          | fee taken, booking not yet settled     | save and settle; refuse and release; lease ends  |
+| `processing`, expired | `held`          | nobody owns it                         | a retry takes over; after 10 min, the reconciler |
+| `done`                | `settled`       | booked; final                          | the booking's own closure rules                  |
+| `failed`              | `released`/none | refused; fee back                      | the same key may start again, under a new id     |
+| `closed`              | `released`/none | no booking exists and none will; final | nothing                                          |
+
+**Database updates and indexes.** A hold gains `at` (when the fee was taken; kept on takeover), `bookingId`, `owesLines`,
+`attempts`, `retryAt`, `lastError`, `lined`. No new index: the scan reads wallets with a held or unfinished hold, on the existing
+collection; add one if that ever gets slow. No migration.
+
+**Retention.** Nothing that stops an old worker expires:
+
+- A fence is kept for good. Nothing limits how long a stalled worker can wait before its insert, so any expiry would let that
+  insert through. A fence is one small document per refused or abandoned request (the create route is rate limited).
+- A request record gets `expiresAt` (30 days) only when it is resolved (`done`, `failed`, `closed`). While `processing` it stays,
+  so `close` can never answer `closed` over a claim that may still book. A takeover or restart removes the date again.
+- A wallet's `requestHolds` entry is kept for good. Until now the oldest beyond 200 were dropped, and to a late worker a dropped
+  entry was an unused key: a stalled request took the fee again (history, one line per key and cycle, showed one), two stalled
+  refunds could both credit, and a key used again restarted at cycle 0, so its old refund line made the new booking look unfunded
+  or already refunded. An entry is about 130 to 160 bytes; MongoDB's 16 MB document limit is far off for any real driver
+  (measured: about 123,000 entries, after which new fees, energy debits and energy credits on that wallet fail, moving
+  nothing), but the wallet document, which also holds fences and energy markers, now grows with use, and booking slows as it does
+  (service call median on a local database: 1.5 ms empty, 32 ms at 10,000 entries, 175 ms at 50,000).
+- Entries an earlier server already dropped cannot be put back. A new fee for such a key counts its cycle on from the history
+  lines. **An old server still drops entries**, so the protection is complete only when the last one has stopped.
+  Tests: `server/src/modules/booking/holdRetention.test.ts`.
+
+**The reconciler** (`HoldReconciler`, every `ORPHAN_SWEEP_INTERVAL_MS`). For each hold `held` for 10 minutes or more:
+
+1. A leased `processing` request is a live creation claim: skip.
+2. A booking with the hold's booking id, or the driver's booking with this key, exists: settle the hold. Never refund.
+3. Take the request over with a conditional update on its generation (one winner), and move the hold to the new generation, which
+   refuses the old worker's settle and release.
+4. **Fence the booking id:** insert a tombstone `{_id: bookingId, voidedRequest: {at}}` into `bookings`. `_id` is unique, so exactly
+   one of the booking and the tombstone can ever exist. If the booking won, go to 2.
+5. Mark the request `closed`.
+6. Release the hold and credit ₹30 in one wallet update that also notes the history lines are owed; write them; clear the note.
+
+The tombstone has no user, station or status, so no booking query returns it. It is never removed. Standalone MongoDB
+has no transactions across collections; this is what makes "no booking after this refund" one atomic decision.
+
+**One rule for every refund of a creation fee.** The booking id is fenced first, then the money moves. A refusing request (slot
+taken, the driver already booked, station or car no longer bookable, too little money) does this too, even when it holds nothing,
+and only then marks the request refused. So once a fee has been given back, or a request refused or closed, no worker with an older
+claim can save its booking: its insert meets the fence. A stalled worker that took the fee after the refusal finds the fence and
+gives it straight back. A request moves to a new booking id only after the old one is fenced. If the booking got there first, the
+fee stays with it; if the id cannot be fenced, nothing is given back.
+
+**Save errors.** If the insert reports an error, the server first looks for the booking by its id. Found: it was saved, carry on, no
+refund. Not found: unless the database definitely refused it (a taken slot), fence the id before refunding, so a write still on its
+way cannot land afterwards. If even that cannot be done, the fee stays held for the reconciler. A retry that meets a fenced id
+moves its request to a new id.
+
+**Crash windows**
+
+| Process stops                                   | Recovery                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------- |
+| after the claim, before the debit               | nothing moved                                                         |
+| after the debit, before its line or the booking | a retry finishes it; else lines written and ₹30 returned after 10 min |
+| after the insert, before settle or the response | retry replays it; the reconciler settles; never refunded              |
+| reconciler: after the fence, before `closed`    | the next pass repeats; a retry may still finish under a new id        |
+| reconciler: after `closed`, before the credit   | the next pass credits                                                 |
+| reconciler: after the credit, before the lines  | the next pass writes them                                             |
+
+**Limits**
+
+- A server from before this gives fees back without fencing. While one is still running, its refusal can be followed by a stalled
+  insert; the orphan clean-up then cancels that booking, with nothing charged (only for requests that carried a key).
+- Holds with no `at` (written before this, or by an old server) are never released automatically. `obligations:report` lists them.
+- After an automatic release the key is closed: the same request sent again answers `REQUEST_CLOSED` and the web app starts a new one.
+- The release happens on the first pass after the 10th minute, so between 10 and 11 minutes with the default interval.
+
+## Plan payments: wallet and gateway
+
+**Invariant:** for one subscription and month (`initial`, or the expiry a renewal adds to) at most one payment from either method
+is applied, and every successful capture is applied, returned or (real money) recorded as owed, and stays on record.
+(`WalletPlanPayments`)
+
+The subscription decides: one update activates or extends it only while the month is still due, and notes the payment there
+(`appliedPayments`). A payment that comes second is noted as refused (`refusedPayments`) and its money goes back.
+
+**Wallet.** Record (reference `wallet:<owner>:<subscription>:<period>:<attempt>`, unique) → debit with the marker
+`plan:<paymentId>` in the same wallet update, then its history line → plan → revenue line, once → `paid`.
+
+**Gateway** (API only; the app's screens pay from the wallet). An order stores its month (`period`), amount, `currency` (INR) and
+`mode`, and is reused only for its month.
+
+A capture is acted on only from the gateway's signed report, and only when it names a known order and carries exactly the
+order's `amount` (paise) and `currency`. The checkout call's signature covers no amount, so it applies nothing: it answers 202
+and waits for the report (if the report came first, it answers with the result). A gateway payment id belongs to one record for
+good (`gateway_payment_claims`). Then:
+
+1. the capture is saved on the record first (`capturedAt`, `providerPaymentId`), also when the record had failed;
+2. then plan → revenue → `paid`, the same steps as the wallet;
+3. or, if the month is gone, the money is returned to the wallet once (`gateway:<paymentId>#refund`) and the record closed as
+   `failed` with `returnedAt`. This goes by the **order's** `mode`, whatever the configuration says now: money not marked
+   `simulated` is never moved, and stays captured and unreturned for a manual refund.
+
+A further capture on the same record (`extraCaptures`) buys nothing and is returned the same way, once each. The webhook answers
+200 only once the capture is applied, returned, recorded as owed or kept for review; otherwise the gateway must repeat it. The checkout call
+answers 409 `PAYMENT_NOT_APPLIED` for a capture that bought nothing.
+
+**Kept for review** (`gateway_capture_reviews`, one row per order, payment id and reason; no money moves): an unknown order, a
+report naming no order or payment, a wrong or missing amount or currency, a payment id another record has, a wallet reference,
+and a checkout result the gateway has not confirmed. The reconciliation report lists them (`gateway_capture_for_review`). A
+read-only database user for the report needs `find` on this collection. There is no screen to resolve them.
+
+An open order does not block a wallet payment, so a card can be charged for a month the wallet already bought; it is returned.
+An order from before orders stored their month is applied to a renewal only if nothing else was bought on that plan since.
+
+**Recovery.** Nothing is undone on an error: the record stays `created`. It is finished by the next wallet request (which first
+finishes waiting captures, rather than charging), by the gateway repeating its call, or by the sweep (`WalletPlanReconciler`,
+on `ORPHAN_SWEEP_INTERVAL_MS`, after 60 seconds). A wallet record that took no money is given up, its debit fenced first. A very
+late worker is refused by the fence or the wallet's marker floor. A sweep takes up to 50 payments: those never tried first,
+then the longest since a try. Each try is noted (`recoveryTriedAt`) before it is made, so payments that keep failing go to the
+back and cannot keep others out. `updatedAt` is left alone, so the report still sees how old they are. With `ORPHAN_SWEEP_INTERVAL_MS=0` a stopped payment waits for
+a request or a repeat; an owner who never returns stays charged until the sweep is on.
+
+The reconciliation report names captures that are neither applied nor returned, and returns with no history line.
+
+**Not covered.** A capture that was never saved depends on the gateway sending it again (there is no real gateway to test that
+with). A real gateway's report would have to carry `amount` and `currency` in this form, or be adapted. Money dropped or marked
+`paid` without a plan by older code is not recovered, nor are wallet payments with references of the form `wallet_<id>`.
+
+## Simulated and real money
+
+There is no payment gateway yet, so no money in the app is real. `PAYMENTS_SIMULATED=true` turns on the things that
+pretend otherwise: test wallet top-ups (drivers and owners), test plan payments and the public development signing secret.
+It is off unless set, the server refuses to start with it when `NODE_ENV=production`, and it refuses that secret whenever
+simulation is off. Local development and the tests set it; a local `server/.env` has to as well.
+
+- **Mode.** While simulation is on, the server stores `mode: "simulated"` on every plan payment and copies it to the revenue
+  line. No request can send it. `"live"` is reserved for a real gateway and nothing writes it. A record with no mode was made
+  before this, or with simulation off from a balance that was already there: it is **unclassified**, never real. Old records
+  are not rewritten, and nothing is inferred from payment references.
+- **Admin figures.** Fixed-plan revenue, the revenue wallet and commission earned add up live records only. Simulated and
+  unclassified totals are shown apart, as are paid payments that have no revenue line. A commission record gets `mode:
+"simulated"` when it is taken while simulation is on; older ones are unclassified.
+- **Gateway routes.** Test, verify and webhook refuse a payment made from the wallet.
+- **Access.** A simulated plan gives the same access and commission terms as before. Access does not look at the mode, so
+  a database used with simulation on should not be carried into a real launch.
+
+## Revenue recovery
+
+`npm run revenue:recover` (built: `node dist/scripts/recover-revenue.js`) lists paid plan payments with no revenue line, and
+with `--apply` adds lines. Older code marked a payment `paid` before activating the plan, so a line is added only where the
+plan shows that the payment bought the month: it lists the payment in `appliedPayments`; or, to the millisecond, its
+`startDate` (first month) or `expiryDate` (renewal) is the payment's; or a later renewal began where the payment's month
+ended. Two paid payments for one month, a payment the plan refused, and anything else are left alone for a person. One line
+per payment (unique index, which `--apply` checks for), dated at `paidAt`, with the payment's `mode` and `recoveredAt`.
+Running it again, or twice at once, adds nothing more.
+
+## Reconciliation report (read only)
+
+`npm run reconcile:report` in `server/` compares stored records with each other (`modules/reconciliation/`). It only runs
+`find`: it repairs and refunds nothing and builds no index. Exit code 2 means a confirmed discrepancy, 1 that the report was
+not made. Options: `--json`, `--confirmed-only`, `--grace=<minutes>` (default 15), `--require-read-only`,
+`--max-records=<n>`.
+
+| Check                           | What it compares                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `wallet_balance`                | Each balance with all its credits minus all its debits (wallets start at zero)                                             |
+| `duplicate_subscription_charge` | Paid plan payments of one owner whose months overlap                                                                       |
+| `payment_without_activation`    | Paid payments with the plan they buy; each wallet plan charge with its own payment record                                  |
+| `activation_without_payment`    | Started plans with paid payments covering all their time (fixed) or accepted terms (commission)                            |
+| `session_records`               | Booking fee, energy debit, refunds, payout, commission and revenue records, and the wallet's own markers, with the history |
+
+**Confirmed** means two separate readings both found records that contradict each other, none of them written within the grace
+period. **Ambiguous** means unfinished work may still complete them, the records changed while they were read, the record may
+be too old to say, or the fault is inferred. One fault can show under several codes, so amounts are not to be added up across
+them.
+
+### Owner credits from the first walk-in code
+
+That code credited the owner with no session id and no request key. Where a commission record names the credit, that is the
+link. Otherwise the report infers one only when all of these hold: same owner and exact amount; the credit comes after both
+the driver's debit that the walk-in names and the walk-in's completion, within 5 seconds of the debit; the walk-in has no
+other fitting credit; and the credit fits no other walk-in. A walk-in whose debit cannot be shown still counts as a rival.
+Inferred matches are listed apart from findings, with their evidence: they are not proof, and nothing is written. More than
+one reading is reported as `payout_match_ambiguous`.
+
+### Running it against production
+
+1. Make a user that can only read, and use it for this and nothing else:
+
+   ```js
+   // in mongosh, on the admin database
+   db.createUser({ user: "reconcile", pwd: passwordPrompt(), roles: [{ role: "read", db: "evspot" }] });
+   ```
+
+   `find` on the nine collections the report reads is enough, if a narrower custom role is wanted
+   (`permissions.test.ts` lists them and runs the report that way).
+
+2. Pass that user's URI in the environment (it takes precedence over `server/.env`) with `--require-read-only`. The script
+   asks the database what the user may do and does not start if it can write, or if the database has no authentication.
+3. It reads whole collections, twice when it finds something. Add `readPreference=secondaryPreferred` to the URI on a replica
+   set, or choose a quiet hour.
+4. Keep the output private: it has user and record ids with amounts.
+
+### Snapshot limitations
+
+No transaction or snapshot read is used, so one reading can see a booking before a cancellation and its history after it.
+The second reading is what stops that being called confirmed. It leaves these:
+
+- A wallet or record written every few minutes is always "recent", so a real fault in it stays ambiguous. Run it in a quiet hour.
+- Records written by a server whose clock is behind by more than the grace period look old. The second reading still applies.
+- On a secondary, replication lag only delays what is seen.
+- The scanned counts and findings are from around the start time, not one instant.
+
+### Size and time
+
+Measured on an 8 GB laptop with a local MongoDB 8.0, Node 24 (heap limit 2.2 GB), bookings of three lines each:
+
+| Bookings (history lines) | Nothing wrong | With findings (two readings) | Peak memory   |
+| ------------------------ | ------------- | ---------------------------- | ------------- |
+| 10,000 (31,000)          | 1 s           |                              | 0.4 GB        |
+| 100,000 (308,000)        | 7 s           | 13 s                         | 1.0 to 1.3 GB |
+| 300,000 (923,000)        | 24 s          | 47 s                         | 1.6 to 1.7 GB |
+| 370,000 (1,138,000)      |               | 67 s                         | 1.8 GB        |
+
+The report counts the records first and refuses above about 700 per MB of heap (some 1.5 million here), rather than run out of
+memory part way. `NODE_OPTIONS=--max-old-space-size=4096` raises both. It has not been measured on a network database, a
+replica set or a managed service, where time will be longer.
+
+### What it cannot see
+
+- A gateway payment captured and never recorded here, or money that differs from the gateway's records.
+- A top-up repeated by the driver or owner: two matching lines and balance changes look like two top-ups.
+- Two faults that cancel out where only the balance is compared: top-ups and records from before lines had references.
+- Settled wallet markers are dropped after 30 days; after that only the history, balance and session records are compared.
+- Commission that was never recorded is only inferred from the plan's dates, and reported as ambiguous.
+- The right price of a session: it compares the records with the amount the session holds, not with the tariff and the energy.
+- The booking fee is taken to be ₹30, as it has always been.
+- Gateway payments older than revenue lines, and sessions from before earnings were recorded, are only ambiguous.
+- Plans or balances set directly in the database (test or seed data) are reported as faults.

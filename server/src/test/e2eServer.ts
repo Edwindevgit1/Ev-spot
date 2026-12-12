@@ -10,6 +10,7 @@
  *     POST /__e2e/reset                drop the database and seed it again
  */
 process.env.NODE_ENV = "test";
+process.env.PAYMENTS_SIMULATED = "true";
 process.env.PORT = process.env.E2E_API_PORT ?? "4101";
 process.env.MONGODB_URI = process.env.E2E_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_e2e_test";
 process.env.JWT_ACCESS_SECRET = "e2e-only-secret-e2e-only-secret-e2e-only";

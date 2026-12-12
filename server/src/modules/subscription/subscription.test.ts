@@ -185,9 +185,19 @@ describe("subscriptions", () => {
       providerPaymentId: "pay_real_1",
       signature: sign(retry.json.data.payment.providerOrderId, "pay_real_1"),
     });
-    assert.equal(ok.status, 200, JSON.stringify(ok.json));
-    assert.equal(ok.json.data.subscription.status, "active");
-    assert.equal(ok.json.data.payment.status, "paid");
+    // The checkout result carries no amount, so it activates nothing until the gateway reports the capture.
+    assert.equal(ok.status, 202, JSON.stringify(ok.json));
+    assert.equal(ok.json.data.subscription, null);
+    assert.equal((await O("/owner/subscription/current")).json.data.active, null);
+    const report = JSON.stringify({
+      event: "payment.captured",
+      orderId: retry.json.data.payment.providerOrderId,
+      paymentId: "pay_real_1",
+      amount: retry.json.data.payment.amountPaise,
+      currency: "INR",
+    });
+    const signature = createHmac("sha256", process.env.PAYMENT_GATEWAY_SECRET!).update(report).digest("hex");
+    assert.equal((await fetch(base + "/webhooks/payments", { method: "POST", headers: { "content-type": "application/json", "x-signature": signature }, body: report })).status, 200);
     cur = (await O("/owner/subscription/current")).json.data;
     assert.equal(cur.active.model, "fixed");
     assert.equal(cur.active.paymentStatus, "paid");
@@ -212,7 +222,7 @@ describe("subscriptions", () => {
     const sub = await OwnerSubscription.findOne({ ownerId: owner2._id });
     assert.equal(sub, null);
     const { paymentId, orderId } = await subscribeFixed(O2);
-    const body = JSON.stringify({ event: "payment.captured", orderId, paymentId: "pay_hook_1" });
+    const body = JSON.stringify({ event: "payment.captured", orderId, paymentId: "pay_hook_1", amount: 99900, currency: "INR" });
     const post = (sig: string | undefined, b = body) =>
       fetch(base + "/webhooks/payments", { method: "POST", headers: { "content-type": "application/json", ...(sig ? { "x-signature": sig } : {}) }, body: b });
     assert.equal((await post(undefined)).status, 401);
@@ -490,9 +500,12 @@ describe("subscriptions", () => {
     const summary = (await A("/admin/subscriptions/summary")).json.data;
     assert.equal(summary.counts.active, 1);
     assert.equal(summary.byModel.fixed, 1);
-    assert.equal(summary.fixedPaymentCount, 4, "initial, renewal, owner2's, and the switch");
-    assert.equal(summary.fixedRevenuePaise, 3 * 99900 + 149900, "three at ₹999 (two agreed, one renewal) and the switch at the new ₹1,499");
-    assert.equal(summary.commissionEarnedPaise, 0 + 2300, "reversed record contributes 0, the booking contributes 2300");
+    assert.equal(await SubscriptionPayment.countDocuments({ status: "paid", mode: "simulated" }), 4, "initial, renewal, owner2's, and the switch");
+    assert.equal(summary.simulatedRevenuePaise, 3 * 99900 + 149900, "three at ₹999 (two agreed, one renewal) and the switch at the new ₹1,499");
+    assert.equal(summary.fixedRevenuePaise, 0, "none of it was collected");
+    assert.equal(summary.fixedPaymentCount, 0);
+    assert.equal(summary.commissionEarnedPaise, 0, "no commission is real money");
+    assert.equal(summary.simulatedCommissionPaise + summary.unclassifiedCommissionPaise, 0 + 2300, "reversed record contributes 0, the booking contributes 2300");
     assert.equal(summary.counts.expired, 1);
 
     const owners = (await A("/admin/subscriptions/owners")).json.data.owners;

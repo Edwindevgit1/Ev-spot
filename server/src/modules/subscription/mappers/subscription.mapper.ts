@@ -40,6 +40,7 @@ export const toPaymentDTO = (p: ISubscriptionPayment, owner?: { name: string; em
   status: p.status,
   providerOrderId: p.providerOrderId,
   providerPaymentId: p.providerPaymentId ?? null,
+  mode: p.mode ?? null,
   failureReason: p.failureReason ?? null,
   paidAt: iso(p.paidAt),
   periodStart: iso(p.periodStart),
@@ -61,6 +62,7 @@ export const toCommissionDTO = (c: ICommissionTransaction, owner?: { name: strin
   refundedPaise: c.refundedPaise,
   status: c.status,
   settlement: c.settlement,
+  mode: c.mode ?? null,
   createdAt: c.createdAt.toISOString(),
   ...(owner ? { ownerName: owner.name, ownerEmail: owner.email } : {}),
 });

@@ -55,29 +55,34 @@ export async function emailedCode(email: string): Promise<string> {
 }
 
 /**
- * Finds a station on the driver's map like a person would: types its coordinates into the search box, waits for the
- * map to fly there and load the stations in view, then clicks the pin (drawn on the map canvas, pointing at the spot).
+ * Finds a station on the driver's map like a person would: types its coordinates into the search box, waits until the
+ * station's pin is under the pointer, then clicks it (the pin is drawn on the map canvas, pointing at the spot).
+ *
+ * It must not click before then. A click on empty map picks a destination, and with the driver's position shared the map
+ * then draws a route and moves to fit it, so the station is no longer where the next click would land. A loaded station
+ * list is not enough to click on: the pin is drawn a moment later, and the camera may still be flying.
  */
 export async function openStationOnMap(page: Page, station: { name: string; latitude: number; longitude: number }): Promise<void> {
   const map = page.getByRole("region", { name: "Map" }).first();
   await expect(map).toBeVisible();
-  const stationsLoaded = page.waitForResponse((r) => r.url().includes("/api/map/stations") && r.ok() && r.request().url().includes("bbox"), { timeout: 20_000 });
   const search = page.getByRole("textbox", { name: "Search for a place" });
   await search.fill(`${station.latitude}, ${station.longitude}`);
   await search.press("Enter");
-  // The flight takes about two seconds; the stations for the new view are fetched when it ends.
-  let loaded = await stationsLoaded;
-  while (!(await loaded.text()).includes(station.name)) {
-    loaded = await page.waitForResponse((r) => r.url().includes("/api/map/stations") && r.ok(), { timeout: 20_000 });
-  }
 
   const box = (await map.boundingBox())!;
   const card = page.getByLabel(`Charging station ${station.name}`);
-  // The pin's tip is on the spot and the icon sits above it, so aim just above the centre. Retry while the map settles.
+  // The pin's tip is on the spot and the icon sits above it, so aim just above the centre.
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2 - 14;
   await expect(async () => {
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 - 14);
+    // The map shows a pointer cursor when a pin is under the mouse (the same hit test its click uses). It only looks
+    // when the mouse moves, so move off and back.
+    await page.mouse.move(x, y - 80);
+    await page.mouse.move(x, y);
+    await expect(map.locator("canvas").first()).toHaveCSS("cursor", "pointer", { timeout: 250 });
+    await page.mouse.click(x, y);
     await expect(card).toBeVisible({ timeout: 1_500 });
-  }).toPass({ timeout: 15_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /** Tomorrow's date in India time, as the booking dialog's date input wants it (YYYY-MM-DD). */

@@ -22,12 +22,14 @@ export interface EnergyCorrectionProps {
   preview: (kwh: number) => Promise<CorrectionPreview>;
   /** Sends the correction. Resolves once the server has applied it and the caller has the refreshed session. */
   submit: (kwh: number, reason: string) => Promise<void>;
+  /** The server refused with a conflict, so the session on screen is out of date: read it again. */
+  onStale?: () => void;
 }
 
 const who = (by: string) => (by === "owner" ? "You" : by === "support" ? "EV Spot support" : "Someone");
 
 /** The owner's energy correction for a session still waiting for payment. The action exists only where the server says it is allowed; every amount shown comes from the server. */
-export function EnergyCorrection({ info, preview, submit }: EnergyCorrectionProps) {
+export function EnergyCorrection({ info, preview, submit, onStale }: EnergyCorrectionProps) {
   const [open, setOpen] = useState(false);
   const [kwhText, setKwhText] = useState("");
   const [reason, setReason] = useState("");
@@ -58,7 +60,9 @@ export function EnergyCorrection({ info, preview, submit }: EnergyCorrectionProp
       setPriced({ ...(await preview(kwh)), asked: kwhText.trim() });
     } catch (e) {
       setPriced(null);
-      setError(parseApiError(e).message);
+      const parsed = parseApiError(e);
+      setError(parsed.message);
+      if (parsed.status === 409) onStale?.();
     } finally {
       setPricing(false);
     }
@@ -72,7 +76,9 @@ export function EnergyCorrection({ info, preview, submit }: EnergyCorrectionProp
       notify.success("Energy corrected. The driver has been told the new amount.");
       close();
     } catch (e) {
-      setError(parseApiError(e).message);
+      const parsed = parseApiError(e);
+      setError(parsed.message);
+      if (parsed.status === 409) onStale?.();
     } finally {
       setSending(false);
     }

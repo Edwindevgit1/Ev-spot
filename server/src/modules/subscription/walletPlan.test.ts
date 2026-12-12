@@ -63,8 +63,9 @@ describe("paying a fixed plan from the owner's wallet", () => {
     expect(history.some((t) => t.type === "subscription" && t.direction === "debit" && t.amountPaise === PLAN_PAISE)).toBe(true);
 
     const revenue = (await (await adminAgent()).get("/admin/subscriptions/revenue")).body.data;
-    expect(revenue.balancePaise).toBe(PLAN_PAISE);
-    expect(revenue.count).toBe(1);
+    // Pretend money: recorded in full as simulated, and none of it as collected.
+    expect(revenue.simulated).toEqual({ totalPaise: PLAN_PAISE, count: 1 });
+    expect(revenue.balancePaise).toBe(0);
     expect(revenue.entries[0]).toMatchObject({ ownerId: paying.account.id, planType: "fixed", kind: "initial", amountPaise: PLAN_PAISE });
   });
 
@@ -99,8 +100,8 @@ describe("paying a fixed plan from the owner's wallet", () => {
     expect(await ownerBalance(owner.agent)).toBe(100_000 - 2 * PLAN_PAISE);
 
     const revenue = (await (await adminAgent()).get("/admin/subscriptions/revenue")).body.data;
-    expect(revenue.count).toBe(3);
-    expect(revenue.balancePaise).toBe(3 * PLAN_PAISE);
+    expect(revenue.simulated).toEqual({ totalPaise: 3 * PLAN_PAISE, count: 3 });
+    expect(revenue.balancePaise).toBe(0);
     expect(revenue.entries.filter((e: { ownerId: string }) => e.ownerId === owner.account.id).map((e: { kind: string }) => e.kind)).toEqual(["renewal", "initial"]);
   });
 });

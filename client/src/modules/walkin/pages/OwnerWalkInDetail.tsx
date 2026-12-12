@@ -231,6 +231,11 @@ export default function OwnerWalkInDetail() {
                 {w.timeline.completedAt ? istTime(w.timeline.completedAt) : "—"}. You earned {formatRupees(w.payment.ownerEarnedPaise ?? 0)}.
               </p>
             )}
+            {w.status === "written_off" && (
+              <p className="text-sm text-ink-secondary">
+                <span className="font-semibold text-ink">Closed by support.</span> The unpaid energy was written off by EV Spot support. The driver was not charged for it.
+              </p>
+            )}
             {w.status === "cancelled" && (
               <p className="text-sm text-ink-secondary">
                 <span className="font-semibold text-ink">Cancelled.</span> {w.statusNote ?? ""}
@@ -255,7 +260,7 @@ export default function OwnerWalkInDetail() {
                     /kWh
                   </span>
                 </Row>
-                <Row label={paid ? "Total paid" : "Total due"} strong>
+                <Row label={w.status === "written_off" ? "Written off" : paid ? "Total paid" : "Total due"} strong>
                   {paid ? formatRupees(w.payment.consumedPaise ?? 0) : w.payment.consumedPaise !== undefined ? formatRupees(w.payment.consumedPaise) : "—"}
                 </Row>
               </>
@@ -272,6 +277,7 @@ export default function OwnerWalkInDetail() {
               info={w.energyCorrection}
               preview={(kwh) => previewCorrection("walk_in", w.id, kwh)}
               submit={async (kwh, reason) => setW(await sendCorrection<Detail>("walk_in", w.id, kwh, reason))}
+              onStale={() => void getOwnerWalkIn(w.id).then(setW, () => undefined)}
             />
             <Row label="Paid with">
               <span className="capitalize">Wallet</span>

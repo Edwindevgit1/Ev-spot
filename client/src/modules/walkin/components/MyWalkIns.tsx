@@ -152,7 +152,7 @@ export function MyWalkIns() {
                   </div>
                   <div>
                     <dt className="text-ink-muted">Amount paid</dt>
-                    <dd>{w.status === "completed" && w.consumedPaise !== undefined ? formatRupees(w.consumedPaise) : "Nothing yet"}</dd>
+                    <dd>{w.status === "completed" && w.consumedPaise !== undefined ? formatRupees(w.consumedPaise) : w.status === "written_off" ? "Nothing" : "Nothing yet"}</dd>
                   </div>
                 </dl>
 

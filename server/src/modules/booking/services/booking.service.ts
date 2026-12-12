@@ -1,5 +1,5 @@
 import { customerIdOf } from "../mappers/ownerBooking.mapper.js";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
 import { BOOKING_MESSAGES, CAR_MESSAGES, STUCK_PAYMENT_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages.js";
@@ -11,7 +11,9 @@ import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type IStationConnector } f
 import type { StationRepository } from "../../station/repositories/station.repository.js";
 import type { CommissionService } from "../../subscription/services/commission.service.js";
 import type { WalletService } from "../../wallet/services/wallet.service.js";
-import { PAYOUT_RETRY_BASE_MS } from "../../payment/energyPayment.constants.js";
+import { closureRefundKey, PAYOUT_RETRY_BASE_MS, retryDelay } from "../../payment/energyPayment.constants.js";
+import { Logger } from "../../../shared/utils/logger.js";
+import { failureReason, logSweepFailure, type OnSweepFailure } from "../../../shared/utils/sweepFailure.js";
 import type { EnergyPaymentService } from "../../payment/energyPayment.service.js";
 import {
   BOOKING_FEE_PAISE,
@@ -212,8 +214,8 @@ export class BookingService {
     private _requests?: BookingRequestRepository,
     /**
      * Takes the driver's payment for the energy and pays the owner, durably and idempotently (Phase 7a). The app always has one.
-     * Without it, payForEnergy and the no-energy completion use the older inline code below, which is not crash-safe: it is kept
-     * only so the unit tests written against it still run unchanged, and is to be removed with them.
+     * Without it, payForEnergy, completion and cancellation move money with the older inline code below, which is not
+     * crash-safe: it is kept only so the unit tests written against it still run unchanged, and is to be removed with them.
      */
     private _energy?: EnergyPaymentService,
   ) {}
@@ -307,7 +309,11 @@ export class BookingService {
    * reject and expiry paths use, so concurrent workers cannot both void it. No money moves (the fee already went back), no
    * notification is sent, and a failure on one booking does not stop the batch: the next pass looks again.
    */
-  async reconcileOrphans(batchSize = ORPHAN_SWEEP_BATCH, retry: RefundRetry = REFUND_RETRY): Promise<{ scanned: number; voided: number; failed: number; refunded?: number }> {
+  async reconcileOrphans(
+    batchSize = ORPHAN_SWEEP_BATCH,
+    retry: RefundRetry = REFUND_RETRY,
+    onFailure?: OnSweepFailure,
+  ): Promise<{ scanned: number; voided: number; failed: number; refunded?: number }> {
     // Refunds owed by closed bookings first (a crash between a closure and its credit leaves one pending).
     let refunded = 0;
     let refundFailed = 0;
@@ -321,10 +327,29 @@ export class BookingService {
       tried.push(owed._id);
       try {
         if (await this.settleRefund(owed)) refunded++;
-      } catch {
+      } catch (e) {
         refundFailed++;
         const attempts = owed.refundObligation?.attempts ?? 0;
-        await this._bookings.deferRefund(owed._id, owed.refundObligation?.claimToken, now, Math.min(retry.baseMs * 2 ** attempts, retry.maxMs)).catch(() => undefined);
+        const reason = failureReason(e);
+        await this._bookings.deferRefund(owed._id, owed.refundObligation?.claimToken, now, Math.min(retry.baseMs * 2 ** attempts, retry.maxMs), reason).catch(() => undefined);
+        onFailure?.({ entity: "booking", id: owed._id.toString(), obligation: "booking_fee_refund", attempts: attempts + 1, reason });
+      }
+    }
+    // Then the refunds no wallet entry tracks (see IBooking.closureRefund), the same way.
+    const tried2: mongoose.Types.ObjectId[] = [];
+    for (let n = 0; this._energy && n < batchSize; n++) {
+      const now = new Date();
+      const owed = await this._bookings.claimClosureRefund(now, retry.leaseMs, tried2);
+      if (!owed) break;
+      tried2.push(owed._id);
+      try {
+        if (await this.settleClosureRefund(owed)) refunded++;
+      } catch (e) {
+        refundFailed++;
+        const attempts = owed.closureRefund?.attempts ?? 0;
+        const reason = failureReason(e);
+        await this._bookings.deferClosureRefund(owed._id, now, Math.min(retry.baseMs * 2 ** attempts, retry.maxMs), reason).catch(() => undefined);
+        onFailure?.({ entity: "booking", id: owed._id.toString(), obligation: "driver_refund", attempts: attempts + 1, reason });
       }
     }
     const batch = await this._bookings.findLiveKeyed(this._sweepAfter, batchSize);
@@ -335,8 +360,9 @@ export class BookingService {
       try {
         if (!(await this._wallet.isFeeReleased(customerIdOf(booking), booking.clientRequestId!, booking.holdCycle ?? 0))) continue;
         if (await this._bookings.voidUnfunded(booking._id, new Date())) voided++;
-      } catch {
+      } catch (e) {
         failed++;
+        onFailure?.({ entity: "booking", id: booking._id.toString(), obligation: "orphan_booking", attempts: 0, reason: failureReason(e) });
       }
     }
     return { scanned: batch.length, voided, failed: failed + refundFailed, refunded };
@@ -364,8 +390,12 @@ export class BookingService {
   async place(userId: string, stationId: string, carId: string, startsAtIso: string, soc: SocRange, chargerIndex?: number, clientRequestId?: string): Promise<PlacedBooking> {
     assertSoc(soc);
     const startsAt = new Date(startsAtIso);
-    if (clientRequestId) return await this.placeKeyed(userId, stationId, carId, startsAt, soc, chargerIndex, clientRequestId);
+    if (clientRequestId) return await this.placeKeyed(userId, stationId, carId, startsAt, soc, chargerIndex, clientRequestId, true);
+    // A request without a key gets one of the server's own, so its fee can be recovered after a crash like any other. It is
+    // not stored on the booking: what such a booking looks like, and how it is closed, do not change.
+    if (this._requests) return await this.placeKeyed(userId, stationId, carId, startsAt, soc, chargerIndex, randomUUID(), false);
 
+    // Without the request repository (unit tests only; the app always has one) the older, not crash-safe, steps run.
     const p = await this.prepare(userId, stationId, carId, startsAt, soc, chargerIndex);
     const bookingId = new mongoose.Types.ObjectId();
     // Money first, so the wallet can never go negative. If the booking cannot be saved, the money goes back.
@@ -393,7 +423,17 @@ export class BookingService {
    * A request refused for good (slot taken, no balance, bad input) gives back anything it held and frees the key. An
    * unexpected failure keeps what is held, ends the lease, and the next retry carries on from where this one stopped.
    */
-  private async placeKeyed(userId: string, stationId: string, carId: string, startsAt: Date, soc: SocRange, chargerIndex: number | undefined, key: string): Promise<PlacedBooking> {
+  private async placeKeyed(
+    userId: string,
+    stationId: string,
+    carId: string,
+    startsAt: Date,
+    soc: SocRange,
+    chargerIndex: number | undefined,
+    key: string,
+    /** True when the key is the caller's: it is then stored on the booking. */
+    stamp: boolean,
+  ): Promise<PlacedBooking> {
     const requests = this._requests;
     if (!requests) throw new Error("Idempotent booking needs the booking request repository.");
     const requestHash = requestHashOf(stationId, carId, startsAt, soc, chargerIndex);
@@ -420,9 +460,11 @@ export class BookingService {
       throw new AppError(BOOKING_MESSAGES.REQUEST_IN_PROGRESS, StatusCode.CONFLICT, ERROR_CODES.REQUEST_IN_PROGRESS);
     }
 
-    const { bookingId, gen } = claim;
+    const { gen } = claim;
+    // The id this claim saves its booking under. carryOut moves it on when an earlier one has been fenced.
+    const claimed = { id: claim.bookingId };
     try {
-      const placed = await this.carryOut(userId, key, requestHash, bookingId, gen, stationId, carId, startsAt, soc, chargerIndex);
+      const placed = await this.carryOut(userId, key, stamp, requestHash, claimed, gen, stationId, carId, startsAt, soc, chargerIndex);
       await requests.complete(userId, key, gen).catch(() => false);
       return placed;
     } catch (e) {
@@ -434,10 +476,12 @@ export class BookingService {
         // may be about that very booking. Give nothing back; the retry replays it.
         const present = await this.findFundedBooking(userId, key).catch(() => null);
         if (present && present.requestHash === requestHash) throw new StaleRequestError();
-        // Refused for good. Whatever an earlier attempt of this generation took is given back (a no-op when nothing is held).
+        // Refused for good. No worker of this claim or an older one may save it from now on, and whatever was taken for it
+        // is given back (a no-op when nothing is held). This is done even when nothing is held: a stalled worker may yet take it.
         try {
-          await this._wallet.refundForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen);
+          if ((await this.giveBackFee(userId, claimed.id, key, gen)) === "booked") throw new StaleRequestError();
         } catch (refundError) {
+          if (refundError instanceof StaleRequestError) throw refundError;
           await requests.abandon(userId, key, gen, new Date()).catch(() => false);
           throw refundError;
         }
@@ -452,14 +496,26 @@ export class BookingService {
   }
 
   /**
+   * The only way the fee of a booking that was not made is given back by a request. The booking id is fenced first, so that
+   * after the credit no worker, however stalled, can save the booking it paid for: `_id` is unique, and only one of the two
+   * can be stored there. "booked": a booking got there first, so the fee is its, and stays. "refunded": this call returned
+   * it. "nothing": nothing was held by this generation or an older one.
+   */
+  private async giveBackFee(userId: string, bookingId: mongoose.Types.ObjectId, key: string, gen: number): Promise<"booked" | "refunded" | "nothing"> {
+    if ((await this._bookings.fenceId(bookingId, new Date())) === "booking") return "booked";
+    return (await this._wallet.refundForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen)) ? "refunded" : "nothing";
+  }
+
+  /**
    * Steps 3 to 6 of placeKeyed, run by the worker that owns generation `gen`. Every money step and every request-state step
    * is conditional on that generation, and a worker that finds it is no longer current throws StaleRequestError.
    */
   private async carryOut(
     userId: string,
     key: string,
+    stamp: boolean,
     requestHash: string,
-    bookingId: mongoose.Types.ObjectId,
+    claimed: { id: mongoose.Types.ObjectId },
     gen: number,
     stationId: string,
     carId: string,
@@ -468,7 +524,7 @@ export class BookingService {
     chargerIndex?: number,
   ): Promise<PlacedBooking> {
     const p = await this.prepare(userId, stationId, carId, startsAt, soc, chargerIndex);
-    const paid = await this._wallet.payForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen);
+    const paid = await this._wallet.payForRequest(userId, BOOKING_FEE_PAISE, claimed.id, key, gen);
     if (paid.status !== "paid") {
       if (paid.status === "fenced") throw new StaleRequestError();
       // A newer worker already saved the booking and settled the fee: this one has nothing to do but report it.
@@ -482,29 +538,59 @@ export class BookingService {
     if (!hold || hold.gen > gen || hold.state === "released") throw new StaleRequestError();
 
     let booking: IBooking;
-    try {
-      booking = await this._bookings.create(this.bookingRow(userId, bookingId, p, startsAt, soc, paid.transactionId, { key, requestHash, holdCycle: paid.cycle }));
-    } catch (e) {
-      if (isDuplicateKey(e)) {
-        // Another worker (or an earlier attempt) of this same request already saved it, under the same id: that booking holds
-        // the fee. Whoever settles the fee first tells the owner, so exactly one worker does.
-        const earlier = await this._bookings.findByClientRequestId(userId, key);
-        if (earlier && earlier.requestHash === requestHash) {
-          if (await this._wallet.settleRequest(userId, key, gen)) await this.notifyNewBooking(p, startsAt);
-          return { booking: earlier, replayed: true };
+    for (let renewed = false; ;) {
+      try {
+        booking = await this._bookings.create(this.bookingRow(userId, claimed.id, p, startsAt, soc, paid.transactionId, stamp ? { key, requestHash, holdCycle: paid.cycle } : undefined));
+        break;
+      } catch (e) {
+        if (isDuplicateKey(e)) {
+          // Another worker (or an earlier attempt) of this same request already saved it, under the same id: that booking holds
+          // the fee. Whoever settles the fee first tells the owner, so exactly one worker does.
+          const earlier = await this._bookings.findByClientRequestId(userId, key);
+          if (earlier && earlier.requestHash === requestHash) {
+            if (await this._wallet.settleRequest(userId, key, gen)) await this.notifyNewBooking(p, startsAt);
+            return { booking: earlier, replayed: true };
+          }
         }
+        // An error is not proof that nothing was saved: ask before giving any money back. If this fails too, the fee stays held.
+        let state = await this._bookings.stateOfId(claimed.id);
+        if (state === "fenced" && isDuplicateKey(e, "_id")) {
+          // The id was fenced: a save failed, or the request was refused. Only the current owner may carry on, under a new one.
+          const next = new mongoose.Types.ObjectId();
+          if (!renewed && (await this._requests!.renewBookingId(userId, key, gen, next))) {
+            claimed.id = next;
+            renewed = true;
+            continue;
+          }
+          // Not the owner any more. It may have taken the fee after the refusal: nothing can be booked with it, so it goes back.
+          await this.giveBackFee(userId, claimed.id, key, gen);
+          throw new StaleRequestError();
+        }
+        // Unless the database definitely refused it (a taken slot), the write may still be on its way: stop it first.
+        if (state === "none" && !isDuplicateKey(e)) state = await this._bookings.fenceId(claimed.id, new Date());
+        // Not saved: give the fee back, once, if this worker still holds it. If it does not, it is stale and says nothing final.
+        const given = state === "booking" ? "booked" : await this.giveBackFee(userId, claimed.id, key, gen);
+        if (given === "booked") {
+          booking = (await this._bookings.findById(claimed.id))!;
+          break;
+        }
+        if (given === "nothing") throw new StaleRequestError();
+        throw this.refusalFor(e);
       }
-      // Not saved: give the fee back, once, if this worker still holds it. If it does not, it is stale and says nothing final.
-      if (!(await this._wallet.refundForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen))) throw new StaleRequestError();
-      throw this.refusalFor(e);
     }
 
-    if (!(await this._wallet.settleRequest(userId, key, gen))) {
+    // Saved. Without a caller's key nobody will retry, so a failure to settle must not turn success into an error: the
+    // reconciler settles it.
+    const settled = await this._wallet.settleRequest(userId, key, gen).catch((e: unknown) => {
+      if (stamp) throw e;
+      return true;
+    });
+    if (!settled) {
       // This worker was replaced while it was saving. If the newer worker holds the fee for this booking, the booking is right
       // and that worker finishes it. If it gave the fee back (it refused the request), this booking must not stay.
       const gone = await this._wallet.isFeeReleased(userId, key, paid.cycle).catch(() => false);
       if (gone) {
-        await this.voidUnfundedBooking(bookingId);
+        await this.voidUnfundedBooking(claimed.id);
         throw new StaleRequestError();
       }
       return { booking, replayed: true };
@@ -714,20 +800,24 @@ export class BookingService {
     }
     // Nothing to collect. An older booking that paid for energy up front gets the unused part back.
     const refundPaise = -duePaise;
-    // With nothing to refund, the owner's payout (the fee, plus nothing) is recorded in the same update that completes the
-    // booking, so a crash right after it cannot lose it: the engine applies it, and its sweep retries it.
-    const durablePayout = !!this._energy && refundPaise === 0 && !!booking.ownerId && feePaise + consumedPaise > 0;
+    // What the completion owes is recorded in the same update that completes the booking, so a crash right after it loses
+    // nothing: the refund of unused energy to the driver, and the owner's payout. The two sweeps retry them.
+    const owesRefund = !!this._energy && refundPaise > 0;
+    // Only unkeyed (older) bookings ever paid for energy up front, so this is never the keyed fee.
+    const owesOwner = !!this._energy && !!booking.ownerId && feePaise + consumedPaise > 0;
+    const now = new Date();
     const done = await this._bookings.transition(booking._id, ["ongoing"], {
       status: "completed",
-      completedAt: new Date(),
+      completedAt: now,
       consumedKwh: consumed,
       consumedPaise,
       refundedPaise: refundPaise,
       ownerEarnedPaise: feePaise + consumedPaise,
       paymentStatus: paymentStatusFor(refundPaise, booking.amountPaise),
-      ...(durablePayout ? { payout: { state: "pending", grossPaise: feePaise + consumedPaise, attempts: 0, nextAttemptAt: new Date(Date.now() + PAYOUT_RETRY_BASE_MS) } } : {}),
+      ...(owesRefund ? { closureRefund: { state: "pending", amountPaise: refundPaise, note: WALLET_MESSAGES.REFUND_UNUSED_NOTE, attempts: 0, nextAttemptAt: now } } : {}),
+      ...(owesOwner ? { payout: { state: "pending", grossPaise: feePaise + consumedPaise, attempts: 0, nextAttemptAt: new Date(now.getTime() + PAYOUT_RETRY_BASE_MS) } } : {}),
     });
-    if (done && durablePayout) await this._energy!.runPayout("booking", done._id.toString()).catch(() => undefined);
+    if (done && this._energy) await this.applyOwed(done);
     else if (done) await this.payOut(done, refundPaise, feePaise + consumedPaise, WALLET_MESSAGES.REFUND_UNUSED_NOTE);
     return done;
   }
@@ -783,7 +873,12 @@ export class BookingService {
     const keepPaise = o.keepPaise ?? 0;
     // A keyed booking's closure returns the whole booking fee or nothing: see assertWholeOrNothing.
     if (booking.clientRequestId) this.assertWholeOrNothing(booking, o);
+    // Money the closure owes is recorded in the closing update itself. A keyed booking's refund goes back through the
+    // wallet's hold for its key (refundObligation); any other, through a once-only credit for this booking (closureRefund).
     const owesFee = !!booking.clientRequestId && o.refundPaise > 0;
+    const owesRefund = !!this._energy && !booking.clientRequestId && o.refundPaise > 0;
+    // A kept fee pays out in full: what the owner is credited is decided here (netPaise), so no commission is ever taken.
+    const owesKept = !!this._energy && !!booking.ownerId && keepPaise > 0;
     const closed = await this._bookings.transition(booking._id, o.from, {
       status: o.status,
       holdsSlot: false,
@@ -792,13 +887,17 @@ export class BookingService {
       refundedPaise: o.refundPaise,
       ownerEarnedPaise: keepPaise,
       ...(o.status === "cancelled" ? { cancelledAt: now } : { rejectedAt: now }),
-      // The refund this closure owes is recorded in this same update. Only a keyed booking's booking fee qualifies (the
-      // closures that return the fee: driver cancel, owner reject or cancel, expiry, approved late cancellation). Closures
-      // that return nothing, or only energy money, never create one.
+      // The refund and the kept fee this closure owes are recorded in this same update, so a crash cannot lose either.
       ...(owesFee ? { refundObligation: { state: "pending", amountPaise: o.refundPaise, note: o.refundNote, attempts: 0, nextAttemptAt: now } } : {}),
+      ...(owesRefund ? { closureRefund: { state: "pending", amountPaise: o.refundPaise, note: o.refundNote, attempts: 0, nextAttemptAt: now } } : {}),
+      ...(owesKept ? { payout: { state: "pending", grossPaise: keepPaise, netPaise: keepPaise, attempts: 0, nextAttemptAt: new Date(now.getTime() + PAYOUT_RETRY_BASE_MS) } } : {}),
       ...(o.extra ?? {}),
     });
     if (!closed) return null;
+    if (this._energy) {
+      await this.applyOwed(closed);
+      return closed;
+    }
     if (owesFee) {
       // The closure is final and the refund is owed, durably. Applying it now is only the fast path: if it fails the
       // closure still succeeds (so its notification is sent once, by the caller) and the sweep applies the refund.
@@ -808,6 +907,16 @@ export class BookingService {
     }
     await this.payOut(closed, o.refundPaise, keepPaise, o.refundNote);
     return closed;
+  }
+
+  /**
+   * Applies now what a closure or completion has just recorded as owed. This is only the fast path: the change is final and
+   * the debt durable, so a failure here still reports success (the caller notifies once) and the sweeps apply it later.
+   */
+  private async applyOwed(booking: IBooking): Promise<void> {
+    if (booking.refundObligation?.state === "pending") await this.settleRefund(booking).catch(() => false);
+    if (booking.closureRefund?.state === "pending") await this.settleClosureRefund(booking).catch(() => false);
+    if (booking.payout?.state === "pending") await this._energy!.runPayout("booking", booking._id.toString()).catch(() => undefined);
   }
 
   /**
@@ -841,6 +950,27 @@ export class BookingService {
     return true;
   }
 
+  /**
+   * Applies a pending closureRefund: the credit is once-only by its wallet marker, so it is safe from any number of workers
+   * and after a crash at any point. Only after it is marked done may the marker be tidied, since until then it is what stops
+   * a retry from crediting again.
+   */
+  async settleClosureRefund(booking: IBooking): Promise<boolean> {
+    if (booking.closureRefund?.state !== "pending") return false;
+    const userId = customerIdOf(booking);
+    const key = closureRefundKey(booking._id.toString());
+    // The wallet number first, then a fresh read that says the refund is still owed (see IWallet.markerFloor).
+    const seen = await this._wallet.markerSeq(userId);
+    const owed = (await this._bookings.findById(booking._id.toString()))?.closureRefund;
+    if (owed?.state !== "pending") return false;
+    const transactionId = await this._wallet.refundOnce(userId, owed.amountPaise, key, booking._id, owed.note, seen);
+    if (transactionId === null) return false;
+    booking.refundTransactionId = transactionId;
+    await this._bookings.setRefundTransaction(booking._id, booking.refundTransactionId);
+    if (await this._bookings.completeClosureRefund(booking._id)) await this._wallet.settleEnergyMarker(userId, key);
+    return true;
+  }
+
   /** Moves the money: back to the driver, and to the station's wallet. */
   private async payOut(booking: IBooking, refundPaise: number, earnPaise: number, refundNote: string): Promise<void> {
     if (refundPaise > 0) {
@@ -866,18 +996,31 @@ export class BookingService {
 
   /**
    * Cleans up anything nobody answered before its slot began: a pending booking is rejected and refunded, and an open
-   * cancellation request is approved. Runs whenever bookings are read; the queries are indexed.
+   * cancellation request is approved. Runs whenever bookings are read and on a timer (ExpiryReconciler); the queries are
+   * indexed. One booking that cannot be closed is recorded and tried again later, and never stops the others.
    */
-  async expireStale(): Promise<void> {
+  async expireStale(onFailure: OnSweepFailure = (f) => logSweepFailure(Logger, f)): Promise<void> {
     const now = new Date();
-    for (const b of await this._bookings.findStalePending(now)) {
-      const closed = await this.close(b, { status: "rejected", note: EXPIRED_NOTE, from: ["pending"], refundPaise: b.amountPaise, refundNote: WALLET_MESSAGES.REFUND_REJECTED_NOTE });
-      if (closed) {
-        await this._notify(closed.userId.toString(), BOOKING_MESSAGES.NOTIFY_EXPIRED_TITLE, `${closed.stationName} did not confirm your slot in time. The money is back in your wallet.`);
+    const attempt = async (b: IBooking, run: () => Promise<unknown>): Promise<void> => {
+      try {
+        await run();
+      } catch (e) {
+        const attempts = (b.expiryFailure?.attempts ?? 0) + 1;
+        const reason = failureReason(e);
+        await this._bookings.deferExpiry(b._id, attempts, now, retryDelay(attempts), reason).catch(() => undefined);
+        onFailure({ entity: "booking", id: b._id.toString(), obligation: "expiry", attempts, reason });
       }
+    };
+    for (const b of await this._bookings.findStalePending(now)) {
+      await attempt(b, async () => {
+        const closed = await this.close(b, { status: "rejected", note: EXPIRED_NOTE, from: ["pending"], refundPaise: b.amountPaise, refundNote: WALLET_MESSAGES.REFUND_REJECTED_NOTE });
+        if (closed) {
+          await this._notify(closed.userId.toString(), BOOKING_MESSAGES.NOTIFY_EXPIRED_TITLE, `${closed.stationName} did not confirm your slot in time. The money is back in your wallet.`);
+        }
+      });
     }
     for (const b of await this._bookings.findStaleCancellationRequests(now)) {
-      await this.decideCancellation(b, "approved", undefined, true);
+      await attempt(b, () => this.decideCancellation(b, "approved", undefined, true));
     }
   }
 

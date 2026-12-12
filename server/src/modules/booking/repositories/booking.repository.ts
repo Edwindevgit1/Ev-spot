@@ -51,6 +51,34 @@ export class BookingRepository {
     return await Booking.create(data);
   }
 
+  async findById(bookingId: Types.ObjectId | string): Promise<IBooking | null> {
+    return await Booking.findById(bookingId);
+  }
+
+  /** What is stored under a booking id: a booking, the fence that stops one being saved (see fenceId), or nothing. */
+  async stateOfId(bookingId: Types.ObjectId | string): Promise<"booking" | "fenced" | "none"> {
+    const found = await Booking.collection.findOne({ _id: new mongoose.Types.ObjectId(bookingId.toString()) }, { projection: { voidedRequest: 1 } });
+    if (!found) return "none";
+    return found.voidedRequest ? "fenced" : "booking";
+  }
+
+  /**
+   * Makes sure no booking can ever be saved under this id, by storing a tombstone there: `_id` is unique, so exactly one of
+   * the two can exist. The tombstone has no user, station or status, so no booking query returns it; an index removes it
+   * later. "booking" when the booking got there first: its fee must then stay.
+   */
+  async fenceId(bookingId: Types.ObjectId | string, now: Date): Promise<"booking" | "fenced"> {
+    try {
+      await Booking.collection.insertOne({ _id: new mongoose.Types.ObjectId(bookingId.toString()), voidedRequest: { at: now } });
+      return "fenced";
+    } catch (e) {
+      if ((e as { code?: number }).code !== 11000) throw e;
+      const state = await this.stateOfId(bookingId);
+      if (state === "none") throw e;
+      return state;
+    }
+  }
+
   /**
    * Moves a booking to a new state only if it is still in one of the expected states. Returns null when it is not,
    * so two people acting at once cannot both win. Cancelling or rejecting should also clear `holdsSlot`.
@@ -105,10 +133,13 @@ export class BookingRepository {
   }
 
   /** A refund attempt failed: count it and try again after `delayMs`. It stays pending. */
-  async deferRefund(bookingId: Types.ObjectId | string, claimToken: string | undefined, now: Date, delayMs: number): Promise<void> {
+  async deferRefund(bookingId: Types.ObjectId | string, claimToken: string | undefined, now: Date, delayMs: number, reason?: string): Promise<void> {
     await Booking.updateOne(
       { _id: bookingId, "refundObligation.state": "pending", ...(claimToken ? { "refundObligation.claimToken": claimToken } : {}) },
-      { $inc: { "refundObligation.attempts": 1 }, $set: { "refundObligation.nextAttemptAt": new Date(now.getTime() + delayMs) } },
+      {
+        $inc: { "refundObligation.attempts": 1 },
+        $set: { "refundObligation.nextAttemptAt": new Date(now.getTime() + delayMs), "refundObligation.lastAttemptAt": now, ...(reason ? { "refundObligation.lastError": reason } : {}) },
+      },
     );
   }
 
@@ -118,10 +149,34 @@ export class BookingRepository {
       (
         await Booking.updateOne(
           { _id: bookingId, "refundObligation.state": "pending", ...(claimToken ? { "refundObligation.claimToken": claimToken } : {}) },
-          { $set: { "refundObligation.state": "done" } },
+          { $set: { "refundObligation.state": "done" }, $unset: { "refundObligation.lastError": "" } },
         )
       ).modifiedCount === 1
     );
+  }
+
+  /** As claimPendingRefund, for a closureRefund. No token: the wallet marker makes the credit once-only whoever applies it. */
+  async claimClosureRefund(now: Date, leaseMs: number, exclude: (Types.ObjectId | string)[] = []): Promise<IBooking | null> {
+    return await Booking.findOneAndUpdate(
+      { "closureRefund.state": "pending", "closureRefund.nextAttemptAt": { $lte: now }, ...(exclude.length ? { _id: { $nin: exclude } } : {}) },
+      { $set: { "closureRefund.nextAttemptAt": new Date(now.getTime() + leaseMs) } },
+      { sort: { "closureRefund.nextAttemptAt": 1, _id: 1 }, returnDocument: "after" },
+    );
+  }
+
+  async deferClosureRefund(bookingId: Types.ObjectId | string, now: Date, delayMs: number, reason?: string): Promise<void> {
+    await Booking.updateOne(
+      { _id: bookingId, "closureRefund.state": "pending" },
+      {
+        $inc: { "closureRefund.attempts": 1 },
+        $set: { "closureRefund.nextAttemptAt": new Date(now.getTime() + delayMs), "closureRefund.lastAttemptAt": now, ...(reason ? { "closureRefund.lastError": reason } : {}) },
+      },
+    );
+  }
+
+  /** Pending becomes done, once. False when someone already marked it. */
+  async completeClosureRefund(bookingId: Types.ObjectId | string): Promise<boolean> {
+    return (await Booking.updateOne({ _id: bookingId, "closureRefund.state": "pending" }, { $set: { "closureRefund.state": "done" }, $unset: { "closureRefund.lastError": "" } })).modifiedCount === 1;
   }
 
   /** True when another session is in progress on this charger. */
@@ -142,6 +197,11 @@ export class BookingRepository {
     );
   }
 
+  /*
+   * What nobody answered before the slot began. Bookings that failed to close wait out their delay, and those never tried
+   * sort first, so ones that keep failing can never fill the batch.
+   */
+
   /** Cancellation requests nobody answered before the slot began. */
   async findStaleCancellationRequests(now: Date): Promise<IBooking[]> {
     return await Booking.find({
@@ -149,12 +209,25 @@ export class BookingRepository {
       startsAt: { $lte: now },
       "cancellationRequest.requestedAt": { $exists: true },
       "cancellationRequest.decision": { $exists: false },
-    }).limit(200);
+      $or: [{ "expiryFailure.nextAttemptAt": null }, { "expiryFailure.nextAttemptAt": { $lte: now } }],
+    })
+      .sort({ "expiryFailure.nextAttemptAt": 1, startsAt: 1 })
+      .limit(200);
   }
 
   /** Pending bookings whose slot has already begun without an answer. */
   async findStalePending(now: Date): Promise<IBooking[]> {
-    return await Booking.find({ status: "pending", startsAt: { $lte: now } }).limit(200);
+    return await Booking.find({ status: "pending", startsAt: { $lte: now }, $or: [{ "expiryFailure.nextAttemptAt": null }, { "expiryFailure.nextAttemptAt": { $lte: now } }] })
+      .sort({ "expiryFailure.nextAttemptAt": 1, startsAt: 1 })
+      .limit(200);
+  }
+
+  /** Closing an unanswered booking failed: record why, and leave it until the delay is over. Only while it is still unanswered. */
+  async deferExpiry(bookingId: Types.ObjectId | string, attempts: number, now: Date, delayMs: number, reason: string): Promise<void> {
+    await Booking.updateOne(
+      { _id: bookingId, status: { $in: ["pending", "confirmed"] } },
+      { $set: { "expiryFailure.attempts": attempts, "expiryFailure.lastAttemptAt": now, "expiryFailure.nextAttemptAt": new Date(now.getTime() + delayMs), "expiryFailure.lastError": reason } },
+    );
   }
 
   /** Bookings at these stations, newest first, with the customer filled in. */

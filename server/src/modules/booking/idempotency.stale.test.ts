@@ -337,6 +337,12 @@ describe("stale operations are rejected where they are made", () => {
 const holdOf = async (id: string, key: string) => ((await Wallet.findOne({ userId: id }).select("+requestHolds").lean())?.requestHolds ?? []).find((h) => h.key === key);
 const liveFor = (id: string) => Booking.find({ userId: id, holdsSlot: true }).lean();
 
+/**
+ * A server from before refusals fenced the booking id gives the fee back without stopping the stalled insert, so it can still
+ * leave a live booking behind (an orphan) beside this one, on the same database. This makes B's refusal behave like that.
+ */
+const unfencedRefusals = () => vi.spyOn(BookingRepository.prototype, "fenceId").mockResolvedValue("fenced");
+
 describe("booking insert race: A saves its booking after B's decision", () => {
   /** A stalls just before its insert. B refuses for good (slot taken), the slot frees, A inserts. */
   async function insertAfterRefusal(key: string, hour: number, between?: () => Promise<void>) {
@@ -357,7 +363,20 @@ describe("booking insert race: A saves its booking after B's decision", () => {
     return { d, req, a, b, key: KEY(key) };
   }
 
-  it("A: A cannot leave a live booking; fee, hold, request, owner, list and key reuse are all right", async () => {
+  it("A: A cannot save its booking at all once B has refused and given the fee back", async () => {
+    const { d, req, a, b, key } = await insertAfterRefusal("ins-a0", 8);
+    expect([b.status, b.body.code]).toEqual([409, "SLOT_TAKEN"]);
+    expect([a.status, a.body.code]).toEqual([409, "REQUEST_IN_PROGRESS"]);
+    expect(await Booking.find({ userId: d.id }).lean()).toEqual([]);
+    expect(await balance(d.agent)).toBe(START);
+    expect(await holdOf(d.id, key)).toMatchObject({ state: "released" });
+    expect(await snapshot(d, key)).toMatchObject({ debits: 1, refunds: 1, claimState: "failed" });
+    expect((await d.agent.post("/bookings").send(req)).status).toBe(201); // the key is reusable
+    expect(await balance(d.agent)).toBe(START - FEE);
+  });
+
+  it("A, after an older server's refusal: A's booking is voided at once; fee, hold, request, owner, list and key reuse are all right", async () => {
+    unfencedRefusals();
     const { d, req, a, b, key } = await insertAfterRefusal("ins-a", 9);
     expect(b.status).toBe(409);
     expect(b.body.code).toBe("SLOT_TAKEN");
@@ -417,6 +436,7 @@ describe("booking insert race: A saves its booking after B's decision", () => {
       .expect(201);
     const key = KEY("ins-c");
     const req = body(d, at, key);
+    unfencedRefusals();
     vi.spyOn(BookingRepository.prototype, "voidUnfunded").mockRejectedValue(new Error("db down during compensation"));
     let b: any;
     const a = await stallThen(d, req, BookingRepository.prototype, "create", async () => {
@@ -520,7 +540,7 @@ describe("booking insert race: A saves its booking after B's decision", () => {
 });
 
 describe("orphan booking lifecycle: reject, expiry, cancel and cleanup never refund a fee that was already given back", () => {
-  /** A real orphan: A saves its booking after B refused and gave the fee back, and A's own clean-up fails every time. */
+  /** A real orphan: A saves its booking after an older server refused and gave the fee back, and A's own clean-up fails every time. */
   async function makeOrphan(tag: string, hour: number) {
     const taker = await driver();
     const d = await driver();
@@ -532,6 +552,7 @@ describe("orphan booking lifecycle: reject, expiry, cancel and cleanup never ref
     const key = KEY(tag);
     const req = body(d, at, key);
     const broken = vi.spyOn(BookingRepository.prototype, "voidUnfunded").mockRejectedValue(new Error("db down during compensation"));
+    const old = unfencedRefusals();
     const a = await stallThen(d, req, BookingRepository.prototype, "create", async () => {
       const b = await d.agent.post("/bookings").send(req);
       expect(b.body.code).toBe("SLOT_TAKEN");
@@ -539,6 +560,7 @@ describe("orphan booking lifecycle: reject, expiry, cancel and cleanup never ref
     });
     expect(a.status).toBe(500);
     broken.mockRestore();
+    old.mockRestore();
     const [orphan] = await liveFor(d.id);
     expect(orphan).toBeDefined();
     expect(await holdOf(d.id, key)).toMatchObject({ state: "released" });

@@ -1,4 +1,5 @@
 import type { ILogger } from "../../shared/utils/logger.js";
+import { logSweepFailure } from "../../shared/utils/sweepFailure.js";
 import type { EnergyPaymentService } from "./energyPayment.service.js";
 
 /**
@@ -32,7 +33,7 @@ export class EnergyPaymentReconciler {
     if (this._running) return false;
     this._running = true;
     try {
-      const { resumed, released, payouts, failed } = await this._payments.sweep();
+      const { resumed, released, payouts, failed } = await this._payments.sweep((f) => logSweepFailure(this._log, f));
       if (resumed > 0 || released > 0 || payouts > 0 || failed > 0) this._log.warn("Energy payment sweep", { resumed, released, payouts, failed });
     } catch (e) {
       this._log.error("Energy payment sweep failed", e);

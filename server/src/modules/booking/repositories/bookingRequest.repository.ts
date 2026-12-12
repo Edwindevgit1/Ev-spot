@@ -50,7 +50,6 @@ export class BookingRequestRepository {
           gen: now.getTime(),
           claims: 1,
           leaseUntil,
-          expiresAt: new Date(now.getTime() + BOOKING_REQUEST_RETENTION_MS),
         });
         return { kind: "owned", gen: now.getTime(), bookingId: newBookingId };
       } catch (e) {
@@ -62,7 +61,7 @@ export class BookingRequestRepository {
       if (existing.state === "failed") {
         const restarted = await BookingRequest.findOneAndUpdate(
           { _id: existing._id, state: "failed", gen: existing.gen },
-          { $set: { state: "processing", requestHash, bookingId: newBookingId, leaseUntil }, $inc: { gen: 1, claims: 1 } },
+          { $set: { state: "processing", requestHash, bookingId: newBookingId, leaseUntil }, $unset: { expiresAt: "" }, $inc: { gen: 1, claims: 1 } },
           { returnDocument: "after" },
         );
         if (restarted) return { kind: "owned", gen: restarted.gen, bookingId: restarted.bookingId };
@@ -72,7 +71,7 @@ export class BookingRequestRepository {
       if (existing.state === "done") return { kind: "done", bookingId: existing.bookingId };
       const taken = await BookingRequest.findOneAndUpdate(
         { _id: existing._id, state: "processing", gen: existing.gen, leaseUntil: { $lte: now } },
-        { $set: { leaseUntil }, $inc: { gen: 1, claims: 1 } },
+        { $set: { leaseUntil }, $unset: { expiresAt: "" }, $inc: { gen: 1, claims: 1 } },
         { returnDocument: "after" },
       );
       return taken ? { kind: "owned", gen: taken.gen, bookingId: taken.bookingId } : { kind: "in_progress" };
@@ -126,16 +125,69 @@ export class BookingRequestRepository {
 
   /** The booking is saved. Only the current generation can say so. */
   async complete(userId: string, clientRequestId: string, gen: number): Promise<boolean> {
-    return (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { state: "done" } })).modifiedCount === 1;
+    return (
+      (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { state: "done", expiresAt: new Date(Date.now() + BOOKING_REQUEST_RETENTION_MS) } }))
+        .modifiedCount === 1
+    );
   }
 
   /** The request was refused for good and nothing is held: mark it failed, so the key can be used for another attempt. */
   async fail(userId: string, clientRequestId: string, gen: number): Promise<boolean> {
-    return (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { state: "failed" } })).modifiedCount === 1;
+    return (
+      (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { state: "failed", expiresAt: new Date(Date.now() + BOOKING_REQUEST_RETENTION_MS) } }))
+        .modifiedCount === 1
+    );
   }
 
   /** The worker stopped part-way: end the lease now, so the next retry can take over at once. Does nothing for a stale worker. */
   async abandon(userId: string, clientRequestId: string, gen: number, now: Date): Promise<boolean> {
     return (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { leaseUntil: now } })).modifiedCount === 1;
+  }
+
+  async find(userId: string, clientRequestId: string) {
+    return await BookingRequest.findOne({ userId, clientRequestId });
+  }
+
+  /**
+   * The reconciler takes a request nobody owns, as generation `gen`: only while the record is as it was read and no lease is
+   * live. A retry and another reconciler are kept out until the lease ends, and every earlier worker is stale from now on.
+   */
+  async takeOver(recordId: Types.ObjectId, readGen: number, gen: number, now: Date, leaseMs: number): Promise<boolean> {
+    const res = await BookingRequest.updateOne(
+      { _id: recordId, gen: readGen, $or: [{ state: { $in: ["done", "failed"] } }, { state: "processing", leaseUntil: { $lte: now } }] },
+      { $set: { state: "processing", gen, leaseUntil: new Date(now.getTime() + leaseMs) }, $unset: { expiresAt: "" }, $inc: { claims: 1 } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** As takeOver, when the record of the request has expired: it is made again, already claimed. False when one appeared. */
+  async claimExpired(userId: string, clientRequestId: string, bookingId: Types.ObjectId, gen: number, now: Date, leaseMs: number): Promise<boolean> {
+    try {
+      await BookingRequest.create({
+        userId,
+        clientRequestId,
+        requestHash: "abandoned",
+        state: "processing",
+        bookingId,
+        gen,
+        claims: 1,
+        leaseUntil: new Date(now.getTime() + leaseMs),
+      });
+      return true;
+    } catch (e) {
+      if ((e as { code?: number }).code !== 11000) throw e;
+      return false;
+    }
+  }
+
+  /** The key's fee is being given back: close it for good. Only the current generation can. */
+  async seal(userId: string, clientRequestId: string, gen: number, now: Date): Promise<boolean> {
+    const res = await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { state: "closed", expiresAt: new Date(now.getTime() + BOOKING_REQUEST_RETENTION_MS) } });
+    return res.modifiedCount === 1;
+  }
+
+  /** The request's booking id can no longer be used (it was fenced): give the current owner a new one. */
+  async renewBookingId(userId: string, clientRequestId: string, gen: number, bookingId: Types.ObjectId): Promise<boolean> {
+    return (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { bookingId } })).modifiedCount === 1;
   }
 }

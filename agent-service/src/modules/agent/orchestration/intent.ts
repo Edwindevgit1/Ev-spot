@@ -150,6 +150,24 @@ export function isDecisionReply(text: string): boolean {
   return words.some((w) => REPLY_WORDS.test(w)) && words.every((w) => REPLY_WORDS.test(w) || FILLER_WORDS.test(w));
 }
 
+/** "book it", "yes, book this slot": a typed answer that asks for a booking. With no request open there is nothing it answers. */
+export function isBookReply(text: string): boolean {
+  return /\bbook\b/i.test(text) && isDecisionReply(text);
+}
+
+/* ---------- questions about cancelling a walk-in ---------- */
+
+/**
+ * "Can I cancel an existing walk-in?", "How do I cancel my walk-in?", "Can you cancel the walk-in?". The whole message
+ * must be that question: one that also asks for something else keeps its usual handling.
+ */
+const WALK_IN_CANCEL_QUESTION =
+  /^\s*(?:(?:can|could|may) (?:i|you)|how (?:do|can) i|is it possible to|am i able to)\s+(?:please\s+|still\s+)?cancel\s+(?:(?:my|the|an?|this|that)\s+)?(?:(?:existing|current|pending|active)\s+)?walk[- ]?in(?:\s+request)?\s*[?.!]*\s*$/i;
+
+export function isWalkInCancelQuestion(text: string): boolean {
+  return WALK_IN_CANCEL_QUESTION.test(text);
+}
+
 /* ---------- references to the latest list ---------- */
 
 export type DetectedRefs =

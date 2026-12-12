@@ -1,0 +1,62 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import OwnerSubscription from "./OwnerSubscription";
+
+const api = vi.hoisted(() => ({ plans: vi.fn(), current: vi.fn(), history: vi.fn(), commissions: vi.fn(), renew: vi.fn(), wallet: vi.fn() }));
+vi.mock("../services/subscription.service", async (original) => ({
+  ...(await original<typeof import("../services/subscription.service")>()),
+  getOwnerPlans: api.plans,
+  getCurrentSubscription: api.current,
+  getSubscriptionHistory: api.history,
+  getOwnerCommissions: api.commissions,
+  renewFromWallet: api.renew,
+}));
+vi.mock("../../wallet/services/wallet.service", () => ({ formatRupees: (p: number) => `₹${p / 100}`, getOwnerWallet: api.wallet }));
+
+const active = {
+  id: "s1",
+  model: "fixed",
+  status: "active",
+  pricing: { planVersion: 1, monthlyAmountPaise: 50_000, commissionPercent: null },
+  paymentStatus: "paid",
+  renewalStatus: "due",
+  startDate: "2026-11-15T05:00:00.000Z",
+  expiryDate: "2026-12-15T05:00:00.000Z",
+  cancelledAt: null,
+};
+// No gateway, as in production today: renewal is paid from the wallet and must not depend on one.
+const current = {
+  access: { hasAccess: true, reason: null },
+  active,
+  pending: null,
+  openPayment: null,
+  nextRenewalDate: active.expiryDate,
+  canRenew: true,
+  switching: { fixed: { allowed: false }, commission: { allowed: false } },
+  testPaymentsEnabled: false,
+  paymentsConfigured: false,
+};
+
+describe("renewing a fixed plan", () => {
+  beforeEach(() => {
+    api.plans.mockResolvedValue({ plans: [], current });
+    api.current.mockResolvedValue(current);
+    api.history.mockResolvedValue({ subscriptions: [active], payments: [] });
+    api.commissions.mockResolvedValue({ commissions: [], totals: { grossPaise: 0, commissionPaise: 0, ownerNetPaise: 0, count: 0 } });
+    api.wallet.mockResolvedValue({ balancePaise: 90_000 });
+    api.renew.mockReset().mockResolvedValue({});
+  });
+
+  it("pays from the wallet with no gateway configured", async () => {
+    render(
+      <MemoryRouter>
+        <OwnerSubscription />
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole("button", { name: "Renew for ₹500" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(api.renew).toHaveBeenCalledTimes(1);
+  });
+});

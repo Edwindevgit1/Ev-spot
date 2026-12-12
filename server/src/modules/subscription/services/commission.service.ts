@@ -25,7 +25,11 @@ export interface CommissionSplit {
 export const commissionFor = (grossPaise: number, percent: number): number => Math.min(grossPaise, Math.round((grossPaise * percent) / 100));
 
 export class CommissionService {
-  constructor(private _repo: SubscriptionRepository) {}
+  constructor(
+    private _repo: SubscriptionRepository,
+    /** Payments are pretend money, so a commission taken now is too. */
+    private _simulated: boolean = false,
+  ) {}
 
   /**
    * Splits a successfully paid charging transaction. The percentage comes from the owner's own accepted snapshot,
@@ -54,6 +58,7 @@ export class CommissionService {
       status: "accrued",
       settlement: "pending_owner_credit",
       adjustments: [],
+      ...(this._simulated ? { mode: "simulated" as const } : {}),
     });
     if (!record) return { netPaise: 0, record: null, alreadyProcessed: true };
     return { netPaise: record.ownerNetPaise, record, alreadyProcessed: false };

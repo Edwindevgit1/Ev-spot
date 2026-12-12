@@ -133,4 +133,24 @@ describe("driver's bookings: the payment block (Phase 7d)", () => {
     expect(screen.getByTestId("charging-info").textContent).toMatch(/Charging has not started/);
     expect(screen.getByTestId("charging-info").textContent).not.toMatch(/kWh/);
   });
+
+  it.each([
+    ["it was written off", "This booking is not awaiting payment.", withPayment({ status: "written_off", amountDuePaise: 0, amountWrittenOffPaise: 13000 }, { status: "written_off" })],
+    ["another payment holds it", "This booking is not awaiting payment.", withPayment({ status: "processing" })],
+  ])("a stale card refused because %s is read again, and Pay is gone without a retry", async (_n, message, now) => {
+    payBooking.mockRejectedValue(apiError(409, "VALIDATION", message));
+    getBookings.mockResolvedValueOnce([base]).mockResolvedValue([now]);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: /Pay ₹130.00 from wallet/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Pay ₹/ })).toBeNull());
+    expect(notifyMock.error).toHaveBeenCalledWith(message);
+    expect(payBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it("a written-off booking is labelled as closed by support, not as cancelled", async () => {
+    getBookings.mockResolvedValue([withPayment({ status: "written_off", amountDuePaise: 0 }, { status: "written_off", statusNote: "EV Spot support closed this payment." })]);
+    show();
+    expect(await screen.findByText("Closed by support:")).toBeTruthy();
+    expect(screen.queryByText("Cancelled:")).toBeNull();
+  });
 });

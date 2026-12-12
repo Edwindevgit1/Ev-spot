@@ -7,8 +7,8 @@ import type { ToolContext } from "../tools/types.js";
 import { type Card, cardsFor, shownStations } from "./cards.js";
 import { modelToolByName, modelToolDefinitions, MODEL_TOOLS } from "./catalog.js";
 import { guardModelSentence, internalDetail } from "./groundingGuard.js";
-import { type ActionKindName, type ActionSummary, isActionStatusQuestion, statusText, typedReplyText } from "./actionWording.js";
-import { classifyMessage, detectListReferences, isDecisionReply, planReferences, type ReferencePlan, sessionStatusQuestion } from "./intent.js";
+import { type ActionKindName, type ActionSummary, isActionStatusQuestion, statusText, typedReplyText, WALK_IN_TEMPLATES } from "./actionWording.js";
+import { classifyMessage, detectListReferences, isBookReply, isDecisionReply, isWalkInCancelQuestion, planReferences, type ReferencePlan, sessionStatusQuestion } from "./intent.js";
 import { normalizeArgs } from "./normalizeArgs.js";
 import { buildMessages, CONVERSATIONAL_PROMPT } from "./prompt.js";
 import { type Clarification, type RefState, RESULTS_MAX_AGE_MS } from "./references.js";
@@ -59,8 +59,8 @@ export interface TurnMeta {
   normalizations: number;
   /** Why the model's own sentence was not used, when it was not. */
   guard?: string;
-  /** Handled before the tool loop: refused, conversational (no tools offered), or a reference that needed the driver. */
-  preRouted?: "refuse_scope" | "conversational" | "reference_clarification" | "action_card" | "action_status" | "session_status";
+  /** Handled before the tool loop: refused, conversational (no tools offered), fixed wording, or a reference that needed the driver. */
+  preRouted?: "refuse_scope" | "conversational" | "reference_clarification" | "action_card" | "action_status" | "session_status" | "nothing_to_book" | "walk_in_cancel";
   /** Stations the driver's message clearly referred to (positions of the latest list, and/or the map selection). */
   referencedStations?: { positions: number[]; selected: boolean };
   stopReason?: StopReason;
@@ -143,6 +143,12 @@ export class Orchestrator {
       meta.preRouted = "action_card";
       return done({ outcome: "answered", text: typedReplyText(input.pendingAction) });
     }
+    // "Book it" with no request open: nothing to answer and no tool can book, so say what the assistant can do. No model call:
+    // the model has answered this with an unrelated lookup of the driver's car.
+    if (!input.pendingAction && isBookReply(input.userText)) {
+      meta.preRouted = "nothing_to_book";
+      return done({ outcome: "fallback", text: TEMPLATES.CAPABILITIES });
+    }
     // A question about how the driver's request is going: its real state in fixed wording. Read-only, no model, no tool.
     if (input.latestAction && isActionStatusQuestion(input.userText)) {
       meta.preRouted = "action_status";
@@ -161,6 +167,11 @@ export class Orchestrator {
     // the driver's own sessions.
     const statusQ = sessionStatusQuestion(input.userText);
     if (statusQ && (statusQ.specific || !(input.latestAction && isActionStatusQuestion(input.userText)))) return this.sessionStatus(input, statusQ.kind, state, meta, started);
+
+    if (isWalkInCancelQuestion(input.userText)) {
+      meta.preRouted = "walk_in_cancel";
+      return done(await this.withoutTools(input, meta, WALK_IN_TEMPLATES.HOW_TO_CANCEL));
+    }
 
     if (kind === "conversational") {
       meta.preRouted = "conversational";
@@ -450,6 +461,35 @@ export class Orchestrator {
       meta.stopReason = "llm_failed";
       return { outcome: "fallback", text: fallback };
     }
+  }
+
+  /**
+   * A question with one right answer, in fixed wording. It still goes to the model, as questions do, but with no tools
+   * offered (none can cancel, and the model has answered with unrelated lookups) and its words are not used.
+   */
+  private async withoutTools(input: TurnInput, meta: TurnMeta, text: string): Promise<{ outcome: TurnResult["outcome"]; text: string }> {
+    const remaining = input.deadline - this._clock();
+    if (remaining >= MIN_LLM_BUDGET_MS) {
+      meta.llmCalls++;
+      const t0 = this._clock();
+      try {
+        const resp = await this._llm.chat({
+          messages: [
+            { role: "system", content: CONVERSATIONAL_PROMPT },
+            { role: "user", content: input.userText },
+          ],
+          timeoutMs: Math.min(this._limits.llmTimeoutMs, remaining),
+        });
+        meta.promptTokens += resp.usage.promptTokens ?? 0;
+        meta.replyTokens += resp.usage.replyTokens ?? 0;
+        meta.guard = "fixed_answer";
+      } catch (e) {
+        if (!(e instanceof LlmError)) throw e;
+        meta.stopReason = "llm_failed";
+      }
+      meta.llmMs += this._clock() - t0;
+    }
+    return { outcome: "answered", text };
   }
 
   /** Tells the model which stations the driver's message refers to, by number and name (never by id). */

@@ -1,4 +1,5 @@
 import mongoose, { type Document, Schema, type Types } from "mongoose";
+import { CAPTURE_REVIEW_REASONS, PAYMENT_MODES, type CaptureReviewReason, type PaymentMode } from "../constants/subscription.constants.js";
 
 export const PLAN_MODELS = ["fixed", "commission"] as const;
 export type PlanModel = (typeof PLAN_MODELS)[number];
@@ -44,6 +45,14 @@ export interface IPricingSnapshot {
   commissionPercent?: number;
 }
 
+export interface IAppliedPayment {
+  paymentId: Types.ObjectId;
+  periodStart: Date;
+  periodEnd: Date;
+  /** When it was applied. */
+  at?: Date;
+}
+
 /** Collection `owner_subscriptions`. Every subscription an owner ever had is kept; at most one is active. */
 export interface IOwnerSubscription extends Document {
   ownerId: Types.ObjectId;
@@ -60,8 +69,13 @@ export interface IOwnerSubscription extends Document {
   agreementVersion?: string;
   /** Fixed plan: when the owner cancelled. It runs until the paid month ends and does not renew. */
   cancelledAt?: Date;
+  /** The wallet payments that activated or extended this plan, and those it refused (their money is returned). */
+  appliedPayments?: IAppliedPayment[];
+  refusedPayments?: Types.ObjectId[];
   endedAt?: Date;
   endedReason?: string;
+  /** The wallet payment this plan was ended to make way for. It comes back if that payment is refused. */
+  endedForPayment?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -83,8 +97,12 @@ const subscriptionSchema = new Schema<IOwnerSubscription>(
     agreementAcceptedAt: Date,
     agreementVersion: String,
     cancelledAt: Date,
+    // Written in the same update as the change it stands for. No default: only wallet payments add to them.
+    appliedPayments: { type: [new Schema({ paymentId: Schema.Types.ObjectId, periodStart: Date, periodEnd: Date, at: Date }, { _id: false })], default: undefined },
+    refusedPayments: { type: [Schema.Types.ObjectId], default: undefined },
     endedAt: Date,
     endedReason: String,
+    endedForPayment: Schema.Types.ObjectId,
   },
   { timestamps: true, collection: "owner_subscriptions" },
 );
@@ -107,6 +125,20 @@ export interface ISubscriptionPayment extends Document {
   provider: string;
   providerOrderId: string;
   providerPaymentId?: string;
+  /** Set by the server. Absent on older records. */
+  mode?: PaymentMode;
+  /** Gateway orders: the currency of amountPaise. */
+  currency?: string;
+  /** Gateway orders: the month the order was opened for, "initial" or "renew-<expiry>". Absent on older orders. */
+  period?: string;
+  /** When the gateway's capture (providerPaymentId) was saved. From then on the money is either applied or returned. */
+  capturedAt?: Date;
+  /** When the sweep last tried to finish this payment. It only orders the sweep's queue. */
+  recoveryTriedAt?: Date;
+  /** When the captured money was returned to the wallet instead of applied. */
+  returnedAt?: Date;
+  /** Further captures on the same record: none of them can buy anything. */
+  extraCaptures?: { providerPaymentId: string; capturedAt: Date; returnedAt?: Date }[];
   failureReason?: string;
   paidAt?: Date;
   /** The month this payment buys. Set when it is verified. */
@@ -128,6 +160,14 @@ const paymentSchema = new Schema<ISubscriptionPayment>(
     // The same gateway payment can never buy two months.
     providerPaymentId: { type: String, unique: true, sparse: true },
     failureReason: String,
+    // No default: an older record must go on saying nothing.
+    mode: { type: String, enum: PAYMENT_MODES },
+    currency: String,
+    period: String,
+    capturedAt: Date,
+    returnedAt: Date,
+    recoveryTriedAt: Date,
+    extraCaptures: { type: [new Schema({ providerPaymentId: String, capturedAt: Date, returnedAt: Date }, { _id: false })], default: undefined },
     paidAt: Date,
     periodStart: Date,
     periodEnd: Date,
@@ -149,6 +189,10 @@ export interface IRevenueEntry extends Document {
   kind: "initial" | "renewal";
   planType: PlanModel;
   amountPaise: number;
+  /** Copied from the payment. Absent on older lines. */
+  mode?: PaymentMode;
+  /** Set on a line added later by revenue recovery. */
+  recoveredAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -161,6 +205,8 @@ const revenueSchema = new Schema<IRevenueEntry>(
     kind: { type: String, enum: ["initial", "renewal"], required: true },
     planType: { type: String, enum: PLAN_MODELS, required: true },
     amountPaise: { type: Number, required: true, min: 1 },
+    mode: { type: String, enum: PAYMENT_MODES },
+    recoveredAt: Date,
   },
   { timestamps: true, collection: "revenue_entries" },
 );
@@ -206,6 +252,8 @@ export interface ICommissionTransaction extends Document {
    */
   settlement: "retained" | "pending_owner_credit";
   ownerWalletTransactionId?: string;
+  /** "simulated" while payments are pretend. Absent: unclassified. Never taken to be real money. */
+  mode?: PaymentMode;
   adjustments: ICommissionAdjustment[];
   createdAt: Date;
   updatedAt: Date;
@@ -228,9 +276,49 @@ const commissionSchema = new Schema<ICommissionTransaction>(
     status: { type: String, enum: ["accrued", "partially_refunded", "reversed"], required: true, default: "accrued" },
     settlement: { type: String, enum: ["retained", "pending_owner_credit"], required: true, default: "pending_owner_credit" },
     ownerWalletTransactionId: String,
+    mode: { type: String, enum: ["simulated", "live"] },
     adjustments: { type: [{ refundedPaise: Number, commissionReversedPaise: Number, at: Date, _id: false }], default: [] },
   },
   { timestamps: true, collection: "commission_transactions" },
 );
 commissionSchema.index({ createdAt: -1 });
 export const CommissionTransaction = mongoose.model<ICommissionTransaction>("CommissionTransaction", commissionSchema);
+
+/**
+ * Collection `gateway_capture_reviews`. A capture the gateway reported that could not be acted on, kept for a person to look at.
+ * Nothing here moves money. One row per order, gateway payment and reason, however often it is reported.
+ */
+export interface IGatewayCaptureReview extends Document {
+  orderId: string;
+  providerPaymentId: string;
+  reason: CaptureReviewReason;
+  /** The payment record of the order, when there is one. */
+  paymentId?: Types.ObjectId;
+  ownerId?: Types.ObjectId;
+  /** As reported, when it was reported. */
+  amountPaise?: number;
+  currency?: string;
+  createdAt: Date;
+}
+
+const captureReviewSchema = new Schema<IGatewayCaptureReview>(
+  {
+    orderId: { type: String, default: "" },
+    providerPaymentId: { type: String, default: "" },
+    reason: { type: String, enum: CAPTURE_REVIEW_REASONS, required: true },
+    paymentId: Schema.Types.ObjectId,
+    ownerId: Schema.Types.ObjectId,
+    amountPaise: Number,
+    currency: String,
+  },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: "gateway_capture_reviews" },
+);
+captureReviewSchema.index({ orderId: 1, providerPaymentId: 1, reason: 1 }, { unique: true });
+export const GatewayCaptureReview = mongoose.model<IGatewayCaptureReview>("GatewayCaptureReview", captureReviewSchema);
+
+/** Collection `gateway_payment_claims`. Which payment record a gateway payment id belongs to: one, for good. */
+const paymentClaimSchema = new Schema<{ providerPaymentId: string; paymentId: Types.ObjectId }>(
+  { providerPaymentId: { type: String, required: true, unique: true }, paymentId: { type: Schema.Types.ObjectId, required: true } },
+  { timestamps: { createdAt: true, updatedAt: false }, collection: "gateway_payment_claims" },
+);
+export const GatewayPaymentClaim = mongoose.model("GatewayPaymentClaim", paymentClaimSchema);

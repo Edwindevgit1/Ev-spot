@@ -117,17 +117,18 @@ export const notificationController = new NotificationController(notificationSer
 export const userController = new UserController(userService);
 export const adminController = new AdminController(adminService);
 export const mapController = new MapController(routingService);
-const walletService = new WalletService(new WalletRepository(), !env.isProd);
+export const walletService = new WalletService(new WalletRepository(), env.paymentsSimulated);
 export const walletController = new WalletController(walletService);
 export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()));
 const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
 const subscriptionRepository = new SubscriptionRepository();
-// Outside production a fixed development secret lets payments be completed in test mode. Production must set its own.
-const paymentGateway = new SignedPaymentGateway(env.PAYMENT_GATEWAY_SECRET ?? (env.isProd ? undefined : "evspot-development-payment-secret"));
-const commissionService = new CommissionService(subscriptionRepository);
-export const subscriptionController = new SubscriptionController(
-  new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), !env.isProd, walletService),
-);
+// Only while payments are simulated is there a built-in secret to sign test payments with. See env.ts.
+const paymentGateway = new SignedPaymentGateway(env.paymentSecret);
+const commissionService = new CommissionService(subscriptionRepository, env.paymentsSimulated);
+const subscriptionService = new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), env.paymentsSimulated, walletService);
+export const subscriptionController = new SubscriptionController(subscriptionService);
+/** Plan payments from the wallet that a crash left half done: see WalletPlanReconciler. */
+export const walletPlanPayments = subscriptionService.walletPayments!;
 // The driver's payment for the energy and the owner's payout, for bookings and walk-ins (Phase 7a). Swept by EnergyPaymentReconciler.
 export const energyPayments = new EnergyPaymentService([bookingAdapter, walkInAdapter], walletService, commissionService, notify);
 export const bookingService = new BookingService(
