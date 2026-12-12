@@ -24,6 +24,7 @@ export type ToolErrorCode =
   | "RATE_LIMITED"
   | "REJECTED_BY_EVSPOT"
   | "EVSPOT_UNAVAILABLE"
+  | "TURN_TIMEOUT"
   | "INTERNAL";
 
 export interface ToolError {

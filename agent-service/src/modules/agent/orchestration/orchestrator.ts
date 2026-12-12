@@ -3,17 +3,31 @@ import type { DriverSession } from "../../auth/session/DriverSession.js";
 import type { ToolExecutionRecord } from "../../conversation/repositories/toolExecution.repository.js";
 import { type ILlmProvider, LlmError, type LlmMessage, type LlmToolCall } from "../../llm/interfaces/ILlmProvider.js";
 import type { ToolRegistry } from "../tools/registry.js";
-import type { ToolContext } from "../tools/types.js";
+import { fail, type ToolContext, type ToolResult } from "../tools/types.js";
+import { beforeDeadline, withTurnDeadline } from "../../../shared/utils/turnDeadline.js";
 import { type Card, cardsFor, shownStations } from "./cards.js";
 import { modelToolByName, modelToolDefinitions, MODEL_TOOLS } from "./catalog.js";
 import { guardModelSentence, internalDetail } from "./groundingGuard.js";
 import { type ActionKindName, type ActionSummary, isActionStatusQuestion, statusText, typedReplyText, WALK_IN_TEMPLATES } from "./actionWording.js";
-import { classifyMessage, detectListReferences, isBookReply, isDecisionReply, isWalkInCancelQuestion, planReferences, type ReferencePlan, sessionStatusQuestion } from "./intent.js";
+import {
+  type ActionRequest,
+  actionRequest,
+  classifyMessage,
+  detectListReferences,
+  isBookReply,
+  isDecisionReply,
+  isWalkInCancelQuestion,
+  namedCharger,
+  planReferences,
+  type ReferencePlan,
+  sessionStatusQuestion,
+} from "./intent.js";
 import { normalizeArgs } from "./normalizeArgs.js";
 import { buildMessages, CONVERSATIONAL_PROMPT } from "./prompt.js";
 import { type Clarification, type RefState, RESULTS_MAX_AGE_MS } from "./references.js";
 import { digestFor, replyFor, TEMPLATES } from "./replies.js";
-import type { ExecutedTool, FindData } from "./results.js";
+import type { ExecutedTool, FindData, SlotsData } from "./results.js";
+import { hasContext, isFollowUp, planSlotFollowUp, slotFollowUp } from "./followUps.js";
 import type { SessionStatusReader } from "./sessionStatusReader.js";
 
 export interface OrchestratorLimits {
@@ -60,7 +74,8 @@ export interface TurnMeta {
   /** Why the model's own sentence was not used, when it was not. */
   guard?: string;
   /** Handled before the tool loop: refused, conversational (no tools offered), fixed wording, or a reference that needed the driver. */
-  preRouted?: "refuse_scope" | "conversational" | "reference_clarification" | "action_card" | "action_status" | "session_status" | "nothing_to_book" | "walk_in_cancel";
+  preRouted?:
+    "refuse_scope" | "conversational" | "reference_clarification" | "action_card" | "action_status" | "session_status" | "nothing_to_book" | "walk_in_cancel" | "action_request" | "slots_follow_up";
   /** Stations the driver's message clearly referred to (positions of the latest list, and/or the map selection). */
   referencedStations?: { positions: number[]; selected: boolean };
   stopReason?: StopReason;
@@ -96,7 +111,16 @@ export class TurnAbort extends Error {
 }
 
 /** Tool errors after which more tools cannot help: the driver has to act first. The reply says what to do. */
-const TERMINAL = new Set(["NO_VEHICLES", "VEHICLE_SELECTION_REQUIRED", "VEHICLE_NOT_FOUND", "LOCATION_REQUIRED", "EVSPOT_UNAVAILABLE", "RATE_LIMITED"]);
+const TERMINAL = new Set(["NO_VEHICLES", "VEHICLE_SELECTION_REQUIRED", "VEHICLE_NOT_FOUND", "LOCATION_REQUIRED", "EVSPOT_UNAVAILABLE", "RATE_LIMITED", "TURN_TIMEOUT"]);
+const ACTION_REQUEST_REPLIES: Record<ActionRequest, string> = {
+  pay: TEMPLATES.HOW_TO_PAY,
+  refund: TEMPLATES.HOW_TO_REFUND,
+  cancel_booking: TEMPLATES.HOW_TO_CANCEL_BOOKING,
+  cancel_walk_in: WALK_IN_TEMPLATES.HOW_TO_CANCEL,
+  start_charging: TEMPLATES.HOW_TO_START_CHARGING,
+  stop_charging: TEMPLATES.HOW_TO_STOP_CHARGING,
+  wallet: TEMPLATES.HOW_TO_USE_WALLET,
+};
 /** A model call needs at least this much of the turn left. */
 const MIN_LLM_BUDGET_MS = 2000;
 
@@ -107,6 +131,7 @@ const cloneState = (s: RefState): RefState => ({
   lastResults: s.lastResults.map((r) => ({ ...r })),
   ...(s.lastResultsAt ? { lastResultsAt: new Date(s.lastResultsAt) } : {}),
   ...(s.selectedStation ? { selectedStation: { ...s.selectedStation } } : {}),
+  ...(s.lastSlots ? { lastSlots: { ...s.lastSlots } } : {}),
 });
 
 /**
@@ -127,7 +152,12 @@ export class Orchestrator {
     private _sessions?: SessionStatusReader,
   ) {}
 
-  async run(input: TurnInput): Promise<TurnResult> {
+  /** One turn, ended by its deadline: a model call is given only the time left, and an EV Spot read still open then is cancelled. */
+  run(input: TurnInput): Promise<TurnResult> {
+    return withTurnDeadline(input.deadline - this._clock(), () => this.turn(input));
+  }
+
+  private async turn(input: TurnInput): Promise<TurnResult> {
     const started = this._clock();
     const state = cloneState(input.state);
     const meta: TurnMeta = { model: this._llm.model, llmCalls: 0, toolCalls: [], retryUsed: false, normalizations: 0, latencyMs: 0, llmMs: 0, promptTokens: 0, replyTokens: 0 };
@@ -168,12 +198,28 @@ export class Orchestrator {
     const statusQ = sessionStatusQuestion(input.userText);
     if (statusQ && (statusQ.specific || !(input.latestAction && isActionStatusQuestion(input.userText)))) return this.sessionStatus(input, statusQ.kind, state, meta, started);
 
+    // Fixed answers with one right wording: no model call (its words would not be used) and no lookup.
     if (isWalkInCancelQuestion(input.userText)) {
       meta.preRouted = "walk_in_cancel";
-      return done(await this.withoutTools(input, meta, WALK_IN_TEMPLATES.HOW_TO_CANCEL));
+      return done({ outcome: "answered", text: WALK_IN_TEMPLATES.HOW_TO_CANCEL });
+    }
+    const asked = actionRequest(input.userText);
+    if (asked) {
+      meta.preRouted = "action_request";
+      return done({ outcome: "answered", text: ACTION_REQUEST_REPLIES[asked] });
     }
 
-    if (kind === "conversational") {
+    // A day, time or station change to the slots last asked about has one meaning: looked up directly, with no model call.
+    const follow = slotFollowUp(input.userText);
+    const followPlan = follow ? planSlotFollowUp(follow, state, new Date(started)) : null;
+    if (followPlan && "clarification" in followPlan) {
+      meta.preRouted = "reference_clarification";
+      return done({ outcome: "clarification", text: followPlan.clarification.message, clarification: followPlan.clarification });
+    }
+    if (followPlan) return this.slotsFollowUp(input, followPlan, state, meta, started);
+
+    // Something to follow up on turns a message with no charging word into a task ("what about the other one?").
+    if (kind === "conversational" && !(hasContext(state) && isFollowUp(input.userText))) {
       meta.preRouted = "conversational";
       return done(await this.conversational(input, meta));
     }
@@ -288,7 +334,13 @@ export class Orchestrator {
     meta.preRouted = "session_status";
     const t0 = this._clock();
     const args = kind ? { kind } : {};
-    const res = this._sessions ? await this._sessions.read(input.driver, kind, input.requestId) : ({ ok: false, code: "UNVERIFIED", reason: "not_configured" } as const);
+    const sessions = this._sessions;
+    const res = sessions
+      ? await beforeDeadline(
+          () => sessions.read(input.driver, kind, input.requestId),
+          () => ({ ok: false, code: "UNVERIFIED", reason: "turn_deadline" }) as const,
+        )
+      : ({ ok: false, code: "UNVERIFIED", reason: "not_configured" } as const);
     const durationMs = this._clock() - t0;
     if (!res.ok && res.code === "SESSION_EXPIRED") throw new TurnAbort("session_expired", res.reason);
     const exec: ExecutedTool = res.ok
@@ -308,6 +360,58 @@ export class Orchestrator {
     const composed = this.compose([exec], null, null, undefined, state, meta);
     meta.latencyMs = this._clock() - started;
     return { ...composed, state, toolRecords: [record], executed: [exec], meta };
+  }
+
+  /** Free slots for a follow-up: the same read the model's tool makes, with the station and day worked out from this conversation. */
+  private async slotsFollowUp(input: TurnInput, plan: { stationId: string; name: string; date: string; time: boolean }, state: RefState, meta: TurnMeta, started: number): Promise<TurnResult> {
+    meta.preRouted = "slots_follow_up";
+    const args = { stationId: plan.stationId, date: plan.date };
+    const t0 = this._clock();
+    const result = await this.runTool("get_booking_slots", args, this.toolContext(input));
+    const durationMs = this._clock() - t0;
+    if (!result.ok && result.error.code === "SESSION_EXPIRED") throw new TurnAbort("session_expired", result.error.message);
+    const stationNames = { [plan.stationId]: plan.name };
+    const exec: ExecutedTool = result.ok
+      ? { tool: "get_booking_slots", args, ok: true, data: result.data, stationNames }
+      : { tool: "get_booking_slots", args, ok: false, error: result.error, stationNames };
+    if (result.ok) this.rememberSlots(state, result.data as SlotsData, plan.name);
+    const record: ToolExecutionRecord = {
+      iteration: 0,
+      tool: "get_booking_slots",
+      args,
+      normalizations: [],
+      ok: result.ok,
+      ...(result.ok ? {} : { errorCode: result.error.code }),
+      durationMs,
+      resultDigest: digestFor(exec),
+    };
+    meta.toolCalls.push({ tool: "get_booking_slots", ok: result.ok, ...(result.ok ? {} : { errorCode: result.error.code }) });
+    const composed = this.compose([exec], null, null, undefined, state, meta);
+    // The times are not narrowed to the one asked about, so the reply says it is showing the whole day.
+    const text = plan.time && result.ok ? `${TEMPLATES.WHOLE_DAY}\n\n${composed.text}` : composed.text;
+    meta.latencyMs = this._clock() - started;
+    return { ...composed, text, state, toolRecords: [record], executed: [exec], meta };
+  }
+
+  /** A tool is not started, or waited for, past the turn's deadline. */
+  private runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+    return beforeDeadline(
+      () => this._tools.execute(name, args, ctx),
+      () => fail("TURN_TIMEOUT", TEMPLATES.TIMED_OUT),
+    );
+  }
+
+  private rememberSlots(state: RefState, data: SlotsData, name: string): void {
+    state.lastSlots = { stationId: data.stationId, name, date: data.date, at: new Date(this._clock()) };
+  }
+
+  private toolContext(input: TurnInput): ToolContext {
+    return {
+      driver: input.driver,
+      requestId: input.requestId,
+      ...(input.context.selectedCarId ? { selectedCarId: input.context.selectedCarId } : {}),
+      ...(input.context.location ? { location: input.context.location } : {}),
+    };
   }
 
   /** Checks and runs one tool call. Returns what the model is told, and what happened. */
@@ -379,8 +483,17 @@ export class Orchestrator {
       }
     }
 
+    // Only a charger the driver named narrows the slots: the model adds one unasked, which would hide the others.
+    let modelArgs: unknown = parsed.data;
+    if (name === "get_booking_slots") {
+      const { charger: sent, ...rest } = parsed.data as { charger?: number };
+      const named = namedCharger(input.userText);
+      modelArgs = named === undefined ? rest : { ...rest, charger: named };
+      if (sent !== named) norm.applied.push(named === undefined ? `charger: ${sent} removed (not asked for)` : `charger: set to ${named}, as the driver named it`);
+    }
+
     const now = new Date(this._clock());
-    const internal = tool.toInternal(parsed.data, state, now);
+    const internal = tool.toInternal(modelArgs, state, now);
     if (!internal.ok) {
       record({ normalizations: norm.applied, ok: false, errorCode: `CLARIFY_${internal.clarification.code}`, durationMs: 0 });
       return { kind: "clarification", message: `Needs the driver: ${internal.clarification.message}`, clarification: internal.clarification };
@@ -393,12 +506,7 @@ export class Orchestrator {
     }
     seen.add(key);
 
-    const ctx: ToolContext = {
-      driver: input.driver,
-      requestId: input.requestId,
-      ...(input.context.selectedCarId ? { selectedCarId: input.context.selectedCarId } : {}),
-      ...(input.context.location ? { location: input.context.location } : {}),
-    };
+    const ctx = this.toolContext(input);
     const known = new Map<string, string>([
       ...state.lastResults.map((r) => [r.stationId, r.name] as const),
       ...(state.selectedStation ? [[state.selectedStation.stationId, state.selectedStation.name] as const] : []),
@@ -407,7 +515,7 @@ export class Orchestrator {
     const stationNames = Object.fromEntries(ids.filter((id) => known.has(id)).map((id) => [id, known.get(id)!]));
 
     const t0 = this._clock();
-    const result = await this._tools.execute(name, internal.args, ctx);
+    const result = await this.runTool(name, internal.args, ctx);
     const durationMs = this._clock() - t0;
     const exec: ExecutedTool = result.ok
       ? { tool: name, args: internal.args, ok: true, data: result.data, stationNames }
@@ -419,6 +527,9 @@ export class Orchestrator {
     if (!result.ok && result.error.code === "SESSION_EXPIRED") throw new TurnAbort("session_expired", result.error.message);
     executed.push(exec);
 
+    // Looking at something else ends the slots as the thing a follow-up is about.
+    if (result.ok && name !== "get_booking_slots" && name !== "get_selected_vehicle") delete state.lastSlots;
+    if (result.ok && name === "get_booking_slots") this.rememberSlots(state, result.data as SlotsData, stationNames[String(internal.args.stationId)] ?? "");
     // The list the driver now sees becomes what "1", "2", ... mean.
     if (result.ok && name === "find_compatible_stations") {
       const shown = shownStations(result.data as FindData);
@@ -463,35 +574,6 @@ export class Orchestrator {
     }
   }
 
-  /**
-   * A question with one right answer, in fixed wording. It still goes to the model, as questions do, but with no tools
-   * offered (none can cancel, and the model has answered with unrelated lookups) and its words are not used.
-   */
-  private async withoutTools(input: TurnInput, meta: TurnMeta, text: string): Promise<{ outcome: TurnResult["outcome"]; text: string }> {
-    const remaining = input.deadline - this._clock();
-    if (remaining >= MIN_LLM_BUDGET_MS) {
-      meta.llmCalls++;
-      const t0 = this._clock();
-      try {
-        const resp = await this._llm.chat({
-          messages: [
-            { role: "system", content: CONVERSATIONAL_PROMPT },
-            { role: "user", content: input.userText },
-          ],
-          timeoutMs: Math.min(this._limits.llmTimeoutMs, remaining),
-        });
-        meta.promptTokens += resp.usage.promptTokens ?? 0;
-        meta.replyTokens += resp.usage.replyTokens ?? 0;
-        meta.guard = "fixed_answer";
-      } catch (e) {
-        if (!(e instanceof LlmError)) throw e;
-        meta.stopReason = "llm_failed";
-      }
-      meta.llmMs += this._clock() - t0;
-    }
-    return { outcome: "answered", text };
-  }
-
   /** Tells the model which stations the driver's message refers to, by number and name (never by id). */
   private referenceHint(plan: ReferencePlan, state: RefState): string {
     const parts = plan.positions.map((p) => `${p}. ${state.lastResults.find((r) => r.position === p)?.name ?? ""}`.trim());
@@ -528,6 +610,8 @@ export class Orchestrator {
       ...state.lastResults.map((r) => r.name),
       ...(state.selectedStation ? [state.selectedStation.name] : []),
       ...cards.flatMap((c) => ("stations" in c ? c.stations.map((s) => (s as { name?: unknown }).name) : [])),
+      // The car's name is a fact too: a bare "Nexon" as the model's sentence says nothing and looks broken.
+      ...executed.map((e) => (e.data as { vehicle?: { nickname?: unknown } } | undefined)?.vehicle?.nickname),
     ].filter((n): n is string => typeof n === "string" && n.trim().length > 0);
 
     if (clarification) return { outcome: "clarification", text: [...factual, clarification.message].join("\n\n"), cards };
@@ -556,9 +640,11 @@ export class Orchestrator {
       else meta.guard = g.reason;
     }
     const limited = stop === "iteration_limit" || stop === "tool_limit" || stop === "time_limit";
-    const prefix = limited ? TEMPLATES.LIMIT_REACHED : stop === "llm_failed" ? TEMPLATES.WORDING_UNAVAILABLE : lead;
+    // Cut off by the turn's deadline: the timed-out lookup says so itself, after whatever was found in time.
+    const timedOut = executed.some((e) => !e.ok && e.error?.code === "TURN_TIMEOUT");
+    const prefix = timedOut ? null : limited ? TEMPLATES.LIMIT_REACHED : stop === "llm_failed" ? TEMPLATES.WORDING_UNAVAILABLE : lead;
     const suffix = stop === "retry_failed" ? TEMPLATES.RETRY_FAILED : null;
-    const fallback = limited || stop === "llm_failed" || stop === "retry_failed" || stop === "truncated";
+    const fallback = timedOut || limited || stop === "llm_failed" || stop === "retry_failed" || stop === "truncated";
     if (fallback) this._logger.info("Agent turn used fixed wording", { stopReason: stop });
     return { outcome: fallback ? "fallback" : "answered", text: [prefix, ...factual, suffix].filter(Boolean).join("\n\n"), cards };
   }

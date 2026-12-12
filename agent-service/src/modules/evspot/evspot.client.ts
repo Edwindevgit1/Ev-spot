@@ -2,6 +2,7 @@ import { AGENT_KEY_HEADER, EVSPOT_ROUTES } from "../../shared/constants/routes.j
 import type { APIResponse } from "../../shared/utils/ResponseHelper.js";
 import { EvSpotApiError, EvSpotUnavailableError } from "./errors.js";
 import type { EvSpotRequest, IEvSpotClient } from "./interfaces/IEvSpotClient.js";
+import { turnSignal } from "../../shared/utils/turnDeadline.js";
 
 /** Paths are fixed strings in this service's code, with ids encoded. This rejects anything that could change the target. */
 const SAFE_PATH = /^(?:\/[A-Za-z0-9._~%-]+)+\/?$/;
@@ -25,7 +26,7 @@ const isTimeout = (e: unknown): boolean => e instanceof DOMException && (e.name 
 
 /**
  * HTTP client for the EV Spot server. Server-to-server: no CORS, no browser.
- * - Every call has a timeout.
+ * - Every call has a timeout, and one made during a chat turn also ends at the turn's deadline.
  * - Redirects are refused, so a relayed session cookie can never follow a redirect to another host.
  * - Every call carries the agent key (X-EvSpot-Agent-Key). It grants nothing; the driver's own session still decides.
  * - Responses must have the EV Spot shape ({ success, message, data }); anything else counts as unavailable.
@@ -53,6 +54,9 @@ export class EvSpotClient implements IEvSpotClient {
       ...(req.credentials ? req.credentials.headers() : {}),
     };
 
+    const own = AbortSignal.timeout(req.timeoutMs ?? this._timeoutMs);
+    const turn = turnSignal();
+
     let res: Response;
     try {
       res = await this._fetch(url, {
@@ -60,7 +64,7 @@ export class EvSpotClient implements IEvSpotClient {
         headers,
         ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
         redirect: "error",
-        signal: AbortSignal.timeout(req.timeoutMs ?? this._timeoutMs),
+        signal: turn ? AbortSignal.any([own, turn]) : own,
       });
     } catch (e) {
       throw new EvSpotUnavailableError(isTimeout(e) ? "timeout" : "network");

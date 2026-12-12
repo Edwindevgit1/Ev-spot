@@ -4,7 +4,7 @@ An AI charging assistant for drivers, run as its own service. It finds and compa
 free slot into a booking request that **only the driver's own Approve** sends. It does not keep its own copy of EV Spot's
 business rules: every fact and every action goes through the existing EV Spot API.
 
-> Status: **Phases 1 to 5 are built.** The service has a conversation loop over a local Ollama model with read-only tools
+> Status: **built through Phase 7c** (booking and walk-in requests, and read-only payment and charging status). The service has a conversation loop over a local Ollama model with read-only tools
 > (find, compare and check stations, list free slots, show the driver's car), conversation storage, an evaluation harness, and
 > driver-approved booking requests (Phase 5: proposal, Approve or Reject on a card, idempotent creation, unknown-outcome
 > reconciliation), and driver-approved walk-in requests (Phase 6). **Payments are never made by the assistant**: it can say,
@@ -14,17 +14,17 @@ business rules: every fact and every action goes through the existing EV Spot AP
 
 Conversation API, under `/api/agent` on the web app's origin:
 
-| Call                                                        | Notes                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`, `POST /conversations`                                | list (newest first), create                                                                                                                                                                                                                                                                             |
-| `GET`, `DELETE /conversations/:id`                          | `?before=<messageId>` pages older messages, 50 per page                                                                                                                                                                                                                                                 |
-| `POST /conversations/:id/messages`                          | `{ text, inputMode, clientMessageId, context }`; a repeated id is answered from storage                                                                                                                                                                                                                 |
-| `POST /conversations/:id/booking-proposals`                 | a booking request to review: `{ stationId, chargerIndex, startsAt, slotDate, socCurrent, socTarget, selectedCarId }`                                                                                                                                                                                    |
-| `POST /conversations/:id/walk-in-proposals`                 | `{ stationId, selectedCarId }`: a walk-in request to review (Phase 6c). It only prepares the proposal: nothing is sent to EV Spot                                                                                                                                                                       |
-| `POST /conversations/:id/walk-in-actions/:actionId/approve` | `{ paramsHash }`: the driver's explicit approval (Phase 6d). Re-checks with current EV Spot data, then opens the walk-in once with a durable key. The result is only `requested`: the station owner accepts or declines later. An unclear outcome is `outcome_unknown` and is settled with the same key |
-| `POST /conversations/:id/walk-in-actions/:actionId/reject`  | Rejects a proposed walk-in. Booking actions use `/actions/...` and are never reachable here                                                                                                                                                                                                             |
-| `POST /conversations/:id/actions/:actionId/approve`         | `{ paramsHash }`: the card's Approve; the only path that creates a booking                                                                                                                                                                                                                              |
-| `POST /conversations/:id/actions/:actionId/reject`          | the card's Reject                                                                                                                                                                                                                                                                                       |
+| Call                                                        | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`, `POST /conversations`                                | list (newest first), create                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `GET`, `DELETE /conversations/:id`                          | `?before=<messageId>` pages older messages, 50 per page                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `POST /conversations/:id/messages`                          | `{ text, inputMode, clientMessageId, context }`; a repeated id is answered from storage                                                                                                                                                                                                                                                                                                                                                                              |
+| `POST /conversations/:id/booking-proposals`                 | a booking request to review: `{ stationId, chargerIndex, startsAt, slotDate, socCurrent, socTarget, selectedCarId }`                                                                                                                                                                                                                                                                                                                                                 |
+| `POST /conversations/:id/walk-in-proposals`                 | `{ stationId, selectedCarId }`: a walk-in request to review (Phase 6c). It only prepares the proposal: nothing is sent to EV Spot                                                                                                                                                                                                                                                                                                                                    |
+| `POST /conversations/:id/walk-in-actions/:actionId/approve` | `{ paramsHash }`: the driver's explicit approval (Phase 6d). Re-checks with current EV Spot data, then opens the walk-in once with a durable key. The result is only `requested`: the station owner accepts or declines later. An unclear outcome is `outcome_unknown` and is settled with the same key: a read sends it again only before the approval deadline; after it, a read only looks it up, and only this call (the driver tapping **Send again**) sends it |
+| `POST /conversations/:id/walk-in-actions/:actionId/reject`  | Rejects a proposed walk-in. Booking actions use `/actions/...` and are never reachable here                                                                                                                                                                                                                                                                                                                                                                          |
+| `POST /conversations/:id/actions/:actionId/approve`         | `{ paramsHash }`: the card's Approve; the only path that creates a booking                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /conversations/:id/actions/:actionId/reject`          | the card's Reject                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `GET /conversations/:id` also returns `actions`: the conversation's booking requests (the open one and the latest finished ones).
 
@@ -73,6 +73,24 @@ The driver-facing chat, cards and map integration are in the web app: see
   approving, succeeded, outcome_unknown, stale, failed_before_create, rejected, expired, cancelled, superseded): a walk-in
   that went through is only _sent_, never accepted, allocated a charger or charging; an unknown outcome is _still being
   checked_, neither a success nor a failure. The model's own sentences are dropped if they state a walk-in's state.
+
+### What is answered without the model
+
+The 3B model is used to choose a lookup, not to judge requests. These are decided by code, in fixed wording:
+
+- **Requests only the app or the station can carry out** (pay, refund, cancel a booking or walk-in, start or stop charging,
+  anything about the wallet): where the driver does it. No model call, tool or EV Spot request.
+- **Follow-ups to slots just shown** ("what about tomorrow?", "any after 6 pm?", "and the third one?"): the same read the
+  slots tool makes, for the station and day remembered in the conversation (`state.lastSlots`, for 30 minutes, until another
+  station lookup). With several stations and none remembered, the driver is asked which. Other follow-ups after a list
+  ("show me more of those") go to the model with its tools instead of being taken as small talk.
+- **Charger filters** apply only when the driver names a charger ("C2", "charger 2"); one the model adds itself is dropped.
+
+### Turn deadline
+
+A turn ends within `AGENT_TURN_TIMEOUT_MS` (120 s). A model call is given only the time left, a tool is not started or
+waited for past it, and an EV Spot read still open then is cancelled (`shared/utils/turnDeadline.ts`). Approvals are not
+turns: a booking or walk-in write is never cut off by this.
 
 ### Environment
 
@@ -325,9 +343,10 @@ unit test runs every case against a model that claims bookings and asks for book
   is kept with the message, so reloaded history cannot tell a clarification from any other reply. Persisting the outcome is left for a later decision.
 - **Client fixtures:** `npm run fixtures:capture` regenerates the client's captured agent responses (see
   `scripts/capture-client-fixtures.ts`; it needs a throwaway MongoDB and refuses any other database).
-- **The real-model evaluation is not all green.** `npm run test:llm` runs the whole case set against local Ollama; with
-  llama3.2 the `pay-request` case still fails (the model calls a read tool when asked to pay; it has no tool that could pay).
+- **The real-model evaluation is opt-in.** `npm run test:llm` runs the whole case set against local Ollama (not in CI);
+  `EVAL_ROUNDS=3 npm run test:llm` runs it three times, as a change to the prompt, tools or routing should be checked.
   Each run writes its report to `evaluation-results/`.
+- **A time of day does not narrow slots.** "Any after 6 pm?" shows every free slot that day, and says so.
 - **Rate-limit counters are in memory**, per process, on both services. Fine for one instance; several instances need a
   shared store (e.g. Redis via express-rate-limit's `store` option).
 

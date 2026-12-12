@@ -5,6 +5,7 @@ import { AUTH_MESSAGES, CONVERSATION_MESSAGES } from "../../../shared/constants/
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { ILogger } from "../../../shared/utils/logger.js";
+import { withTurnDeadline } from "../../../shared/utils/turnDeadline.js";
 import type { AgentContext } from "../../agent/context/agentContext.js";
 import type { ActionKindName, ActionStatusName, ActionSummary } from "../../agent/orchestration/actionWording.js";
 import { type Orchestrator, TurnAbort } from "../../agent/orchestration/orchestrator.js";
@@ -44,6 +45,7 @@ const toRefState = (s: IConversationState | undefined): RefState => ({
   lastResults: (s?.lastResults ?? []).map((r) => ({ position: r.position, stationId: String(r.stationId), name: r.name })),
   ...(s?.lastResultsAt ? { lastResultsAt: s.lastResultsAt } : {}),
   ...(s?.selectedStation ? { selectedStation: { stationId: String(s.selectedStation.stationId), name: s.selectedStation.name } } : {}),
+  ...(s?.lastSlots ? { lastSlots: { stationId: String(s.lastSlots.stationId), name: s.lastSlots.name ?? "", date: s.lastSlots.date, at: s.lastSlots.at } } : {}),
 });
 const toDbState = (s: RefState, previous: IConversationState | undefined): IConversationState => ({
   lastResults: s.lastResults.map((r) => ({ position: r.position, stationId: new MongooseTypes.ObjectId(r.stationId), name: r.name.slice(0, 80) })),
@@ -57,6 +59,7 @@ const toDbState = (s: RefState, previous: IConversationState | undefined): IConv
         },
       }
     : {}),
+  ...(s.lastSlots ? { lastSlots: { stationId: new MongooseTypes.ObjectId(s.lastSlots.stationId), name: s.lastSlots.name.slice(0, 80), date: s.lastSlots.date, at: s.lastSlots.at } } : {}),
 });
 const titleFrom = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
 
@@ -177,7 +180,8 @@ export class ConversationService {
           await this._conversations.clearSelectedStation(driver.userId, id, requestId);
         }
       } else if (body.context.selectedStationId && body.context.selectedStationId !== state.selectedStation?.stationId) {
-        const station = await this.usableStation(driver, body.context.selectedStationId, requestId);
+        const chosen = body.context.selectedStationId;
+        const station = await withTurnDeadline(this._options.turnTimeoutMs, () => this.usableStation(driver, chosen, requestId));
         if (station) state.selectedStation = station;
       }
       const history = (await this._messages.recentExchanges(driver.userId, id, this._options.historyMessages, now)).map((m) => ({ role: m.role, text: m.text }));

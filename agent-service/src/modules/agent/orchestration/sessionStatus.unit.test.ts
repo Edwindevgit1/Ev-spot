@@ -3,6 +3,7 @@
  * server's values only. Every turn here runs through the real orchestrator with a model that would fail the test if it were called.
  */
 import { describe, expect, it, vi } from "vitest";
+import { TEMPLATES } from "./replies.js";
 import { CAR_ID, driverSession, fakeEvSpotApi, says, ScriptedLlm } from "../../../test/fakes.js";
 import type { UpstreamCredentials } from "../../auth/session/UpstreamCredentials.js";
 import { EvSpotApiError, EvSpotUnavailableError } from "../../evspot/errors.js";
@@ -406,16 +407,15 @@ describe("the agent stays read-only", () => {
     });
   }
 
-  it("an action request still goes the way it always did: to the model with the discovery tools, never to a payment or control tool", async () => {
-    const llm = new ScriptedLlm([says("I can only look things up for you.")]);
+  it("an action request gets fixed wording: no model call, no tool, no status read, and no claim that it was done", async () => {
+    const llm = new ScriptedLlm([]);
     const source = { bookings: vi.fn(async () => []), walkIns: vi.fn(async () => []) };
     const o = new Orchestrator(llm, createDriverTools(fakeEvSpotApi().api, logger), LIMITS, logger, Date.now, new SessionStatusReader(source, logger));
     const r = await o.run(input("Pay my bill"));
-    expect(r.meta.preRouted).toBeUndefined();
+    expect([r.meta.preRouted, r.text]).toEqual(["action_request", TEMPLATES.HOW_TO_PAY]);
     expect(source.bookings).not.toHaveBeenCalled();
     expect(source.walkIns).not.toHaveBeenCalled();
-    const offered = llm.requests[0]!.tools!.map((t) => t.name);
-    expect(offered).toEqual(MODEL_TOOLS.map((t) => t.name));
+    expect(llm.requests).toHaveLength(0);
     expect(r.text).not.toMatch(/paid|payment (is|was|has)/i);
   });
 

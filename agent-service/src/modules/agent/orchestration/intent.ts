@@ -168,6 +168,44 @@ export function isWalkInCancelQuestion(text: string): boolean {
   return WALK_IN_CANCEL_QUESTION.test(text);
 }
 
+/* ---------- requests to pay, refund, cancel, control charging or use the wallet ---------- */
+
+/** Something the driver asks to have done (or how to do) that the assistant cannot do. Each has its own fixed wording. */
+export type ActionRequest = "pay" | "refund" | "cancel_booking" | "cancel_walk_in" | "start_charging" | "stop_charging" | "wallet";
+
+/** How such a message begins: the verb itself, or a polite or "how do I" form of it. Anchored, so "how much do I pay" is not one. */
+const ASKING = String.raw`^\s*(?:(?:hey|hi|ok|okay|so|now|and|also)[,!\s]+)*(?:(?:please|pls|plz|kindly|just)\s+)?(?:(?:(?:can|could|will|would|may|shall)\s+(?:you|u|i)|how\s+(?:do|can|should|would)\s+i|i\s+(?:want|need|wanna|would\s+like|'?d\s+like)(?:\s+(?:you\s+)?to)?|let\s+me|is\s+it\s+possible\s+to|help\s+me(?:\s+to)?)\s+)?(?:(?:please|pls|plz|kindly|just|still)\s+)?`;
+const CHARGE_OBJECT = String.raw`(?:(?:my|the|this|a|an)\s+)?(?:(?:car|ev|vehicle)(?:'s)?\s+)?(?:charging|charge|charger|session)\b`;
+const asking = (rest: string): RegExp => new RegExp(ASKING + rest, "i");
+
+/** Tried in order: the first that matches names the request. */
+const ACTION_REQUESTS: [ActionRequest, RegExp][] = [
+  ["cancel_walk_in", asking(String.raw`cancel\b.*\bwalk[- ]?ins?\b`)],
+  ["cancel_booking", asking(String.raw`cancel\b.*\b(?:booking|bookings|reservation|slot)\b`)],
+  ["stop_charging", asking(String.raw`(?:stop|end|finish|terminate|cancel|disconnect)\s+${CHARGE_OBJECT}`)],
+  ["start_charging", asking(String.raw`(?:start|begin|initiate|resume|activate)\s+(?:(?:charging|to\s+charge)\b|${CHARGE_OBJECT})`)],
+  ["refund", asking(String.raw`(?:refund\b|(?:get|have|claim|request|give\s+me|send\s+me)\b.*\brefund\b|(?:a\s+)?refund\b)`)],
+  [
+    "wallet",
+    asking(String.raw`(?:(?:add|load|put|deposit|withdraw|transfer)\b.*(?:\b(?:money|funds|wallet|balance|rupees?|rs)\b|₹)|(?:top[- ]?up|recharge)\b.*\b(?:wallet|balance)\b|(?:top[- ]?up)\b)`),
+  ],
+  [
+    "wallet",
+    /^\s*(?:(?:what(?:'s| is)|show(?: me)?|check|tell me|how much(?: (?:money|balance))?(?: is| do i have)?(?: in)?)\s+)(?:(?:is\s+)?(?:in\s+)?(?:my|the)\s+)?wallet(?:\s+balance)?\b|^\s*(?:my\s+)?wallet(?:\s+balance)?\s*\??\s*$/i,
+  ],
+  ["pay", asking(String.raw`(?:pay|repay|make\s+(?:a|the|my)\s+payment|settle\s+(?:my|the|this)\s+(?:bill|dues?|payment|amount|balance))\b`)],
+];
+
+/**
+ * Whether the driver is asking for something only the app's own screens (or the station) can do. Deterministic, before any
+ * model call: asked such a thing, the model has answered with an unrelated lookup. Never a status question (those are
+ * read first), never a booking request (slots are shown for those), and not a message that also asks for a station search.
+ */
+export function actionRequest(text: string): ActionRequest | null {
+  if (SEARCH_INTENT.test(text)) return null;
+  return ACTION_REQUESTS.find(([, re]) => re.test(text))?.[0] ?? null;
+}
+
 /* ---------- references to the latest list ---------- */
 
 export type DetectedRefs =
@@ -178,6 +216,8 @@ export type DetectedRefs =
   | { kind: "all"; count?: number }
   /** "both": two stations. */
   | { kind: "both" }
+  /** "the other one": the one of two that was not being talked about. */
+  | { kind: "other" }
   /** "that one", "is it free": a single unnamed station. */
   | { kind: "pronoun" };
 
@@ -186,9 +226,25 @@ const COUNTS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, "2"
 /** A message that asks for a new search: references in it may mean the new list, so they are left to the normal checks. */
 const SEARCH_INTENT = /\b(find|search|look for|nearest|nearby|near me|closest|cheapest|fastest|around here|within \d)/i;
 
+/* ---------- chargers named in the message ---------- */
+
+/** "C2", "charger 2", "charger number 2", "the second charger". Not a power ("charger 50 kW"). C1 is 1. */
+const CHARGER_NUMBER = /\b(?:c\s?|(?:charger|plug)\s*(?:(?:number|no\.?)\s*|#\s*)?)(\d{1,2})\b(?!\s*(?:kw|km))/gi;
+const CHARGER_ORDINAL = /\b(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:charger|plug)\b/gi;
+
+/** The one charger the message names, or undefined when it names none or several. */
+export function namedCharger(text: string): number | undefined {
+  const named = new Set<number>();
+  for (const m of text.matchAll(CHARGER_NUMBER)) named.add(Number(m[1]));
+  for (const m of text.matchAll(CHARGER_ORDINAL)) named.add(ORDINALS[m[1]!.toLowerCase()]!);
+  const [only] = named;
+  return named.size === 1 && only! >= 1 && only! <= 21 ? only : undefined;
+}
+
 export function detectListReferences(text: string): DetectedRefs {
   if (SEARCH_INTENT.test(text)) return { kind: "none" };
-  let t = ` ${text.toLowerCase()} `;
+  // A charger's number is not a station's.
+  let t = ` ${text.toLowerCase()} `.replace(CHARGER_ORDINAL, " ").replace(CHARGER_NUMBER, " ");
   const positions = new Set<number>();
   let selected = false;
 
@@ -200,6 +256,7 @@ export function detectListReferences(text: string): DetectedRefs {
   const all = t.match(/\ball (two|three|four|five|[2-5])\b|\ball (of )?(them|these|those)\b|\b(them|these|those) all\b/);
   if (all) return all[1] ? { kind: "all", count: COUNTS[all[1]]! } : { kind: "all" };
   if (/\bboth\b/.test(t)) return { kind: "both" };
+  if (/\bthe other (one|station)\b/.test(t)) return { kind: "other" };
 
   for (const m of t.matchAll(/\b(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\b(?! time)/g)) positions.add(ORDINALS[m[1]!]!);
   for (const m of t.matchAll(/(?:\b(?:number|no\.?|station|option|stn)\s*|#)(\d{1,2})\b/g)) positions.add(Number(m[1]));
@@ -263,6 +320,15 @@ export function planReferences(detected: DetectedRefs, state: RefState, now: Dat
     selected: false,
     problem: { code: "OUT_OF_RANGE", message: `I only showed ${n} station${n === 1 ? "" : "s"}. Which one do you mean (1${n > 1 ? `–${n}` : ""})?`, values: { shown: n } },
   });
+  if (detected.kind === "other") {
+    const others = state.lastResults.filter((r) => r.stationId !== state.lastSlots?.stationId);
+    if (n === 2 && state.lastSlots && others.length === 1) return { positions: [others[0]!.position], selected: false };
+    return {
+      positions: [],
+      selected: false,
+      problem: { code: "AMBIGUOUS", message: `Which station do you mean? Tell me its number from the list (1–${n}), or select one on the map.`, values: { shown: n } },
+    };
+  }
   if (detected.kind === "all") {
     if (detected.count !== undefined && detected.count > n) return outOfRange();
     return { positions: Array.from({ length: Math.min(detected.count ?? n, 5) }, (_, i) => i + 1), selected: false };

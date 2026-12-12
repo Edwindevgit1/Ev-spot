@@ -8,6 +8,7 @@ export interface IToolExecution extends Document {
   driverId: Types.ObjectId;
   /** The user message whose turn ran this tool. */
   userMessageId: Types.ObjectId;
+  /** The model call that asked for it, counted from 1. 0: read without a model call (status questions, slot follow-ups). */
   iteration: number;
   tool: string;
   /** What the model sent, cut to MAX_RAW_ARGS_CHARS. */
@@ -31,7 +32,7 @@ const toolExecutionSchema = new Schema<IToolExecution>(
     conversationId: { type: Schema.Types.ObjectId, required: true },
     driverId: { type: Schema.Types.ObjectId, required: true },
     userMessageId: { type: Schema.Types.ObjectId, required: true },
-    iteration: { type: Number, required: true, min: 1 },
+    iteration: { type: Number, required: true, min: 0 },
     tool: { type: String, required: true, maxlength: 64 },
     argsRaw: { type: Schema.Types.Mixed },
     args: { type: Schema.Types.Mixed },

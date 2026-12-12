@@ -196,6 +196,42 @@ describe("after the driver approved", () => {
     expect(screen.queryByRole("button", { name: /Review again|Approve/ })).toBeNull();
   });
 
+  describe("an unknown outcome after the deadline", () => {
+    const late: WalkInAction = {
+      ...proposed,
+      status: "outcome_unknown",
+      expiresAt: new Date(NOW - 1000).toISOString(),
+      failure: { stage: "after_unknown", code: "UPSTREAM_UNAVAILABLE", message: "Checking whether your request went through…" },
+    };
+
+    it("says it is not sent again on its own, and offers one tap to send it", () => {
+      const h = showCard(late);
+      expect(view()).toBe("unknown");
+      expect(buttons()).toEqual(["Send again"]);
+      expect(text()).toMatch(/won't be sent again unless you ask/);
+      expect(text()).toMatch(/nothing is requested twice/);
+      expect(text()).not.toMatch(/Don't send it again|did not go through|Nothing was requested/i);
+      expect(h.onApprove).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+      expect(h.onApprove).toHaveBeenCalledWith(late.id);
+    });
+
+    it("cannot be tapped twice while it is being sent", () => {
+      const h = showCard(late, { op: "approve" });
+      const button = screen.getByRole("button", { name: "Send again" }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(h.onApprove).not.toHaveBeenCalled();
+    });
+
+    it("the button appears when the deadline passes while the card is on screen", () => {
+      showCard({ ...late, expiresAt: new Date(NOW + 5000).toISOString() });
+      expect(buttons()).toEqual([]);
+      act(() => void vi.advanceTimersByTime(6000));
+      expect(buttons()).toEqual(["Send again"]);
+    });
+  });
+
   it("an approval in progress on the server (approving) shows as sending, with no buttons to press again", () => {
     showCard({ ...proposed, status: "approving" });
     expect(view()).toBe("processing");

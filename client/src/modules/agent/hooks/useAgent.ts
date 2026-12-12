@@ -404,8 +404,12 @@ export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRe
       const s = stateRef.current;
       const conversationId = s.activeId;
       const action = s.actions.find((a) => a.id === actionId);
-      // Only a request still waiting for the driver and inside the server's deadline; the agent service checks both again.
-      if (!conversationId || !action || action.status !== "proposed" || Date.parse(action.expiresAt) <= nowRef.current()) return;
+      // Only a request still waiting for the driver and inside the server's deadline; the agent service checks both again. The one
+      // exception: a walk-in whose outcome is still unknown after the deadline is sent again only by the driver's own Approve.
+      if (!conversationId || !action) return;
+      const inTime = Date.parse(action.expiresAt) > nowRef.current();
+      const sendAgain = op === "approve" && action.kind === "walk_in" && action.status === "outcome_unknown" && !inTime;
+      if (!sendAgain && (action.status !== "proposed" || !inTime)) return;
       if (s.actionOps[actionId] || actionsInFlight.current.has(actionId)) return;
       actionsInFlight.current.add(actionId);
       if (op === "approve") watched.current.add(actionId);

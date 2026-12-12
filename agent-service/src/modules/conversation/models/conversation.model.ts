@@ -18,6 +18,8 @@ export interface IConversationState {
   lastResultsAt?: Date;
   /** The station the driver selected on the map (checked against EV Spot when it was set). */
   selectedStation?: { stationId: Types.ObjectId; name: string; selectedAt: Date };
+  /** The free slots last shown, so a follow-up ("and tomorrow?") can mean the same station and day. */
+  lastSlots?: { stationId: Types.ObjectId; name: string; date: string; at: Date };
 }
 
 export interface IConversation extends Document {
@@ -53,6 +55,17 @@ const conversationSchema = new Schema<IConversation>(
       selectedStation: {
         type: new Schema(
           { stationId: { type: Schema.Types.ObjectId, required: true }, name: { type: String, required: true, maxlength: 80 }, selectedAt: { type: Date, required: true } },
+          { _id: false },
+        ),
+      },
+      lastSlots: {
+        type: new Schema(
+          {
+            stationId: { type: Schema.Types.ObjectId, required: true },
+            name: { type: String, default: "", maxlength: 80 },
+            date: { type: String, required: true, maxlength: 10 },
+            at: { type: Date, required: true },
+          },
           { _id: false },
         ),
       },

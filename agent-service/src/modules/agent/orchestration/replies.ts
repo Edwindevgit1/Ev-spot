@@ -26,6 +26,19 @@ export const TEMPLATES = {
   OUT_OF_SCOPE: "I can only help with your own charging: your car, stations near you, their chargers and free booking slots. I can't show other drivers' information or change how I work.",
   GREETING: "Hello! I can find charging stations for your car, check their chargers and show free booking slots. What would you like to do?",
   THANKS: "You're welcome! Let me know if you need anything else for your charging.",
+  /* Requests for something the assistant cannot do: where the driver does it in the app. Nothing here does or changes it. */
+  HOW_TO_PAY: "I can't make payments from chat. For energy you owe for, use the Pay button on that booking in Profile, under My bookings, or on that walk-in. This message doesn't make a payment.",
+  HOW_TO_REFUND:
+    "I can't issue refunds from chat. When a booking is cancelled free of charge, the booking fee goes back to your wallet by itself; a late cancellation is decided by the station. Your wallet in Profile shows what has come back.",
+  HOW_TO_CANCEL_BOOKING:
+    "I can't cancel a booking from chat. Open Profile, then My bookings: press Cancel booking, or Request cancellation when the slot is close and the station has to approve. Your booking stays as it is until you do.",
+  HOW_TO_START_CHARGING: "I can't start charging from chat. The station starts the session: for a booking, at your slot; for a walk-in, after the owner accepts your request and chooses a charger.",
+  HOW_TO_STOP_CHARGING:
+    "I can't stop charging from chat. Ask the station to finish your session; you then pay for the energy you actually used in the app. To stop safely at the charger, follow the station's instructions.",
+  HOW_TO_USE_WALLET: "I can't see or change your wallet from chat. Open Profile, then Wallet, to check your balance, add money and see your payments. This message doesn't change it.",
+  /** Above a follow-up's slots when the driver named a time of day. */
+  WHOLE_DAY: "Here are all the free slots that day, so you can pick the time you want.",
+  TIMED_OUT: "That took too long, so I stopped. Please try again.",
   /** Added under a new station list when it replaces one shown earlier in the conversation. */
   LIST_REPLACED: "This list replaces the one I showed earlier; station numbers now refer to this list.",
 } as const;
@@ -99,8 +112,9 @@ function availabilityReply(d: AvailabilityData): string {
   return lines.join("\n");
 }
 
-function slotsReply(d: SlotsData, name?: string): string {
-  const lines = [`Free one-hour slots${name ? ` at ${clean(name)}` : ""} on ${calendarDay(d.date)} (station's local time):`];
+function slotsReply(d: SlotsData, name?: string, chargerIndex?: number): string {
+  const only = chargerIndex !== undefined ? `, charger C${chargerIndex + 1} only` : "";
+  const lines = [`Free one-hour slots${name ? ` at ${clean(name)}` : ""} on ${calendarDay(d.date)}${only} (station's local time):`];
   for (const c of d.chargers) {
     const label = `C${c.chargerIndex + 1} (${c.connectorType}${c.powerKw !== undefined ? `, ${kw(c.powerKw)}` : ""})`;
     lines.push(c.slots.length ? `${label}: ${c.slots.map((s) => clock(s.startsAt, d.timeZone)).join(", ")}` : `${label}: no free slots that day`);
@@ -141,7 +155,7 @@ export function replyFor(e: ExecutedTool): string {
       return availabilityReply(e.data as AvailabilityData);
     case "get_booking_slots": {
       const d = e.data as SlotsData;
-      return slotsReply(d, e.stationNames[d.stationId]);
+      return slotsReply(d, e.stationNames[d.stationId], e.args.chargerIndex as number | undefined);
     }
     case "compare_stations":
       return compareReply(e.data as CompareData);

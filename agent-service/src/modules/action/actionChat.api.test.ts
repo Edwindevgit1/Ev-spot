@@ -274,7 +274,8 @@ describe("informational questions with decision words go to normal handling and 
         b.clearCalls();
         const res = await say(b.app, convId, text);
         expect(res.status).toBe(200);
-        expect(b.llm.requests.length).toBeGreaterThan(0); // it reached normal intent handling
+        // Normal handling, not the card wording. How to cancel is fixed wording with no model call; the others reach the model.
+        expect(b.llm.requests.length > 0).toBe(!/cancel/i.test(text));
         expect(reply(res)).not.toBe(typedReplyText({ kind, status: "proposed" }));
         expect(await core(a.id)).toBe(before);
         expect(b.walkIns.createWalkIn).not.toHaveBeenCalled();

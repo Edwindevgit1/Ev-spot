@@ -141,6 +141,9 @@ history, marked as such, with no map buttons and without availability claims.
 Same rules as booking requests (state from the request's status only, Approve and Reject only while it is `proposed` and inside
 the server's deadline, one click per request, unknown outcomes read again and never sent again), with these differences:
 
+- **Send again.** A walk-in still `outcome_unknown` after its deadline is no longer re-sent by the agent service on its
+  own. The card says so and offers **Send again**, which is Approve with the same `paramsHash` and the same key, one click at
+  a time: if the request had arrived it is found, never made twice.
 - **Nothing is worked out on the client.** The card shows the agent service's snapshot (`walkIn`), its `warnings`, `notice` and
   `availabilityNotice`. There is no charger pick, slot, estimate, fee or wallet: a walk-in has none until the owner accepts.
   Availability is EV Spot's records of sessions and bookings (always worded "recorded"), never a live reading of a charger.

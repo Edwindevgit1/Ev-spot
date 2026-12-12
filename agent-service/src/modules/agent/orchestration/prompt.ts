@@ -37,6 +37,11 @@ export function stateMessage(state: RefState, ctx: { hasCar: boolean; hasLocatio
     lines.push("No station list has been shown yet.");
   }
   if (state.selectedStation) lines.push(`Selected on the map: ${clean(state.selectedStation.name)} (refer to it as "selected").`);
+  if (state.lastSlots) {
+    const shown = state.lastResults.find((r) => r.stationId === state.lastSlots!.stationId);
+    const ref = shown ? `station ${shown.position}` : state.selectedStation?.stationId === state.lastSlots.stationId ? 'the "selected" station' : null;
+    if (ref) lines.push(`Free slots were last shown for ${ref} on ${state.lastSlots.date}. A follow-up about slots that names no other day means that day.`);
+  }
   if (ctx.referenceHint) lines.push(ctx.referenceHint);
   return lines.join("\n");
 }

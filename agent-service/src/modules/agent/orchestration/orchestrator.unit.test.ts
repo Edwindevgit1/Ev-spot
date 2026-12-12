@@ -104,7 +104,7 @@ describe("station references", () => {
       says("Here you go."),
     ]);
     await orchestrator.run(input());
-    expect(mocks.bookingSlots.mock.calls[0]![1]).toEqual({ stationId: S1, carId: CAR_ID, date: "today", chargerIndex: 0 });
+    expect(mocks.bookingSlots.mock.calls[0]![1]).toEqual({ stationId: S1, carId: CAR_ID, date: "today" }); // the charger the model added was not asked for
   });
 
   it("'selected' is the station selected on the map", async () => {
@@ -455,5 +455,14 @@ describe("typed answers while a booking request is open (Phase 5e)", () => {
     const system = String(llm.requests[0]!.messages[0]!.content);
     expect(system).toContain("Only the driver can send a booking request, by pressing Approve on the booking card.");
     expect(system).toContain("Never say that anything was booked, confirmed, approved or paid.");
+  });
+});
+
+describe("the model's sentence after a car lookup", () => {
+  it.each(["Nexon", "Here is your Nexon."])("%j is dropped: the car's name comes only from the data", async (sentence) => {
+    const { orchestrator } = setup([calls(call("get_selected_vehicle")), says(sentence)]);
+    const r = await orchestrator.run(input({ userText: "What car am I using?" }));
+    expect(r.text.startsWith("Your selected car is Nexon")).toBe(true);
+    expect(r.meta.guard).toBe("station_name");
   });
 });

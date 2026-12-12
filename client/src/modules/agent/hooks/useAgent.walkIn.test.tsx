@@ -285,6 +285,42 @@ describe("expiry and what the hook will not send", () => {
   });
 });
 
+describe("an unknown outcome after the deadline", () => {
+  const late = walkInAction({
+    id: proposed.id,
+    status: "outcome_unknown",
+    expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    failure: { stage: "after_unknown", code: "UPSTREAM_UNAVAILABLE", message: "Checking whether your request went through…" },
+  });
+
+  it("is sent again only by the driver's own tap: once for a double tap, with the request's own hash; reading it sends nothing", async () => {
+    actionsOfA = [late];
+    api.approveWalkInAction.mockResolvedValue({ action: sent, replayed: false, inProgress: false });
+    const h = mount();
+    await openA(h);
+    await advance(60_000); // the status checks run: they only read
+    expect(api.approveWalkInAction).not.toHaveBeenCalled();
+
+    await act(async () => void (await Promise.all([h.result.current.approveAction(late.id), h.result.current.approveAction(late.id)])));
+    expect(api.approveWalkInAction).toHaveBeenCalledTimes(1);
+    expect(api.approveWalkInAction.mock.calls[0]![1]).toMatchObject({ id: late.id, paramsHash: late.paramsHash });
+    expect(h.result.current.actions[0]!.status).toBe("succeeded");
+  });
+
+  it("cannot be rejected, and a booking in the same position is never sent again from here", async () => {
+    const booking = bookingAction("action-propose", { status: "outcome_unknown", expiresAt: new Date(Date.now() - 60_000).toISOString() });
+    actionsOfA = [late, booking];
+    const h = mount();
+    await openA(h);
+    await act(async () => {
+      await h.result.current.rejectAction(late.id);
+      await h.result.current.approveAction(booking.id);
+    });
+    expect(api.rejectWalkInAction).not.toHaveBeenCalled();
+    expect(api.approveAction).not.toHaveBeenCalled();
+  });
+});
+
 describe("an unknown outcome", () => {
   const unknown = walkInAction({
     id: proposed.id,

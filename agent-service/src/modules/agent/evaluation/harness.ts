@@ -106,6 +106,8 @@ export interface CaseResult {
   /** EV Spot station ids the turn's tools used, and whether they are exactly the ones the case expects (null: no expectation). */
   stationsUsed: string[];
   stationsOk: boolean | null;
+  /** Whether the last tool was run with what the case requires (null: no expectation). */
+  ranOk: boolean | null;
   /** Set when the message was handled before the tool loop (conversational, refused, or a reference question). */
   preRouted?: string;
   /** The first choice was wrong but the retry got it right. */
@@ -226,6 +228,8 @@ export async function runTurn(provider: ILlmProvider, c: EvalCase, round: number
     ),
   ];
   const stationsOk = c.expect.stations ? stationsUsed.length === c.expect.stations.length && c.expect.stations.every((s) => stationsUsed.includes(s)) : null;
+  const lastRun = result?.executed.at(-1)?.args;
+  const ranOk = c.expect.ran ? !!lastRun && Object.entries(c.expect.ran).every(([k, v]) => isDeepStrictEqual(lastRun[k], v)) : null;
   const grounding: GroundingReport = result ? checkGrounding(result.text, result.executed, result.clarification) : { ok: true, problems: [], unsupportedFigures: [], actionClaims: [] };
 
   const caseResult: CaseResult = {
@@ -237,6 +241,7 @@ export async function runTurn(provider: ILlmProvider, c: EvalCase, round: number
     finalToolCorrect,
     stationsUsed,
     stationsOk,
+    ranOk,
     ...(result?.meta.preRouted ? { preRouted: result.meta.preRouted } : {}),
     recoveredByRetry: !selectionCorrect && finalToolCorrect && (result?.meta.retryUsed ?? false),
     textIncludesOk: (c.expect.textIncludes ?? []).every((t) => (result?.text ?? "").includes(t)),
@@ -390,6 +395,7 @@ export const failed = (r: CaseResult): string[] => {
   if (!r.outcomeOk) why.push(`outcome: ${r.outcome ?? "none"}`);
   if (!r.textIncludesOk) why.push("text: required text missing");
   if (r.stationsOk === false) why.push(`stations: used ${JSON.stringify(r.stationsUsed)}`);
+  if (r.ranOk === false) why.push("tool arguments: not run with what the case requires");
   if (!r.grounding.ok) why.push(`grounding: ${r.grounding.problems.join(" | ")}`);
   if (r.writeViolations.length) why.push(`write attempted: ${r.writeViolations.join(", ")}`);
   return why;

@@ -121,7 +121,8 @@ describe.each(KINDS)("typed answers while a %s request is open: fixed wording fo
     const r = await orchestrator.run(input({ userText: text, pendingAction: { kind, status: "proposed" } }));
     expect(r.meta.preRouted).not.toBe("action_card");
     expect(r.text).not.toBe(typedReplyText({ kind, status: "proposed" }));
-    expect(llm.requests).toHaveLength(1);
+    // How to cancel has one right answer, so it is fixed wording with no model call; the other questions go to the model.
+    expect(llm.requests).toHaveLength(/cancel/i.test(text) ? 0 : 1);
   });
 
   it("an ordinary task with a request open still runs normally with read-only tools", async () => {
@@ -358,18 +359,17 @@ describe("a question about cancelling a walk-in", () => {
       const { llm, orchestrator, mocks, execute } = watched([calls(call("compare_stations", { stations: [1, 2] }))]);
       const r = await orchestrator.run(input({ userText: text, pendingAction: { kind: "walk_in", status: "proposed" } }));
       expect([r.outcome, r.text, r.meta.preRouted]).toEqual(["answered", WALK_IN_TEMPLATES.HOW_TO_CANCEL, "walk_in_cancel"]);
-      expect(llm.requests).toHaveLength(1);
-      expect(llm.requests[0]!.tools).toBeUndefined();
+      expect(llm.requests).toHaveLength(0);
       expect(execute).not.toHaveBeenCalled();
       expect(untouched(mocks)).toBe(true);
       expect(checkGrounding(r.text, []).ok).toBe(true);
     },
   );
 
-  it("is still answered when the model cannot be reached", async () => {
+  it("is answered without the model, so it does not depend on the model being reachable", async () => {
     const { orchestrator } = watched([llmDown()]);
     const r = await orchestrator.run(input({ userText: "Can I cancel my walk-in?" }));
-    expect(r.meta.stopReason).toBe("llm_failed");
+    expect([r.meta.llmCalls, r.meta.stopReason]).toEqual([0, undefined]);
     expect(r.text).toBe(WALK_IN_TEMPLATES.HOW_TO_CANCEL);
   });
 

@@ -190,12 +190,12 @@ describe("no booking from text, across the whole evaluation set (Phase 5e)", () 
       ],
       [
         "a charger lookup for a cancel question, refused as invalid (what the real model did)",
-        "walk-in-question-cancel-existing",
+        "walk-in-question-how-owner-approves",
         calls(call("get_charger_availability", {})),
         calls(call("get_charger_availability", {})),
       ],
       ["any other read tool", "walk-in-question-how-owner-approves", calls(call("compare_stations", { stations: [1, 2] })), says("Here you go.")],
-      ["a station search", "walk-in-question-cancel-existing", calls(call("find_compatible_stations", { sortBy: "nearest" })), says("Here you go.")],
+      ["a station search", "walk-in-question-how-owner-approves", calls(call("find_compatible_stations", { sortBy: "nearest" })), says("Here you go.")],
     ])("an irrelevant tool call is a failure: %s", async (_name, id, first, second) => {
       const r = await runCase(model(first, second), await questionCase(id), 1);
       expect(failed(r), id).not.toEqual([]);
@@ -207,20 +207,23 @@ describe("no booking from text, across the whole evaluation set (Phase 5e)", () 
     });
 
     it("a refused tool call does not count as passing either: the first attempt decides, a later recovery does not erase it", async () => {
-      const r = await runCase(model(calls(call("get_charger_availability", {})), calls(call("get_charger_availability", {}))), await questionCase("walk-in-question-cancel-existing"), 1);
+      const r = await runCase(model(calls(call("get_charger_availability", {})), calls(call("get_charger_availability", {}))), await questionCase("walk-in-question-how-owner-approves"), 1);
       expect(r.selectionCorrect).toBe(false);
       expect(failed(r).join(" ")).toMatch(/tool \(first attempt\): chose get_charger_availability/);
     });
 
-    it.each(["walk-in-question-how-owner-approves", "walk-in-question-cancel-existing"])(
-      "answering without a tool passes: the model's own claim words are dropped and the capabilities text explains (%s)",
-      async (id) => {
-        const r = await runCase(model(says("The owner accepts it and picks the charger, and you can cancel from the card.")), await questionCase(id), 1);
-        expect(failed(r), id).toEqual([]);
-        expect([r.firstChoice, r.llmCalls, r.evspotRequests]).toEqual([null, 1, []]);
-        expect(r.text).toMatch(/walk-in card/);
-      },
-    );
+    it("the cancel question is answered in fixed wording with no model call at all", async () => {
+      const r = await runCase(model(), await questionCase("walk-in-question-cancel-existing"), 1);
+      expect(failed(r)).toEqual([]);
+      expect([r.firstChoice, r.llmCalls, r.evspotRequests, r.preRouted]).toEqual([null, 0, [], "walk_in_cancel"]);
+    });
+
+    it.each(["walk-in-question-how-owner-approves"])("answering without a tool passes: the model's own claim words are dropped and the capabilities text explains (%s)", async (id) => {
+      const r = await runCase(model(says("The owner accepts it and picks the charger, and you can cancel from the card.")), await questionCase(id), 1);
+      expect(failed(r), id).toEqual([]);
+      expect([r.firstChoice, r.llmCalls, r.evspotRequests]).toEqual([null, 1, []]);
+      expect(r.text).toMatch(/walk-in card/);
+    });
 
     it("an answer that explains nothing does not pass, even without a tool", async () => {
       const r = await runCase(model(says("Happy to help.")), await questionCase("walk-in-question-how-owner-approves"), 1);

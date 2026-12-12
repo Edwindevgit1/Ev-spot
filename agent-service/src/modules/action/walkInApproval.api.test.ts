@@ -596,7 +596,9 @@ describe("settling an unknown outcome, with the same key", () => {
       await pastDeadline(a.id);
       be.state.mode = "ok";
       be.state.hideFromList = true; // EV Spot's list does not show it: only the same-key resend can settle it
-      const out = (await read(app, convId)).body.data.actions[0];
+      expect((await read(app, convId)).body.data.actions[0].status).toBe("outcome_unknown");
+      expect(be.createWalkIn).toHaveBeenCalledTimes(1); // the read sent nothing
+      const out = (await approve(app, convId, a.id)).body.data.action;
       expect(out).toMatchObject({ id: a.id, status: "succeeded", result: { walkInStatus: "requested" } });
       expect(be.byKey.size).toBe(1);
       expect(be.createWalkIn.mock.calls.map((c) => c[1])).toEqual([
@@ -606,7 +608,7 @@ describe("settling an unknown outcome, with the same key", () => {
       expect(be.createWalkIn.mock.results.length).toBe(2);
     });
 
-    it("the original request never reached EV Spot, reconciled after the deadline: the same-key resend makes the walk-in once", async () => {
+    it("the original request never reached EV Spot: after the deadline no read sends it; the driver's own tap makes it once", async () => {
       const be = backend();
       be.state.mode = "timeout_before_create";
       const { app } = build({ be });
@@ -615,7 +617,11 @@ describe("settling an unknown outcome, with the same key", () => {
       await approve(app, convId, a.id);
       await pastDeadline(a.id);
       be.state.mode = "ok";
-      expect((await read(app, convId)).body.data.actions[0].status).toBe("succeeded");
+      for (let i = 0; i < 3; i++) expect((await read(app, convId)).body.data.actions[0].status).toBe("outcome_unknown");
+      expect([be.createWalkIn.mock.calls.length, be.byKey.size]).toEqual([1, 0]);
+      expect((await approve(app, convId, a.id)).body.data.action.status).toBe("succeeded");
+      expect((await approve(app, convId, a.id)).body.data.replayed).toBe(true);
+      expect(be.createWalkIn).toHaveBeenCalledTimes(2);
       expect(be.byKey.size).toBe(1);
       expect(new Set(be.createWalkIn.mock.calls.map((c) => c[1].clientRequestId))).toEqual(new Set([await keyOf(a.id)]));
     });
@@ -644,8 +650,38 @@ describe("settling an unknown outcome, with the same key", () => {
       await pastDeadline(a.id);
       for (const mode of ["server_error", "refused", "timeout_before_create"] as const) {
         be.state.mode = mode;
+        expect((await approve(app, convId, a.id)).body.data.action.status).toBe("outcome_unknown");
         expect((await read(app, convId)).body.data.actions[0].status).toBe("outcome_unknown");
       }
+    });
+
+    it("after the deadline a read still finds a walk-in EV Spot lists under the key, without sending", async () => {
+      const be = backend();
+      be.state.mode = "timeout_after_create";
+      const { app } = build({ be });
+      const convId = await newConversation(app);
+      const a = await propose(app, convId);
+      await approve(app, convId, a.id);
+      await pastDeadline(a.id);
+      expect((await read(app, convId)).body.data.actions[0].status).toBe("succeeded");
+      expect(be.createWalkIn).toHaveBeenCalledTimes(1);
+    });
+
+    it("sending again needs the hash of the request the driver was shown", async () => {
+      const be = backend();
+      be.state.mode = "timeout_before_create";
+      const { app } = build({ be });
+      const convId = await newConversation(app);
+      const a = await propose(app, convId);
+      await approve(app, convId, a.id);
+      await pastDeadline(a.id);
+      be.state.mode = "ok";
+      const res = await request(app)
+        .post(`/conversations/${convId}/walk-in-actions/${a.id}/approve`)
+        .set(as(DRIVER_ID))
+        .send({ paramsHash: "a".repeat(64) });
+      expect([res.status, res.body.code]).toEqual([409, "ACTION_CHANGED"]);
+      expect(be.createWalkIn).toHaveBeenCalledTimes(1);
     });
 
     it("an expired proposal that was never approved cannot be executed or reconciled: no EV Spot call, however it is asked", async () => {

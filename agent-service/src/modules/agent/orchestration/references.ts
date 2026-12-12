@@ -10,6 +10,8 @@ export interface RefState {
   lastResults: { position: number; stationId: string; name: string }[];
   lastResultsAt?: Date;
   selectedStation?: { stationId: string; name: string };
+  /** The free slots last shown: at which station and for which day, so a follow-up can mean the same ones. */
+  lastSlots?: { stationId: string; name: string; date: string; at: Date };
 }
 
 export interface Clarification {

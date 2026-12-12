@@ -77,7 +77,7 @@ function Status({ children, busy = false, tone = "info" }: { children: ReactNode
  * says otherwise. The availability shown is EV Spot's records, never a live reading of a charger.
  */
 export function WalkInProposalCard({ action, op, error, reviewing = false, onApprove, onReject, onReviewAgain }: Props) {
-  const expired = useExpired(action.status === "proposed" ? action.expiresAt : null);
+  const expired = useExpired(action.status === "proposed" || action.status === "outcome_unknown" ? action.expiresAt : null);
   const secondsLeft = useSecondsLeft(action.expiresAt);
   const view = walkInView(action, { op, expired });
   const name = action.walkIn.stationName;
@@ -161,11 +161,28 @@ export function WalkInProposalCard({ action, op, error, reviewing = false, onApp
       );
       break;
     case "unknown":
-      // Never shown as a failure or as sent: the outcome is not known yet, and the agent service keeps checking it with EV Spot.
-      body = (
+      // Never shown as a failure or as sent: the outcome is not known yet. After the deadline it is only looked up, and is
+      // sent again only if the driver asks.
+      body = !expired ? (
         <>
           <Status busy>Checking whether your request went through… Don't send it again: this request is checked with EV Spot, and it is never sent twice.</Status>
           <Note>It will show here, and on the map, when EV Spot answers.</Note>
+        </>
+      ) : (
+        <>
+          <Status busy={op === "approve"}>{op === "approve" ? "Sending your walk-in request…" : "We couldn't confirm your request reached the station. It won't be sent again unless you ask."}</Status>
+          <Details action={action} />
+          <Note>If it already arrived, sending again finds it and nothing is requested twice. If it didn't, the request is made now, at the station's current price.</Note>
+          {error && (
+            <p role="alert" className="text-xs font-medium text-offline">
+              {error.message}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={op === "approve"} onClick={() => onApprove(action.id)}>
+              Send again
+            </Button>
+          </div>
         </>
       );
       break;

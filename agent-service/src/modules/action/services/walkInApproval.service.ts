@@ -77,7 +77,9 @@ export class WalkInApprovalService {
       case "approving":
         return { action: toWalkInActionDTO(a), inProgress: true };
       case "outcome_unknown":
-        return { action: toWalkInActionDTO(await this.reconcile(driver, a, requestId)) };
+        // The driver tapped again, for the request they were shown: only this may send it after its deadline.
+        if (a.paramsHash !== paramsHash) throw new AppError(ACTION_MESSAGES.CHANGED, StatusCode.CONFLICT, ERROR_CODES.ACTION_CHANGED);
+        return { action: toWalkInActionDTO(await this.reconcile(driver, a, requestId, { driverAsked: true })) };
       case "stale":
       case "failed_before_create":
         return { action: toWalkInActionDTO(a) };
@@ -118,18 +120,19 @@ export class WalkInApprovalService {
    * answering with the walk-in can settle it.
    *  1. A walk-in EV Spot lists under this action's own key: succeeded (with EV Spot's id and status). A list without it, or an
    *     empty one, proves nothing and is ignored.
-   *  2. Otherwise the same keyed request again, at any time: EV Spot returns the walk-in if it was made (never a second one),
-   *     or makes it once. Made: succeeded. Anything else, a refusal included, stays unknown: a refusal does not prove an
-   *     earlier attempt, still on its way, will not be carried out.
-   * The proposal's deadline is not checked here, on purpose. It limits how long a driver may take to approve (the claim checks
-   * it, once). Only a claimed action, which the driver approved before its deadline, can be outcome_unknown, so the approval
-   * already happened; a proposal that was never approved is never reconciled: it expires, and cannot be claimed.
+   *  2. Otherwise the same keyed request again: EV Spot returns the walk-in if it was made (never a second one), or makes it
+   *     once. Made: succeeded. Anything else, a refusal included, stays unknown: a refusal does not prove an earlier attempt,
+   *     still on its way, will not be carried out.
+   * Step 2 runs by itself (on a read) only before the proposal's deadline. After it, the request may no longer be what the
+   * driver wants, so it is sent only when they tap again (`driverAsked`); a read then just looks. Only a claimed action can
+   * be outcome_unknown: a proposal that was never approved expires, cannot be claimed and is never reconciled.
    */
-  async reconcile(driver: DriverSession, a: IWalkInAction, requestId?: string): Promise<IWalkInAction> {
+  async reconcile(driver: DriverSession, a: IWalkInAction, requestId?: string, opts: { driverAsked?: boolean } = {}): Promise<IWalkInAction> {
     if (a.status !== "outcome_unknown") return a;
     const key = walkInRequestKey(a);
     const found = (await this._evspot.listWalkIns(driver.credentials, requestId)).find((w) => w.clientRequestId === key);
     if (found) return await this.succeeded(driver, a, found);
+    if (!opts.driverAsked && new Date(this._clock()) >= a.expiresAt) return a;
 
     try {
       const created = await this._evspot.createWalkIn(driver.credentials, { stationId: a.params.stationId, carId: a.params.carId, clientRequestId: key }, requestId);

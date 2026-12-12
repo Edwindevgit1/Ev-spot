@@ -501,3 +501,38 @@ describe("resultsExpiresAt in the conversation responses", () => {
     expect(list.body.data.conversations[0].state.resultsExpiresAt).toBe(resultsExpiresAt);
   });
 });
+
+describe("follow-ups across turns", () => {
+  it("the slots just shown are stored, so 'what about tomorrow?' reads the same station, with no model call for it", async () => {
+    const { app, llm, mocks } = build([calls(call("find_compatible_stations", {})), says("Here you go."), calls(call("get_booking_slots", { station: 2, date: "today" })), says("Here you go.")]);
+    const id = await newConversation(app);
+    await send(app, id, "Find stations for my car.");
+    await send(app, id, "What slots are free at the second one today?");
+    const before = llm.requests.length;
+    const res = await send(app, id, "What about tomorrow?");
+
+    expect([res.status, logger.error.mock.calls.map((c) => String((c[1] as { err?: unknown })?.err))]).toEqual([200, []]);
+    expect(llm.requests).toHaveLength(before);
+    expect(mocks.bookingSlots.mock.calls.map((c) => [c[1].stationId, c[1].date])).toEqual([
+      [S2, "today"],
+      [S2, "tomorrow"],
+    ]);
+    const stored = (await Conversation.findById(id))!.state.lastSlots!;
+    expect([String(stored.stationId), stored.date]).toEqual([S2, "2026-12-11"]);
+    // Internal to the conversation: the web app's view of the state is unchanged.
+    expect(res.body.data.conversation.state).not.toHaveProperty("lastSlots");
+  });
+});
+
+describe("questions answered without a model call", () => {
+  it.each(["Has my payment gone through?", "Is my car still charging?"])("%j is answered, and its status read is stored", async (text) => {
+    const { app, llm } = build([]);
+    const id = await newConversation(app);
+    const res = await send(app, id, text);
+
+    expect(res.status).toBe(200);
+    expect(llm.requests).toHaveLength(0);
+    expect(res.body.data.userMessage.status).toBe("answered");
+    expect((await ToolExecution.find({ conversationId: id }).lean()).map((t) => [t.tool, t.iteration])).toEqual([["get_session_status", 0]]);
+  });
+});
