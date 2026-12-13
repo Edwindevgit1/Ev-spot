@@ -1,5 +1,6 @@
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { API_URL, SEED } from "./seed";
+import { TEST_DAY } from "./testDay";
 
 /**
  * A minimal map style served in place of OpenFreeMap's. The map, its station pins and their clicks all still run for
@@ -85,10 +86,4 @@ export async function openStationOnMap(page: Page, station: { name: string; lati
   }).toPass({ timeout: 30_000 });
 }
 
-/** Tomorrow's date in India time, as the booking dialog's date input wants it (YYYY-MM-DD). */
-export function tomorrowIst(): string {
-  const ist = new Date(Date.now() + 330 * 60_000 + 24 * 60 * 60_000);
-  return ist.toISOString().slice(0, 10);
-}
-
-export { SEED };
+export { SEED, TEST_DAY };

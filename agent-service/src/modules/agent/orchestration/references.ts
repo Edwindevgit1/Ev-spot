@@ -21,8 +21,10 @@ export interface RefState {
     /** The one charger the driver asked for (0 is C1), and the time of day: a follow-up keeps them. */
     chargerIndex?: number;
     window?: TimeWindow;
+    /** The charger numbers listed for this station (1 is C1). */
+    listedChargers?: number[];
   };
-  /** A slot lookup waiting for the driver to say what they meant. Only the next message can answer it. */
+  /** A slot lookup waiting for the driver to say what they meant. Survives a few unrelated messages (orchestrator.ts). */
   pendingSlots?: {
     /** Not yet known while the driver is being asked which station. */
     stationId?: string;
@@ -36,6 +38,9 @@ export interface RefState {
     charger?: number;
     /** What the driver has already answered about the charger. */
     answeredCharger?: number | "car" | "all";
+    /** How many unrelated messages have come in since the question, and the map selection when it was asked. */
+    skipped?: number;
+    selectedId?: string;
     at: Date;
   };
 }

@@ -1,4 +1,4 @@
-import { expect, logIn, openStationOnMap, SEED, test, tomorrowIst } from "../support/fixtures";
+import { expect, logIn, openStationOnMap, SEED, test, TEST_DAY } from "../support/fixtures";
 import type { Page } from "@playwright/test";
 
 /*
@@ -44,7 +44,7 @@ test("1. the driver requests a slot from the map, and the booking fee is taken f
   await expect(dialog.locator("#booking-car")).toContainText(SEED.car.nickname);
   await dialog.locator("#booking-soc-current").fill("20");
   await dialog.locator("#booking-soc-target").fill("80");
-  await dialog.locator("#booking-date").fill(tomorrowIst());
+  await dialog.locator("#booking-date").fill(TEST_DAY);
   await dialog.getByRole("radio", { name: SLOT }).click();
 
   // The estimate: 40 kWh × (80 − 20)% = 24 kWh at ₹12/kWh, and only the ₹30 fee is paid now.

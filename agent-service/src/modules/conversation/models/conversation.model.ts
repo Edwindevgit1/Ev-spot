@@ -19,7 +19,7 @@ export interface IConversationState {
   /** The station the driver selected on the map (checked against EV Spot when it was set). */
   selectedStation?: { stationId: Types.ObjectId; name: string; selectedAt: Date };
   /** The free slots last shown, so a follow-up ("and tomorrow?") can mean the same station and day. */
-  lastSlots?: { stationId: Types.ObjectId; name: string; date: string; at: Date; chargerIndex?: number; fromMinute?: number; toMinute?: number; coversMinute?: number };
+  lastSlots?: { stationId: Types.ObjectId; name: string; date: string; at: Date; chargerIndex?: number; fromMinute?: number; toMinute?: number; coversMinute?: number; listedChargers?: number[] };
   /** A slot lookup waiting for the driver to say what they meant (am or pm, a charger or their car). */
   pendingSlots?: {
     stationId?: Types.ObjectId;
@@ -30,6 +30,8 @@ export interface IConversationState {
     ask: "charger" | "meridiem" | "vague" | "station";
     charger?: number;
     answeredCharger?: string;
+    skipped?: number;
+    selectedId?: Types.ObjectId;
     at: Date;
   };
 }
@@ -81,6 +83,8 @@ const conversationSchema = new Schema<IConversation>(
             ask: { type: String, required: true, enum: ["charger", "meridiem", "vague", "station"] },
             charger: { type: Number, min: 1, max: 21 },
             answeredCharger: { type: String, maxlength: 4 },
+            skipped: { type: Number, min: 0, max: 2 },
+            selectedId: { type: Schema.Types.ObjectId },
             at: { type: Date, required: true },
           },
           { _id: false },
@@ -97,6 +101,7 @@ const conversationSchema = new Schema<IConversation>(
             fromMinute: { type: Number, min: 0, max: 1500 },
             toMinute: { type: Number, min: 0, max: 1500 },
             coversMinute: { type: Number, min: 0, max: 1500 },
+            listedChargers: { type: [Number], default: undefined },
           },
           { _id: false },
         ),

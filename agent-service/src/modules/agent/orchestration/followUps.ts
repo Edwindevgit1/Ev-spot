@@ -97,16 +97,25 @@ export type SlotAnswer = { station: number } | { charger: number | "car" | "all"
 const BARE_STATION = /^\s*(?:(?:at|the|number|station|no\.?)\s+)*(first|second|third|fourth|fifth|[1-9])(?:\s+(?:one|station))?(?:\s+please)?\W*$/i;
 const BARE_MERIDIEM = /^\s*(?:(?:i\s+mean(?:t)?|at)\s+)?(?:\d{1,2}(?::\d{2})?\s*)?(a\.?m\.?|p\.?m\.?)(?:\s+please)?\W*$/i;
 const BARE_PERIOD = /^\s*(?:(?:i\s+mean(?:t)?\s+)?(?:in\s+the\s+)?)(morning|afternoon|evening|night)(?:\s+please)?\W*$/i;
+/** A charger-or-car answer with nothing else in it: what a late answer must look like ("what car am I using?" is not one). */
+const BARE_CHARGER =
+  /^\s*(?:(?:i\s+mean(?:t)?|it'?s|the|a|just|only)\s+)*(?:(?:charger|plug)(?:\s*c?\d{1,2})?|c\d{1,2}\s+(?:charger|plug)|(?:my\s+)?(?:car|vehicle)|all\s+(?:the\s+)?(?:chargers|plugs))(?:\s+please)?\W*$/i;
+/** A question about the driver's car ("what car am I using?") asks for something; it does not answer "a charger or your car?". */
+const ASKS_ABOUT_CAR =
+  /\b(?:what|which)(?:'s|\s+is)?\s+(?:(?:kind|type|model)\s+of\s+)?(?:car|vehicle)\b|^\s*(?:(?:and|so|ok|okay)[,\s]+)*(?:what(?!\s+about)|which|is|are|does|do|did|have|has|tell\s+me|show\s+me\s+my)\b.*\b(?:car|vehicle)\b/i;
 const ANSWER_FILLER = /^(?:i|mean|meant|please|the|slots?|and|ok|okay|yes|make|it|then|show|me)$/;
 
-/** What a reply to the question says, or null when it is not an answer to it (the message is then read as any other). */
-export function slotAnswer(text: string, question: { ask: "charger" | "meridiem" | "vague" | "station"; charger?: number }): SlotAnswer | null {
+/**
+ * What a reply to the question says, or null when it is not an answer to it (the message is then read as any other).
+ * `late`: other messages came after the question, so only a bare answer counts.
+ */
+export function slotAnswer(text: string, question: { ask: "charger" | "meridiem" | "vague" | "station"; charger?: number }, late = false): SlotAnswer | null {
   if (question.ask === "station") {
     const said = BARE_STATION.exec(text)?.[1]?.toLowerCase();
     return said ? { station: ORDINAL[said] ?? Number(said) } : null;
   }
   if (question.ask === "charger") {
-    if (text.trim().split(/\s+/).length > 8) return null;
+    if (text.trim().split(/\s+/).length > 8 || (late && !BARE_CHARGER.test(text)) || ASKS_ABOUT_CAR.test(text)) return null;
     if (ALL_CHARGERS.test(text)) return { charger: "all" };
     if (/\b(?:car|vehicle|citro[eë]n)\b/i.test(text)) return { charger: "car" };
     const n = namedCharger(text) ?? (/\b(?:charger|plug)\b/i.test(text) ? question.charger : undefined);

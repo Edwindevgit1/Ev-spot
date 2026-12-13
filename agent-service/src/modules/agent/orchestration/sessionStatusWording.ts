@@ -1,4 +1,4 @@
-import { clean } from "./format.js";
+import { clean, clock } from "./format.js";
 import type { SessionStatusData, SessionStatusRow } from "./results.js";
 
 /*
@@ -44,11 +44,12 @@ const SESSION_STATUS: Record<string, string> = {
 const rupees = (paise: number): string => `₹${(paise / 100).toFixed(2)}`;
 const kwh = (n: number): string => `${Number(n.toFixed(2))} kWh`;
 const percent = (n: number): string => `${Number(n.toFixed(1))}%`;
-/** An instant as EV Spot's India time. */
+/** An instant as EV Spot's India time, "11 Dec, 2:05 pm": the time written as slot lists and cards write it. */
 export const instantIst = (iso: string): string | null => {
   const t = new Date(iso);
   if (Number.isNaN(t.getTime())) return null;
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(t);
+  return `${day}, ${clock(iso, "Asia/Kolkata")}`;
 };
 const at = (iso?: string): string => {
   const t = iso ? instantIst(iso) : null;

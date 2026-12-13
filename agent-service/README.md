@@ -92,16 +92,20 @@ The 3B model is used to choose a lookup, not to judge requests. These are decide
 Both filters come from the driver's words, never from the model, and apply to first requests and follow-ups.
 
 - **Charger:** "charger 2", "the second charger", or "C2" where the words around it make it a charger ("on C2", "C2 only",
-  "what about C2?"). "my Citroen C3" is the car. "C2" alone or "for C2" could be either, so the driver is asked.
+  "what about C2?"). "my Citroen C3" is the car. "C2" alone or "for C2" could be either, so the driver is asked. So is
+  "what about C2?" unless the slot list just shown for that station has a C2 (if that list was narrowed to one charger,
+  the day is read once more to see which others there are).
 - **Time of day** (by each slot's start, station time): after/from/before/by/until/between, at/around, morning,
   afternoon, evening, night, tonight, noon. An hour from 1 to 12 needs am or pm (or a part of the day, "6 in the evening");
   13 and over, or a leading zero, is the 24-hour clock. A bare hour is asked about, never assumed.
 - **What can't be told** ("after work", "later", "in an hour", "after six") is asked about. No slots are read until the
-  driver answers; the question is kept for the next message only (`state.pendingSlots`), as is "which station?".
+  driver answers. The question (`state.pendingSlots`), like "which station?", stays open through up to two messages that
+  have nothing to do with slots or stations (thanks, a payment or status question). After one, only a bare answer counts,
+  for 10 minutes and with the same map selection. A search, comparison or new slot request closes it.
 - **Follow-ups keep both** ("what about tomorrow?", "and before 10 am?"). A different station drops the charger (each
   numbers its own); "all chargers" and "any time" drop them. A request worded as complete in itself ("show me slots
   tomorrow", "what slots are free at the second one?") starts clean.
-- Headings, slot times and the card all write times the same way ("6:00 pm").
+- Headings, slot times, the card and the payment and charging status replies all write times the same way ("6:00 pm").
 
 ### Turn deadline
 

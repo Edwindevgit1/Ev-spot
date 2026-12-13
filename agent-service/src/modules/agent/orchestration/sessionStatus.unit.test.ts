@@ -15,7 +15,7 @@ import { guardModelSentence, internalDetail } from "./groundingGuard.js";
 import { sessionStatusQuestion } from "./intent.js";
 import { Orchestrator, TurnAbort, type TurnInput } from "./orchestrator.js";
 import { SessionStatusReader, type SessionStatusSource } from "./sessionStatusReader.js";
-import { SESSION_TEMPLATES } from "./sessionStatusWording.js";
+import { instantIst, SESSION_TEMPLATES } from "./sessionStatusWording.js";
 
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const LIMITS = { maxIterations: 3, maxToolCalls: 4, llmTimeoutMs: 30_000 };
@@ -195,7 +195,7 @@ describe("payment wording: booking and walk-in, every state", () => {
     const a = await ask("Has charging started?", {
       walkIns: [walkIn({ payment: pay({ status: "unpaid" }), charging: chg({ state: "finished", startedAt: STARTED, finishedAt: FINISHED, delivered: { energyKwh: 10, source: "owner_entered" } }) })],
     });
-    expect(a.text).toContain("Charging is recorded as finished (11 Dec, 11:30)");
+    expect(a.text).toContain("Charging is recorded as finished (11 Dec, 11:30 am)");
     expect(a.text).toContain("Energy payment: not paid yet");
     const b = await ask("Has my payment gone through?", { walkIns: [walkIn({ status: "accepted", payment: pay({ status: "paid", amountDuePaise: 0 }), charging: chg() })] });
     expect(b.text).toContain("Energy payment: paid");
@@ -228,7 +228,7 @@ describe("charging wording: states, estimates and delivered energy", () => {
 
   it("a station-reported estimate is an estimate entered by the owner, not a reading and not delivered", async () => {
     const { text, r } = await ask("What charge level did the owner enter?", { walkIns: [walkIn({ status: "charging", charging: started() })] });
-    expect(text).toContain("Charging is recorded as started (11 Dec, 10:30). That is the station's record, not a live charger reading.");
+    expect(text).toContain("Charging is recorded as started (11 Dec, 10:30 am). That is the station's record, not a live charger reading.");
     expect(text).toContain("Estimate from the station, entered by the owner at the start: start 20%, target 80%; about 10 kWh. An estimate, not a meter reading.");
     expect(text).not.toMatch(/Delivered/);
     expect(checkGrounding(text, r.executed).problems).toEqual([]);
@@ -482,5 +482,17 @@ describe("existing request workflows are unchanged", () => {
     }
     await o.run(input("hi"));
     expect(source.bookings).not.toHaveBeenCalled();
+  });
+});
+
+describe("status times are written as slot times are", () => {
+  it.each([
+    ["2026-12-11T05:00:00.000Z", "11 Dec, 10:30 am"],
+    ["2026-12-11T06:30:00.000Z", "11 Dec, 12:00 pm"],
+    ["2026-12-11T12:30:00.000Z", "11 Dec, 6:00 pm"],
+    ["2026-12-11T18:30:00.000Z", "12 Dec, 12:00 am"], // midnight in India is already the next day
+    ["not a date", null],
+  ])("%s reads as %s in India", (iso, text) => {
+    expect(instantIst(iso)).toBe(text);
   });
 });

@@ -322,13 +322,127 @@ describe("asking instead of guessing", () => {
     expect([done.asked.stationId, done.asked.chargerIndex, done.listed]).toEqual([S2, 1, ["18:00", "19:00", "22:00"]]);
   });
 
-  it("an open question is dropped by any other message: a later 'pm' answers nothing", async () => {
-    const { say, mocks } = chat(...slotsCall(2, "today"), says("You're welcome."), says("Sure."));
+  it.each(["Thanks!", "Can I pay with UPI?", "Has my payment gone through?", "How do I cancel my walk-in?"])("%j in between leaves the question open: 'pm' still answers it", async (other) => {
+    const { say } = chat(...slotsCall(2, "today"), says("You're welcome."));
     await say("Slots after 6 at the second one today?");
-    const other = await say("Thanks!");
-    expect(other.r.state.pendingSlots).toBeUndefined();
-    await say("pm");
+    expect((await say(other)).r.state.pendingSlots).toMatchObject({ skipped: 1 });
+    const done = await say("pm");
+    expect([done.asked.stationId, done.listed, done.r.state.pendingSlots]).toEqual([S2, ["18:00", "19:00", "22:00"], undefined]);
+  });
+
+  it("survives two other messages, not three", async () => {
+    for (const [others, reads] of [
+      [2, 1],
+      [3, 0],
+    ] as const) {
+      const { say, mocks } = chat(...slotsCall(2, "today"), says("Sure."), says("Sure."), says("Sure."), says("Sure."));
+      await say("Slots after 6 at the second one today?");
+      for (let i = 0; i < others; i++) await say("Thanks!");
+      await say("pm");
+      expect(mocks.bookingSlots).toHaveBeenCalledTimes(reads);
+    }
+  });
+
+  it.each(["Compare the first two stations.", "What slots are free tomorrow at the third one?"])("%j closes it: a later 'pm' answers nothing", async (other) => {
+    const { say, mocks } = chat(...slotsCall(2, "today"), calls(call("compare_stations", { stations: [1, 2] })), says("Here you go."));
+    await say("Slots after 6 at the second one today?");
+    await say(other);
+    const reads = mocks.bookingSlots.mock.calls.length;
+    const late = await say("pm");
+    expect(late.r.state.pendingSlots).toBeUndefined();
+    expect(mocks.bookingSlots).toHaveBeenCalledTimes(reads);
+  });
+
+  it.each(["What car am I using?", "Which car am I on?", "Which connector does my car have?", "Tell me what vehicle I'm on", "Is my car CCS2?"])(
+    "%j straight after 'charger or your car?' is a question about the car, not the answer",
+    async (text) => {
+      // The first turn stops at the question, so only the tool call of its script is used.
+      const { say, mocks } = chat(slotsCall(2, "today")[0]!, calls(call("get_selected_vehicle", {})), says("Here you go."));
+      await say("Slots for C2 at the second one today?");
+      const { r } = await say(text);
+      expect(r.toolRecords.map((t) => t.tool)).toEqual(["get_selected_vehicle"]);
+      expect(r.text).toContain("Your selected car is");
+      expect(mocks.bookingSlots).not.toHaveBeenCalled();
+      // The question is still open, so the real answer completes it.
+      expect((await say("my car")).asked).not.toHaveProperty("chargerIndex");
+      expect(mocks.bookingSlots).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("a late answer must be a bare one: 'what car am I using?' is not 'my car'", async () => {
+    const { say, mocks } = chat(...slotsCall(2, "today"), says("You're welcome."), calls(call("get_selected_vehicle", {})), says("Here you go."));
+    await say("Slots for C2 at the second one today?");
+    await say("Thanks!");
+    expect((await say("What car am I using?")).r.state.pendingSlots).toMatchObject({ skipped: 2 });
     expect(mocks.bookingSlots).not.toHaveBeenCalled();
+    expect((await say("my car")).asked).not.toHaveProperty("chargerIndex");
+    expect(mocks.bookingSlots).toHaveBeenCalledTimes(1);
+  });
+
+  it("a late answer is refused after ten minutes, or once another station is selected on the map", async () => {
+    for (const change of ["age", "selection"] as const) {
+      const { say, mocks } = chat(...slotsCall(2, "today"), says("You're welcome."), says("Sure."));
+      await say("Slots after 6 at the second one today?");
+      const { r } = await say("Thanks!");
+      if (change === "age") r.state.pendingSlots!.at = new Date(Date.now() - 11 * 60_000);
+      else r.state.selectedStation = { stationId: S3, name: "Fort Kochi Fast" };
+      await say("pm");
+      expect(mocks.bookingSlots).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('"what about C2?"', () => {
+  it("is the charger when the slot list just shown has it", async () => {
+    const { say, llm } = chat(...slotsCall(2, "today"));
+    await say("What slots are free today at the second one?");
+    const modelCalls = llm.requests.length;
+    expect((await say("What about C2?")).asked.chargerIndex).toBe(1);
+    expect((await say("how about C1?")).asked.chargerIndex).toBe(0);
+    expect(llm.requests.length).toBe(modelCalls);
+  });
+
+  it.each(["What about C3?", "what about C2 at the third one?"])("%j names no charger listed there, so it asks and reads nothing", async (text) => {
+    const { say, mocks } = chat(...slotsCall(2, "today"));
+    await say("What slots are free today at the second one?");
+    const { r } = await say(text);
+    expect([r.outcome, r.text]).toEqual(["clarification", TEMPLATES.WHICH_C]);
+    expect(mocks.bookingSlots).toHaveBeenCalledTimes(1);
+  });
+
+  it("after a list narrowed to one charger, reads which others the station has before deciding", async () => {
+    const { say, mocks } = chat(...slotsCall(2, "today"));
+    await say("Slots on C2 at the second one today");
+    expect((await say("what about C1?")).asked.chargerIndex).toBe(0);
+    expect(mocks.bookingSlots.mock.calls.map((c) => (c[1] as { chargerIndex?: number }).chargerIndex)).toEqual([1, undefined, 0]);
+    expect((await say("what about C2?")).asked.chargerIndex).toBe(1);
+    expect(mocks.bookingSlots).toHaveBeenCalledTimes(4); // C2 is already known: no extra read
+  });
+
+  it("a number missing from the list is asked about even when a higher one is listed", async () => {
+    const { say, mocks } = chat(...slotsCall(2, "today"));
+    mocks.bookingSlots.mockImplementationOnce(async (_c: unknown, q: { stationId: string; date: string }) => {
+      const d = day(q.stationId, q.date);
+      return { ...d, chargers: [d.chargers[0]!, { ...d.chargers[1]!, chargerIndex: 2 }] }; // C1 and C3 fit the car; C2 does not
+    });
+    await say("What slots are free today at the second one?");
+    expect((await say("What about C2?")).r.text).toBe(TEMPLATES.WHICH_C);
+    expect((await say("charger")).asked.chargerIndex).toBe(1);
+    expect(mocks.bookingSlots).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks when no slot list has been shown, and the answer completes it", async () => {
+    const { say, mocks } = chat();
+    expect((await say("What about C2 tomorrow?")).r.text).toContain("Which station");
+    expect((await say("2")).r.text).toBe(TEMPLATES.WHICH_C);
+    expect(mocks.bookingSlots).not.toHaveBeenCalled();
+    expect((await say("charger")).asked.chargerIndex).toBe(1);
+  });
+
+  it.each(["on C2", "C2 only", "what about charger 2?", "what about C2 slots?"])("%j still says charger, so it is not asked", async (text) => {
+    const { say } = chat(...slotsCall(2, "today"));
+    await say("What slots are free today at the second one?");
+    expect((await say(text)).asked.chargerIndex).toBe(1);
   });
 });
 

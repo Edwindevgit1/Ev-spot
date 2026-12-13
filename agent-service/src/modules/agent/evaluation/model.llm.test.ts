@@ -99,7 +99,7 @@ async function evaluate(fetched: string[]): Promise<void> {
         cases: cases.length,
         conversationSteps: stepCases.length,
         metricDefinitions: METRIC_DEFINITIONS,
-        config: { numCtx: 8192, temperature: 0.1, maxIterations: 3, maxToolCalls: 4 },
+        config: { numCtx: 8192, temperature: 0.1, toolChoiceTemperature: 0, maxIterations: 3, maxToolCalls: 4 },
         summary,
         failures: failures.map((f) => ({ id: f.r.id, round: f.r.round, why: f.why, text: f.r.text })),
         results,

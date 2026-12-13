@@ -142,6 +142,40 @@ describe("station references", () => {
   });
 });
 
+describe("tool choice", () => {
+  it("is asked for at temperature 0, on the first call and after a tool ran", async () => {
+    const { llm, orchestrator } = setup([calls(call("find_compatible_stations", {})), says("Here you go.")]);
+    await orchestrator.run(input());
+    expect(llm.requests.map((r) => r.temperature)).toEqual([0, 0]);
+  });
+});
+
+describe("a station left empty is filled from what the driver referred to", () => {
+  const selected = (): RefState => ({ ...fresh(), selectedStation: { stationId: S2, name: "Kaloor Budget" } });
+
+  it.each([{ stations: [] }, {}, { stations: "" }, { stations: "[]" }, { stations: null }])('"Is it free right now?" with %j checks the selected station, first time', async (args) => {
+    const { orchestrator, mocks } = setup([calls(call("get_charger_availability", args)), says("Here you go.")]);
+    const r = await orchestrator.run(input({ state: selected(), userText: "Is it free right now?" }));
+    expect(mocks.chargerAvailability.mock.calls.map((c) => c[1])).toEqual([[S2]]);
+    expect([r.outcome, r.meta.retryUsed]).toEqual(["answered", false]);
+  });
+
+  it("fills the one station of a slot lookup the same way", async () => {
+    const { orchestrator, mocks } = setup([calls(call("get_booking_slots", { date: "today" })), says("Here you go.")]);
+    await orchestrator.run(input({ state: selected(), userText: "Free slots today at the second one?" }));
+    expect(mocks.bookingSlots.mock.calls[0]![1]).toMatchObject({ stationId: S2 });
+  });
+
+  it("never fills when the message referred to no station, and never replaces one the model named", async () => {
+    const none = setup([calls(call("get_charger_availability", { stations: [] })), says("x")]);
+    await none.orchestrator.run(input({ state: fresh(), userText: "Check the chargers." }));
+    const wrong = setup([calls(call("get_charger_availability", { stations: [3] })), says("x")]);
+    await wrong.orchestrator.run(input({ state: selected(), userText: "Is it free right now?" }));
+    expect(none.mocks.chargerAvailability).not.toHaveBeenCalled();
+    expect(wrong.mocks.chargerAvailability).not.toHaveBeenCalled();
+  });
+});
+
 describe("invalid tool calls: one retry, then fixed wording", () => {
   it("an id instead of a reference is refused; a corrected call on the retry runs", async () => {
     const { llm, orchestrator, mocks } = setup([calls(call("get_charger_availability", { stations: [S1] })), calls(call("get_charger_availability", { stations: [1] })), says("Here you go.")]);

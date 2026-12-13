@@ -261,6 +261,11 @@ export function namedCharger(text: string): number | undefined {
   return named.size === 1 && only! >= 1 && only! <= 21 ? only : undefined;
 }
 
+/** Whether the only thing that makes a "C2" a charger is the word "about" before it ("what about C2?"). */
+export function namedOnlyByAbout(text: string): boolean {
+  return namedCharger(text) !== undefined && namedCharger(text.replace(/\babout\s+(?=c\d)/gi, "")) === undefined;
+}
+
 /** Words that make a following "C3" the driver's car, and words after it that do. */
 const OWN_CAR = /(?:\b(?:my|a|an|drive|drives|driving|own|have|got)|citro[eë]n|\bcar\s+is|[eë]-)\s*$/i;
 

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import "./support/testDay";
 
 /**
  * End-to-end tests for EV Spot. Playwright starts its own servers, on their own ports, so the tests never touch the

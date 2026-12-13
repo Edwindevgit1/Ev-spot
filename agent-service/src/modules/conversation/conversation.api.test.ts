@@ -561,6 +561,23 @@ describe("follow-ups across turns", () => {
     expect(done.body.data.assistantMessage.cards[0]).toMatchObject({ type: "slots", timeFilter: "starting from 6:00 pm" });
     expect(await stored()).toBeFalsy();
   });
+
+  it("an open question is stored with how many messages came in between, and still completes after them", async () => {
+    const { app, mocks } = build([calls(call("find_compatible_stations", {})), says("Here you go."), says("You're welcome.")]);
+    const id = await newConversation(app);
+    await send(app, id, "Find stations for my car.");
+    const state = async () => (await Conversation.findById(id))!.state;
+
+    await send(app, id, "slots after 6 tomorrow?");
+    await send(app, id, "2");
+    await send(app, id, "Thanks!");
+    await send(app, id, "Can I pay with UPI?");
+    expect((await state()).pendingSlots).toMatchObject({ ask: "meridiem", skipped: 2 });
+    await send(app, id, "pm");
+    expect(mocks.bookingSlots.mock.calls.at(-1)![1]).toMatchObject({ stationId: S2, date: "tomorrow" });
+    expect((await state()).pendingSlots).toBeFalsy();
+    expect((await state()).lastSlots).toMatchObject({ listedChargers: [1] });
+  });
 });
 
 describe("questions answered without a model call", () => {

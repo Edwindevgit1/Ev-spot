@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { doubles } from "../support/agentDoubles";
-import { expect, isolateFromInternet, logIn, SEED, test } from "../support/fixtures";
+import { expect, isolateFromInternet, logIn, SEED, TEST_DAY, test } from "../support/fixtures";
 
 /*
  * Narrowing the assistant's free slots by charger and time of day, in a real browser. Real: the client, the EV Spot API and its
@@ -14,8 +14,6 @@ const S = SEED.approvedStation;
 test.use({ geolocation: { latitude: S.latitude, longitude: S.longitude }, permissions: ["geolocation"], viewport: { width: 1280, height: 800 }, actionTimeout: 30_000 });
 
 const IST_MS = 5.5 * 3_600_000;
-/** A day `days` from today, as India counts days. */
-const istDate = (days: number) => new Date(Date.now() + IST_MS + days * 86_400_000).toISOString().slice(0, 10);
 const assistant = (page: Page) => page.getByRole("region", { name: "Charging assistant" });
 const slotCards = (page: Page) => assistant(page).getByRole("region", { name: `Free slots at ${S.name}` });
 const lastAsked = async () => (await doubles.slotsAsked()).at(-1)!;
@@ -71,10 +69,10 @@ test("charger and time filters: applied, kept by follow-ups, cleared, and not ca
   expect(await lastAsked()).toMatchObject({ date: "tomorrow", chargerIndex: "0" });
 
   // A follow-up keeps the station, the charger and the time.
-  shown = await slots(page, `What about ${istDate(2)}?`);
+  shown = await slots(page, `What about ${TEST_DAY}?`);
   await expect(shown.card).toContainText("starting from 6:00 pm only");
   expect(shown.hours.every((h) => h >= 18)).toBe(true);
-  expect(await lastAsked()).toMatchObject({ date: istDate(2), chargerIndex: "0" });
+  expect(await lastAsked()).toMatchObject({ date: TEST_DAY, chargerIndex: "0" });
 
   // Another time replaces the old one; the charger stays.
   shown = await slots(page, "before 10 am");
@@ -96,7 +94,7 @@ test("charger and time filters: applied, kept by follow-ups, cleared, and not ca
   shown = await slots(page, "Show me slots tomorrow");
   expect(await lastAsked()).not.toHaveProperty("chargerIndex");
   await expect(shown.card).not.toContainText(" only");
-  shown = await slots(page, `What about ${istDate(2)}?`);
+  shown = await slots(page, `What about ${TEST_DAY}?`);
   expect(await lastAsked()).not.toHaveProperty("chargerIndex");
   await expect(shown.card).not.toContainText(" only");
 });

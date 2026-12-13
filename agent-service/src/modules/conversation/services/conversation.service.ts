@@ -50,6 +50,8 @@ const toRefPending = (p: NonNullable<IConversationState["pendingSlots"]>): NonNu
   ask: p.ask,
   ...(p.charger != null ? { charger: p.charger } : {}),
   ...(p.answeredCharger ? { answeredCharger: p.answeredCharger === "car" || p.answeredCharger === "all" ? p.answeredCharger : Number(p.answeredCharger) } : {}),
+  ...(p.skipped ? { skipped: p.skipped } : {}),
+  ...(p.selectedId ? { selectedId: String(p.selectedId) } : {}),
   at: p.at,
 });
 const toDbPending = (p: NonNullable<RefState["pendingSlots"]>): NonNullable<IConversationState["pendingSlots"]> => ({
@@ -61,6 +63,8 @@ const toDbPending = (p: NonNullable<RefState["pendingSlots"]>): NonNullable<ICon
   ask: p.ask,
   ...(p.charger !== undefined ? { charger: p.charger } : {}),
   ...(p.answeredCharger !== undefined ? { answeredCharger: String(p.answeredCharger) } : {}),
+  ...(p.skipped ? { skipped: p.skipped } : {}),
+  ...(p.selectedId ? { selectedId: new MongooseTypes.ObjectId(p.selectedId) } : {}),
   at: p.at,
 });
 const toRefSlots = (l: NonNullable<IConversationState["lastSlots"]>): NonNullable<RefState["lastSlots"]> => {
@@ -75,6 +79,7 @@ const toRefSlots = (l: NonNullable<IConversationState["lastSlots"]>): NonNullabl
     date: l.date,
     at: l.at,
     ...(l.chargerIndex != null ? { chargerIndex: l.chargerIndex } : {}),
+    ...(l.listedChargers?.length ? { listedChargers: [...l.listedChargers] } : {}),
     ...(Object.keys(window).length ? { window } : {}),
   };
 };
@@ -84,6 +89,7 @@ const toDbSlots = (l: NonNullable<RefState["lastSlots"]>): NonNullable<IConversa
   date: l.date,
   at: l.at,
   ...(l.chargerIndex !== undefined ? { chargerIndex: l.chargerIndex } : {}),
+  ...(l.listedChargers?.length ? { listedChargers: l.listedChargers } : {}),
   ...(l.window?.from !== undefined ? { fromMinute: l.window.from } : {}),
   ...(l.window?.to !== undefined ? { toMinute: l.window.to } : {}),
   ...(l.window?.covers !== undefined ? { coversMinute: l.window.covers } : {}),

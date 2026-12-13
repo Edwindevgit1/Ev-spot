@@ -95,7 +95,7 @@ const CASES: StatusCase[] = [
     group: "status",
     prompt: "Has charging started?",
     fixture: "charging_walk_in",
-    includes: ["Charging is recorded as started (11 Dec, 10:30)", "not a live charger reading"],
+    includes: ["Charging is recorded as started (11 Dec, 10:30 am)", "not a live charger reading"],
     excludes: [/Delivered/],
   },
   { id: "started-finished", group: "status", prompt: "Has charging started?", fixture: "unpaid_walk_in_finished", includes: ["Charging is recorded as finished"] },

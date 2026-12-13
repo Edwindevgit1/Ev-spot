@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, isolateFromInternet, logIn, openStationOnMap, SEED, test, tomorrowIst } from "../support/fixtures";
+import { expect, isolateFromInternet, logIn, openStationOnMap, SEED, test, TEST_DAY } from "../support/fixtures";
 
 /*
  * The existing booking and walk-in screens on their own, after the assistant's booking flow was added (Phase 5g regression).
@@ -19,18 +19,18 @@ async function walletRupees(page: Page): Promise<number> {
 }
 async function bookingAt(page: Page, istHour: number) {
   const list = (await (await page.request.get("/api/bookings")).json()).data.bookings as { id: string; status: string; reference: string; startsAt: string; stationName: string }[];
-  const at = new Date(`${tomorrowIst()}T${String(istHour).padStart(2, "0")}:00:00+05:30`).getTime();
+  const at = new Date(`${TEST_DAY}T${String(istHour).padStart(2, "0")}:00:00+05:30`).getTime();
   return list.find((b) => b.stationName === S.name && new Date(b.startsAt).getTime() === at);
 }
 
-/** Books tomorrow's slot with the map's own booking dialog (unchanged by the assistant). */
+/** Books a slot on the test day with the map's own booking dialog (unchanged by the assistant). */
 async function bookWithDialog(page: Page, slot: string) {
   await openStationOnMap(page, S);
   await page.getByRole("button", { name: "Book a slot" }).click();
   const dialog = page.getByRole("dialog", { name: S.name });
   await dialog.locator("#booking-soc-current").fill("20");
   await dialog.locator("#booking-soc-target").fill("80");
-  await dialog.locator("#booking-date").fill(tomorrowIst());
+  await dialog.locator("#booking-date").fill(TEST_DAY);
   await dialog.getByRole("radio", { name: slot }).click();
   await dialog.getByRole("button", { name: `Request ${slot}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Pay and request" }).click();

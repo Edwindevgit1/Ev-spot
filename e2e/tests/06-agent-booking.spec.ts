@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { doubles } from "../support/agentDoubles";
-import { expect, isolateFromInternet, logIn, openStationOnMap, SEED, test, tomorrowIst } from "../support/fixtures";
+import { expect, isolateFromInternet, logIn, openStationOnMap, SEED, test, TEST_DAY } from "../support/fixtures";
 
 /*
  * Booking through the charging assistant (Phase 5), in a real browser, end to end. Real: the client, the EV Spot API and its
@@ -8,7 +8,7 @@ import { expect, isolateFromInternet, logIn, openStationOnMap, SEED, test, tomor
  * the language model, scripted per step, and, where a test says so, one booking answer that is lost or delayed on its way back
  * from EV Spot to the agent. Nothing here uses a real language model.
  *
- * Every booking is made by the card's Approve button: chat text never books. Each test uses its own hour tomorrow, after the
+ * Every booking is made by the card's Approve button: chat text never books. Each test uses its own hour on the test day, after the
  * 10:00 slot the charging journey (04) uses.
  */
 // Long journeys (sign-in, the map, several agent turns, review, approval, checking): each step has its own bounded wait.
@@ -49,13 +49,13 @@ async function newChat(page: Page) {
   await assistant(page).getByRole("button", { name: "New chat" }).click();
 }
 
-/** Asks for stations, then tomorrow's free slots at the first one: the real agent calls the real EV Spot API for both. */
+/** Asks for stations, then the test day's free slots at the first one: the real agent calls the real EV Spot API for both. */
 async function findSlots(page: Page) {
   await doubles.model({ tool: "find_compatible_stations", args: {} }, { say: "Here's what I found for your car." });
   await ask(page, "Find charging stations for my car.");
   await expect(assistant(page).getByRole("region", { name: "Suggested stations" }).last()).toContainText(S.name, { timeout: 30_000 });
-  await doubles.model({ tool: "get_booking_slots", args: { station: 1, date: "tomorrow" } }, { say: "Here you go." });
-  await ask(page, "What slots are free tomorrow at the first one?");
+  await doubles.model({ tool: "get_booking_slots", args: { station: 1, date: TEST_DAY } }, { say: "Here you go." });
+  await ask(page, `What slots are free on ${TEST_DAY} at the first one?`);
   await expect(
     assistant(page)
       .getByRole("region", { name: `Free slots at ${S.name}` })
@@ -78,11 +78,11 @@ async function proposeSlot(page: Page, hour: string, soc: { current?: string; ta
   await expect(view(page)).toHaveAttribute("data-view", "review", { timeout: 30_000 });
 }
 
-/** The driver's bookings, read from the real API: how many hold this slot tomorrow. */
+/** The driver's bookings, read from the real API: how many hold this slot on the test day. */
 async function bookingsAt(page: Page, istHour: number): Promise<{ id: string; status: string; reference: string }[]> {
   const res = await page.request.get("/api/bookings");
   const list = ((await res.json()).data.bookings ?? []) as { id: string; status: string; reference: string; startsAt: string; stationName: string }[];
-  const startsAt = new Date(`${tomorrowIst()}T${String(istHour).padStart(2, "0")}:00:00+05:30`).getTime();
+  const startsAt = new Date(`${TEST_DAY}T${String(istHour).padStart(2, "0")}:00:00+05:30`).getTime();
   return list.filter((b) => b.stationName === S.name && new Date(b.startsAt).getTime() === startsAt);
 }
 async function walletRupees(page: Page): Promise<number> {
@@ -203,7 +203,7 @@ test("8. the slot is taken by another driver (through the existing booking dialo
     const dialog = other.page.getByRole("dialog", { name: S.name });
     await dialog.locator("#booking-soc-current").fill("20");
     await dialog.locator("#booking-soc-target").fill("80");
-    await dialog.locator("#booking-date").fill(tomorrowIst());
+    await dialog.locator("#booking-date").fill(TEST_DAY);
     await dialog.getByRole("radio", { name: "14:00 – 15:00" }).click();
     await dialog.getByRole("button", { name: "Request 14:00 – 15:00" }).click();
     await other.page.getByRole("alertdialog").getByRole("button", { name: "Pay and request" }).click();
