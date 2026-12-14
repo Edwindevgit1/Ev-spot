@@ -244,7 +244,7 @@ describe("selecting", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show Kaloor Budget on the map" }));
     expect(screen.queryByRole("button", { name: "Book a slot" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Walk here" })).toBeNull();
-    expect(screen.getByRole("link", { name: /Directions/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Get directions/i })).toBeTruthy();
   });
 
   it("once the map loads that station, the card upgrades to the full one with its booking button", async () => {

@@ -1,14 +1,12 @@
 /*
- * Integration tests for cancelling a plan and choosing another. A commission plan ends at once with no fee. A fixed plan
- * is not refunded: it runs to the end of the paid month, does not renew, and a commission plan waits for that month to end.
+ * Integration tests for cancelling a plan and choosing another. Cancelling ends the plan at once, for either model. A commission
+ * plan carries no fee; a fixed plan is not refunded, so the rest of its paid month is lost.
  */
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
 
 const { signedIn } = await setupIntegration("evspot_cancel_plan_test");
 const { SubscriptionPlan, OwnerSubscription } = await import("./models/subscription.model.js");
-
-const DAY = 24 * 60 * 60 * 1000;
 
 describe("cancelling a plan and choosing another", () => {
   it("offers both plans to choose from", async () => {
@@ -53,33 +51,48 @@ describe("cancelling a plan and choosing another", () => {
     expect((await agent.post("/owner/subscription/select").send({ model: "fixed" })).status).toBe(201);
   });
 
-  it("cancelling a fixed plan keeps it running to the end of the paid month, with no renewal and no refund", async () => {
+  it("cancelling a fixed plan ends it at once, with no renewal and no refund, and the owner loses access straight away", async () => {
     // An approved owner signs up with a live fixed plan.
-    const { agent } = await signedIn({ role: "owner" });
+    const { agent, account } = await signedIn({ role: "owner" });
 
     const cancelled = await agent.post("/owner/subscription/cancel");
     expect(cancelled.status).toBe(200);
     const current = cancelled.body.data;
-    expect(current.active.status).toBe("active");
-    expect(current.active.cancelledAt).not.toBeNull();
-    expect(current.canRenew).toBe(false);
-    expect(current.access.showOnMap).toBe(true);
-    expect(current.switching.commission.allowed).toBe(false);
+    expect(current.active).toBeNull();
+    expect(current.access.showOnMap).toBe(false);
+    expect(current.access.receiveBookings).toBe(false);
+    const ended = await OwnerSubscription.findOne({ ownerId: account.id, planType: "fixed" });
+    expect([ended?.status, ended?.endedReason]).toEqual(["ended", "Cancelled by the owner"]);
 
-    expect((await agent.post("/owner/subscription/fixed/renew")).status).toBe(409);
     expect((await agent.post("/owner/subscription/cancel")).status).toBe(409);
   });
 
-  it("once the paid month ends, the owner is restricted and can choose another plan", async () => {
+  it("a plan cancelled before this change, still running to its month end, can be ended now", async () => {
     const { agent, account } = await signedIn({ role: "owner" });
+    await OwnerSubscription.updateMany({ ownerId: account.id, status: "active" }, { $set: { cancelledAt: new Date() } });
+
+    const ended = await agent.post("/owner/subscription/cancel");
+    expect(ended.status).toBe(200);
+    expect(ended.body.data.active).toBeNull();
+    expect(ended.body.data.access.showOnMap).toBe(false);
+  });
+
+  it("after cancelling a fixed plan, the owner can choose either plan straight away", async () => {
+    const { agent } = await signedIn({ role: "owner" });
     await agent.post("/owner/subscription/cancel").expect(200);
-    await OwnerSubscription.updateMany({ ownerId: account.id, status: "active" }, { $set: { expiryDate: new Date(Date.now() - DAY) } });
 
-    const after = (await agent.get("/owner/subscription/current")).body.data;
-    expect(after.active).toBeNull();
-    expect(after.access.showOnMap).toBe(false);
+    const current = (await agent.get("/owner/subscription/current")).body.data;
+    expect(current.switching.fixed.allowed).toBe(true);
+    expect(current.switching.commission.allowed).toBe(true);
+    expect((await agent.post("/owner/subscription/select").send({ model: "commission" })).status).toBe(201);
+  });
 
-    const accepted = await agent.post("/owner/subscription/select").send({ model: "commission" });
-    expect(accepted.status).toBe(201);
+  it("a running paid month cannot be switched to the commission plan until it is cancelled", async () => {
+    const { agent } = await signedIn({ role: "owner" });
+
+    const current = (await agent.get("/owner/subscription/current")).body.data;
+    expect(current.active.model).toBe("fixed");
+    expect(current.switching.commission.allowed).toBe(false);
+    expect((await agent.post("/owner/subscription/select").send({ model: "commission" })).body.code).toBe("SWITCH_BLOCKED");
   });
 });

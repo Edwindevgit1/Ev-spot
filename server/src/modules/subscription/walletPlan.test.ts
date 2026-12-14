@@ -69,7 +69,7 @@ describe("paying a fixed plan from the owner's wallet", () => {
     expect(revenue.entries[0]).toMatchObject({ ownerId: paying.account.id, planType: "fixed", kind: "initial", amountPaise: PLAN_PAISE });
   });
 
-  it("the admin counts a cancelled fixed plan as cancelled, not active, until its month ends", async () => {
+  it("the admin counts a cancelled fixed plan as ended at once, not active", async () => {
     const adm = await adminAgent();
     expect((await adm.get("/admin/subscriptions/summary")).body.data.counts.active).toBe(1);
 
@@ -77,11 +77,11 @@ describe("paying a fixed plan from the owner's wallet", () => {
 
     const after = (await adm.get("/admin/subscriptions/summary")).body.data;
     expect(after.counts.active).toBe(0);
-    expect(after.counts.cancelled).toBe(1);
+    expect(after.counts.ended).toBe(1);
     expect(after.byModel.fixed).toBe(0);
 
-    const cancelled = (await adm.get("/admin/subscriptions/owners?status=cancelled")).body.data.owners as { ownerId: string }[];
-    expect(cancelled.map((o) => o.ownerId)).toEqual([paying.account.id]);
+    const ended = (await adm.get("/admin/subscriptions/owners?status=ended")).body.data.owners as { ownerId: string }[];
+    expect(ended.map((o) => o.ownerId)).toEqual([paying.account.id]);
     expect((await adm.get("/admin/subscriptions/owners?status=active")).body.data.owners).toHaveLength(0);
 
     // A cancelled plan cannot be renewed from the wallet.

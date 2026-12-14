@@ -69,6 +69,8 @@ export const API_ROUTES = {
     rejectWalkIn: (id: string, actionId: string) => `/agent/conversations/${encodeURIComponent(id)}/walk-in-actions/${encodeURIComponent(actionId)}/reject`,
   },
   ADMIN: {
+    /** The admin dashboard: every figure, series and recent list in one read. */
+    DASHBOARD: "/admin/dashboard",
     SUBSCRIPTION_PLANS: "/admin/subscriptions/plans",
     subscriptionPlan: (model: string) => `/admin/subscriptions/plans/${model}`,
     subscriptionPlanEnabled: (model: string) => `/admin/subscriptions/plans/${model}/enabled`,
@@ -80,6 +82,8 @@ export const API_ROUTES = {
     OWNERS: "/admin/owners",
     /** Sessions waiting for their energy payment, and the write-off of one (an admin closes it without charging the driver). */
     PAYMENTS_ATTENTION: "/admin/payments/attention",
+    /** Every payment on the platform, newest first. Query: type, direction, limit, cursor. */
+    PAYMENTS_LEDGER: "/admin/payments/ledger",
     writeOff: (kind: "booking" | "walk_in", id: string) => (kind === "booking" ? `/admin/bookings/${id}/write-off` : `/admin/walk-ins/${id}/write-off`),
     /** Every account, newest first. Filtering happens in the page. */
     USERS: "/admin/users",
@@ -95,6 +99,7 @@ export const API_ROUTES = {
     blockAdmin: (id: string) => `/admin/admins/${id}/block`,
     unblockAdmin: (id: string) => `/admin/admins/${id}/unblock`,
     ownerDetail: (id: string) => `/admin/owners/${id}`,
+    ownerStanding: (id: string) => `/admin/owners/${id}/subscription`,
     approveOwner: (id: string) => `/admin/owners/${id}/approve`,
     rejectOwner: (id: string) => `/admin/owners/${id}/reject`,
     blockOwner: (id: string) => `/admin/owners/${id}/block`,

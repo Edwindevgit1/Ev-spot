@@ -61,6 +61,10 @@ export const ROUTES = {
     WALK_IN_WRITE_OFF: "/walk-ins/:id/write-off",
     /** Phase 7d: the sessions still waiting for their energy payment, for an admin to review. Read only. */
     PAYMENTS_ATTENTION: "/payments/attention",
+    /** Every payment on the platform, newest first, with filters and cursor paging. Read only. */
+    PAYMENTS_LEDGER: "/payments/ledger",
+    /** The admin dashboard: every figure, series and recent list in one read. Read only. */
+    DASHBOARD: "/dashboard",
     /** Every account (drivers, station owners, admins), newest first. */
     USERS: "/users",
     /** One account, for the user detail page. */
@@ -81,6 +85,8 @@ export const ROUTES = {
     UNBLOCK_ADMIN: "/admins/:id/unblock",
     /** One station owner with their own details and every station they listed. */
     OWNER: "/owners/:id",
+    /** One owner's plan and whether they can operate now, for the station review page. */
+    OWNER_SUBSCRIPTION: "/owners/:id/subscription",
     APPROVE_OWNER: "/owners/:id/approve",
     REJECT_OWNER: "/owners/:id/reject",
     BLOCK_OWNER: "/owners/:id/block",

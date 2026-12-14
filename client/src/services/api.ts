@@ -25,6 +25,8 @@ api.interceptors.request.use((config) => {
 
 /** Network failures and server errors are shown here, once, for every call in the app. */
 const notifyServerProblem = (error: AxiosError): void => {
+  // A request the app cancelled (a page left, or a newer read replaced it) is not a server problem.
+  if (axios.isCancel(error)) return;
   if (!error.response) {
     notify.error(AUTH_MESSAGES.NETWORK);
   } else if (error.response.status >= 500) {

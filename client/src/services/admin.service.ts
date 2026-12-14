@@ -4,6 +4,7 @@ import api from "./api";
 import type { OwnerStation, ReviewStatus } from "../modules/station/services/station.service";
 import type { Booking } from "../modules/booking/services/booking.service";
 import type { WalletTotals, WalletTransaction } from "../modules/wallet/services/wallet.service";
+import type { Subscription } from "../modules/subscription/services/subscription.service";
 
 export interface StationOwner {
   id: string;
@@ -96,6 +97,21 @@ export const getStationOwners = async (): Promise<StationOwner[]> => {
   return response.data.data!.owners;
 };
 
+/** How a station owner stands with EV Spot: approval, account block, plan, and whether they can operate now. */
+export interface OwnerStanding {
+  ownerId: string;
+  ownerStatus: "pending" | "approved" | "rejected" | null;
+  blocked: boolean;
+  subscription: Subscription | null;
+  access: { receiveBookings: boolean; startSessions: boolean; receivePayouts: boolean; showOnMap: boolean };
+}
+
+/** One owner's standing, shown on a station's review page. Admin only. */
+export const getOwnerStanding = async (id: string): Promise<OwnerStanding> => {
+  const response = await api.get<ApiEnvelope<{ standing: OwnerStanding }>>(API_ROUTES.ADMIN.ownerStanding(id));
+  return response.data.data!.standing;
+};
+
 /** Blocks an owner: they are signed out and cannot log in until unblocked. They are told by notification. */
 export const blockStationOwner = async (id: string): Promise<StationOwner> => {
   const response = await api.patch<ApiEnvelope<{ owner: StationOwner }>>(API_ROUTES.ADMIN.blockOwner(id));
@@ -129,7 +145,7 @@ export interface ReviewEntry {
 }
 
 export interface StationForReview extends OwnerStation {
-  owner: { name: string; email: string; phone?: string; blocked: boolean };
+  owner: { id: string; name: string; email: string; phone?: string; blocked: boolean };
   /** Every decision so far, newest first. */
   reviewHistory: ReviewEntry[];
   blocked: boolean;

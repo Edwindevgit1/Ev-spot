@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { ExternalLink, Footprints, Car, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X } from "lucide-react";
+import { ExternalLink, Footprints, Car, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X, Zap } from "lucide-react";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
 import { GOOGLE_MAPS_API_KEY } from "../config/map.config";
 import { googleMapsDirectionsUrl } from "../services/googleTiles.service";
+import { formatDistance, formatDuration } from "../lib/geo";
 import type { Basemap, DrivingRoute, GeoStatus, LatLng, TravelMode } from "../types/map.types";
 
 const GEO_NOTE: Partial<Record<GeoStatus, string>> = {
@@ -17,12 +18,6 @@ const TRAVEL_MODES: { mode: TravelMode; label: string; Icon: typeof Car }[] = [
   { mode: "driving", label: "Drive", Icon: Car },
   { mode: "walking", label: "Walk", Icon: Footprints },
 ];
-
-const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
-const mins = (s: number) => {
-  const m = Math.max(1, Math.round(s / 60));
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
-};
 
 interface Props {
   geoStatus: GeoStatus;
@@ -38,10 +33,13 @@ interface Props {
   onBasemap: (b: Basemap) => void;
   onLocate: () => void;
   onClear: () => void;
-  /** Shown above the trip summary (the selected station). */
+  /** Shown above the trip summary (the trip's start and the selected station). */
   above?: ReactNode;
   /** An extra round button at the top of the right-hand stack (the charging assistant's launcher). */
   trailing?: ReactNode;
+  /** Shows the chargers nearest the driver. Leaves out the button when absent. */
+  onNearest?: () => void;
+  nearestActive?: boolean;
   /** The assistant's side panel is open: keep clear of it (large screens only; on smaller ones it is a sheet over the map). From 1024 to 1199px the cards also sit 12px higher, leaving the map credits a gap below them. */
   agentOpen?: boolean;
 }
@@ -63,6 +61,8 @@ export function MapPanel({
   onClear,
   above,
   trailing,
+  onNearest,
+  nearestActive,
   agentOpen,
 }: Props) {
   const note = GEO_NOTE[geoStatus];
@@ -108,7 +108,7 @@ export function MapPanel({
                   )}
                   {route && (
                     <p className="text-lg font-semibold">
-                      {mins(route.durationSeconds)} <span className="text-sm font-normal text-ink-secondary">· {km(route.distanceMeters)}</span>
+                      {formatDuration(route.durationSeconds)} <span className="text-sm font-normal text-ink-secondary">· {formatDistance(route.distanceMeters)}</span>
                     </p>
                   )}
                   {routeError && <p className="text-sm text-ink-secondary">{routeError}</p>}
@@ -141,6 +141,11 @@ export function MapPanel({
 
       <div className="pointer-events-auto mb-24 grid gap-2 sm:mb-20">
         {trailing}
+        {onNearest && (
+          <RoundButton label="Nearest chargers" onClick={onNearest} active={nearestActive}>
+            <Zap className="size-5" />
+          </RoundButton>
+        )}
         {GOOGLE_MAPS_API_KEY && (
           <RoundButton
             label={basemap === "default" ? "Switch to Google map" : "Switch to the standard map"}

@@ -1,9 +1,18 @@
 import { Router } from "express";
-import { adminActivityController, adminController, authMiddleware, stationController, stuckPaymentController, subscriptionController } from "../../../shared/config/dependencies.js";
+import {
+  adminActivityController,
+  adminController,
+  adminDashboardController,
+  authMiddleware,
+  stationController,
+  stuckPaymentController,
+  subscriptionController,
+} from "../../../shared/config/dependencies.js";
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
 import { writeOffSchema } from "../../payment/stuckPayment.validations.js";
+import { ledgerQuerySchema } from "../validations/adminLedger.validations.js";
 import { adminOwnersQuerySchema, setEnabledSchema, updatePlanSchema } from "../../subscription/validations/subscription.validations.js";
 import { blockStationSchema, listReviewQuerySchema, reviewStationSchema } from "../../station/validations/station.validations.js";
 
@@ -12,6 +21,8 @@ const router = Router();
 // Admin accounts only. The role is re-checked from the token on every call.
 router.use(authMiddleware.authenticate, authMiddleware.authorize("admin"));
 
+// The admin dashboard: every figure, series and recent list in one read.
+router.get(ROUTES.ADMIN.DASHBOARD, adminDashboardController.overview);
 router.get(ROUTES.ADMIN.OWNERS, adminController.listOwners);
 router.get(ROUTES.ADMIN.USERS, adminController.listUsers);
 router.get(ROUTES.ADMIN.USER, adminController.getUser);
@@ -32,7 +43,10 @@ router.patch(ROUTES.ADMIN.BOOKING_WRITE_OFF, rateLimiter(60, 15 * 60_000), valid
 router.patch(ROUTES.ADMIN.WALK_IN_WRITE_OFF, rateLimiter(60, 15 * 60_000), validateRequest(writeOffSchema), stuckPaymentController.writeOffWalkIn);
 // The sessions still waiting for their energy payment (read only), for the stuck-payment view.
 router.get(ROUTES.ADMIN.PAYMENTS_ATTENTION, stuckPaymentController.attention);
+// Every payment on the platform, newest first (read only). Filters by type and direction; pages by cursor.
+router.get(ROUTES.ADMIN.PAYMENTS_LEDGER, validateRequest(ledgerQuerySchema), adminActivityController.ledger);
 router.get(ROUTES.ADMIN.OWNER, stationController.getOwnerDetail);
+router.get(ROUTES.ADMIN.OWNER_SUBSCRIPTION, subscriptionController.adminOwnerStanding);
 router.patch(ROUTES.ADMIN.APPROVE_OWNER, rateLimiter(60, 15 * 60_000), adminController.approveOwner);
 router.patch(ROUTES.ADMIN.REJECT_OWNER, rateLimiter(60, 15 * 60_000), adminController.rejectOwner);
 router.patch(ROUTES.ADMIN.BLOCK_OWNER, rateLimiter(60, 15 * 60_000), adminController.blockOwner);

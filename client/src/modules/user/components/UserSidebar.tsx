@@ -8,6 +8,8 @@ import { cn } from "../../../lib/utils";
 import { ThemeToggle } from "../../../theme/ThemeToggle";
 import { useTheme, type ThemeChoice } from "../../../theme/ThemeContext";
 import { useNotifications } from "../hooks/useNotifications";
+import { usePendingBookingCount } from "../../booking/hooks/usePendingBookingCount";
+import { usePendingWalkInCount } from "../../walkin/hooks/usePendingWalkInCount";
 
 const SPRING = { mass: 0.1, stiffness: 150, damping: 12 };
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]";
@@ -45,6 +47,10 @@ export function UserSidebar() {
   const mouseY = useMotionValue(Infinity);
   const { pathname } = useLocation();
   const { unreadCount } = useNotifications();
+  /** Owners see how many bookings are waiting for their answer on the Bookings item. */
+  const pendingBookings = usePendingBookingCount(isOwner);
+  /** Walk-ins waiting for the owner to reserve a charger or decline them. */
+  const pendingWalkIns = usePendingWalkInCount(isOwner);
   const { theme, setTheme } = useTheme();
   const ThemeIcon = THEME_ICON[theme];
   const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length]!;
@@ -56,6 +62,14 @@ export function UserSidebar() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawer]);
+
+  /** The count shown on a menu item: unread notifications, or the pending bookings / walk-ins for the owner's items. */
+  const badgeFor = (to: string): number => {
+    if (to === APP_ROUTES.USER.NOTIFICATIONS) return unreadCount;
+    if (to === APP_ROUTES.USER.OWNER_BOOKINGS) return pendingBookings;
+    if (to === APP_ROUTES.USER.OWNER_WALK_INS) return pendingWalkIns;
+    return 0;
+  };
 
   return (
     <>
@@ -69,7 +83,7 @@ export function UserSidebar() {
         {items.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end} aria-label={label} className={cn("rounded-full", ring)}>
             {({ isActive }) => (
-              <Bubble mouseY={mouseY} active={isActive} label={label} badge={to === APP_ROUTES.USER.NOTIFICATIONS ? unreadCount : 0}>
+              <Bubble mouseY={mouseY} active={isActive} label={label} badge={badgeFor(to)}>
                 <Icon className="size-full" strokeWidth={1.75} />
               </Bubble>
             )}
@@ -91,7 +105,7 @@ export function UserSidebar() {
         className={cn("dock-bar fixed left-3 top-3 z-40 grid size-11 place-items-center text-[var(--cream)] md:hidden", ring)}
       >
         <Menu className="size-5" />
-        {unreadCount > 0 && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />}
+        {(unreadCount > 0 || pendingBookings > 0 || pendingWalkIns > 0) && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />}
       </button>
       <AnimatePresence>
         {drawer && (
@@ -133,9 +147,9 @@ export function UserSidebar() {
                   >
                     <Icon className="size-4" strokeWidth={1.75} />
                     {label}
-                    {to === APP_ROUTES.USER.NOTIFICATIONS && unreadCount > 0 && (
+                    {badgeFor(to) > 0 && (
                       <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] leading-5 text-[var(--cream)]">
-                        {unreadCount > 9 ? "9+" : unreadCount}
+                        {badgeFor(to) > 9 ? "9+" : badgeFor(to)}
                       </span>
                     )}
                   </NavLink>

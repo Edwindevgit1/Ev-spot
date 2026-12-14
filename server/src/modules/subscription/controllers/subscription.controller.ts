@@ -96,6 +96,11 @@ export class SubscriptionController {
     ResponseHelper.success(res, StatusCode.OK, M.OWNERS_FETCHED, { owners: await this._service.owners(status) });
   });
 
+  adminOwnerStanding = catchAsync(async (req: Request, res: Response) => {
+    const standing = await this._service.ownerStanding(String(req.params.id));
+    ResponseHelper.success(res, StatusCode.OK, M.OWNERS_FETCHED, { standing });
+  });
+
   adminRevenue = catchAsync(async (_req: Request, res: Response) => {
     ResponseHelper.success(res, StatusCode.OK, M.REVENUE_FETCHED, await this._service.revenue());
   });

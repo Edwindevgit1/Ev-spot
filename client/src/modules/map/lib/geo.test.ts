@@ -1,6 +1,6 @@
 import type { LngLatBounds } from "maplibre-gl";
 import { describe, expect, it } from "vitest";
-import { boundsFromMap, containsBounds, padBounds, parseCoordinates, toLngLat } from "./geo";
+import { boundsFromMap, containsBounds, isCurrentLocationQuery, padBounds, parseCoordinates, toLngLat } from "./geo";
 
 /** Just enough of MapLibre's bounds object for boundsFromMap. */
 const mapBounds = (west: number, south: number, east: number, north: number) => ({ getWest: () => west, getSouth: () => south, getEast: () => east, getNorth: () => north }) as LngLatBounds;
@@ -43,5 +43,23 @@ describe("map bounds", () => {
     expect(containsBounds(loaded, { west: 76, south: 9, east: 77, north: 10 })).toBe(true);
     expect(containsBounds(loaded, loaded)).toBe(true);
     expect(containsBounds(loaded, { west: 74, south: 9, east: 77, north: 10 })).toBe(false);
+  });
+});
+
+describe("isCurrentLocationQuery", () => {
+  it("matches the typed start of current location or my location", () => {
+    expect(isCurrentLocationQuery("cu")).toBe(true);
+    expect(isCurrentLocationQuery("Current Location")).toBe(true);
+    expect(isCurrentLocationQuery("  my loc ")).toBe(true);
+    expect(isCurrentLocationQuery("current   location")).toBe(true);
+    expect(isCurrentLocationQuery("location")).toBe(true);
+    expect(isCurrentLocationQuery("ocat")).toBe(true);
+  });
+
+  it("ignores single letters and ordinary place names", () => {
+    expect(isCurrentLocationQuery("c")).toBe(false);
+    expect(isCurrentLocationQuery("")).toBe(false);
+    expect(isCurrentLocationQuery("Kochi")).toBe(false);
+    expect(isCurrentLocationQuery("current location of the moon")).toBe(false);
   });
 });

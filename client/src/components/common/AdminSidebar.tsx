@@ -5,16 +5,21 @@ import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../constants/appRoutes";
 import { cn } from "../../lib/utils";
 import { ThemeToggle } from "../../theme/ThemeToggle";
+import { useAdminAttentionCounts, type AdminAttentionCounts } from "../../modules/admin/hooks/useAdminAttentionCounts";
 
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]";
-const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = [
+/** `attention` names the count of things waiting for an admin on that page, shown as a badge. */
+const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean; attention?: keyof AdminAttentionCounts }[] = [
   { to: APP_ROUTES.ADMIN.DASHBOARD, label: "Dashboard", Icon: LayoutDashboard, end: true },
-  { to: APP_ROUTES.ADMIN.OWNERS, label: "Station owners", Icon: Store },
-  { to: APP_ROUTES.ADMIN.STATIONS, label: "Stations", Icon: MapPin },
+  { to: APP_ROUTES.ADMIN.OWNERS, label: "Station owners", Icon: Store, attention: "owners" },
+  { to: APP_ROUTES.ADMIN.STATIONS, label: "Stations", Icon: MapPin, attention: "stations" },
   { to: APP_ROUTES.ADMIN.SUBSCRIPTIONS, label: "Subscriptions", Icon: Receipt },
-  { to: APP_ROUTES.ADMIN.PAYMENTS, label: "Payments", Icon: Wallet },
+  { to: APP_ROUTES.ADMIN.PAYMENTS, label: "Payments", Icon: Wallet, attention: "payments" },
   { to: APP_ROUTES.ADMIN.USERS, label: "Users", Icon: Users },
 ];
+
+/** The badge text: the count, or "9+" past nine. Nothing is shown for zero. */
+const badgeText = (n: number) => (n > 9 ? "9+" : String(n));
 
 interface Props {
   name: string;
@@ -32,6 +37,8 @@ export const ADMIN_SIDEBAR_WIDTH = "md:pl-64";
 export function AdminSidebar({ name, email, onLogout }: Props) {
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();
+  const attention = useAdminAttentionCounts(pathname);
+  const totalAttention = attention.owners + attention.stations + attention.payments;
 
   useEffect(() => setDrawer(false), [pathname]);
   useEffect(() => {
@@ -51,23 +58,32 @@ export function AdminSidebar({ name, email, onLogout }: Props) {
       </div>
 
       <nav aria-label="Admin" className="grid gap-1.5">
-        {ITEMS.map(({ to, label, Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) =>
-              cn(
-                "flex h-12 items-center gap-3 rounded-full px-4 text-[11px] font-bold uppercase tracking-[0.18em] transition-colors",
-                ring,
-                isActive ? "bg-[var(--sage)] text-[var(--forest)]" : "hover:bg-[color-mix(in_oklab,var(--cream)_12%,transparent)]",
-              )
-            }
-          >
-            <Icon className="size-4" strokeWidth={1.75} />
-            {label}
-          </NavLink>
-        ))}
+        {ITEMS.map(({ to, label, Icon, end, attention: key }) => {
+          const count = key ? attention[key] : 0;
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              aria-label={count > 0 ? `${label}, ${count} waiting for action` : label}
+              className={({ isActive }) =>
+                cn(
+                  "flex h-12 items-center gap-3 rounded-full px-4 text-[11px] font-bold uppercase tracking-[0.18em] transition-colors",
+                  ring,
+                  isActive ? "bg-[var(--sage)] text-[var(--forest)]" : "hover:bg-[color-mix(in_oklab,var(--cream)_12%,transparent)]",
+                )
+              }
+            >
+              <Icon className="size-4" strokeWidth={1.75} />
+              {label}
+              {count > 0 && (
+                <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-[var(--earth)] px-1.5 text-[11px] leading-5 tracking-normal text-[var(--cream)]" aria-hidden>
+                  {badgeText(count)}
+                </span>
+              )}
+            </NavLink>
+          );
+        })}
       </nav>
 
       <div className="mt-auto grid gap-4 border-t border-[color-mix(in_oklab,var(--cream)_15%,transparent)] pt-4">
@@ -107,6 +123,7 @@ export function AdminSidebar({ name, email, onLogout }: Props) {
         className={cn("dock-bar fixed left-3 top-3 z-40 grid size-11 place-items-center text-[var(--cream)] md:hidden", ring)}
       >
         <Menu className="size-5" />
+        {totalAttention > 0 && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />}
       </button>
       <AnimatePresence>
         {drawer && (

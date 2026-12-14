@@ -11,6 +11,7 @@ import { getPaymentsNeedingAttention, writeOffPayment } from "../../modules/paym
 import type { AttentionItem, AttentionList } from "../../modules/payment/payment.types";
 import { formatRupees } from "../../modules/wallet/services/wallet.service";
 import { parseApiError } from "../../utils/apiError";
+import PaymentLedger from "./PaymentLedger";
 
 export const WRITE_OFF_MIN_REASON = 10;
 
@@ -72,7 +73,7 @@ export default function PaymentsAttention() {
   return (
     <div className="grid gap-6">
       <div className="flex items-start justify-between gap-3">
-        <PageHeading eyebrow="Payments" title="Payments needing attention" description="Charging sessions where the energy payment is still waiting on the driver, oldest first." />
+        <PageHeading eyebrow="Payments" title="Payments" description="Sessions still waiting on a driver's payment come first, then every payment on the platform." />
         <Button variant="outline" size="sm" onClick={load} aria-label="Refresh payments">
           <RefreshCw className="size-4" aria-hidden /> Refresh
         </Button>
@@ -117,6 +118,15 @@ export default function PaymentsAttention() {
           </Card>
         ))}
       </div>
+
+      <section className="grid gap-3" aria-labelledby="attention-heading">
+        <h2 id="attention-heading" className="text-xl font-semibold">
+          Needing attention
+        </h2>
+        <p className="text-sm text-ink-muted">Charging sessions where the energy payment is still waiting on the driver, oldest first.</p>
+      </section>
+
+      <PaymentLedger />
 
       <ConfirmDialog
         open={!!target}

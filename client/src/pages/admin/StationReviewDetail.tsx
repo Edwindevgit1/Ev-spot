@@ -8,7 +8,8 @@ import { Textarea } from "../../components/ui/form";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { notify } from "../../lib/notify";
 import { cn } from "../../lib/utils";
-import { blockStation, getStationForReview, reviewStation, unblockStation, type StationForReview } from "../../services/admin.service";
+import { blockStation, getOwnerStanding, getStationForReview, reviewStation, unblockStation, type OwnerStanding, type StationForReview } from "../../services/admin.service";
+import { MODEL_LABEL, formatDate as formatPlanDate } from "../../modules/subscription/services/subscription.service";
 import StationLocationMap from "../../modules/station/components/StationLocationMap";
 import { ReviewStatusBadge } from "../../modules/station/components/ReviewStatusBadge";
 import { PROVIDER_LABEL } from "../../modules/station/labels";
@@ -64,6 +65,20 @@ export default function StationReviewDetail() {
       cancelled = true;
     };
   }, [id]);
+
+  const ownerId = station?.owner.id;
+  const [standing, setStanding] = useState<OwnerStanding | null>(null);
+  const [standingError, setStandingError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ownerId) return;
+    let cancelled = false;
+    getOwnerStanding(ownerId)
+      .then((s) => !cancelled && setStanding(s))
+      .catch((e) => !cancelled && setStandingError(parseApiError(e).message));
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerId]);
 
   const decide = async (decision: Decision, noteText?: string) => {
     if (!station) return;
@@ -311,6 +326,38 @@ export default function StationReviewDetail() {
             ) : (
               <p className="text-sm text-ink-muted">No phone number on the account.</p>
             )}
+
+            <div className="grid gap-3 border-t border-line pt-4">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink-muted">How the owner stands</p>
+              {standingError ? (
+                <p role="alert" className="text-sm text-ink-secondary">
+                  {standingError}
+                </p>
+              ) : !standing ? (
+                <p role="status" className="text-sm text-ink-secondary">
+                  Loading owner…
+                </p>
+              ) : (
+                <dl className="grid gap-2 text-sm">
+                  <StandingRow label="Approval" value={APPROVAL_LABEL[standing.ownerStatus ?? "none"]} />
+                  <StandingRow label="Account" value={standing.blocked ? "Blocked" : "Active"} tone={standing.blocked ? "bad" : undefined} />
+                  <StandingRow label="Plan" value={planSummary(standing)} />
+                  <StandingRow label="Plan ends" value={planEnds(standing)} />
+                  <StandingRow
+                    label="Visible to drivers"
+                    value={standing.access.showOnMap ? "Yes, stations are on the map" : "No, stations are hidden"}
+                    tone={standing.access.showOnMap ? undefined : "bad"}
+                  />
+                </dl>
+              )}
+              <Link
+                to={APP_ROUTES.ADMIN.OWNER_DETAIL.replace(":id", station.owner.id)}
+                state={{ from: { path: location.pathname, label: "this station" } }}
+                className="text-sm font-semibold underline"
+              >
+                View owner details
+              </Link>
+            </div>
           </Card>
         </div>
       </div>
@@ -352,6 +399,41 @@ export default function StationReviewDetail() {
           </ol>
         )}
       </Card>
+    </div>
+  );
+}
+
+const APPROVAL_LABEL: Record<NonNullable<OwnerStanding["ownerStatus"]> | "none", string> = {
+  approved: "Approved",
+  pending: "Awaiting approval",
+  rejected: "Rejected",
+  none: "Not recorded",
+};
+
+/** The plan in one line: what it is, and whether it is running, waiting, cancelled or over. */
+const planSummary = (s: OwnerStanding): string => {
+  const sub = s.subscription;
+  if (!sub) return "No plan chosen";
+  const model = MODEL_LABEL[sub.model];
+  if (sub.status === "active") return sub.cancelledAt ? `${model}, cancelled (still running)` : model;
+  if (sub.status === "pending") return `${model}, waiting for payment or terms`;
+  if (sub.status === "expired") return `${model}, expired`;
+  return `${model}, ended${sub.endedReason ? ` (${sub.endedReason.toLowerCase()})` : ""}`;
+};
+
+/** When the plan stops: the paid-until date for a monthly plan, nothing for a commission plan. */
+const planEnds = (s: OwnerStanding): string => {
+  const sub = s.subscription;
+  if (!sub) return "—";
+  if (sub.model === "commission") return sub.status === "active" ? "No end date" : formatPlanDate(sub.endedAt);
+  return formatPlanDate(sub.expiryDate);
+};
+
+function StandingRow({ label, value, tone }: { label: string; value: string; tone?: "bad" }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className={cn("text-right font-semibold", tone === "bad" && "text-[var(--status-offline)]")}>{value}</dd>
     </div>
   );
 }

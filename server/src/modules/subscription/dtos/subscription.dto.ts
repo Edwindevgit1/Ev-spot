@@ -105,6 +105,16 @@ export interface IAdminOwnerSubscriptionDTO {
   subscription: ISubscriptionDTO | null;
 }
 
+/** How one station owner stands with EV Spot, as the admin sees it on a station. */
+export interface IAdminOwnerStandingDTO {
+  ownerId: string;
+  ownerStatus: string | null;
+  blocked: boolean;
+  subscription: ISubscriptionDTO | null;
+  /** Whether the owner can operate now: stations on the map, bookings, sessions and payouts. */
+  access: IOwnerAccessDTO;
+}
+
 export interface ISubscriptionSummaryDTO {
   /** Active excludes cancelled fixed plans, which still run to their month end and are counted here. */
   counts: { active: number; pending: number; expired: number; ended: number; cancelled: number };

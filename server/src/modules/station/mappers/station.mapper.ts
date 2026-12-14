@@ -37,11 +37,11 @@ export const toPublicStationDTO = (s: IStation): IPublicStationDTO => ({
 
 /** The owner's name and email come from a populated ownerId. Only the admin view uses this. */
 export const toAdminStationDTO = (s: IStation & { ownerId: unknown }): IAdminStationResponseDTO => {
-  const owner = s.ownerId as { name?: string; email?: string; phone?: string; blocked?: boolean } | null;
+  const owner = s.ownerId as { _id?: { toString(): string }; name?: string; email?: string; phone?: string; blocked?: boolean } | null;
   return {
     ...toStationDTO(s),
     // While the owner is blocked the station is shown as temporarily unavailable, and comes back when they are unblocked.
-    owner: { name: owner?.name ?? "", email: owner?.email ?? "", blocked: !!owner?.blocked, ...(owner?.phone ? { phone: owner.phone } : {}) },
+    owner: { id: owner?._id?.toString() ?? "", name: owner?.name ?? "", email: owner?.email ?? "", blocked: !!owner?.blocked, ...(owner?.phone ? { phone: owner.phone } : {}) },
     reviewHistory: [...(s.reviewHistory ?? [])].reverse().map((h) => ({ decision: h.decision, ...(h.note ? { note: h.note } : {}), reviewedAt: h.reviewedAt.toISOString() })),
   };
 };

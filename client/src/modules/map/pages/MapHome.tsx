@@ -15,6 +15,9 @@ import { MapCanvas } from "../components/MapCanvas";
 import { MapControls, MapModeToggle } from "../components/MapControls";
 import { MapPanel } from "../components/MapPanel";
 import { MapSearch } from "../components/MapSearch";
+import { TripStart } from "../components/TripStart";
+import { NearestChargers } from "../components/NearestChargers";
+import { nearestChargers } from "../lib/nearest";
 import { StationCard } from "../components/StationCard";
 import { WalkInCard } from "../../walkin/components/WalkInCard";
 import { WalkInRequestDialog } from "../../walkin/components/WalkInRequestDialog";
@@ -29,6 +32,7 @@ import { useGeolocation } from "../hooks/useGeolocation";
 import { useGoogleTiles } from "../hooks/useGoogleTiles";
 import { useResolvedTheme } from "../hooks/useResolvedTheme";
 import { useStations } from "../hooks/useStations";
+import { distanceMeters, formatDistance, formatDuration } from "../lib/geo";
 import { googleMapsDirectionsToUrl } from "../services/googleTiles.service";
 import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, TravelMode, Viewport } from "../types/map.types";
 
@@ -46,6 +50,14 @@ export default function MapHome() {
   const [mode, setMode] = useState<MapMode>("2d");
   const [basemap, setBasemap] = useState<Basemap>("default");
   const [destination, setDestination] = useState<LatLng | null>(null);
+  /** Where the trip starts when the driver typed one in; null means their current location. */
+  const [start, setStart] = useState<Place | null>(null);
+  /** The charger whose distance the driver asked for ("Get distance"), so its card shows the trip length. */
+  const [distanceFor, setDistanceFor] = useState<string | null>(null);
+  /** The next tap on the map sets the trip's start instead of a destination. */
+  const [pickingStart, setPickingStart] = useState(false);
+  /** The "Nearest chargers" list is open. */
+  const [nearestOpen, setNearestOpen] = useState(false);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
   const [selected, setSelected] = useState<Station | null>(null);
@@ -58,7 +70,9 @@ export default function MapHome() {
 
   const google = useGoogleTiles(basemap === "google");
   const [travelMode, setTravelMode] = useState<TravelMode>("driving");
-  const { route, loading, error } = useRoute(current?.position ?? null, destination, travelMode);
+  /** The point trips start from: the chosen start, otherwise the driver's current location. */
+  const origin = useMemo<LatLng | null>(() => start?.position ?? current?.position ?? null, [start, current]);
+  const { route, loading, error } = useRoute(origin, destination, travelMode);
   const { stations, status: stationsStatus } = useStations(viewport);
 
   const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
@@ -241,7 +255,25 @@ export default function MapHome() {
   const mapStations = useMemo(() => withRecommendations(shownStations, recommendations.items), [shownStations, recommendations.items]);
 
   const stationsById = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
+  /** The chargers closest to the driver's current location (not the start), from the chargers loaded on the map. */
+  const nearest = useMemo(() => (current ? nearestChargers(stations, current.position, distanceMeters) : []), [stations, current]);
+  /** Opens the list and centres the map on the driver, so the chargers around them are loaded. */
+  const openNearest = useCallback(() => {
+    setNearestOpen(true);
+    if (current) setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: current.position, zoom: 13 }));
+    else locate();
+  }, [current, locate]);
   /** A tapped pin: the loaded station (full details) first, then a suggested one the map has not loaded. */
+  /** A charger picked from the search: shown selected, with the trip to it drawn and its distance on the card. */
+  const chooseStation = useCallback(
+    (picked: Station) => {
+      const station = stationsById.get(picked.id) ?? picked;
+      setSelected(station);
+      setDestination(station.position);
+      setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: station.position, zoom: 15 }));
+    },
+    [stationsById],
+  );
   const selectStation = useCallback(
     (id: string) => setSelected((cur) => stationsById.get(id) ?? recommendations.byId.get(id)?.station ?? (cur?.id === id ? cur : null)),
     [stationsById, recommendations.byId],
@@ -252,6 +284,13 @@ export default function MapHome() {
    */
   const activeStation = useMemo(() => (selected ? (stationsById.get(selected.id) ?? selected) : null), [selected, stationsById]);
   const detailsPartial = !!activeStation && !stationsById.has(activeStation.id) && recommendations.byId.get(activeStation.id)?.station === activeStation;
+  /** The trip distance is shown on the selected charger's card once the driver asked for it, and only while the trip is to that charger. */
+  const distanceShown = !!activeStation && distanceFor === activeStation.id && !!destination && destination[0] === activeStation.position[0] && destination[1] === activeStation.position[1];
+  const distanceText = !origin
+    ? "Share your location or pick a start to see the distance."
+    : route
+      ? `${formatDistance(route.distanceMeters)} · ${formatDuration(route.durationSeconds)} from the start`
+      : (error ?? undefined);
 
   /** On a phone the chat is a sheet over the map: pick something there and the sheet gets out of the way (it keeps its state). */
   const closeAgent = agent.close;
@@ -281,7 +320,18 @@ export default function MapHome() {
   );
 
   /** A tap on empty map first dismisses an open station; only then does it pick a destination. */
-  const onMapClick = useCallback((p: LatLng) => (selected ? setSelected(null) : setDestination(p)), [selected]);
+  const onMapClick = useCallback(
+    (p: LatLng) => {
+      if (pickingStart) {
+        setStart({ id: `map-${p[0]},${p[1]}`, label: `Point on map (${p[0].toFixed(5)}, ${p[1].toFixed(5)})`, position: p });
+        setPickingStart(false);
+        return;
+      }
+      if (selected) setSelected(null);
+      else setDestination(p);
+    },
+    [selected, pickingStart],
+  );
 
   const goTo = useCallback((place: Place) => setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: place.position, bounds: place.bounds, zoom: place.zoom })), []);
 
@@ -322,7 +372,14 @@ export default function MapHome() {
 
       <UserSidebar />
 
-      <MapSearch onSelect={goTo} className={cn("absolute left-16 right-3 top-3 z-20 md:left-24 md:right-auto md:top-4 md:w-[26rem]", agentShift && "lg:w-[min(26rem,calc(100vw-40rem))]")} />
+      <MapSearch
+        onSelect={goTo}
+        currentPosition={isDriver ? (current?.position ?? null) : null}
+        geoStatus={status}
+        stations={stations}
+        onSelectStation={chooseStation}
+        className={cn("absolute left-16 right-3 top-3 z-30 md:left-24 md:right-auto md:top-4 md:w-[26rem]", agentShift && "lg:w-[min(26rem,calc(100vw-40rem))]")}
+      />
       <div className={cn("absolute right-3 top-[3.75rem] z-10 transition-[right] motion-reduce:transition-none md:right-4 md:top-4", agentShift && "lg:right-[25.5rem]")}>
         <MapModeToggle mode={mode} onChange={setMode} />
       </div>
@@ -337,6 +394,18 @@ export default function MapHome() {
           onlyMatching={onlyMatching}
           onOnlyMatching={setOnlyMatching}
           className="absolute left-3 top-[3.75rem] z-20 md:left-24 md:top-[4.5rem]"
+        />
+      )}
+      {isDriver && (
+        <TripStart
+          start={start}
+          onChange={setStart}
+          currentPosition={current?.position ?? null}
+          geoStatus={status}
+          picking={pickingStart}
+          onPickOnMap={() => setPickingStart(true)}
+          onCancelPick={() => setPickingStart(false)}
+          className="absolute left-3 right-3 top-[6.5rem] z-20 w-auto md:left-24 md:right-auto md:top-[7.25rem] md:w-[26rem]"
         />
       )}
       {stationNote && (
@@ -370,7 +439,7 @@ export default function MapHome() {
 
       <MapPanel
         geoStatus={status}
-        origin={current?.position ?? null}
+        origin={origin}
         destination={destination}
         route={route}
         routeLoading={loading}
@@ -384,12 +453,33 @@ export default function MapHome() {
         onClear={() => setDestination(null)}
         agentOpen={agentShift}
         trailing={isDriver ? <AgentLauncher open={agent.isOpen} onToggle={agent.toggle} /> : undefined}
+        onNearest={isDriver ? openNearest : undefined}
+        nearestActive={nearestOpen}
         above={
           <>
+            {isDriver && nearestOpen && (
+              <NearestChargers
+                list={nearest}
+                origin={current?.position ?? null}
+                geoStatus={status}
+                loading={stationsStatus === "loading"}
+                onPick={(station) => {
+                  setNearestOpen(false);
+                  chooseStation(station);
+                }}
+                onClose={() => setNearestOpen(false)}
+              />
+            )}
             {activeStation && (
               <StationCard
                 station={activeStation}
-                directionsUrl={googleMapsDirectionsToUrl(activeStation.position, current?.position)}
+                directionsUrl={googleMapsDirectionsToUrl(activeStation.position, origin)}
+                distanceLabel={distanceShown ? distanceText : undefined}
+                distanceLoading={distanceShown && loading && !route}
+                onGetDistance={() => {
+                  setDistanceFor(activeStation.id);
+                  setDestination(activeStation.position);
+                }}
                 onClose={() => setSelected(null)}
                 onBook={isDriver && !detailsPartial ? () => setBookingStation(activeStation) : undefined}
                 onWalk={isDriver && !detailsPartial ? () => setWalkInStation(activeStation) : undefined}

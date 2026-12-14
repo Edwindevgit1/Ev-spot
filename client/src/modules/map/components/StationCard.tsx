@@ -1,4 +1,4 @@
-import { Footprints, MapPin, Navigation, Star, X, Zap } from "lucide-react";
+import { Footprints, MapPin, Navigation, Ruler, Star, X, Zap } from "lucide-react";
 import { buttonVariants } from "../../../components/ui/button-variants";
 import { Card } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
@@ -7,8 +7,14 @@ import type { Station } from "../types/map.types";
 
 interface Props {
   station: Station;
-  /** Opens driving directions to the station in Google Maps. */
+  /** Opens driving directions to the station in Google Maps, from the chosen start. */
   directionsUrl: string;
+  /** The trip distance from the start to the station, once the driver asked for it (e.g. "12.3 km · 25 min from start"). */
+  distanceLabel?: string;
+  /** True while the trip distance is being worked out. */
+  distanceLoading?: boolean;
+  /** Works out the distance from the start to this station. Leaves out the button when absent. */
+  onGetDistance?: () => void;
   onClose: () => void;
   /** Drivers only: opens the booking dialog for this station. */
   onBook?: () => void;
@@ -23,7 +29,19 @@ interface Props {
 }
 
 /** What a driver needs from a tapped pin: name, status, where it is and how to get there. */
-export function StationCard({ station, directionsUrl, onClose, onBook, isFavorite = false, onToggleFavorite, favoriteSaving = false, onWalk }: Props) {
+export function StationCard({
+  station,
+  directionsUrl,
+  distanceLabel,
+  distanceLoading = false,
+  onGetDistance,
+  onClose,
+  onBook,
+  isFavorite = false,
+  onToggleFavorite,
+  favoriteSaving = false,
+  onWalk,
+}: Props) {
   return (
     <Card className="pointer-events-auto grid w-full max-w-sm gap-3 !p-4 backdrop-blur" aria-label={`Charging station ${station.name}`}>
       <div className="flex items-start justify-between gap-3">
@@ -72,8 +90,17 @@ export function StationCard({ station, directionsUrl, onClose, onBook, isFavorit
           {isFavorite ? "Remove from favorites" : "Add to favorites"}
         </button>
       )}
+      {onGetDistance && (
+        <div className="grid justify-items-start gap-1">
+          <button type="button" onClick={onGetDistance} className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>
+            <Ruler className="size-3.5" aria-hidden /> Get distance
+          </button>
+          {distanceLoading && <p className="text-sm text-ink-secondary">Finding distance…</p>}
+          {!distanceLoading && distanceLabel && <p className="text-sm font-semibold">{distanceLabel}</p>}
+        </div>
+      )}
       <a href={directionsUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>
-        <Navigation className="size-3.5" aria-hidden /> Directions in Google Maps
+        <Navigation className="size-3.5" aria-hidden /> Get directions
       </a>
     </Card>
   );

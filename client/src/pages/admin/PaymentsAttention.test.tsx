@@ -8,6 +8,10 @@ const { notifyMock, getList, writeOff } = vi.hoisted(() => ({ notifyMock: { succ
 vi.mock("../../lib/notify", () => ({ notify: notifyMock }));
 vi.mock("../../modules/payment/payment.service", () => ({ getPaymentsNeedingAttention: getList, writeOffPayment: writeOff }));
 vi.mock("../../modules/wallet/services/wallet.service", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
+// The ledger section has its own tests (PaymentLedger.test.tsx); here it just loads empty.
+vi.mock("../../modules/payment/ledger.service", () => ({
+  getPaymentLedger: vi.fn().mockResolvedValue({ totals: { creditsPaise: 0, debitsPaise: 0, topUpsPaise: 0, refundsPaise: 0, earningsPaise: 0 }, transactions: [], nextCursor: null }),
+}));
 
 const item = (o: Partial<AttentionItem> = {}): AttentionItem => ({
   kind: "booking",

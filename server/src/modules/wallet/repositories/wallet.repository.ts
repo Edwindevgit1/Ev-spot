@@ -347,6 +347,26 @@ export class WalletRepository {
     return await WalletTransaction.find({ userId }).sort({ createdAt: -1 }).limit(limit);
   }
 
+  /**
+   * Every transaction on the platform, newest first, for the admin ledger. `before` is the last row of the previous page
+   * (its time and id), so pages do not repeat or skip rows that share a time. Reads one extra row to tell if there is more.
+   */
+  async listLedger(filter: { type?: WalletTxnType; direction?: "credit" | "debit" }, before: { at: Date; id: Types.ObjectId } | undefined, limit: number): Promise<IWalletTransaction[]> {
+    const match: Record<string, unknown> = { ...filter };
+    if (before) match.$or = [{ createdAt: { $lt: before.at } }, { createdAt: before.at, _id: { $lt: before.id } }];
+    return await WalletTransaction.find(match)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1);
+  }
+
+  /** Lifetime totals over every transaction on the platform, in paise, by kind. */
+  async platformTotalsByType(): Promise<Record<WalletTxnType, number>> {
+    const rows = await WalletTransaction.aggregate<{ _id: WalletTxnType; total: number }>([{ $group: { _id: "$type", total: { $sum: "$amountPaise" } } }]);
+    const totals: Record<WalletTxnType, number> = { topup: 0, booking: 0, refund: 0, earning: 0, subscription: 0 };
+    for (const r of rows) totals[r._id] = r.total;
+    return totals;
+  }
+
   /** The balance without creating a wallet. Zero when the driver has never had one. */
   async balanceOf(userId: string): Promise<number> {
     const wallet = await Wallet.findOne({ userId }, { balancePaise: 1 });

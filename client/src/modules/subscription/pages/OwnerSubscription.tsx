@@ -209,23 +209,19 @@ export default function OwnerSubscription() {
             </p>
           )}
 
-          {active && !active.cancelledAt && (
+          {active && (
             <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
               <Button variant="outline" disabled={busy} onClick={() => setCancelOpen(true)}>
-                Cancel plan
+                {active.cancelledAt ? "End plan now" : "Cancel plan"}
               </Button>
               <p className="text-xs text-ink-muted">
-                {active.model === "fixed"
-                  ? `Runs until ${formatDate(active.expiryDate)}, then stops. It does not renew and is not refunded.`
-                  : "Ends straight away with no fee. You can then choose another plan."}
+                {active.cancelledAt
+                  ? `Already cancelled, but still running until ${formatDate(active.expiryDate)}. Ending it now is not refunded, and you can choose either plan straight away.`
+                  : active.model === "fixed"
+                    ? `Ends straight away. You are paid until ${formatDate(active.expiryDate)}, but the rest of that month is not refunded.`
+                    : "Ends straight away with no fee. You can then choose either plan."}
               </p>
             </div>
-          )}
-          {active?.cancelledAt && (
-            <p className="flex items-start gap-2 rounded-xl bg-accent-tint p-3 text-sm text-ink-secondary">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-              Cancelled. It runs until {formatDate(active.expiryDate)} and will not renew. You can choose a plan once it ends.
-            </p>
           )}
 
           {active?.model === "fixed" && current.canRenew && (
@@ -410,7 +406,7 @@ export default function OwnerSubscription() {
           active?.model === "commission"
             ? "The commission plan ends straight away with no fee. Your stations are hidden from drivers until you choose a plan."
             : active
-              ? `Your monthly plan keeps running until ${formatDate(active.expiryDate)}. It will not renew, and the fee is not refunded.`
+              ? `Your monthly plan ends straight away, and your stations are hidden from drivers. You are paid until ${formatDate(active.expiryDate)}, but the rest of that month is not refunded.`
               : "Your selection is dropped. Nothing is charged."
         }
         confirmLabel={active ? "Cancel plan" : "Cancel selection"}

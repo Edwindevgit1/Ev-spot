@@ -60,3 +60,43 @@ describe("renewing a fixed plan", () => {
     expect(api.renew).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("cancelling the current plan", () => {
+  const withActive = (over: Partial<typeof active>) => ({ ...current, active: { ...active, ...over } });
+  const commission = {
+    ...active,
+    id: "c1",
+    model: "commission",
+    renewalStatus: "not_applicable",
+    expiryDate: null,
+    pricing: { planVersion: 1, monthlyAmountPaise: null, commissionPercent: 10 },
+    agreementAcceptedAt: "2026-11-15T05:00:00.000Z",
+  };
+  const load = (cur: unknown) => {
+    api.plans.mockResolvedValue({ plans: [], current: cur });
+    api.current.mockResolvedValue(cur);
+    api.history.mockResolvedValue({ subscriptions: [], payments: [] });
+    api.commissions.mockResolvedValue({ commissions: [], totals: { grossPaise: 0, commissionPaise: 0, ownerNetPaise: 0, count: 0 } });
+    api.wallet.mockResolvedValue({ balancePaise: 0 });
+    render(
+      <MemoryRouter>
+        <OwnerSubscription />
+      </MemoryRouter>,
+    );
+  };
+
+  it("offers Cancel plan on a running monthly plan", async () => {
+    load(current);
+    expect(await screen.findByRole("button", { name: "Cancel plan" })).toBeEnabled();
+  });
+
+  it("offers Cancel plan on a commission plan", async () => {
+    load({ ...current, active: commission, canRenew: false });
+    expect(await screen.findByRole("button", { name: "Cancel plan" })).toBeEnabled();
+  });
+
+  it("still lets the owner end a plan that was cancelled earlier and is running to its month end", async () => {
+    load(withActive({ cancelledAt: "2026-12-01T00:00:00.000Z" }));
+    expect(await screen.findByRole("button", { name: "End plan now" })).toBeEnabled();
+  });
+});

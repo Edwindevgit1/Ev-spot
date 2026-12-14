@@ -1,10 +1,11 @@
 import mongoose from "mongoose";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
-import { SUBSCRIPTION_MESSAGES as M } from "../../../shared/constants/messages.js";
+import { ADMIN_MESSAGES, SUBSCRIPTION_MESSAGES as M } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import { AGREEMENT_VERSION, GATEWAY_CURRENCY, RENEW_WINDOW_DAYS, WALLET_PROVIDER, type CaptureReviewReason } from "../constants/subscription.constants.js";
 import type {
+  IAdminOwnerStandingDTO,
   IAdminOwnerSubscriptionDTO,
   ICommissionDTO,
   ICurrentSubscriptionDTO,
@@ -181,24 +182,19 @@ export class SubscriptionService {
   }
 
   /**
-   * Cancels what the owner has in flight. A commission plan ends at once, with no fee. A fixed plan is not refunded: it
-   * runs to the end of the paid month and does not renew. A pending selection is dropped. Then the owner can choose a plan.
+   * Cancels what the owner has in flight. The active plan ends at once, for either model: the owner loses access straight
+   * away and nothing is refunded, including the rest of a paid month. A pending selection is dropped. Then the owner can
+   * choose either plan.
    */
   async cancel(ownerId: string): Promise<ICurrentSubscriptionDTO> {
     await this.sync();
     const [active, pending] = await Promise.all([this._repo.findByStatus(ownerId, "active"), this._repo.findByStatus(ownerId, "pending")]);
     if (!active && !pending) throw conflict(M.NOTHING_TO_CANCEL);
-    if (active?.planType === "fixed" && active.cancelledAt) throw conflict(M.ALREADY_CANCELLED);
 
-    const now = new Date();
-    if (active?.planType === "commission") {
-      const ended = await this._repo.transition(active._id, "active", { status: "ended", endedAt: now, endedReason: "Cancelled by the owner" });
+    if (active) {
+      const ended = await this._repo.transition(active._id, "active", { status: "ended", endedAt: new Date(), endedReason: "Cancelled by the owner" });
       if (!ended) throw conflict(M.NOTHING_TO_CANCEL);
-      await this._notify(ownerId, M.NOTIFY_CANCELLED_TITLE, M.NOTIFY_CANCELLED_BODY_COMMISSION);
-    } else if (active) {
-      const cancelled = await this._repo.transition(active._id, "active", { cancelledAt: now, renewalStatus: "not_applicable" });
-      if (!cancelled) throw conflict(M.NOTHING_TO_CANCEL);
-      await this._notify(ownerId, M.NOTIFY_CANCELLED_TITLE, M.NOTIFY_CANCELLED_BODY_FIXED);
+      await this._notify(ownerId, M.NOTIFY_CANCELLED_TITLE, active.planType === "fixed" ? M.NOTIFY_CANCELLED_BODY_FIXED : M.NOTIFY_CANCELLED_BODY_COMMISSION);
     }
     if (pending) await this.endPending(ownerId, "Cancelled by the owner");
     return await this.current(ownerId);
@@ -560,6 +556,21 @@ export class SubscriptionService {
   }
 
   /** Every owner with their current (or latest) subscription. Owners who never chose a plan show none. */
+  /** One owner's standing for the admin's station review: approval, account block, plan and whether they can operate now. */
+  async ownerStanding(ownerId: string): Promise<IAdminOwnerStandingDTO> {
+    await this.sync();
+    const owner = /^[a-f\d]{24}$/i.test(ownerId) ? await this._findOwner(ownerId) : null;
+    if (!owner || owner.role !== "owner") throw new AppError(ADMIN_MESSAGES.OWNER_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    const [sub] = await this._repo.currentForOwners([new mongoose.Types.ObjectId(ownerId)]);
+    return {
+      ownerId,
+      ownerStatus: owner.ownerStatus ?? null,
+      blocked: !!owner.blocked,
+      subscription: sub ? toSubscriptionDTO(sub) : null,
+      access: accessFor(await ownerHasLiveSubscription(ownerId)),
+    };
+  }
+
   async owners(status?: SubscriptionStatus | "none" | "cancelled"): Promise<IAdminOwnerSubscriptionDTO[]> {
     await this.sync();
     const owners = await this._repo.listOwners();

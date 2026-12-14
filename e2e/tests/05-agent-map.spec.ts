@@ -336,7 +336,7 @@ test.describe("existing driver map still works with the assistant installed", ()
     await expect(station.getByRole("button", { name: "Book a slot" })).toBeVisible();
     await expect(station.getByRole("button", { name: "Walk here" })).toBeVisible();
     await expect(station.getByRole("button", { name: /favorites/i })).toBeVisible();
-    await expect(station.getByRole("link", { name: /Directions in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps/);
+    await expect(station.getByRole("link", { name: /Get directions/ })).toHaveAttribute("href", /google\.com\/maps/);
 
     // booking entry point: the dialog opens (it only reads), and closes
     await station.getByRole("button", { name: "Book a slot" }).click();

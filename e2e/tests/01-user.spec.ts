@@ -50,7 +50,7 @@ test("the driver explores the map and opens a charging station's details", async
   await expect(card).toContainText(SEED.approvedStation.name);
   await expect(card).toContainText("CCS2");
   await expect(card.getByRole("button", { name: "Book a slot" })).toBeVisible();
-  await expect(card.getByRole("link", { name: /Directions in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(card.getByRole("link", { name: /Get directions/ })).toHaveAttribute("href", /google\.com\/maps/);
   // A station waiting for admin review is never shown to drivers.
   await expect(page.getByLabel(`Charging station ${SEED.pendingStation.name}`)).toHaveCount(0);
 });

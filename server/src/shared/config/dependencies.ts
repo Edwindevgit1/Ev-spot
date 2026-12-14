@@ -31,6 +31,9 @@ import { AdminUserRepository } from "../../modules/admin/repositories/adminUser.
 import { AdminService } from "../../modules/admin/services/admin.service.js";
 import { AdminActivityService } from "../../modules/admin/services/adminActivity.service.js";
 import { AdminActivityController } from "../../modules/admin/controllers/adminActivity.controller.js";
+import { AdminDashboardController } from "../../modules/admin/controllers/adminDashboard.controller.js";
+import { AdminDashboardRepository } from "../../modules/admin/repositories/adminDashboard.repository.js";
+import { AdminDashboardService } from "../../modules/admin/services/adminDashboard.service.js";
 import { MapController } from "../../modules/map/controllers/map.controller.js";
 import { OsrmRoutingService } from "../../modules/map/services/osrm.routing.service.js";
 import { CarController } from "../../modules/car/controllers/car.controller.js";
@@ -120,6 +123,7 @@ export const mapController = new MapController(routingService);
 export const walletService = new WalletService(new WalletRepository(), env.paymentsSimulated);
 export const walletController = new WalletController(walletService);
 export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()));
+export const adminDashboardController = new AdminDashboardController(new AdminDashboardService(new AdminDashboardRepository()));
 const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
 const subscriptionRepository = new SubscriptionRepository();
 // Only while payments are simulated is there a built-in secret to sign test payments with. See env.ts.

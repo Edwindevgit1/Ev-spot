@@ -12,6 +12,12 @@ export class AdminUserRepository implements IAdminUserRepository {
     return await User.findById(userId);
   }
 
+  async listNames(userIds: string[]): Promise<Pick<IUser, "_id" | "name" | "role">[]> {
+    const ids = userIds.filter((id) => mongoose.isValidObjectId(id));
+    if (ids.length === 0) return [];
+    return await User.find({ _id: { $in: ids } }, { name: 1, role: 1 });
+  }
+
   async findById(userId: string): Promise<IUser | null> {
     if (!mongoose.isValidObjectId(userId)) return null;
     return await User.findById(userId).select("+passwordHash");
