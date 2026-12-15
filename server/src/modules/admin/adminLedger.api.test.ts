@@ -66,11 +66,41 @@ describe("admin payments ledger", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 
+  it("pages by number: any page can be asked for directly, the pages join up to the whole list, and the total is given", async () => {
+    const { agent: admin } = await signedIn({ role: "admin" });
+    const all = (await admin.get("/admin/payments/ledger?limit=100").expect(200)).body.data.transactions.map((t: { id: string }) => t.id);
+    const total = all.length;
+    const pageCount = Math.ceil(total / 2);
+    const joined: string[] = [];
+    for (let n = 1; n <= pageCount; n++) {
+      const body = (await admin.get(`/admin/payments/ledger?limit=2&page=${n}`).expect(200)).body.data;
+      expect(body.totalCount).toBe(total);
+      expect(body.nextCursor).toBeNull();
+      joined.push(...body.transactions.map((t: { id: string }) => t.id));
+    }
+    expect(joined).toEqual(all);
+    // The last page can be asked for straight away, and a page past the end is empty, not an error.
+    const last = (await admin.get(`/admin/payments/ledger?limit=2&page=${pageCount}`).expect(200)).body.data;
+    expect(last.transactions.map((t: { id: string }) => t.id)).toEqual(all.slice((pageCount - 1) * 2));
+    const beyond = (await admin.get(`/admin/payments/ledger?limit=2&page=${pageCount + 5}`).expect(200)).body.data;
+    expect(beyond.transactions).toEqual([]);
+    expect(beyond.totalCount).toBe(total);
+  });
+
+  it("the count follows the filter", async () => {
+    const { agent: admin } = await signedIn({ role: "admin" });
+    const topups = (await admin.get("/admin/payments/ledger?type=topup&limit=1").expect(200)).body.data;
+    const everything = (await admin.get("/admin/payments/ledger?limit=100").expect(200)).body.data.transactions;
+    expect(topups.totalCount).toBe(everything.filter((t: { type: string }) => t.type === "topup").length);
+  });
+
   it("refuses a bad type, page size or cursor", async () => {
     const { agent: admin } = await signedIn({ role: "admin" });
     expect((await admin.get("/admin/payments/ledger?type=bogus")).status).toBe(400);
     expect((await admin.get("/admin/payments/ledger?limit=0")).status).toBe(400);
     expect((await admin.get("/admin/payments/ledger?limit=101")).status).toBe(400);
     expect((await admin.get("/admin/payments/ledger?cursor=not-a-cursor")).status).toBe(400);
+    expect((await admin.get("/admin/payments/ledger?page=0")).status).toBe(400);
+    expect((await admin.get("/admin/payments/ledger?page=abc")).status).toBe(400);
   });
 });

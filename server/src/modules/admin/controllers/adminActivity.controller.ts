@@ -30,6 +30,7 @@ export class AdminActivityController {
       direction: q.direction as "credit" | "debit" | undefined,
       limit: q.limit ? Number(q.limit) : undefined,
       cursor: q.cursor,
+      page: q.page ? Number(q.page) : undefined,
     });
     ResponseHelper.success(res, StatusCode.OK, ADMIN_MESSAGES.LEDGER_FETCHED, page);
   });

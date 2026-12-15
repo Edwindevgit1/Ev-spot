@@ -18,7 +18,7 @@ const entry = (o: Partial<LedgerEntry> = {}): LedgerEntry => ({
   user: { id: "u1", name: "Asha Driver", role: "user" },
   ...o,
 });
-const page = (transactions: LedgerEntry[], nextCursor: string | null = null): LedgerPage => ({ totals, transactions, nextCursor });
+const page = (transactions: LedgerEntry[], totalCount = transactions.length): LedgerPage => ({ totals, transactions, totalCount, nextCursor: null });
 
 describe("admin: the payments ledger", () => {
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe("admin: the payments ledger", () => {
     expect(within(list).getByText("+₹500.00")).toBeTruthy();
     expect(within(list).getByText("−₹150.00")).toBeTruthy();
     expect(screen.getByText("₹500.00")).toBeTruthy();
-    expect(getLedger).toHaveBeenCalledWith({ limit: 20 });
+    expect(getLedger).toHaveBeenCalledWith({ limit: 10, page: 1 });
   });
 
   it("filters by kind, starting again from the first page", async () => {
@@ -47,36 +47,48 @@ describe("admin: the payments ledger", () => {
     render(<PaymentLedger />);
     await screen.findByTestId("ledger-list");
     fireEvent.click(screen.getByRole("tab", { name: "Refunds" }));
-    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ type: "refund", limit: 20 }));
+    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ type: "refund", limit: 10, page: 1 }));
     expect(await screen.findByText(/Refund · Asha Driver/)).toBeTruthy();
   });
 
-  it("moves page by page: Next reads the next cursor and shows only that page; Previous goes back to the page before", async () => {
-    getLedger
-      .mockResolvedValueOnce(page([entry()], "CUR1"))
-      .mockResolvedValueOnce(page([entry({ id: "t0", note: "Older" }), entry({ id: "t00", note: "Older still" })], "CUR2"))
-      .mockResolvedValueOnce(page([entry()], "CUR1"));
+  it("shows the first page, the page you are on and the last page by number, and leaves the rest out", async () => {
+    getLedger.mockResolvedValueOnce(page([entry()], 75)); // 8 pages of 10
     render(<PaymentLedger />);
     await screen.findByTestId("ledger-list");
-    expect(screen.getByText("Page 1")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ cursor: "CUR1", limit: 20 }));
-    await waitFor(() => expect(screen.getByTestId("ledger-list").querySelectorAll("li")).toHaveLength(2));
-    expect(screen.getByText("Page 2")).toBeTruthy();
-    expect(screen.getByText(/Older still/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ cursor: undefined, limit: 20 }));
-    await waitFor(() => expect(screen.getByText("Page 1")).toBeTruthy());
+    const nav = screen.getByRole("navigation", { name: "Payment pages" });
+    expect(within(nav).getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("button", { name: "Page 8" })).toBeTruthy();
+    expect(within(nav).queryByRole("button", { name: "Page 2" })).toBeNull();
+    expect(within(nav).getAllByText("…")).toHaveLength(1);
   });
 
-  it("has no Next on the last page", async () => {
-    getLedger.mockResolvedValueOnce(page([entry()], null));
+  it("from the 7th page of 12, one click goes back to the first page; the last page is one click away too", async () => {
+    getLedger.mockImplementation(async (p: { page?: number }) => page([entry({ id: `p${p.page}`, note: `Page ${p.page} note` })], 120));
     render(<PaymentLedger />);
     await screen.findByTestId("ledger-list");
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    for (let n = 2; n <= 7; n++) {
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: `Page ${n}` }).getAttribute("aria-current")).toBe("page"));
+    }
+    const nav = screen.getByRole("navigation", { name: "Payment pages" });
+    expect(within(nav).getByRole("button", { name: "Page 12" })).toBeTruthy();
+    expect(within(nav).getAllByText("…")).toHaveLength(2);
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Page 1" }));
+    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ limit: 10, page: 1 }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page"));
+    expect(screen.getByText(/Page 1 note/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Page 12" }));
+    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ limit: 10, page: 12 }));
+    expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("does not show the page controls when everything fits on one page", async () => {
+    getLedger.mockResolvedValueOnce(page([entry()], 3));
+    render(<PaymentLedger />);
+    await screen.findByTestId("ledger-list");
+    expect(screen.queryByRole("navigation", { name: "Payment pages" })).toBeNull();
   });
 
   it("shows a deleted account plainly, and a failed load as an alert", async () => {

@@ -11,6 +11,8 @@ export interface IAdminLedgerResponseDTO {
   /** Lifetime totals over every transaction on the platform, not just this page. */
   totals: WalletTotals;
   transactions: IAdminLedgerEntryDTO[];
-  /** Pass as `cursor` for the next page. Null when this is the last page. */
+  /** How many transactions match the filter, over every page. */
+  totalCount: number;
+  /** Pass as `cursor` for the next page. Null when this is the last page, and always null for a page asked for by number. */
   nextCursor: string | null;
 }

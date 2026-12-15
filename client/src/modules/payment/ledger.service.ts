@@ -30,12 +30,14 @@ export interface LedgerTotals {
 export interface LedgerPage {
   totals: LedgerTotals;
   transactions: LedgerEntry[];
+  /** How many payments match the filter, over every page. */
+  totalCount: number;
   /** Pass as `cursor` for the next page. Null on the last page. */
   nextCursor: string | null;
 }
 
-/** One page of the ledger, newest first. Admin only. Omit `type` to see every kind. `limit` is 1 to 100 (the server's default is 50). */
-export const getPaymentLedger = async (params: { type?: LedgerType; cursor?: string; limit?: number } = {}): Promise<LedgerPage> => {
+/** One page of the ledger, newest first. Admin only. Omit `type` to see every kind. `page` is 1-based (1 is the newest). `limit` is 1 to 100 (the server's default is 50). */
+export const getPaymentLedger = async (params: { type?: LedgerType; cursor?: string; page?: number; limit?: number } = {}): Promise<LedgerPage> => {
   const res = await api.get<ApiEnvelope<LedgerPage>>(API_ROUTES.ADMIN.PAYMENTS_LEDGER, { params });
   return res.data.data!;
 };

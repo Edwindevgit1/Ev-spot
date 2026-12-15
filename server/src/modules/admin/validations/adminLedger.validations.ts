@@ -13,5 +13,10 @@ export const ledgerQuerySchema = z.object({
       .optional()
       .refine((v) => v === undefined || (Number(v) >= 1 && Number(v) <= 100), ADMIN_MESSAGES.LEDGER_FILTER_INVALID),
     cursor: z.string().max(200).optional(),
+    page: z
+      .string()
+      .regex(/^\d+$/, ADMIN_MESSAGES.LEDGER_FILTER_INVALID)
+      .optional()
+      .refine((v) => v === undefined || (Number(v) >= 1 && Number(v) <= 100_000), ADMIN_MESSAGES.LEDGER_FILTER_INVALID),
   }),
 });

@@ -359,6 +359,16 @@ export class WalletRepository {
       .limit(limit + 1);
   }
 
+  /** One page of the admin ledger by number: the `skip` newest rows before it. Same order as listLedger. */
+  async listLedgerPage(filter: { type?: WalletTxnType; direction?: "credit" | "debit" }, skip: number, limit: number): Promise<IWalletTransaction[]> {
+    return await WalletTransaction.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit);
+  }
+
+  /** How many transactions the admin ledger filter matches, for working out the number of pages. */
+  async countLedger(filter: { type?: WalletTxnType; direction?: "credit" | "debit" }): Promise<number> {
+    return await WalletTransaction.countDocuments(filter);
+  }
+
   /** Lifetime totals over every transaction on the platform, in paise, by kind. */
   async platformTotalsByType(): Promise<Record<WalletTxnType, number>> {
     const rows = await WalletTransaction.aggregate<{ _id: WalletTxnType; total: number }>([{ $group: { _id: "$type", total: { $sum: "$amountPaise" } } }]);

@@ -25,6 +25,8 @@ export interface LedgerQuery {
   limit?: number;
   /** The `nextCursor` from the previous page. */
   cursor?: string;
+  /** A page by number, 1 is the newest. Wins over `cursor`. */
+  page?: number;
 }
 
 /** A cursor is the time and id of the last row on a page, so the next page starts just after it. */
@@ -68,8 +70,14 @@ export class AdminActivityService {
     const limit = query.limit ?? LEDGER_PAGE_SIZE;
     const before = query.cursor ? decodeCursor(query.cursor) : undefined;
     const filter = { ...(query.type ? { type: query.type } : {}), ...(query.direction ? { direction: query.direction } : {}) };
-    const [rows, byType] = await Promise.all([this._wallet.listLedger(filter, before, limit), this._wallet.platformTotalsByType()]);
-    const page = rows.slice(0, limit);
+    const byNumber = query.page !== undefined;
+    const [rows, totalCount, byType] = await Promise.all([
+      byNumber ? this._wallet.listLedgerPage(filter, (query.page! - 1) * limit, limit) : this._wallet.listLedger(filter, before, limit),
+      this._wallet.countLedger(filter),
+      this._wallet.platformTotalsByType(),
+    ]);
+    // A page by number reads exactly one page; a cursor read asks for one extra row to learn whether there is a next page.
+    const page = byNumber ? rows : rows.slice(0, limit);
     const last = page[page.length - 1];
     const accounts = await this._users.listNames([...new Set(page.map((t) => t.userId.toString()))]);
     const byId = new Map(accounts.map((u) => [u._id.toString(), u]));
@@ -79,7 +87,8 @@ export class AdminActivityService {
         const account = byId.get(t.userId.toString());
         return { ...toTransactionDTO(t), user: account ? { id: account._id.toString(), name: account.name, role: account.role } : null };
       }),
-      nextCursor: rows.length > limit && last ? encodeCursor(last.createdAt, last._id) : null,
+      totalCount,
+      nextCursor: !byNumber && rows.length > limit && last ? encodeCursor(last.createdAt, last._id) : null,
     };
   }
 

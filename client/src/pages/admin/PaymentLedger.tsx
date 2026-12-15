@@ -28,8 +28,22 @@ const KIND_LABEL: Record<LedgerType, string> = {
 /** "BKG-" plus the last eight characters of the booking ID, as drivers and owners see it. */
 const bookingRef = (id: string) => `BKG-${id.slice(-8).toUpperCase()}`;
 
-/** Payments per page. The server pages by cursor, so "Previous" uses the cursors of the pages already read. */
-export const LEDGER_PAGE_SIZE = 20;
+/** Payments per page. */
+export const LEDGER_PAGE_SIZE = 10;
+
+/**
+ * The page numbers to show: the first page, the page the driver is on, and the last page, with a gap wherever pages in between are
+ * left out. Never all of them.
+ */
+function pageItems(page: number, pageCount: number): (number | "gap")[] {
+  const shown = [...new Set([1, page, pageCount])].filter((n) => n >= 1 && n <= pageCount).sort((a, b) => a - b);
+  const items: (number | "gap")[] = [];
+  shown.forEach((n, i) => {
+    if (i > 0 && n - shown[i - 1]! > 1) items.push("gap");
+    items.push(n);
+  });
+  return items;
+}
 
 const tabClass = (on: boolean) =>
   cn("h-9 rounded-full px-4 text-sm font-semibold transition-colors", on ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink");
@@ -42,31 +56,25 @@ export default function PaymentLedger() {
   const [filter, setFilter] = useState<LedgerType | "all">("all");
   const [rows, setRows] = useState<LedgerEntry[]>([]);
   const [totals, setTotals] = useState<LedgerTotals | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  // Page numbers start at 0. cursors[i] is the cursor that starts page i (null for the first page), filled in as pages are read.
-  const [pageIndex, setPageIndex] = useState(0);
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const [totalCount, setTotalCount] = useState(0);
+  // Pages are numbered from 1 (the newest). The server counts the rows, so any page can be asked for directly.
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Only the latest request for the current filter may write to the page (a slow older one must not overwrite it).
   const latest = useRef(0);
 
   const load = useCallback(
-    (index: number, cursor: string | null) => {
+    (target: number) => {
       const id = ++latest.current;
       setLoading(true);
-      getPaymentLedger({ ...(filter === "all" ? {} : { type: filter }), limit: LEDGER_PAGE_SIZE, ...(cursor ? { cursor } : {}) })
-        .then((page) => {
+      getPaymentLedger({ ...(filter === "all" ? {} : { type: filter }), limit: LEDGER_PAGE_SIZE, page: target })
+        .then((result) => {
           if (id !== latest.current) return;
-          setRows(page.transactions);
-          setTotals(page.totals);
-          setNextCursor(page.nextCursor);
-          setPageIndex(index);
-          setCursors((prev) => {
-            const next = prev.slice(0, index + 1);
-            if (page.nextCursor) next[index + 1] = page.nextCursor;
-            return next;
-          });
+          setRows(result.transactions);
+          setTotals(result.totals);
+          setTotalCount(result.totalCount);
+          setPage(target);
           setLoadError(null);
         })
         .catch((e) => {
@@ -82,10 +90,10 @@ export default function PaymentLedger() {
   // A new filter starts again from the first page.
   useEffect(() => {
     setRows([]);
-    setNextCursor(null);
-    setCursors([null]);
-    load(0, null);
+    load(1);
   }, [load]);
+
+  const pageCount = Math.max(1, Math.ceil(totalCount / LEDGER_PAGE_SIZE));
 
   return (
     <section className="grid gap-4" aria-labelledby="ledger-heading">
@@ -151,15 +159,34 @@ export default function PaymentLedger() {
         </Card>
       )}
 
-      {(pageIndex > 0 || nextCursor) && (
-        <nav aria-label="Payment pages" className="flex items-center justify-between gap-3">
-          <Button variant="outline" size="sm" disabled={loading || pageIndex === 0} onClick={() => load(pageIndex - 1, cursors[pageIndex - 1] ?? null)}>
+      {pageCount > 1 && (
+        <nav aria-label="Payment pages" className="flex flex-wrap items-center justify-between gap-2">
+          <Button variant="outline" size="sm" disabled={loading || page === 1} onClick={() => load(page - 1)}>
             Previous
           </Button>
-          <p className="text-sm text-ink-secondary" aria-current="page">
-            Page {pageIndex + 1}
-          </p>
-          <Button variant="outline" size="sm" disabled={loading || !nextCursor} isLoading={loading} onClick={() => load(pageIndex + 1, nextCursor)}>
+          <ol className="flex items-center gap-1">
+            {pageItems(page, pageCount).map((item, i) =>
+              item === "gap" ? (
+                <li key={`gap-${i}`} aria-hidden="true" className="px-1 text-sm text-ink-muted">
+                  …
+                </li>
+              ) : (
+                <li key={item}>
+                  <button
+                    type="button"
+                    disabled={loading || item === page}
+                    aria-label={`Page ${item}`}
+                    aria-current={item === page ? "page" : undefined}
+                    onClick={() => load(item)}
+                    className={cn(tabClass(item === page), "min-w-9 px-3")}
+                  >
+                    {item}
+                  </button>
+                </li>
+              ),
+            )}
+          </ol>
+          <Button variant="outline" size="sm" disabled={loading || page === pageCount} isLoading={loading} onClick={() => load(page + 1)}>
             Next
           </Button>
         </nav>
