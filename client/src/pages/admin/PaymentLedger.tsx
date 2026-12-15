@@ -28,6 +28,9 @@ const KIND_LABEL: Record<LedgerType, string> = {
 /** "BKG-" plus the last eight characters of the booking ID, as drivers and owners see it. */
 const bookingRef = (id: string) => `BKG-${id.slice(-8).toUpperCase()}`;
 
+/** Payments per page. The server pages by cursor, so "Previous" uses the cursors of the pages already read. */
+export const LEDGER_PAGE_SIZE = 20;
+
 const tabClass = (on: boolean) =>
   cn("h-9 rounded-full px-4 text-sm font-semibold transition-colors", on ? "bg-[var(--sage)] text-[var(--forest)]" : "border border-line text-ink-secondary hover:text-ink");
 
@@ -40,21 +43,30 @@ export default function PaymentLedger() {
   const [rows, setRows] = useState<LedgerEntry[]>([]);
   const [totals, setTotals] = useState<LedgerTotals | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  // Page numbers start at 0. cursors[i] is the cursor that starts page i (null for the first page), filled in as pages are read.
+  const [pageIndex, setPageIndex] = useState(0);
+  const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Only the latest request for the current filter may write to the page (a slow older one must not overwrite it).
   const latest = useRef(0);
 
   const load = useCallback(
-    (cursor?: string) => {
+    (index: number, cursor: string | null) => {
       const id = ++latest.current;
       setLoading(true);
-      getPaymentLedger({ ...(filter === "all" ? {} : { type: filter }), ...(cursor ? { cursor } : {}) })
+      getPaymentLedger({ ...(filter === "all" ? {} : { type: filter }), limit: LEDGER_PAGE_SIZE, ...(cursor ? { cursor } : {}) })
         .then((page) => {
           if (id !== latest.current) return;
-          setRows((prev) => (cursor ? [...prev, ...page.transactions] : page.transactions));
+          setRows(page.transactions);
           setTotals(page.totals);
           setNextCursor(page.nextCursor);
+          setPageIndex(index);
+          setCursors((prev) => {
+            const next = prev.slice(0, index + 1);
+            if (page.nextCursor) next[index + 1] = page.nextCursor;
+            return next;
+          });
           setLoadError(null);
         })
         .catch((e) => {
@@ -67,10 +79,12 @@ export default function PaymentLedger() {
     [filter],
   );
 
+  // A new filter starts again from the first page.
   useEffect(() => {
     setRows([]);
     setNextCursor(null);
-    load();
+    setCursors([null]);
+    load(0, null);
   }, [load]);
 
   return (
@@ -137,12 +151,18 @@ export default function PaymentLedger() {
         </Card>
       )}
 
-      {nextCursor && (
-        <div>
-          <Button variant="outline" size="sm" disabled={loading} isLoading={loading} onClick={() => load(nextCursor)}>
-            Load older payments
+      {(pageIndex > 0 || nextCursor) && (
+        <nav aria-label="Payment pages" className="flex items-center justify-between gap-3">
+          <Button variant="outline" size="sm" disabled={loading || pageIndex === 0} onClick={() => load(pageIndex - 1, cursors[pageIndex - 1] ?? null)}>
+            Previous
           </Button>
-        </div>
+          <p className="text-sm text-ink-secondary" aria-current="page">
+            Page {pageIndex + 1}
+          </p>
+          <Button variant="outline" size="sm" disabled={loading || !nextCursor} isLoading={loading} onClick={() => load(pageIndex + 1, nextCursor)}>
+            Next
+          </Button>
+        </nav>
       )}
     </section>
   );

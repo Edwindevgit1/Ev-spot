@@ -39,7 +39,7 @@ describe("admin: the payments ledger", () => {
     expect(within(list).getByText("+₹500.00")).toBeTruthy();
     expect(within(list).getByText("−₹150.00")).toBeTruthy();
     expect(screen.getByText("₹500.00")).toBeTruthy();
-    expect(getLedger).toHaveBeenCalledWith({});
+    expect(getLedger).toHaveBeenCalledWith({ limit: 20 });
   });
 
   it("filters by kind, starting again from the first page", async () => {
@@ -47,18 +47,36 @@ describe("admin: the payments ledger", () => {
     render(<PaymentLedger />);
     await screen.findByTestId("ledger-list");
     fireEvent.click(screen.getByRole("tab", { name: "Refunds" }));
-    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ type: "refund" }));
+    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ type: "refund", limit: 20 }));
     expect(await screen.findByText(/Refund · Asha Driver/)).toBeTruthy();
   });
 
-  it("loads older payments with the cursor and keeps the rows already shown", async () => {
-    getLedger.mockResolvedValueOnce(page([entry()], "CUR1")).mockResolvedValueOnce(page([entry({ id: "t0", note: "Older" })]));
+  it("moves page by page: Next reads the next cursor and shows only that page; Previous goes back to the page before", async () => {
+    getLedger
+      .mockResolvedValueOnce(page([entry()], "CUR1"))
+      .mockResolvedValueOnce(page([entry({ id: "t0", note: "Older" }), entry({ id: "t00", note: "Older still" })], "CUR2"))
+      .mockResolvedValueOnce(page([entry()], "CUR1"));
     render(<PaymentLedger />);
     await screen.findByTestId("ledger-list");
-    fireEvent.click(screen.getByRole("button", { name: "Load older payments" }));
-    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ cursor: "CUR1" }));
+    expect(screen.getByText("Page 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ cursor: "CUR1", limit: 20 }));
     await waitFor(() => expect(screen.getByTestId("ledger-list").querySelectorAll("li")).toHaveLength(2));
-    expect(screen.queryByRole("button", { name: "Load older payments" })).toBeNull();
+    expect(screen.getByText("Page 2")).toBeTruthy();
+    expect(screen.getByText(/Older still/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await waitFor(() => expect(getLedger).toHaveBeenLastCalledWith({ cursor: undefined, limit: 20 }));
+    await waitFor(() => expect(screen.getByText("Page 1")).toBeTruthy());
+  });
+
+  it("has no Next on the last page", async () => {
+    getLedger.mockResolvedValueOnce(page([entry()], null));
+    render(<PaymentLedger />);
+    await screen.findByTestId("ledger-list");
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
   it("shows a deleted account plainly, and a failed load as an alert", async () => {
