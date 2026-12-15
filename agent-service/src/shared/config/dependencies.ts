@@ -13,6 +13,7 @@ import type { DriverSession } from "../../modules/auth/session/DriverSession.js"
 import { type WalkInApprovalApi, WalkInApprovalService } from "../../modules/action/services/walkInApproval.service.js";
 import { WalkInProposalService } from "../../modules/action/services/walkInProposal.service.js";
 import { type ReconcileApi, ReconcileService } from "../../modules/action/services/reconcile.service.js";
+import { OwnerDecisionService } from "../../modules/action/services/ownerDecision.service.js";
 import { ConversationRepository } from "../../modules/conversation/repositories/conversation.repository.js";
 import { MessageRepository } from "../../modules/conversation/repositories/message.repository.js";
 import { ToolExecutionRepository } from "../../modules/conversation/repositories/toolExecution.repository.js";
@@ -74,6 +75,8 @@ const reconciler = new ReconcileService(pendingActions, reconcileApi, Logger);
 const approvalService = new ApprovalService(pendingActions, new ConversationRepository(), evspotApi, reconciler, Logger);
 /** The only service that opens walk-ins, on the driver's explicit approval (and the same-key retry of one). */
 export const walkInApprovals = new WalkInApprovalService(pendingActions, new ConversationRepository(), walkInApprovalApi, Logger);
+/** Finds out whether the station rejected or cancelled a booking the agent sent. Reads the driver's bookings only. */
+const ownerDecisions = new OwnerDecisionService(pendingActions, reconcileApi, Logger);
 /** A conversation read settles an unknown outcome of either kind, each through its own service. */
 const reconcilers = {
   reconcileConversation: async (driver: DriverSession, id: string, requestId?: string) => {
@@ -92,6 +95,7 @@ export const conversations = new ConversationService(
   Logger,
   Date.now,
   reconcilers,
+  ownerDecisions,
 );
 
 /** Proposals read from EV Spot only; this service is given no way to create a booking. */

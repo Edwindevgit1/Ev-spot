@@ -47,11 +47,12 @@ export function ConversationList({ conversations, activeId, status, error, onOpe
       {status === "ready" && conversations.length === 0 && <p className="py-8 text-center text-sm text-ink-secondary">No earlier chats yet. They show here once you have sent a message.</p>}
 
       {conversations.length > 0 && (
-        <ul aria-label="Your chats" className="grid gap-1">
+        // One column that can shrink to the panel: a long title is cut short, and the delete button stays inside the panel.
+        <ul aria-label="Your chats" className="grid grid-cols-[minmax(0,1fr)] gap-1">
           {conversations.map((c) => {
             const active = c.id === activeId;
             return (
-              <li key={c.id} className={cn("group flex items-center gap-1 rounded-xl border border-transparent", active ? "bg-accent-tint" : "hover:bg-surface-hover")}>
+              <li key={c.id} className={cn("group flex min-w-0 items-center gap-1 rounded-xl border border-transparent", active ? "bg-accent-tint" : "hover:bg-surface-hover")}>
                 <button
                   type="button"
                   onClick={() => onOpen(c.id)}

@@ -293,7 +293,18 @@ export const bookingActionSchema = z.object({
   wallet: z.object({ balancePaise: z.number(), sufficient: z.boolean(), checkedAt: isoTime.optional() }).optional(),
   notice: z.string().optional(),
   /** The booking EV Spot made; `message` is written by the agent service from EV Spot's own status. */
-  result: z.object({ bookingId: id, reference: z.string().optional(), bookingStatus: z.string().optional(), bookingFeePaise: amount.optional(), message: z.string() }).optional(),
+  result: z
+    .object({
+      bookingId: id,
+      reference: z.string().optional(),
+      bookingStatus: z.string().optional(),
+      bookingFeePaise: amount.optional(),
+      /** Set once the station rejected or cancelled the booking after it was sent (EV Spot's decision, kept by the agent service). */
+      ownerDecision: z.enum(["station_rejected", "station_cancelled"]).optional(),
+      ownerReason: z.string().optional(),
+      message: z.string(),
+    })
+    .optional(),
   /** Why it did not, or may not have, gone through. `message` is for the driver. */
   failure: z.object({ stage: z.enum(["before_create", "after_unknown"]), code: z.string(), message: z.string() }).optional(),
 });

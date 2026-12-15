@@ -43,9 +43,27 @@ export class OsrmRoutingService implements IRoutingService {
     const route = body.routes?.[0];
     if (body.code !== "Ok" || !route) throw new AppError(MAP_MESSAGES.NO_ROUTE, StatusCode.NOT_FOUND, ERROR_CODES.NO_ROUTE);
     return {
-      path: route.geometry.coordinates.map(([lng, lat]) => [lat, lng] as LatLng),
+      path: joinToEndpoints(
+        from,
+        route.geometry.coordinates.map(([lng, lat]) => [lat, lng] as LatLng),
+        to,
+      ),
       distanceMeters: route.distance,
       durationSeconds: route.duration,
     };
   }
 }
+
+/**
+ * OSRM snaps each point to the nearest road, so its geometry starts and ends on the road, not on the
+ * point the user picked (a pin inside a plot or off the road). Prepend and append the picked points so
+ * the drawn line reaches them. Only added when they differ, so a geometry that already starts/ends there is untouched.
+ */
+function joinToEndpoints(from: LatLng, path: LatLng[], to: LatLng): LatLng[] {
+  const out = [...path];
+  if (out.length === 0 || !samePoint(out[0]!, from)) out.unshift(from);
+  if (!samePoint(out[out.length - 1]!, to)) out.push(to);
+  return out;
+}
+
+const samePoint = (a: LatLng, b: LatLng) => a[0] === b[0] && a[1] === b[1];

@@ -106,6 +106,18 @@ describe("map route", () => {
     assert.equal(r.json.data.durationSeconds, 321);
   });
 
+  it("starts and ends the path on the picked points, even when OSRM snapped them to a road", async () => {
+    // The stand-in road runs 9.9,76.2 → 10,76.3; a picked start off that road must still be where the line starts.
+    const r = await get("/map/route?from=9.95,76.25&to=10.01,76.31");
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.data.path, [
+      [9.95, 76.25],
+      [9.9, 76.2],
+      [10.0, 76.3],
+      [10.01, 76.31],
+    ]);
+  });
+
   it("rejects missing, malformed and out-of-range coordinates", async () => {
     assert.equal((await get("/map/route")).status, 400);
     assert.equal((await get("/map/route?from=abc&to=1,1")).status, 400);

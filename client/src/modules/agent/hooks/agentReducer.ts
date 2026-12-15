@@ -120,6 +120,7 @@ export type AgentAction =
   | { type: "NEW_CHAT_STARTED" }
   | { type: "CONVERSATION_OPENED"; conversationId: string; loadId: number }
   | { type: "MESSAGES_LOADED"; loadId: number; conversationId: string; conversation: AgentConversation; messages: AgentMessage[]; actions?: ChatAction[] }
+  | { type: "CHAT_REFRESHED"; conversationId: string; conversation: AgentConversation; messages: AgentMessage[]; actions: ChatAction[] }
   | { type: "MESSAGES_FAILED"; loadId: number; conversationId: string; error: AgentError }
   | { type: "OLDER_LOAD_STARTED"; loadId: number; conversationId: string }
   | { type: "OLDER_LOADED"; loadId: number; conversationId: string; messages: AgentMessage[] }
@@ -267,6 +268,22 @@ export function agentReducer(state: AgentState, action: AgentAction): AgentState
         ...switchView(state, { activeId: action.conversationId, conversation: state.conversations.find((c) => c.id === action.conversationId) ?? null }),
         messagesLoadId: action.loadId,
       };
+
+    case "CHAT_REFRESHED": {
+      // The conversation on screen only, and not while a message is being sent or a booking request is being approved or rejected:
+      // those keep their own state, and the refresh waits for them.
+      const busy = state.pending.some((p) => p.conversationId === state.activeId && p.status === "sending") || Object.keys(state.actionOps).length > 0;
+      if (action.conversationId !== state.activeId || state.messagesStatus !== "ready" || busy) return state;
+      return {
+        ...state,
+        conversation: action.conversation,
+        conversations: upsertConversation(state.conversations, action.conversation, state.deletedIds),
+        messages: action.messages,
+        hasMoreHistory: action.messages.length >= MESSAGE_PAGE_SIZE,
+        actions: action.actions,
+        actionsVersion: state.actionsVersion + 1,
+      };
+    }
 
     case "MESSAGES_LOADED": {
       if (action.conversationId !== state.activeId || action.loadId !== state.messagesLoadId) return state;

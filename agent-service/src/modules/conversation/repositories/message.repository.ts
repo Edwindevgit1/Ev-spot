@@ -44,7 +44,7 @@ export class MessageRepository {
   async insertAssistant(
     driverId: string,
     conversationId: string,
-    input: { replyToMessageId: Types.ObjectId; text: string; cards: unknown[]; meta: Record<string, unknown>; requestId: string; expiresAt: Date },
+    input: { replyToMessageId?: Types.ObjectId; text: string; cards: unknown[]; meta: Record<string, unknown>; requestId: string; expiresAt: Date },
   ): Promise<IMessage> {
     return await Message.create({ driverId: new Types.ObjectId(driverId), conversationId: new Types.ObjectId(conversationId), role: "assistant", ...input });
   }

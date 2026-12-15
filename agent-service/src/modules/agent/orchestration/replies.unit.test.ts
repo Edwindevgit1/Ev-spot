@@ -64,6 +64,18 @@ describe("fixed-wording replies: every figure comes from the structured result",
     expect(text).toContain("C1 (CCS2, 50 kW): 3:00 pm, 4:00 pm"); // 09:30Z and 10:30Z in Asia/Kolkata
   });
 
+  it("says which station was left out because its owner declined a booking here, and never offers it as the alternative", () => {
+    const data = { ...findData, declined: [{ stationId: S1, name: "Marine Drive Hub" }] };
+    const text = replyFor({ tool: "find_compatible_stations", args: {}, ok: true, data, stationNames: {} });
+    expect(text.split("\n")[0]).toBe("Left out Marine Drive Hub: its owner declined a booking you made in this chat.");
+  });
+
+  it("says a station beyond the default radius is not shown, with its distance and how to see it", () => {
+    const data = { ...findData, beyondRadius: { capKm: 150, stations: [{ name: "Owner Seed City Hub", distanceKm: 313.9 }] } };
+    const text = replyFor({ tool: "find_compatible_stations", args: {}, ok: true, data, stationNames: {} });
+    expect(text).toContain("Not shown, more than 150 km away: Owner Seed City Hub (313.9 km straight line). Searches reach up to 200 km.");
+  });
+
   it("an error reply is the error's own message", () => {
     expect(replyFor({ tool: "find_compatible_stations", args: {}, ok: false, error: { code: "LOCATION_REQUIRED", message: "Your current location is needed." }, stationNames: {} })).toBe(
       "Your current location is needed.",

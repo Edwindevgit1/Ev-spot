@@ -152,7 +152,19 @@ const pendingActionSchema = new Schema<
     claim: { type: new Schema({ requestId: { type: String, required: true }, claimedAt: { type: Date, required: true }, leaseUntil: { type: Date, required: true } }, { _id: false }) },
     result: {
       type: new Schema(
-        { bookingId: String, reference: String, bookingStatus: String, bookedAt: Date, bookingFeePaise: Number, walkInId: String, walkInStatus: String, requestedAt: Date },
+        {
+          bookingId: String,
+          reference: String,
+          bookingStatus: String,
+          bookedAt: Date,
+          bookingFeePaise: Number,
+          ownerDecision: { type: String, enum: ["station_rejected", "station_cancelled"] },
+          ownerReason: { type: String, maxlength: 300 },
+          refundedPaise: Number,
+          walkInId: String,
+          walkInStatus: String,
+          requestedAt: Date,
+        },
         { _id: false },
       ),
     },

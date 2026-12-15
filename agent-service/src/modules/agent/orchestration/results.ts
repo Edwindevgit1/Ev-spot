@@ -35,6 +35,10 @@ export interface StationRow {
 }
 export interface FindData {
   vehicle?: { nickname: string; connectorType: string };
+  /** Stations left out because their owner declined a booking the driver made here. Named, so the reply can say so. */
+  declined?: { stationId: string; name: string }[];
+  /** Compatible stations farther than the default radius, not shown and not availability-checked: named, with their straight-line distance. */
+  beyondRadius?: { capKm: number; stations: { name: string; distanceKm: number }[] } | null;
   basis?: { sortBy: "nearest" | "cheapest" | "fastest"; onlyLikelyAvailable: boolean; maxDistanceKm: number | null; minPowerKw: number | null };
   considered: number;
   stations: StationRow[];

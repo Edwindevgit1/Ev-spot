@@ -9,6 +9,7 @@ import { withTurnDeadline } from "../../../shared/utils/turnDeadline.js";
 import type { AgentContext } from "../../agent/context/agentContext.js";
 import type { ActionKindName, ActionStatusName, ActionSummary } from "../../agent/orchestration/actionWording.js";
 import { type Orchestrator, TurnAbort } from "../../agent/orchestration/orchestrator.js";
+import { ownerDecisionNotice } from "../../agent/orchestration/bookingRejection.js";
 import type { RefState } from "../../agent/orchestration/references.js";
 import type { DriverSession } from "../../auth/session/DriverSession.js";
 import type { IEvSpotApi } from "../../evspot/evspot.api.js";
@@ -16,6 +17,7 @@ import { type ConversationDetailDTO, type ConversationDTO, toConversationDTO, to
 import { toAnyActionDTO } from "../../action/dtos/anyAction.dto.js";
 import type { PendingActionRepository } from "../../action/repositories/pendingAction.repository.js";
 import type { ApprovalService } from "../../action/services/approval.service.js";
+import type { OwnerDecisionService } from "../../action/services/ownerDecision.service.js";
 import { ACTION_MESSAGES } from "../../../shared/constants/messages.js";
 
 import type { IConversation, IConversationState } from "../models/conversation.model.js";
@@ -136,6 +138,8 @@ export class ConversationService {
     private _clock: () => number = Date.now,
     /** Checks an unknown booking outcome with EV Spot when the conversation is read. Optional for apps built without actions. */
     private _reconciler?: Pick<ApprovalService, "reconcileConversation">,
+    /** Finds out whether the station rejected or cancelled a booking the agent sent. Optional for apps built without actions. */
+    private _owner?: Pick<OwnerDecisionService, "recordNewDecision">,
   ) {}
 
   async create(driver: DriverSession): Promise<ConversationDTO> {
@@ -157,6 +161,17 @@ export class ConversationService {
     const now = new Date(this._clock());
     const c = await this._conversations.findOwned(driver.userId, id, now);
     if (!c) throw notFound();
+    // The station's decision, if it is new, goes into the chat before the messages are read.
+    const ownerText = await this.newOwnerDecisionText(driver, id, randomUUID());
+    if (ownerText) {
+      await this._messages.insertAssistant(driver.userId, id, {
+        text: ownerText,
+        cards: [],
+        meta: { preRouted: "owner_decision" },
+        requestId: randomUUID(),
+        expiresAt: expiryFrom(now, this._options.retentionDays),
+      });
+    }
     const messages = await this._messages.listPage(driver.userId, id, PAGE, before, now);
     await this._actions.expireDue(driver.userId, id, now);
     await this._actions.recoverLostClaims(driver.userId, id, now);
@@ -242,6 +257,9 @@ export class ConversationService {
       const history = (await this._messages.recentExchanges(driver.userId, id, this._options.historyMessages, now)).map((m) => ({ role: m.role, text: m.text }));
       const { pendingAction, latestAction } = await this.actionContextFor(driver, id, now);
 
+      // A decision the station made since the driver last looked comes first in this reply (recorded once, see OwnerDecisionService).
+      const ownerText = await this.newOwnerDecisionText(driver, id, requestId);
+      const declinedStationIds = await this.declinedStationIds(driver, id);
       const result = await this._orchestrator.run({
         driver,
         requestId,
@@ -255,12 +273,13 @@ export class ConversationService {
         deadline: now.getTime() + this._options.turnTimeoutMs,
         ...(pendingAction ? { pendingAction } : {}),
         ...(latestAction ? { latestAction } : {}),
+        ...(declinedStationIds.length ? { declinedStationIds } : {}),
       });
 
       const meta = { ...result.meta, outcome: result.outcome };
       const assistant = await this._messages.insertAssistant(driver.userId, id, {
         replyToMessageId: userMessage._id as Types.ObjectId,
-        text: result.text,
+        text: ownerText ? `${ownerText}\n\n${result.text}` : result.text,
         cards: result.cards,
         meta,
         requestId,
@@ -362,6 +381,20 @@ export class ConversationService {
     };
     if (status === "proposed" || status === "approving" || status === "outcome_unknown") return { pendingAction: { kind: latest.kind, status }, latestAction };
     return { latestAction };
+  }
+
+  /** The stations whose owner declined a booking the driver made in this conversation (from the stored actions, no EV Spot call). */
+  private async declinedStationIds(driver: DriverSession, id: string): Promise<string[]> {
+    const actions = await this._actions.listForConversation(driver.userId, id, 20);
+    const ids = actions.flatMap((a) => (a.kind === "booking" && a.result?.ownerDecision ? [a.params.stationId] : []));
+    return [...new Set(ids)];
+  }
+
+  /** The chat text for the station's decision on the driver's latest agent booking, when it is new; null otherwise. */
+  private async newOwnerDecisionText(driver: DriverSession, id: string, requestId: string): Promise<string | null> {
+    if (!this._owner) return null;
+    const booking = await this._owner.recordNewDecision(driver, id, requestId);
+    return booking ? ownerDecisionNotice(booking) : null;
   }
 
   /** The station's display name if the driver can use it right now, according to EV Spot; null otherwise. */

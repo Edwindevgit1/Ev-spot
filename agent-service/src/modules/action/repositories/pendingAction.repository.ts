@@ -150,6 +150,30 @@ export class PendingActionRepository {
     return await this.move({ _id, driverId: new Types.ObjectId(driverId), ...resultKindFilter(outcome) }, to, ["outcome_unknown"], { $set: outcomeSet(outcome) }, now);
   }
 
+  /**
+   * Records the station's decision on a booking the agent made, once. The action stays `succeeded`; only a booking whose decision is
+   * not yet recorded is changed. Returns the action when this call recorded it, and null when it was already recorded or not found.
+   */
+  async recordOwnerDecision(
+    driverId: string,
+    actionId: string,
+    decision: { ownerDecision: "station_rejected" | "station_cancelled"; bookingStatus: string; ownerReason?: string; refundedPaise: number },
+  ): Promise<IPendingAction | null> {
+    const _id = oid(actionId);
+    if (!_id) return null;
+    const set: Record<string, unknown> = {
+      "result.ownerDecision": decision.ownerDecision,
+      "result.bookingStatus": decision.bookingStatus,
+      "result.refundedPaise": decision.refundedPaise,
+      ...(decision.ownerReason ? { "result.ownerReason": decision.ownerReason } : {}),
+    };
+    return await PendingAction.findOneAndUpdate(
+      { _id, driverId: new Types.ObjectId(driverId), kind: "booking", status: "succeeded", "result.ownerDecision": { $exists: false } },
+      { $set: set },
+      { returnDocument: "after" },
+    );
+  }
+
   /** The driver rejects the proposal: proposed -> rejected. Repeating it returns the rejected action unchanged. With `kind`, only an action of that kind. */
   async reject(driverId: string, conversationId: string, actionId: string, now: Date | undefined, kind: "booking"): Promise<IBookingAction | null>;
   async reject(driverId: string, conversationId: string, actionId: string, now: Date | undefined, kind: "walk_in"): Promise<IWalkInAction | null>;

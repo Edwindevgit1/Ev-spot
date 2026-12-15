@@ -311,6 +311,22 @@ export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRe
 
   /** Reads the conversation's requests again (which also makes the agent service check an unknown outcome). Failures are quiet: the card keeps the last answer. */
   const [checks, setChecks] = useState(0);
+  /**
+   * Re-reads the open conversation: new messages (such as an owner's decision) and the booking requests' current state. It keeps
+   * what is on screen, and it does nothing while a message is being sent or a request is being approved or rejected.
+   */
+  const refreshChat = useCallback(async () => {
+    const conversationId = stateRef.current.activeId;
+    if (!conversationId) return;
+    try {
+      const { conversation, messages, actions } = await getConversation(conversationId);
+      dispatch({ type: "CHAT_REFRESHED", conversationId, conversation, messages, actions });
+      noteActions(actions);
+    } catch (e) {
+      dispatch({ type: "ERROR_SET", error: toAgentError(e, nowRef.current()) });
+    }
+  }, [noteActions]);
+
   const refreshActions = useCallback(async () => {
     const s = stateRef.current;
     if (!s.activeId) return;
@@ -496,6 +512,7 @@ export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRe
     /** Whether the map has a car selected (a booking or walk-in request needs one). */
     carSelected: !!context.selectedCarId,
 
+    refreshChat,
     sendMessage,
     retryMessage,
     discardMessage,

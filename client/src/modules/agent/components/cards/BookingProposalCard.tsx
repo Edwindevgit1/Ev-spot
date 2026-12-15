@@ -183,6 +183,16 @@ export function BookingProposalCard({ action, op, error, reviewing = false, onAp
         </>
       );
       break;
+    case "owner_decided":
+      // The station's own decision, from EV Spot. The chat carries the options (another time here, or the next nearest station).
+      body = (
+        <>
+          <Status tone="bad">{action.result?.message ?? "The station turned this booking down."}</Status>
+          {action.result?.ownerReason && <Note>Their reason: {action.result.ownerReason}</Note>}
+          <Note>Your options are in the chat: another time at this station, or the next nearest charging station.</Note>
+        </>
+      );
+      break;
     case "unknown":
       // Never shown as a failure: the outcome is not known yet, and the agent service keeps checking it with EV Spot.
       body = (

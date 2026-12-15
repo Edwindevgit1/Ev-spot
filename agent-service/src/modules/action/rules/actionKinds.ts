@@ -16,6 +16,10 @@ export const bookingResultSchema = z
     bookingStatus: z.string().optional(),
     bookedAt: z.date().optional(),
     bookingFeePaise: z.number().optional(),
+    /** The station's decision after the booking was made (see evspot/bookingDecision.ts), read from EV Spot once and kept. */
+    ownerDecision: z.enum(["station_rejected", "station_cancelled"]).optional(),
+    ownerReason: z.string().max(300).optional(),
+    refundedPaise: z.number().int().min(0).optional(),
   })
   .strict();
 export type BookingResult = z.infer<typeof bookingResultSchema>;

@@ -10,6 +10,8 @@ export interface ToolContext {
   requestId?: string;
   selectedCarId?: string;
   location?: { lat: number; lng: number };
+  /** Stations whose owner declined a booking the driver made in this conversation: "other station" searches leave them out. */
+  declinedStationIds?: string[];
 }
 
 export type ToolErrorCode =

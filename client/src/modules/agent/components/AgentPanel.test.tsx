@@ -424,3 +424,22 @@ describe("cards in the panel", () => {
     expect(cards.map((c) => c.getAttribute("data-staleness"))).toEqual(["superseded", "current"]);
   });
 });
+
+describe("refresh the open chat", () => {
+  it("re-reads the conversation: a message the server added since (such as an owner's decision) shows after Refresh chat", async () => {
+    await openPanel();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    api.getConversation.mockResolvedValueOnce({ conversation: A, messages: messages(3), actions: [] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh chat" }));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
+    expect(api.getConversation).toHaveBeenCalledWith(A.id);
+  });
+
+  it("is offered in the chat view only, not in the history list", async () => {
+    await openPanel();
+    expect(screen.getByRole("button", { name: "Refresh chat" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Chat history" }));
+    expect(screen.queryByRole("button", { name: "Refresh chat" })).toBeNull();
+  });
+});

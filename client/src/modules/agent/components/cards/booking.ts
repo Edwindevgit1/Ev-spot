@@ -18,7 +18,7 @@ export function socProblem(current: string, target: string): string | null {
 
 /** What the card shows: always from the request's own status (and, for a finished one, the server's failure code). */
 export type ProposalView =
-  "review" | "processing" | "expired" | "slot_taken" | "details_changed" | "insufficient_balance" | "succeeded" | "unknown" | "failed" | "rejected" | "superseded" | "cancelled";
+  "review" | "processing" | "expired" | "slot_taken" | "details_changed" | "insufficient_balance" | "succeeded" | "owner_decided" | "unknown" | "failed" | "rejected" | "superseded" | "cancelled";
 
 /**
  * The card's view. `expired` is the server's own deadline (`expiresAt`) having passed: the client has no limit of its own.
@@ -34,7 +34,8 @@ export function proposalView(a: BookingAction, opts: { op?: "approve" | "reject"
     case "outcome_unknown":
       return "unknown";
     case "succeeded":
-      return "succeeded";
+      // The station rejected or cancelled the booking after it was sent: that decision is what the driver needs to see.
+      return a.result?.ownerDecision ? "owner_decided" : "succeeded";
     case "expired":
       return "expired";
     case "stale":

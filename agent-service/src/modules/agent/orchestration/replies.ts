@@ -87,6 +87,7 @@ const findHeading = (d: FindData): string => {
 
 function findReply(d: FindData): string {
   const lines: string[] = [];
+  for (const s of d.declined ?? []) lines.push(`Left out ${clean(s.name, 60)}: its owner declined a booking you made in this chat.`);
   const shown = shownStations(d);
   if (d.stations.length) {
     lines.push(findHeading(d), ...shown.map(stationLine));
@@ -97,6 +98,10 @@ function findReply(d: FindData): string {
   if (shown.length) {
     if (d.searchScope.truncated) lines.push(clean(d.searchScope.note, 400));
     lines.push(TEMPLATES.AVAILABILITY_BASIS);
+  }
+  if (d.beyondRadius?.stations.length) {
+    const far = d.beyondRadius.stations.map((s) => `${clean(s.name, 60)} (${km(s.distanceKm)} straight line)`).join(", ");
+    lines.push(`Not shown, more than ${d.beyondRadius.capKm} km away: ${far}. Searches reach up to 200 km.`);
   }
   return lines.join("\n");
 }

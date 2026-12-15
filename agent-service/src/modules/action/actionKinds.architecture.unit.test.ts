@@ -73,7 +73,15 @@ describe("nothing writes an action's state except the repository's conditional t
 
   it("in the repository, the status is written in one place (update, behind legalSources), and there is exactly one conditional single-update and no unconditional one", () => {
     const repo = code(read(REPO));
-    expect((repo.match(/findOneAndUpdate\(/g) ?? []).length).toBe(1);
+    // Two conditional single-updates: the state move (update), and the station's decision recorded on a succeeded booking's result
+    // (recordOwnerDecision). The second never sets the status; that is asserted below.
+    expect((repo.match(/findOneAndUpdate\(/g) ?? []).length).toBe(2);
+    // What it writes (the `set` values) is result fields only; its filter may read the status, and it never sets one.
+    const decision = repo.slice(repo.indexOf("async recordOwnerDecision("), repo.indexOf("async recordOwnerDecision(") + 1200);
+    const setBlock = decision.slice(decision.indexOf("const set"), decision.indexOf("return await PendingAction.findOneAndUpdate"));
+    expect(setBlock).not.toMatch(/\bstatus\b/);
+    expect(setBlock).toMatch(/"result\.ownerDecision"/);
+    expect(decision).toMatch(/"result\.ownerDecision":\s*\{\s*\$exists:\s*false\s*\}/);
     expect((repo.match(/\.updateOne\(|findByIdAndUpdate\(|replaceOne\(|\.save\(/g) ?? []).length).toBe(0);
     // The state is set in `update` (the history entry beside it records it; it does not set it).
     expect((repo.match(/\$set\s*=\s*\{[^;]*\bstatus:\s*to\b/g) ?? []).length).toBe(1);

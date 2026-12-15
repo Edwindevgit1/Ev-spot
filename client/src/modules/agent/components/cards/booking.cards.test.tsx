@@ -140,6 +140,27 @@ describe("the request card", () => {
     expect(buttons()).toEqual([]);
   });
 
+  it("the station rejected the booking after it was sent: its decision, the reason, the refund, and where the options are", () => {
+    const a = bookingAction("action-approve", {
+      result: {
+        bookingId: "64b0000000000000000000b1",
+        reference: "BKG-00000001",
+        bookingStatus: "rejected",
+        bookingFeePaise: 3000,
+        ownerDecision: "station_rejected",
+        ownerReason: "Charger 2 is under maintenance.",
+        message: "The station rejected your booking request (BKG-00000001). ₹30 has been refunded to your wallet.",
+      },
+    });
+    expect(proposalView(a, { expired: false })).toBe("owner_decided");
+    showCard(a);
+    expect(view()).toBe("owner_decided");
+    expect(screen.getByRole("status").textContent).toBe("The station rejected your booking request (BKG-00000001). ₹30 has been refunded to your wallet.");
+    expect(screen.getByText("Their reason: Charger 2 is under maintenance.")).toBeTruthy();
+    expect(screen.getByText(/Your options are in the chat: another time at this station/)).toBeTruthy();
+    expect(buttons()).toEqual([]);
+  });
+
   it("unknown outcome: checking, never offered to send again, and never worded as a failure", () => {
     showCard(bookingAction("action-approve-unknown"));
     const card = screen.getByRole("region").textContent!;

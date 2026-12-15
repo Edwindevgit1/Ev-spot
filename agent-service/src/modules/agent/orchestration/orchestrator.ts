@@ -64,6 +64,8 @@ export interface TurnInput {
   pendingAction?: { kind: ActionKindName; status: "proposed" | "approving" | "outcome_unknown" };
   /** The driver's latest action of either kind in any state, the same way (kind and status only), to answer "what happened to my request?". */
   latestAction?: ActionSummary;
+  /** Stations whose owner declined a booking the driver made in this conversation (ids only): a station search leaves them out. */
+  declinedStationIds?: string[];
 }
 
 export type StopReason = "clarification" | "retry_failed" | "terminal_error" | "repeated_call" | "tool_limit" | "iteration_limit" | "time_limit" | "llm_failed" | "truncated";
@@ -606,6 +608,7 @@ export class Orchestrator {
       requestId: input.requestId,
       ...(input.context.selectedCarId ? { selectedCarId: input.context.selectedCarId } : {}),
       ...(input.context.location ? { location: input.context.location } : {}),
+      ...(input.declinedStationIds?.length ? { declinedStationIds: input.declinedStationIds } : {}),
     };
   }
 

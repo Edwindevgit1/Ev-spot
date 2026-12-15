@@ -146,6 +146,34 @@ describe("find_compatible_stations", () => {
     expect(data(await run(api, "find_compatible_stations", { sortBy: "nearest", onlyLikelyAvailable: true, limit: 1 })).stations[0].stationId).toBe(S2);
   });
 
+  it("leaves out a station whose owner declined the driver's booking in this conversation, and names it", async () => {
+    const { api } = fakeApi();
+    const d = data(await run(api, "find_compatible_stations", { sortBy: "nearest", limit: 5 }, ctx({ declinedStationIds: [S1] })));
+    expect(d.stations.map((s: any) => s.stationId)).not.toContain(S1);
+    expect(d.stations.map((s: any) => s.stationId)).toContain(S2);
+    expect(d.declined).toEqual([{ stationId: S1, name: "Hub d1" }]);
+  });
+
+  it("when every nearby station was declined, offers none and asks EV Spot for no availability", async () => {
+    const { api, mocks } = fakeApi();
+    const d = data(await run(api, "find_compatible_stations", { limit: 5 }, ctx({ declinedStationIds: [S1, S2, S3] })));
+    expect(d.stations).toEqual([]);
+    expect(d.declined.map((x: any) => x.stationId)).toEqual([S1, S2, S3]);
+    expect(mocks.chargerAvailability).not.toHaveBeenCalled();
+  });
+
+  it("names a compatible station beyond the default radius, without checking its availability", async () => {
+    const { api } = fakeApi({ nearbyStations: vi.fn(async () => nearby([nearbyOf(S1, 1.5), nearbyOf(S4, 160)])) });
+    const d = data(await run(api, "find_compatible_stations", { limit: 5 }));
+    expect(d.stations.map((s: any) => s.stationId)).toEqual([S1]);
+    expect(d.beyondRadius).toEqual({ capKm: 150, stations: [{ name: "Hub d4", distanceKm: 160 }] });
+  });
+
+  it("names nothing beyond the radius when the driver asked for a distance", async () => {
+    const { api } = fakeApi({ nearbyStations: vi.fn(async () => nearby([nearbyOf(S1, 1.5), nearbyOf(S4, 160)])) });
+    expect(data(await run(api, "find_compatible_stations", { maxDistanceKm: 200, limit: 5 })).beyondRadius).toBeNull();
+  });
+
   it("explains an unmet preference and shows the closest alternatives, with travel times", async () => {
     const { api } = fakeApi();
     const d = data(await run(api, "find_compatible_stations", { maxDistanceKm: 1, limit: 2 }));

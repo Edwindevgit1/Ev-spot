@@ -38,7 +38,16 @@ export interface ActionDTO {
   wallet?: { balancePaise: number; sufficient: boolean; checkedAt?: string };
   notice?: string;
   /** The booking EV Spot made. `message` is built from EV Spot's own status: "confirmed" only when EV Spot says so. */
-  result?: { bookingId: string; reference?: string; bookingStatus?: string; bookingFeePaise?: number; message: string };
+  result?: {
+    bookingId: string;
+    reference?: string;
+    bookingStatus?: string;
+    bookingFeePaise?: number;
+    /** Set once the station rejected or cancelled the booking: what it did, and its own words. The message says it in fixed wording. */
+    ownerDecision?: "station_rejected" | "station_cancelled";
+    ownerReason?: string;
+    message: string;
+  };
   /** Why it did not, or may not have, gone through. `message` is for the driver. */
   failure?: { stage: "before_create" | "after_unknown"; code: string; message: string };
 }
@@ -48,6 +57,11 @@ const rupees = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (pa
 /** Fixed wording from EV Spot's own booking status. Never "confirmed" unless EV Spot reports confirmed. */
 function resultMessage(r: BookingResult): string {
   const ref = r.reference ? ` (${r.reference})` : "";
+  if (r.ownerDecision) {
+    const refund = r.refundedPaise ? ` ₹${rupees(r.refundedPaise)} has been refunded to your wallet.` : "";
+    const said = r.ownerDecision === "station_rejected" ? `The station rejected your booking request${ref}.` : `The station cancelled your booking${ref}.`;
+    return `${said}${refund}`;
+  }
   const fee = r.bookingFeePaise !== undefined ? ` ₹${rupees(r.bookingFeePaise)} was taken from your wallet.` : "";
   if (r.bookingStatus === "pending") return `Request sent${ref}. The station has not confirmed yet.${fee}`;
   if (r.bookingStatus === "confirmed") return `The station confirmed your booking${ref}.`;
@@ -100,6 +114,8 @@ export function toActionDTO(a: IBookingAction): ActionDTO {
             ...(a.result.reference ? { reference: a.result.reference } : {}),
             ...(a.result.bookingStatus ? { bookingStatus: a.result.bookingStatus } : {}),
             ...(a.result.bookingFeePaise !== undefined ? { bookingFeePaise: a.result.bookingFeePaise } : {}),
+            ...(a.result.ownerDecision ? { ownerDecision: a.result.ownerDecision } : {}),
+            ...(a.result.ownerReason ? { ownerReason: a.result.ownerReason } : {}),
             message: resultMessage(a.result),
           },
         }

@@ -1,4 +1,4 @@
-import { ArrowLeft, History, LoaderCircle, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeft, History, LoaderCircle, Plus, RotateCw, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { cn } from "../../../lib/utils";
@@ -38,6 +38,8 @@ export function AgentPanel({ agent, mapLink, className }: Props) {
   if (open && !everOpened) setEverOpened(true);
 
   const [view, setView] = useState<"chat" | "history">("chat");
+  /** The chat's refresh is being read. */
+  const [refreshing, setRefreshing] = useState(false);
   const [toDelete, setToDelete] = useState<AgentConversation | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -99,6 +101,14 @@ export function AgentPanel({ agent, mapLink, className }: Props) {
     setView("chat");
     void agent.openConversation(id);
   };
+  const refreshNow = async () => {
+    setRefreshing(true);
+    try {
+      await agent.refreshChat();
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const confirmDelete = async () => {
     if (!toDelete) return;
     setDeleting(true);
@@ -136,6 +146,18 @@ export function AgentPanel({ agent, mapLink, className }: Props) {
           >
             {view === "chat" ? <History className="size-4" aria-hidden /> : <ArrowLeft className="size-4" aria-hidden />}
           </button>
+          {view === "chat" && agent.activeId && (
+            <button
+              type="button"
+              onClick={() => void refreshNow()}
+              disabled={refreshing || agent.sending}
+              aria-label="Refresh chat"
+              title="Refresh chat"
+              className={cn(iconButton, "disabled:opacity-50")}
+            >
+              {refreshing ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <RotateCw className="size-4" aria-hidden />}
+            </button>
+          )}
           <button type="button" onClick={newChat} aria-label="New chat" title="New chat" className={iconButton}>
             <Plus className="size-4" aria-hidden />
           </button>

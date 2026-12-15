@@ -4,6 +4,7 @@ import { StatusBadge } from "../../../components/ui/status-badge";
 import { formatDistance } from "../lib/geo";
 import type { NearestCharger } from "../lib/nearest";
 import type { GeoStatus, LatLng, Station } from "../types/map.types";
+import { NEAREST_RADIUS_METERS } from "../lib/nearest";
 
 interface Props {
   list: NearestCharger[];
@@ -35,7 +36,7 @@ export function NearestChargers({ list, origin, geoStatus, loading, onPick, onCl
       ) : list.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-ink-secondary">
           {loading && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-          {loading ? "Looking for chargers near you…" : "No chargers loaded near you yet."}
+          {loading ? "Looking for chargers near you…" : `No chargers within ${NEAREST_RADIUS_METERS / 1000} km of you yet.`}
         </p>
       ) : (
         <ul className="grid gap-2">

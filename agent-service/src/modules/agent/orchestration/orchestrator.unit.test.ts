@@ -47,7 +47,7 @@ describe("a normal turn", () => {
 
     expect(r.outcome).toBe("answered");
     expect(r.text.split("\n\n")[0]).toBe("Here's what I found for your car.");
-    expect(r.text).toContain("Nearest compatible stations for your Nexon:");
+    expect(r.text).toContain("Nearest compatible stations for your Nexon (within 150 km):");
     expect(r.text).toContain("1. Marine Drive Hub — 1.3 km away in a straight line");
     expect(r.cards.map((c) => c.type)).toEqual(["stations"]);
     expect(r.state.lastResults.map((x) => [x.position, x.stationId])).toEqual([
@@ -455,7 +455,7 @@ describe("typed answers while a booking request is open (Phase 5e)", () => {
     expect(llm.requests).toHaveLength(2);
     expect(mocks.nearbyStations).toHaveBeenCalledTimes(1);
     expect(r.outcome).toBe("answered");
-    expect(r.text).toContain("Cheapest compatible stations for your Nexon:");
+    expect(r.text).toContain("Cheapest compatible stations for your Nexon (within 150 km):");
     expect(r.cards.map((c) => c.type)).toEqual(["stations"]);
   });
 
