@@ -166,11 +166,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: "client server e2e"
+          packages: "client server agent-service e2e"
       - name: Install the Chromium browser
         working-directory: e2e
         run: npx playwright install --with-deps chromium
-      # Playwright starts the test API (port 4101, database evspot_e2e_test) and the web app (port 5273) itself.
+      # Playwright starts the test API (port 4101, database evspot_e2e_test), the agent service and its test doubles
+      # (ports 4102-4104) and the web app (port 5273) itself.
       - name: Run end-to-end tests
         working-directory: e2e
         run: npm test
