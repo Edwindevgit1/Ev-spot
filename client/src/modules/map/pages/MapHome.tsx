@@ -383,7 +383,14 @@ export default function MapHome() {
       <div className={cn("absolute right-3 top-[3.75rem] z-10 transition-[right] motion-reduce:transition-none md:right-4 md:top-4", agentShift && "lg:right-[25.5rem]")}>
         <MapModeToggle mode={mode} onChange={setMode} />
       </div>
-      <div className={cn("absolute right-3 top-[7rem] z-10 transition-[right] motion-reduce:transition-none md:right-4 md:top-1/2 md:-translate-y-1/2", agentShift && "lg:right-[25.5rem]")}>
+      <div
+        className={cn(
+          "absolute right-3 top-[7rem] z-10 transition-[right] motion-reduce:transition-none md:right-4 md:top-1/2 md:-translate-y-1/2",
+          // On a phone the driver's trip start card spans the width: the controls sit below it.
+          isDriver && "max-md:top-[11.75rem]",
+          agentShift && "lg:right-[25.5rem]",
+        )}
+      >
         <MapControls map={map} mode={mode} />
       </div>
       {isDriver && (
@@ -411,7 +418,11 @@ export default function MapHome() {
       {stationNote && (
         <p
           role="status"
-          className="absolute left-3 top-[6.5rem] z-10 md:left-24 md:top-[7.25rem] flex h-9 items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 text-xs text-ink-secondary shadow-[var(--shadow-subtle)] backdrop-blur"
+          className={cn(
+            "absolute left-3 top-[6.5rem] z-10 md:left-24 md:top-[7.25rem] flex h-9 items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 text-xs text-ink-secondary shadow-[var(--shadow-subtle)] backdrop-blur",
+            // Below the driver's trip start card, which starts at the same height.
+            isDriver && "top-[11.75rem] md:top-[12.5rem]",
+          )}
         >
           {stationsStatus === "loading" ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <ZapOff className="size-3.5" aria-hidden />}
           {stationNote}

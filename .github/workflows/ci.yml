@@ -4,9 +4,11 @@
 #   unit ─────┼──> e2e        (the slow browser tests only start when the fast checks are green)
 #   integration ┘
 #   coverage                  (independent; uploads the HTML reports)
+#   quality ──> stack         (builds the three images, starts them together and checks they answer)
 #
 # Everything runs against throwaway data: a MongoDB service container that disappears with the job, and the
-# test-only secrets the test setup files set themselves. No deployment, no real secrets, no real payments.
+# test-only secrets the test setup files set themselves. No real secrets, no real payments. Publishing and deployment are
+# in release.yml, which runs only after this workflow passes on main.
 name: CI
 
 on:
@@ -182,3 +184,31 @@ jobs:
             e2e/test-results
           if-no-files-found: ignore
           retention-days: 14
+
+  stack:
+    name: Build images and smoke test the stack
+    needs: [quality]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Throwaway values for this job only.
+      SITE_ADDRESS: ":80"
+      CLIENT_URL: http://localhost
+      JWT_ACCESS_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      AGENT_SERVICE_KEY: ci-only-agent-key-not-used-anywhere-else
+      SMTP_HOST: smtp.invalid
+      COMPOSE: docker compose -f deploy/compose.yml -f deploy/compose.build.yml
+    steps:
+      - uses: actions/checkout@v7
+      # No Ollama here: the services must start and answer without a model.
+      - name: Build and start
+        run: $COMPOSE up -d --build --wait --wait-timeout 180 web server agent mongo
+      - name: Check the web app and both APIs through the proxy
+        run: |
+          curl -fsS http://localhost/api/health
+          curl -fsS http://localhost/api/agent/health
+          curl -fsS http://localhost/ | grep -q '<div id="root">'
+          curl -fsS http://localhost/a/deep/link | grep -q '<div id="root">'
+      - name: Container logs
+        if: ${{ failure() }}
+        run: $COMPOSE logs --tail 100

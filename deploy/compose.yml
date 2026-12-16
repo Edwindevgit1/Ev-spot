@@ -1,0 +1,71 @@
+# The whole of EV Spot on one host. Settings come from .env beside this file (see .env.example and README.md).
+# Only the web container is reachable from outside; everything else stays on the internal network.
+name: evspot
+
+services:
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      server:
+        condition: service_healthy
+
+  server:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      - path: server.env
+        required: false
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/evspot
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
+      CLIENT_URL: ${CLIENT_URL:?set CLIENT_URL in .env}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  agent:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-agent:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/evspot_agent
+      EVSPOT_API_URL: http://server:4001
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:latest}
+      AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  caddy-data:
+  mongo-data:
+  ollama-data:

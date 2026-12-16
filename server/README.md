@@ -31,6 +31,8 @@ See [../TESTING.md](../TESTING.md) for unit, integration, coverage and end-to-en
 
 ## Deploying
 
+Automated deployment with Docker and GitHub Actions is described in [../deploy/README.md](../deploy/README.md).
+
 There is no payment gateway, so in production nobody can add money: leave `PAYMENTS_SIMULATED` and
 `PAYMENT_GATEWAY_SECRET` unset. Balances already in wallets can still be spent.
 

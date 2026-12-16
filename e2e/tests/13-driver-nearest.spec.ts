@@ -13,7 +13,6 @@ test("driver lists the nearest chargers from their location and opens one", asyn
   const list = page.getByRole("region", { name: "Nearest chargers" });
   const seeded = list.getByRole("button", { name: new RegExp(SEED.approvedStation.name) });
   await expect(seeded).toBeVisible();
-  await page.screenshot({ path: "/private/tmp/claude-501/s/302051296584/scratchpad/nearest.png" });
 
   await seeded.click();
   await expect(page.getByLabel(`Charging station ${SEED.approvedStation.name}`)).toBeVisible();

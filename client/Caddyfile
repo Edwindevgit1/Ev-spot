@@ -1,0 +1,20 @@
+# SITE_ADDRESS is a domain (evspot.example.com: Caddy gets an HTTPS certificate by itself) or ":80" for plain HTTP.
+# Production session cookies are Secure, so signing in from another machine needs HTTPS, which needs a domain.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# The prefix is removed before the request is passed on, as in vite.config.ts.
+	handle_path /api/agent/* {
+		reverse_proxy agent:4002
+	}
+	handle_path /api/* {
+		reverse_proxy server:4001
+	}
+	handle {
+		root * /srv
+		# Built files have a content hash in their name, so they can be cached for good.
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

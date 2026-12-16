@@ -34,7 +34,7 @@ describe("admin dashboard", () => {
 
     const subscriptionId = new mongoose.Types.ObjectId();
     const stationId = new mongoose.Types.ObjectId();
-    const station = { ownerId: owner.id, address: "Marine Drive", providerType: "station_owner" as const, connectors: [{ type: "CCS2", powerKw: 50 }] };
+    const station = { ownerId: owner.id, address: "Marine Drive", providerType: "station_owner" as const, connectors: [{ type: "CCS2" as const, powerKw: 50 }] };
     await Station.create({ ...station, code: "EVS-DASH-1", name: "Approved Hub", latitude: 9.98, longitude: 76.28, reviewStatus: "approved" });
     await Station.create({ ...station, code: "EVS-DASH-2", name: "Waiting Hub", latitude: 9.99, longitude: 76.29, reviewStatus: "pending" });
 

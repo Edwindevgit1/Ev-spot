@@ -23,7 +23,7 @@ const active = {
   renewalStatus: "due",
   startDate: "2026-11-15T05:00:00.000Z",
   expiryDate: "2026-12-15T05:00:00.000Z",
-  cancelledAt: null,
+  cancelledAt: null as string | null,
 };
 // No gateway, as in production today: renewal is paid from the wallet and must not depend on one.
 const current = {

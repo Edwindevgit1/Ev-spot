@@ -1,0 +1,55 @@
+# EV Spot: CI/CD and deployment
+
+## The pipeline
+
+| Workflow      | When                          | What it does                                                                         |
+| ------------- | ----------------------------- | ------------------------------------------------------------------------------------ |
+| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test   |
+| `release.yml` | after CI passes on `main`     | publishes `-server`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
+| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                               |
+
+Publishing needs no setup. Deployment stays off until you complete the steps below.
+
+## Turning deployment on
+
+1. **A Linux server (x86-64)** with Docker Engine and the Compose plugin, ports 80 and 443 open, a domain pointing at it,
+   and enough memory for the model (8 GB is a sensible minimum). Use a user that may run `docker`.
+2. **A deploy key.** `ssh-keygen -t ed25519 -f evspot_deploy -N ""`, and append `evspot_deploy.pub` to that user's
+   `~/.ssh/authorized_keys`.
+3. **Settings on the server.** Create `~/evspot/.env` from [.env.example](.env.example), then `chmod 600 ~/evspot/.env`.
+4. **In GitHub**, Settings → Environments → `production`, add the secrets:
+
+   | Secret               | Value                                                              |
+   | -------------------- | ------------------------------------------------------------------ |
+   | `DEPLOY_HOST`        | the server's address                                               |
+   | `DEPLOY_USER`        | the user from step 1                                               |
+   | `DEPLOY_SSH_KEY`     | the contents of `evspot_deploy` (the private key)                  |
+   | `DEPLOY_KNOWN_HOSTS` | the output of `ssh-keyscan <server>`, after checking it is correct |
+
+5. **In Settings → Secrets and variables → Actions → Variables**, add `DEPLOY_ENABLED` = `true`. Optional:
+   `VITE_GOOGLE_CLIENT_ID` and `VITE_GOOGLE_MAPS_API_KEY` (public values, compiled into the web app).
+
+To approve each deployment by hand, add yourself as a required reviewer on the `production` environment.
+
+## After the first deployment
+
+Create the administrator:
+
+```sh
+cd ~/evspot
+read -rsp "Admin password (12+ characters): " ADMIN_PASSWORD && export ADMIN_PASSWORD && echo
+docker compose exec -e ADMIN_EMAIL=you@example.com -e ADMIN_NAME="Your Name" -e ADMIN_PASSWORD server node dist/scripts/create-admin.js
+unset ADMIN_PASSWORD
+```
+
+## Rolling back
+
+Actions → Release → Run workflow, with the full SHA of an earlier published commit. Read "Rolling out" in
+[PAYMENT-DESIGN.md](../PAYMENT-DESIGN.md) first: some older versions must not run against newer data.
+
+## Limits
+
+- One host: a deployment has a few seconds of downtime.
+- MongoDB runs without a password, reachable only from the containers. For more isolation, or for backups that leave the
+  machine, use a managed database.
+- Backups are written to `~/evspot/backups` on the same server (the newest 10 are kept).

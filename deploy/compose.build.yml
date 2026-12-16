@@ -1,0 +1,9 @@
+# Builds the images from this checkout instead of pulling them. Used by CI's smoke test, and for trying the stack locally:
+#   docker compose -f deploy/compose.yml -f deploy/compose.build.yml up -d --build --wait
+services:
+  web:
+    build: ../client
+  server:
+    build: ../server
+  agent:
+    build: ../agent-service

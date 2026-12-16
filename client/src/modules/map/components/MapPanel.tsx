@@ -73,7 +73,8 @@ export function MapPanel({
         agentOpen && "lg:pr-[25.5rem] lg:max-[1199px]:pb-9",
       )}
     >
-      <div className="grid w-full max-w-sm gap-3">
+      {/* Scrolls when the cards are taller than the space under the search, car and trip start controls at the top. */}
+      <div className="grid max-h-[calc(100dvh-13.5rem)] w-full max-w-sm content-start gap-3 overflow-y-auto">
         {above}
         <Card className="pointer-events-auto grid w-full gap-3 !p-4 backdrop-blur" aria-live="polite">
           {!destination ? (

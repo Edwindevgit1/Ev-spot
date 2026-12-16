@@ -139,7 +139,8 @@ a remaining lint error is refused. The browser tests are never part of the hook.
 
 **On every push and pull request** `.github/workflows/ci.yml` runs: lint + format + typecheck, unit tests (server and client),
 integration tests (against a throwaway MongoDB container), coverage reports (uploaded as an artifact), and, once those pass, the
-Playwright end-to-end tests. Nothing is deployed and no real secrets are used.
+Playwright end-to-end tests. It also builds the Docker images and smoke tests them. No real secrets are used. Publishing and
+deployment happen in `release.yml`, described in [deploy/README.md](deploy/README.md).
 
 Notes: ESLint uses its own TypeScript 6 (installed at the repo root) because `typescript-eslint` does not yet support the apps'
 TypeScript 7; the apps themselves are untouched. Warnings (for example React's "impure function during render" advice) do not fail

@@ -1,0 +1,125 @@
+# Continuous delivery. After CI passes for a push to main, publishes the three images to GitHub's container registry,
+# then (only if switched on) deploys that exact commit to the server. Setup: deploy/README.md.
+#
+# "Run workflow" redeploys an already published commit, for example to roll back.
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA of an already published release to deploy
+        required: true
+
+# One release at a time, and never cancelled half way through a deployment.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish image (${{ matrix.image }})
+    # A pull request from a fork whose branch is called "main" also matches the filter above: only real pushes count.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: server
+            context: server
+          - image: agent
+            context: agent-service
+          - image: web
+            context: client
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Image name (must be lowercase)
+        id: name
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-$IMAGE" >>"$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ github.event.workflow_run.head_sha }}
+            ${{ steps.name.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+          # Public values that are compiled into the web app (repository variables). Ignored by the other images.
+          build-args: |
+            ${{ matrix.image == 'web' && format('VITE_GOOGLE_CLIENT_ID={0}', vars.VITE_GOOGLE_CLIENT_ID) || '' }}
+            ${{ matrix.image == 'web' && format('VITE_GOOGLE_MAPS_API_KEY={0}', vars.VITE_GOOGLE_MAPS_API_KEY) || '' }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+  deploy:
+    name: Deploy to production
+    needs: publish
+    # Off until the repository variable DEPLOY_ENABLED is "true".
+    if: >-
+      !cancelled() && vars.DEPLOY_ENABLED == 'true' &&
+      (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Add required reviewers to this environment to approve each deployment by hand.
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - name: Check the commit SHA
+        run: '[[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit SHA"; exit 1; }'
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$DEPLOY_SSH_KEY" >~/.ssh/id_ed25519)
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >~/.ssh/known_hosts
+      - name: Copy the deployment files
+        run: |
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" 'mkdir -p evspot'
+          scp deploy/compose.yml deploy/deploy.sh deploy/.env.example "$DEPLOY_USER@$DEPLOY_HOST:evspot/"
+      - name: Deploy
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh "$DEPLOY_USER@$DEPLOY_HOST" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,} evspot/deploy.sh $RELEASE_SHA"
+      - name: Log out of the registry on the server
+        if: ${{ always() }}
+        run: ssh "$DEPLOY_USER@$DEPLOY_HOST" 'docker logout ghcr.io' || true
