@@ -4,6 +4,15 @@
 	encode zstd gzip
 
 	# The prefix is removed before the request is passed on, as in vite.config.ts.
+	# The auth service's own paths start with /auth, so only /api is removed, and nothing else of it can be reached.
+	handle /api/auth/* {
+		uri strip_prefix /api
+		reverse_proxy auth:4003
+	}
+	# For calls between the services only.
+	handle /api/internal/* {
+		respond 404
+	}
 	handle_path /api/agent/* {
 		reverse_proxy agent:4002
 	}

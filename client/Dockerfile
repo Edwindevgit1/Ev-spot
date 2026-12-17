@@ -1,4 +1,4 @@
-# EV Spot web app, served by Caddy, which also proxies /api to the two services (as vite.config.ts does in development).
+# EV Spot web app, served by Caddy, which also proxies /api to the services (as vite.config.ts does in development).
 # Build from this folder on its own:  docker build -t evspot-web client
 #
 # The VITE_ values are compiled into the JavaScript and are visible to every visitor: never pass a secret here.

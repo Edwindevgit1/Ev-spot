@@ -3,7 +3,13 @@ from pydantic import ValidationError
 
 from src.shared.config.env import parse_env
 
-PROD = {"NODE_ENV": "production", "MONGODB_URI": "mongodb://mongo:27017/evspot_agent", "EVSPOT_API_URL": "http://server:4001", "OLLAMA_URL": "http://ollama:11434"}
+PROD = {
+    "NODE_ENV": "production",
+    "MONGODB_URI": "mongodb://mongo:27017/evspot_agent",
+    "EVSPOT_API_URL": "http://server:4001",
+    "AUTH_SERVICE_URL": "http://auth:4003/",
+    "OLLAMA_URL": "http://ollama:11434",
+}
 
 
 def test_local_defaults_outside_production():
@@ -55,3 +61,10 @@ def test_model_and_agent_defaults():
 def test_refuses_out_of_range(key, value):
     with pytest.raises(ValidationError):
         parse_env({key: value})
+
+
+def test_the_auth_service_has_its_own_address() -> None:
+    assert parse_env({}).AUTH_SERVICE_URL == "http://localhost:4003"
+    assert parse_env({**PROD, "AGENT_SERVICE_KEY": "p" * 40}).AUTH_SERVICE_URL == "http://auth:4003"
+    with pytest.raises(ValidationError, match="AUTH_SERVICE_URL is required"):
+        parse_env({k: v for k, v in {**PROD, "AGENT_SERVICE_KEY": "p" * 40}.items() if k != "AUTH_SERVICE_URL"})

@@ -62,8 +62,7 @@ process.env.OSRM_URL = `http://127.0.0.1:${(osrm.address() as AddressInfo).port}
 
 const { default: App } = await import("../../app.js");
 const { env } = await import("../../shared/config/env.js");
-const { jwtConfig } = await import("../../shared/config/jwt.js");
-const { TokenService } = await import("../auth/services/auth/token.service.js");
+const { accessTokenFor } = await import("../../test/tokens.js");
 const { User } = await import("../auth/models/user/user.model.js");
 
 let base = "";
@@ -79,7 +78,7 @@ beforeAll(async () => {
   await mongoose.connection.dropDatabase();
   const driver = await User.create({ name: "Map Driver", email: "map-driver@example.test", passwordHash: "x", role: "user", emailVerified: true });
   userId = driver.id;
-  token = new TokenService(jwtConfig).generateAccessToken({ userId, role: "user" });
+  token = accessTokenFor(userId, "user");
   server = new App().app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });

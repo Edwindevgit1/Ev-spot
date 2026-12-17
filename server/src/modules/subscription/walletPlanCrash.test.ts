@@ -22,11 +22,9 @@ process.env.JWT_ACCESS_SECRET = SECRET;
 const { User } = await import("../auth/models/user/user.model.js");
 const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, GatewayCaptureReview } = await import("./models/subscription.model.js");
 const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
-const { jwtConfig } = await import("../../shared/config/jwt.js");
-const { TokenService } = await import("../auth/services/auth/token.service.js");
+const { accessTokenFor } = await import("../../test/tokens.js");
 
 const SERVER_DIR = fileURLToPath(new URL("../../..", import.meta.url));
-const tokens = new TokenService(jwtConfig);
 const PRICE = 50_000;
 const START = 200_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -125,7 +123,7 @@ let lastAnswer = "";
 const call = async (s: Server, o: { id: string }, path: string, body: unknown = {}) =>
   await fetch(s.base + path, {
     method: "POST",
-    headers: { "content-type": "application/json", cookie: `ev_${o.id}_access=${tokens.generateAccessToken({ userId: o.id, role: "owner" })}`, "x-session-role": o.id },
+    headers: { "content-type": "application/json", cookie: `ev_${o.id}_access=${accessTokenFor(o.id, "owner")}`, "x-session-role": o.id },
     body: JSON.stringify(body),
   }).then(async (r) => {
     lastAnswer = `${path} -> ${r.status} ${(await r.text()).slice(0, 300)}`;

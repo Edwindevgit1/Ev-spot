@@ -1,9 +1,9 @@
 """
-Authenticates a driver by asking the EV Spot server, on every request, through its own GET /auth/me.
+Authenticates a driver by asking the auth service (auth-service/), on every request, through its GET /auth/me.
 
-The EV Spot server verifies the token's signature and expiry and re-reads the account (so a block or a role change
+The auth service verifies the token's signature and expiry and re-reads the account (so a block or a role change
 applies at once). This service never sees the JWT secret and never decodes the token itself: there is one place that
-decides who is signed in, and it is the EV Spot server.
+decides who is signed in, and it is the auth service.
 """
 
 from typing import Any
@@ -60,7 +60,7 @@ class DriverAuthService:
             if not ACCOUNT_KEY.search(user.id):
                 raise ValueError
         except (ValidationError, ValueError):
-            self._logger.error("EV Spot /auth/me answered in an unexpected shape", {"requestId": request_id})
+            self._logger.error("The auth service's /auth/me answered in an unexpected shape", {"requestId": request_id})
             raise _upstream_unavailable() from None
 
         # The cookie is named after its account. A token for one account under another account's name is refused, so a
@@ -73,7 +73,7 @@ class DriverAuthService:
         return DriverSession(user.id, DRIVER_ROLE, user.name, credentials)
 
     def _to_app_error(self, e: Exception) -> AppError:
-        """The EV Spot server's answer, in the codes the web app already handles."""
+        """The auth service's answer, in the codes the web app already handles."""
         if isinstance(e, EvSpotApiError):
             if e.status == StatusCode.FORBIDDEN and e.code == ERROR_CODES.ACCOUNT_BLOCKED:
                 return AppError(str(e), StatusCode.FORBIDDEN, ERROR_CODES.ACCOUNT_BLOCKED)
@@ -84,7 +84,7 @@ class DriverAuthService:
             # 401 (expired or invalid token) and anything else: the web app refreshes the session and tries once more.
             return _unauthenticated()
         if isinstance(e, EvSpotUnavailableError):
-            self._logger.warn("EV Spot server unavailable while verifying a session", {"reason": e.reason, "status": getattr(e, "status", None)})
+            self._logger.warn("Auth service unavailable while verifying a session", {"reason": e.reason, "status": getattr(e, "status", None)})
         else:
             self._logger.error("Unexpected error while verifying a session", e)
         return _upstream_unavailable()

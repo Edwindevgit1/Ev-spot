@@ -2,12 +2,14 @@
  * The API server for the Playwright end-to-end tests (../e2e). Started by Playwright; not part of the app or its build.
  *
  * - Runs the real, unchanged Express app (src/app.ts) on port 4101, against a throwaway local MongoDB database.
- * - NODE_ENV=test: emails go to memory (nothing is sent), rate limits are off, and wallet top-ups and subscription
+ * - NODE_ENV=test: rate limits are off, and wallet top-ups and subscription
  *   payments run in their built-in test mode. No real money and no real payment gateway are involved.
  * - Seeds known test accounts and stations (see E2E_SEED, mirrored in e2e/support/seed.ts).
+ * - Runs a mail server on port 4106 that the auth service (auth-service/, on the same database) sends its emails to. Nothing
+ *   goes any further.
  * - Adds two test-only routes in front of the app, never inside it:
- *     GET  /__e2e/last-code?email=...  the 6-digit code the app "emailed" to that address
- *     POST /__e2e/reset                drop the database and seed it again
+ *     GET  /__e2e/last-code?email=...  the 6-digit code the auth service emailed to that address
+ *     POST /__e2e/reset                empty the database and seed it again
  */
 process.env.NODE_ENV = "test";
 process.env.PAYMENTS_SIMULATED = "true";
@@ -18,8 +20,9 @@ process.env.CLIENT_URL = process.env.E2E_WEB_URL ?? "http://localhost:5273";
 process.env.BCRYPT_SALT_ROUNDS = "4";
 process.env.LOG_LEVEL ??= "warn";
 // Never reach out to real third parties from the test server, whatever server/.env says.
-process.env.SMTP_HOST = "";
-process.env.GOOGLE_CLIENT_ID = "";
+process.env.AUTH_SERVICE_URL = process.env.E2E_AUTH_URL ?? "http://localhost:4105";
+// The development key, on both sides, whatever server/.env says.
+process.env.INTERNAL_SERVICE_KEY = "";
 process.env.PAYMENT_GATEWAY_SECRET = "e2e-payment-gateway-test-secret";
 
 const { assertTestDatabase } = await import("./testDatabase.js");
@@ -29,7 +32,7 @@ const { default: express } = await import("express");
 const { default: mongoose } = await import("mongoose");
 const { default: App } = await import("../app.js");
 const { env } = await import("../shared/config/env.js");
-const { mailer } = await import("../shared/config/dependencies.js");
+const { MailSink } = await import("./mailSink.js");
 const { User } = await import("../modules/auth/models/user/user.model.js");
 const { BcryptPasswordHasher } = await import("../modules/auth/services/auth/bcryptPasswordHasher.js");
 const { Car } = await import("../modules/car/models/car.model.js");
@@ -53,7 +56,8 @@ export const E2E_SEED = {
 };
 
 async function seed(): Promise<void> {
-  await mongoose.connection.dropDatabase();
+  // Emptied, not dropped: the auth service has its own collections here, and their indexes must stay.
+  for (const c of await mongoose.connection.db!.collections()) await c.deleteMany({});
   await mongoose.syncIndexes();
   const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
   const { admin, owner, driver, secondDriver, emptyWalletDriver, car, approvedStation, pendingStation, secondPendingStation } = E2E_SEED;
@@ -123,10 +127,13 @@ async function seed(): Promise<void> {
 await mongoose.connect(env.MONGODB_URI);
 await seed();
 
+const mail = new MailSink();
+await mail.listen(Number(process.env.E2E_SMTP_PORT ?? 4106));
+
 const server = express();
 server.get("/__e2e/last-code", (req, res) => {
-  const email = String(req.query.email ?? "").toLowerCase();
-  const code = mailer.lastTo?.(email)?.text.match(/code is: (\d{6})/)?.[1];
+  const email = String(req.query.email ?? "");
+  const code = mail.codeFor(email);
   if (!code) return res.status(404).json({ success: false, message: `No code was emailed to ${email}.` });
   res.json({ success: true, data: { code } });
 });
@@ -140,6 +147,7 @@ const http = server.listen(env.PORT, () => console.log(`[e2e] API on http://loca
 
 const shutdown = async () => {
   http.close();
+  mail.close();
   await mongoose.connection.dropDatabase().catch(() => undefined);
   await mongoose.disconnect();
   process.exit(0);

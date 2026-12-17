@@ -6,17 +6,8 @@ export interface TokenPayload {
   role: Role;
 }
 
-/** Settings the token service needs. Supplied by the composition root, never read from globals. */
-export interface TokenConfig {
-  accessSecret: string;
-  accessExpiresInMinutes: number;
-}
-
+/** Checks the access tokens that the auth service (auth-service/) issues. This server never issues one. */
 export interface ITokenService {
-  generateAccessToken(payload: TokenPayload): string;
   /** Returns null for a missing, expired, tampered or malformed token. */
   verifyAccessToken(token: string): TokenPayload | null;
-  /** Opaque random token. Only its hash is stored. */
-  generateRefreshToken(): string;
-  hashRefreshToken(token: string): string;
 }

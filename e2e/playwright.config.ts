@@ -7,16 +7,19 @@ import "./support/testDay";
  *
  *   API      http://localhost:4101  server/src/test/e2eServer.ts: the real app on the throwaway MongoDB database
  *                                   evspot_e2e_test (local port 27018), seeded with test accounts. Emails stay in memory.
+ *                                   Also a mail server on 4106 that keeps the emailed codes for the tests.
+ *   Auth     http://localhost:4105  the real auth service (auth-service/), built for production, on the API's database.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API above (it can lose or delay one booking answer) and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
  *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
- *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API and /api/agent to the agent.
+ *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API, /api/auth to the auth service and /api/agent to the agent.
  *
  * Run: `npm test` here (needs the test MongoDB on 27018, like the server's integration tests).
  */
 const API_URL = "http://localhost:4101";
+const AUTH_URL = "http://localhost:4105";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -54,6 +57,30 @@ export default defineConfig({
       stdout: "pipe",
     },
     {
+      // The real auth service, as it runs in production. APP_ENV=test: no rate limits, and cookies that work over http.
+      command: "npm run build && npx next start --port 4105",
+      cwd: "../auth-service",
+      url: `${AUTH_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_e2e_test",
+        // The same as in server/src/test/e2eServer.ts.
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        BCRYPT_SALT_ROUNDS: "4",
+        SERVER_URL: API_URL,
+        INTERNAL_SERVICE_KEY: "",
+        SMTP_HOST: "127.0.0.1",
+        SMTP_PORT: "4106",
+        SMTP_USER: "",
+        GOOGLE_CLIENT_ID: "",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
       command: `${AGENT_PYTHON} -m src.test.e2e_doubles`,
       cwd: "../agent-service",
       url: `${DOUBLES_URL}/__doubles/health`,
@@ -76,6 +103,7 @@ export default defineConfig({
         PORT: "4102",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_agent_e2e_test",
         EVSPOT_API_URL: DOUBLES_URL,
+        AUTH_SERVICE_URL: AUTH_URL,
         OLLAMA_URL: "http://localhost:4104",
         LOG_LEVEL: process.env.E2E_AGENT_LOG_LEVEL ?? "warn",
       },
@@ -89,7 +117,14 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
       // Empty values switch off Google sign-in and Google map tiles, so no third-party script is loaded.
-      env: { EVSPOT_API_URL: API_URL, EVSPOT_AGENT_URL: AGENT_URL, EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e", VITE_GOOGLE_CLIENT_ID: "", VITE_GOOGLE_MAPS_API_KEY: "" },
+      env: {
+        EVSPOT_API_URL: API_URL,
+        EVSPOT_AUTH_URL: AUTH_URL,
+        EVSPOT_AGENT_URL: AGENT_URL,
+        EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
+        VITE_GOOGLE_CLIENT_ID: "",
+        VITE_GOOGLE_MAPS_API_KEY: "",
+      },
     },
   ],
 });

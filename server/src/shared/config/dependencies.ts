@@ -2,23 +2,15 @@
  * Composition root. The only place that knows which concrete class implements which interface.
  * Repositories -> services (take repositories) -> controllers and middleware (take services).
  */
-import { AuthController } from "../../modules/auth/controllers/auth.controller.js";
 import { env } from "./env.js";
-import { jwtConfig } from "./jwt.js";
-import { WELCOME_MESSAGES } from "../constants/messages.js";
 import { StationController } from "../../modules/station/controllers/station.controller.js";
 import { StationRepository } from "../../modules/station/repositories/station.repository.js";
 import { StationService } from "../../modules/station/services/station.service.js";
 import { AuthMiddleware } from "../middlewares/auth.middleware.js";
-import { SessionRepository } from "../../modules/auth/repositories/session/session.repository.js";
 import { UserRepository } from "../../modules/auth/repositories/user/user.repository.js";
-import { PendingSignupRepository } from "../../modules/auth/repositories/pending-signup/pendingSignup.repository.js";
-import { PasswordResetRepository } from "../../modules/auth/repositories/password-reset/passwordReset.repository.js";
-import { AuthService } from "../../modules/auth/services/auth/auth.service.js";
-import { BcryptPasswordHasher } from "../../modules/auth/services/auth/bcryptPasswordHasher.js";
+import { AuthServiceClient } from "../../modules/auth/services/auth/authService.client.js";
 import { TokenService } from "../../modules/auth/services/auth/token.service.js";
-import { OtpService } from "../../modules/auth/services/otp/otp.service.js";
-import { ConsoleMailer, type IMailer, MemoryMailer, SmtpMailer } from "../../modules/notifications/index.js";
+import { AccountEventsController } from "../../modules/user/controllers/accountEvents.controller.js";
 import { NotificationController } from "../../modules/user/controllers/notification.controller.js";
 import { NotificationRepository } from "../../modules/user/repositories/notification.repository.js";
 import { NotificationService } from "../../modules/user/services/notification.service.js";
@@ -68,56 +60,29 @@ import { bookingAdapter, walkInAdapter } from "../../modules/payment/energyPayme
 import { SignedPaymentGateway } from "../../modules/subscription/services/paymentGateway.js";
 import { ownerHasLiveSubscription } from "../../modules/subscription/services/ownerAccess.js";
 import { SubscriptionService } from "../../modules/subscription/services/subscription.service.js";
-import { GoogleVerifier } from "../../modules/auth/services/google/google.verifier.js";
 import { ChargerAvailabilityController } from "../../modules/availability/controllers/chargerAvailability.controller.js";
 import { ChargerAvailabilityService } from "../../modules/availability/services/chargerAvailability.service.js";
 
-/** Tests read codes from this mailer. Production sends through SMTP. Development prints codes to the terminal (and sends if SMTP is set). */
-const smtp = env.SMTP_HOST ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.SMTP_FROM }) : null;
-// Development always prints the code to the terminal, even when SMTP sends the real email too.
-export const mailer: IMailer & Partial<MemoryMailer> = env.isTest ? new MemoryMailer() : new ConsoleMailer(smtp, !env.isProd);
-
 const userRepository = new UserRepository();
-const pendingSignupRepository = new PendingSignupRepository();
-const passwordResetRepository = new PasswordResetRepository();
-const sessionRepository = new SessionRepository();
-const tokenService = new TokenService(jwtConfig);
-const passwordHasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
-const otpService = new OtpService(jwtConfig.accessSecret);
-
-const googleVerifier = new GoogleVerifier(env.GOOGLE_CLIENT_ID);
-
-const authService = new AuthService(
-  userRepository,
-  pendingSignupRepository,
-  passwordResetRepository,
-  sessionRepository,
-  tokenService,
-  passwordHasher,
-  otpService,
-  mailer,
-  googleVerifier,
-  jwtConfig.refreshExpiresInDays,
-  (user) =>
-    user.role === "owner"
-      ? notificationService.notify(user._id.toString(), WELCOME_MESSAGES.OWNER_TITLE, WELCOME_MESSAGES.OWNER_BODY)
-      : notificationService.notify(user._id.toString(), WELCOME_MESSAGES.DRIVER_TITLE, WELCOME_MESSAGES.DRIVER_BODY),
-);
+const tokenService = new TokenService(env.JWT_ACCESS_SECRET);
+/** Signing in, passwords and sessions belong to the auth service (auth-service/). */
+const authServiceClient = new AuthServiceClient(env.AUTH_SERVICE_URL, env.internalServiceKey);
 
 const notificationService = new NotificationService(new NotificationRepository());
-const userService = new UserService(new UserProfileRepository());
+const userProfileRepository = new UserProfileRepository();
+const userService = new UserService(userProfileRepository);
 const adminService = new AdminService(
   new AdminOwnerRepository(),
   new AdminUserRepository(),
   (id, title, body) => notificationService.notify(id, title, body),
-  (userId) => sessionRepository.revokeAllForUser(userId),
+  (userId) => authServiceClient.revokeSessions(userId),
 );
 const routingService = new OsrmRoutingService(env.OSRM_URL, env.OSRM_WALKING_URL ?? env.OSRM_URL);
 
-export const authController = new AuthController(authService);
 export const authMiddleware = new AuthMiddleware(tokenService, (userId) => userRepository.findById(userId));
 export const notificationController = new NotificationController(notificationService);
 export const userController = new UserController(userService);
+export const accountEventsController = new AccountEventsController(userProfileRepository, notificationService);
 export const adminController = new AdminController(adminService);
 export const mapController = new MapController(routingService);
 export const walletService = new WalletService(new WalletRepository(), env.paymentsSimulated);

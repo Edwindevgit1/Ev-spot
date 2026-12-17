@@ -1,5 +1,5 @@
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
-import { AUTH_MESSAGES, FIELD_MESSAGES, USER_MESSAGES } from "../../../shared/constants/messages.js";
+import { FIELD_MESSAGES, USER_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { IUser } from "../../auth/models/user/user.model.js";
@@ -12,7 +12,7 @@ export class UserService implements IUserService {
 
   async getProfile(userId: string): Promise<IUser> {
     const user = await this._users.findById(userId);
-    if (!user) throw new AppError(AUTH_MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    if (!user) throw new AppError(USER_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     return user;
   }
 
@@ -36,7 +36,7 @@ export class UserService implements IUserService {
     }
 
     const updated = await this._users.updateProfile(userId, set, unset);
-    if (!updated) throw new AppError(AUTH_MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    if (!updated) throw new AppError(USER_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     return updated;
   }
 }

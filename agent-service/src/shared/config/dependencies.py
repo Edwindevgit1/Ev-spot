@@ -58,12 +58,15 @@ class Dependencies:
     database: AgentDatabase
     llm_provider: OllamaProvider
     evspot_client: EvSpotClient
+    auth_client: EvSpotClient
     app: FastAPI
 
 
 def build_dependencies(env: AgentEnv) -> Dependencies:
     database = AgentDatabase(env.MONGODB_URI)
     evspot_client = EvSpotClient(env.EVSPOT_API_URL, env.UPSTREAM_TIMEOUT_MS, env.AGENT_SERVICE_KEY)
+    # The auth service speaks the same API as the EV Spot server, so it gets a client of its own. Used to verify sessions only.
+    auth_client = EvSpotClient(env.AUTH_SERVICE_URL, env.UPSTREAM_TIMEOUT_MS, env.AGENT_SERVICE_KEY)
     # The one EV Spot client. Only the approval service receives it whole; everything else gets a view with no booking write.
     evspot_api = EvSpotApi(evspot_client)
 
@@ -82,8 +85,10 @@ def build_dependencies(env: AgentEnv) -> Dependencies:
         keep_alive=env.OLLAMA_KEEP_ALIVE,
         temperature=env.LLM_TEMPERATURE,
     )
-    driver_auth = DriverAuthService(evspot_client, Logger)
-    readiness = ReadinessService({"database": database_probe(database), "evspotApi": evspot_probe(evspot_client), "llm": llm_probe(llm_provider)}, env.READINESS_TIMEOUT_MS)
+    driver_auth = DriverAuthService(auth_client, Logger)
+    readiness = ReadinessService(
+        {"database": database_probe(database), "evspotApi": evspot_probe(evspot_client), "authService": evspot_probe(auth_client), "llm": llm_probe(llm_provider)}, env.READINESS_TIMEOUT_MS
+    )
     orchestrator = Orchestrator(
         llm_provider,
         create_driver_tools(read_api, Logger),
@@ -140,4 +145,4 @@ def build_dependencies(env: AgentEnv) -> Dependencies:
             walk_in_approvals=walk_in_approvals,
         )
     )
-    return Dependencies(database, llm_provider, evspot_client, app)
+    return Dependencies(database, llm_provider, evspot_client, auth_client, app)

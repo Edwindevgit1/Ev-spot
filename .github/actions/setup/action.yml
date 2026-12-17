@@ -18,6 +18,7 @@ runs:
           package-lock.json
           client/package-lock.json
           server/package-lock.json
+          auth-service/package-lock.json
           e2e/package-lock.json
     - uses: actions/setup-python@v6
       if: contains(inputs.packages, 'agent-service')

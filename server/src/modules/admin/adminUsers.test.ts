@@ -3,9 +3,25 @@
  * only routes that grant or remove admin rights. The real app over HTTP (Supertest) against a throwaway MongoDB.
  * Station owner approval is covered in admin.test.ts, station review in station.test.ts.
  */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
+
+/** Stands in for the auth service, and notes whose sessions it is told to end. */
+const ended: string[] = [];
+const authService = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c: Buffer) => (body += c.toString()));
+  req.on("end", () => {
+    if (req.url === "/internal/sessions/revoke" && req.headers["x-evspot-service-key"]) ended.push((JSON.parse(body) as { userId: string }).userId);
+    res.writeHead(200).end("{}");
+  });
+});
+await new Promise<void>((resolve) => authService.listen(0, "127.0.0.1", resolve));
+process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${(authService.address() as AddressInfo).port}`;
+afterAll(() => authService.close());
 
 const { app, createAccount, signIn, signedIn } = await setupIntegration("evspot_admin_users_test");
 const { User } = await import("../auth/models/user/user.model.js");
@@ -18,12 +34,6 @@ describe("admin users: access", () => {
     const { agent: owner } = await signedIn({ role: "owner" });
     expect((await driver.get("/admin/users")).status).toBe(403);
     expect((await owner.get("/admin/users")).status).toBe(403);
-  });
-
-  it("does not accept an admin session without the admin login (driver login refuses admins)", async () => {
-    const admin = await createAccount({ role: "admin" });
-    const res = await request(app).post("/auth/login").send({ email: admin.email, password: admin.password });
-    expect(res.status).toBe(401);
   });
 });
 
@@ -50,36 +60,37 @@ describe("admin users: list and detail", () => {
 });
 
 describe("admin users: block and unblock", () => {
-  it("blocks a driver: their open session stops working at once, they cannot log in, and they are told once", async () => {
+  it("blocks a driver: their open session stops working at once, the auth service is told to end their sessions, and they are told once", async () => {
     const { agent: admin } = await signedIn({ role: "admin" });
     const { account: driver, agent: driverSession } = await signedIn();
-    expect((await driverSession.get("/auth/me")).status).toBe(200);
+    expect((await driverSession.get("/user/profile")).status).toBe(200);
 
     const res = await admin.patch(`/admin/users/${driver.id}/block`);
     expect(res.status).toBe(200);
     expect(res.body.data.user.blocked).toBe(true);
     expect((await User.findById(driver.id))?.blocked).toBe(true);
 
-    const me = await driverSession.get("/auth/me");
+    const me = await driverSession.get("/user/profile");
     expect(me.status).toBe(403);
     expect(me.body.code).toBe("ACCOUNT_BLOCKED");
-    expect((await request(app).post("/auth/login").send({ email: driver.email, password: driver.password })).status).not.toBe(200);
+    expect(ended.filter((id) => id === driver.id)).toHaveLength(1);
 
     // Blocking again changes nothing and does not notify again.
     await admin.patch(`/admin/users/${driver.id}/block`).expect(200);
     expect(await Notification.countDocuments({ userId: driver.id })).toBe(1);
+    expect(ended.filter((id) => id === driver.id)).toHaveLength(1);
   });
 
-  it("unblocks a driver, who can then log in again", async () => {
+  it("unblocks a driver, who can then use the app again", async () => {
     const { agent: admin } = await signedIn({ role: "admin" });
-    const driver = await createAccount();
+    const { account: driver, agent: driverSession } = await signedIn();
     await admin.patch(`/admin/users/${driver.id}/block`).expect(200);
 
     const res = await admin.patch(`/admin/users/${driver.id}/unblock`);
 
     expect(res.status).toBe(200);
     expect(res.body.data.user.blocked).toBe(false);
-    expect((await request(app).post("/auth/login").send({ email: driver.email, password: driver.password })).status).toBe(200);
+    expect((await driverSession.get("/user/profile")).status).toBe(200);
   });
 
   it("does not let an admin block themselves or another admin through the user routes", async () => {
@@ -99,7 +110,7 @@ describe("admin users: super admin only", () => {
     expect((await User.findById(driver.id))?.role).toBe("user");
   });
 
-  it("lets a super admin turn a driver into an admin, who can then use the admin login", async () => {
+  it("lets a super admin turn a driver into an admin, who can then use the admin area", async () => {
     const { agent } = await signedIn({ role: "admin", superAdmin: true });
     const driver = await createAccount();
 
@@ -108,7 +119,7 @@ describe("admin users: super admin only", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.user.role).toBe("admin");
     const promoted = await signIn({ ...driver, role: "admin" });
-    expect((await promoted.get("/auth/admin/me")).status).toBe(200);
+    expect((await promoted.get("/admin/users")).status).toBe(200);
   });
 
   it("only promotes drivers, not station owners", async () => {
@@ -126,6 +137,7 @@ describe("admin users: super admin only", () => {
 
     expect((await User.findById(admin.id))?.role).toBe("user");
     expect((await adminSession.get("/admin/users")).status).toBe(403);
+    expect(ended).toContain(admin.id);
   });
 });
 

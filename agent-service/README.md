@@ -52,7 +52,7 @@ wording of some field errors on a malformed request is Pydantic's.
 - **Browser to agent.** The browser calls `/api/agent/...` on the web app's own origin, with the same httpOnly session cookies
   and `X-Session-Role` header it sends to the server. The Vite dev server (or a reverse proxy in production) strips the prefix
   and forwards to this service. The browser never calls this service's port or the EV Spot server's directly.
-- **Who the driver is.** Every driver route checks the session with the EV Spot server's `GET /auth/me` first (see
+- **Who the driver is.** Every driver route checks the session with the auth service's `GET /auth/me` first (see
   Authentication). `req.driver` is the only identity used: never the model, the body or the query string.
 - **Agent to EV Spot.** Server to server, as that driver (the access cookie relayed per request, never stored), with the
   agent key so the server rate-limits per driver. Reads for the tools; quote, wallet and booking calls for booking requests.
@@ -131,6 +131,7 @@ All variables, with defaults, are in `src/shared/config/env.py` (and most in `.e
 | `PORT`                                            | `4002`                                      |                                                                                 |
 | `MONGODB_URI`                                     | `mongodb://127.0.0.1:27017/evspot_agent`    | must name `evspot_agent` or `evspot_agent_<suffix>`; required in production     |
 | `EVSPOT_API_URL`                                  | `http://localhost:4001`                     | required in production                                                          |
+| `AUTH_SERVICE_URL`                                | `http://localhost:4003`                     | required in production                                                          |
 | `OLLAMA_URL`, `OLLAMA_MODEL`                      | `http://localhost:11434`, `llama3.2:latest` | `OLLAMA_URL` required in production                                             |
 | `AGENT_SERVICE_KEY`                               | a development key                           | must equal the EV Spot server's; required in production (not in `.env.example`) |
 | `ACTION_TTL_SECONDS`                              | `300`                                       | how long a booking request can be approved                                      |
@@ -181,7 +182,7 @@ curl http://localhost:5173/api/agent/ready    # MongoDB + EV Spot server + Ollam
 ```
 
 Production: `npm start` with the environment set, or `docker build -t evspot-agent agent-service`. In production
-`MONGODB_URI`, `EVSPOT_API_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
+`MONGODB_URI`, `EVSPOT_API_URL`, `AUTH_SERVICE_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
 defaults), and `AGENT_SERVICE_KEY` must equal the EV Spot server's. See
 `.env.example`. Behind a reverse proxy, route `/api/agent/*` to this service with the `/api/agent` prefix removed, on
 the same origin as the web app, so the session cookies reach it.
@@ -193,8 +194,8 @@ the same origin as the web app, so the session cookies reach it.
 2. `extractCredentials` picks the session: the account named in `X-Session-Role` (`"admin"` is refused). With no header
    it uses the single driver/owner access cookie, and refuses if there are several. It reads only `ev_<id>_access`, and
    the value must look like a JWT, so it cannot inject other cookies.
-3. `DriverAuthService` calls the EV Spot server's `GET /auth/me` with only that access cookie and header. The EV Spot
-   server checks the signature, expiry, account and block status. The agent has no JWT secret and does not decode tokens.
+3. `DriverAuthService` calls the auth service's (`auth-service/`) `GET /auth/me` with only that access cookie and header. That
+   service checks the signature, expiry, account and block status. The agent has no JWT secret and does not decode tokens.
 4. The agent checks that the returned account is the one the cookie names, and that its role is `user` (driver). The
    result is `req.driver` (`DriverSession`). It is the only source of the user id from then on. The model, the request
    body and the query string never supply it.

@@ -5,7 +5,7 @@ Each business module owns its own routes, controllers, services, repositories an
 
 | Module          | Responsibilities                                   | Status                                                                                                              |
 | --------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `auth`          | Registration, login, JWT, OTP                      | Built: sign up with an emailed 6-digit code, verify, resend, log in, refresh, log out, current user, admin sign-in  |
+| `auth`          | Checking sessions, and the `User` model            | Signing in moved to its own service, [auth-service](../auth-service/README.md). What is left verifies its tokens    |
 | `users`         | Profiles, account details, roles                   | Planned (the `User` model is still in `auth`)                                                                       |
 | `stations`      | Station details, chargers, pricing, availability   | Planned                                                                                                             |
 | `discovery`     | Nearby search, distance, filters                   | Planned                                                                                                             |
@@ -85,24 +85,24 @@ src/
   server.ts              starts the HTTP server and the database (class ServerApp)
   app.ts                 builds Express: mounts each module's routes, error handler (class App)
   shared/                code used by more than one module
-    config/              env.ts (validated, fails fast), db.ts (ConnectDB), jwt.ts, dependencies.ts (composition root)
+    config/              env.ts (validated, fails fast), db.ts (ConnectDB), dependencies.ts (composition root)
     constants/           routes, messages, statusCode, errorCodes, cookies
-    middlewares/         authenticate / authorize, validate (Zod), rateLimit, error
+    middlewares/         authenticate / authorize, validate (Zod), rateLimit, internalService, error
     errors/AppError.ts   the one error type services throw
     interfaces/          shared response contracts (IApiResponse)
     types/               Express Request augmentation, AuthRequest
-    utils/               ResponseHelper, catchAsync, logger, authCookies
+    utils/               ResponseHelper, catchAsync, logger
   modules/
-    auth/                one module, same inner layers for every module:
+    booking/             one module, same inner layers for every module:
       routes/            URL -> middleware chain -> controller method
-      controllers/      HTTP only: read request, call service, set cookies, shape response
+      controllers/      HTTP only: read request, call service, shape response
       services/         business rules; throw AppError; know nothing about HTTP
       repositories/     database access only; BaseRepository<T> + one per model
       interfaces/       contracts: repository/ and service/ (classes depend on these, not on each other)
-      models/           Mongoose schemas and the IUser / ISession types
+      models/           Mongoose schemas and their types
       dtos/ + mappers/  request/response shapes; controllers return DTOs, never documents
       validations/      Zod schemas ({ body, query, params })
-      auth.test.ts      the module's integration tests (*.unit.test.ts: its unit tests)
+      booking.test.ts   the module's integration tests (*.unit.test.ts: its unit tests)
   scripts/               create-admin (runs outside the HTTP server)
 ```
 
@@ -112,42 +112,33 @@ SOLID, as the code applies it:
 
 - **Single responsibility:** each layer does one job. Controllers do HTTP, services do business rules, repositories do database access.
 - **Open/closed:** a feature is added by new files and a registration line, not by editing other features. Swapping an implementation means writing a new class behind an existing interface.
-- **Liskov:** every implementation honours its interface (`IUserRepository`, `ITokenService`, `IPasswordHasher`, `IAuthService`, ...), so callers never check which one they got.
+- **Liskov:** every implementation honours its interface (`IUserRepository`, `ITokenService`, `IAdminService`, ...), so callers never check which one they got.
 - **Interface segregation:** each interface names only what its caller needs; services depend on the interfaces, not on the concrete classes.
-- **Dependency inversion:** every class receives its dependencies, and its configuration values, through its constructor. Nothing reads `env` or `jwtConfig` directly except the composition root.
+- **Dependency inversion:** every class receives its dependencies, and its configuration values, through its constructor. Nothing reads `env` directly except the composition root.
 - `shared/config/dependencies.ts` is the only place that wires concrete classes and config together.
 
 ### Adding a module
 
-1. Create `src/modules/<name>/` with the same inner folders as `auth`: `models/`, `interfaces/repository/`, `repositories/` (extending `BaseRepository`), `interfaces/service/`, `services/`, `dtos/`, `mappers/`, `validations/`, `controllers/`, `routes/`.
+1. Create `src/modules/<name>/` with the same inner folders as `station`: `models/`, `interfaces/repository/`, `repositories/` (extending `BaseRepository`), `interfaces/service/`, `services/`, `dtos/`, `mappers/`, `validations/`, `controllers/`, `routes/`.
 2. Add the module's wiring to `shared/config/dependencies.ts`.
 3. Mount its router in `app.ts`, and add its path constants to `shared/constants/routes.ts`.
 4. Other modules use it only through its public entry point, never by importing its internal files.
 
-Everything runs in one process and shares one database connection, so there is no network call between modules. Keep each module's collections prefixed with its name (`auth_users`, `auth_sessions`).
+The modules here run in one process and share one database connection, so there is no network call between them. Signing in is the exception: it is a service of its own ([auth-service](../auth-service/README.md)). Keep each module's collections prefixed with its name (`user_cars`, `user_notifications`).
 
 ## API
 
 Every response is `{ success, message, data? }`. Errors are `{ success: false, message, code?, errors? }`.
-`code` is a stable string (`EMAIL_TAKEN`, `INVALID_CREDENTIALS`, `VALIDATION`, ...). `errors` maps field names to messages.
+`code` is a stable string (`UNAUTHENTICATED`, `SLOT_TAKEN`, `VALIDATION`, ...). `errors` maps field names to messages.
 Tokens travel only in httpOnly cookies, never in JSON.
 
-| Method | Path                 | Notes                                                                                                                                                                                                                                                  |
-| ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| POST   | `/auth/signup`       | `{ name, email, password, role: "user" \| "owner" }`. Stores the sign-up as pending (no account yet) and emails a code. Returns `{ email }`, no session. The account is created when the code is verified; owners then start `ownerStatus: "pending"`. |
-| POST   | `/auth/verify-email` | `{ email, code }`. The 6-digit code, valid 10 minutes, 5 wrong guesses lock it. Returns no session.                                                                                                                                                    |
-| POST   | `/auth/resend-code`  | `{ email }`. New code. At most one every 30 seconds (`RESEND_COOLDOWN`). Silent for unknown or verified emails.                                                                                                                                        |
-| POST   | `/auth/login`        | `{ email, password }`. Until the code is verified there is no account, so this returns 401 `INVALID_CREDENTIALS`, and no cookies.                                                                                                                      |
-| POST   | `/auth/refresh`      | Rotates the refresh token. Reuse of an old token revokes all sessions.                                                                                                                                                                                 |
-| POST   | `/auth/logout`       | Revokes the session, clears cookies.                                                                                                                                                                                                                   |
-| GET    | `/auth/me`           | Current user, needs the access cookie.                                                                                                                                                                                                                 |
-| POST   | `/auth/admin/login`  | Only role `admin` gets a session. Anyone else gets the same `INVALID_CREDENTIALS` and no cookies. 5 attempts per 15 minutes.                                                                                                                           |
-| GET    | `/auth/admin/me`     | 200 only for an admin. Re-reads the account, so a demoted admin loses access at once. 403 otherwise.                                                                                                                                                   |
-| GET    | `/health`            |                                                                                                                                                                                                                                                        |
+| Method | Path                         | Notes                                                                                                 |
+| ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| GET    | `/health`                    |                                                                                                       |
+| POST   | `/internal/accounts/created` | For the auth service only, with `x-evspot-service-key`. Sends the welcome. Not exposed by the gateway |
 
-Data: collections `auth_users` and `auth_sessions` in MongoDB. Only the auth feature's repositories touch them.
-Email: codes go out through SMTP (`SMTP_HOST` and related variables, required in production). In development, when `SMTP_HOST` is empty, the mail is printed to the terminal instead.
-Tokens: 15-minute JWT access cookie (`ev_access`) and 7-day opaque refresh cookie (`ev_refresh`, only its SHA-256 is stored).
+Sign-up, login, emails and tokens are the auth service's. This server verifies its access tokens (`JWT_ACCESS_SECRET`, the same value
+on both) and reads the account in `auth_users` on every request.
 `/health` answers `{ data: { service: "ev-spot-server", status: "ok" } }`.
 
 ## Creating an admin
@@ -162,4 +153,4 @@ The password needs 12 to 72 bytes. The script refuses an email that already exis
 
 ## Deliberate differences from Save-Bite
 
-Same structure, fixed weaknesses: CORS allows only `CLIENT_URL` origins (Save-Bite allows all), cookies are `Secure` in production, unexpected errors return a generic message instead of the raw one, login never reveals whether an email exists, sign-in is rate limited, password hashes are excluded from queries by default, refresh tokens rotate with theft detection, and there are tests.
+Same structure, fixed weaknesses: CORS allows only `CLIENT_URL` origins (Save-Bite allows all), unexpected errors return a generic message instead of the raw one, password hashes are excluded from queries by default, and there are tests. The auth service adds its own: `Secure` cookies, a login that never reveals whether an email exists, rate limits, and refresh tokens that rotate with theft detection.

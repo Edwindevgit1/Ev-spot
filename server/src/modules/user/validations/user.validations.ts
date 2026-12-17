@@ -16,3 +16,8 @@ export const updateProfileSchema = z.object({
     })
     .strict(),
 });
+
+/** Sent by the auth service: the id of an account it just created. */
+export const accountCreatedSchema = z.object({
+  body: z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/, "userId must be an account id.") }),
+});

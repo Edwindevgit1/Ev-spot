@@ -11,9 +11,7 @@ const { default: App } = await import("../../app.js");
 const { env } = await import("../../shared/config/env.js");
 const { User } = await import("../auth/models/user/user.model.js");
 const { Notification } = await import("../user/models/notification.model.js");
-const { jwtConfig } = await import("../../shared/config/jwt.js");
-const { TokenService } = await import("../auth/services/auth/token.service.js");
-const { BcryptPasswordHasher } = await import("../auth/services/auth/bcryptPasswordHasher.js");
+const { accessTokenFor } = await import("../../test/tokens.js");
 
 let base = "";
 let server: import("node:http").Server;
@@ -30,13 +28,12 @@ afterAll(async () => {
   await mongoose.disconnect();
 });
 
-const tokens = new TokenService(jwtConfig);
 const as =
   (id: string, role: "user" | "owner" | "admin") =>
   (path: string, method = "GET") =>
     fetch(base + path, {
       method,
-      headers: { cookie: `ev_${role === "admin" ? "admin" : id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": role === "admin" ? "admin" : id },
+      headers: { cookie: `ev_${role === "admin" ? "admin" : id}_access=${accessTokenFor(id, role)}`, "x-session-role": role === "admin" ? "admin" : id },
     }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
 
 describe("admin: station owners", () => {
@@ -92,35 +89,22 @@ describe("admin: station owners", () => {
     assert.equal((await call("/admin/owners/nope/reject", "PATCH")).status, 404);
   });
 
-  it("blocks an owner: they cannot log in until an admin unblocks them", async () => {
+  // Logging in while blocked is refused by the auth service: auth-service/src/test/service.test.ts.
+  it("blocks an owner: a session they already have is refused until an admin unblocks them", async () => {
     const admin = await User.findOne({ role: "admin" });
-    const password = "a blockable owner passphrase 1";
-    const owner = await User.create({
-      name: "Blockable Owner",
-      email: "blockable@example.test",
-      passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(password),
-      role: "owner",
-      ownerStatus: "approved",
-      phone: "9876543213",
-      emailVerified: true,
-    });
+    const owner = await User.create({ name: "Blockable Owner", email: "blockable@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543213", emailVerified: true });
     const call = as(admin!.id, "admin");
-    const login = () => fetch(base + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: owner.email, password }) });
+    const ownerCall = as(owner.id, "owner");
 
-    assert.equal((await login()).status, 200);
-    assert.equal((await as(owner.id, "owner")("/user/profile")).status, 200, "signed in before the block");
+    assert.equal((await ownerCall("/user/profile")).status, 200, "signed in before the block");
     const blocked = await call(`/admin/owners/${owner.id}/block`, "PATCH");
     assert.equal(blocked.status, 200);
     assert.equal(blocked.json.data.owner.blocked, true);
-    const refused = await login();
-    assert.equal(refused.status, 403);
-    assert.equal((await refused.json()).code, "ACCOUNT_BLOCKED");
-    // A session they already had is refused on its next request, not when its access token runs out.
-    const ownerCall = as(owner.id, "owner");
+    // Refused on the next request, not when the access token runs out.
     assert.equal((await ownerCall("/user/profile")).json.code, "ACCOUNT_BLOCKED");
 
     const unblocked = await call(`/admin/owners/${owner.id}/unblock`, "PATCH");
     assert.equal(unblocked.json.data.owner.blocked, false);
-    assert.equal((await login()).status, 200);
+    assert.equal((await ownerCall("/user/profile")).status, 200);
   });
 });

@@ -10,8 +10,7 @@ process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_user_test";
 const { default: App } = await import("../../app.js");
 const { env } = await import("../../shared/config/env.js");
 const { User } = await import("../auth/models/user/user.model.js");
-const { jwtConfig } = await import("../../shared/config/jwt.js");
-const { TokenService } = await import("../auth/services/auth/token.service.js");
+const { accessTokenFor } = await import("../../test/tokens.js");
 
 let base = "";
 let server: import("node:http").Server;
@@ -34,7 +33,7 @@ async function signedIn(role: "user" | "owner", phone?: string) {
   const email = `${role}${++n}@example.test`;
   const u = await User.create({ name: "Test Person", email, passwordHash: "x", role, phone, emailVerified: true });
   const id = u._id.toString();
-  const token = new TokenService(jwtConfig).generateAccessToken({ userId: id, role });
+  const token = accessTokenFor(id, role);
   return Object.assign(
     (path: string, method = "GET", body?: unknown) =>
       fetch(base + path, { method, headers: { "content-type": "application/json", cookie: `ev_${id}_access=${token}`, "x-session-role": id }, body: body ? JSON.stringify(body) : undefined }).then(

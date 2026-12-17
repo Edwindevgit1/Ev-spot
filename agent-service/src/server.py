@@ -62,6 +62,7 @@ async def start() -> None:
         announcing.cancel()
         await llm.close()
         await deps.evspot_client.close()
+        await deps.auth_client.close()
         await deps.database.disconnect()
 
 

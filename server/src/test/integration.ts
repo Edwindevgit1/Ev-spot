@@ -5,13 +5,13 @@
  *
  * - Each test file passes its own database name (ending in _test), so files can run side by side.
  * - The database is dropped before the file's tests and again after them, so no test data is left behind.
- * - Emails go to an in-memory mailer (NODE_ENV=test), so nothing is sent; `lastEmailTo` reads what would have been.
+ * - Signing in belongs to the auth service (auth-service/), which is not running here: `signIn` makes the session cookie itself.
  * - src/test/setup.ts refuses any database that is not a local *_test one.
  */
 import type { Application } from "express";
 import mongoose, { type Types } from "mongoose";
 import request from "supertest";
-import { afterAll, beforeAll, expect } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 
 export type Role = "user" | "owner" | "admin";
 export type Agent = ReturnType<typeof request.agent>;
@@ -58,7 +58,7 @@ export async function setupIntegration(dbName: string) {
   const { env } = await import("../shared/config/env.js");
   const { User } = await import("../modules/auth/models/user/user.model.js");
   const { BcryptPasswordHasher } = await import("../modules/auth/services/auth/bcryptPasswordHasher.js");
-  const { mailer } = await import("../shared/config/dependencies.js");
+  const { accessTokenFor } = await import("./tokens.js");
 
   const app: Application = new App().app;
   const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
@@ -93,14 +93,12 @@ export async function setupIntegration(dbName: string) {
   }
 
   /**
-   * Signs in through the real login endpoint and returns a Supertest agent that keeps the session cookies, like a browser.
-   * Admins use their own login, and name their session in the x-session-role header on every request.
+   * A Supertest agent that is signed in to this account, like a browser after the auth service set its cookie. The role in
+   * the token is the one given; the server takes the role from the account. Admins name their session in the x-session-role header.
    */
-  async function signIn(account: { email: string; password: string; role: Role }): Promise<Agent> {
+  async function signIn(account: { id: string; role: Role }): Promise<Agent> {
     const agent = request.agent(app);
-    const path = account.role === "admin" ? "/auth/admin/login" : "/auth/login";
-    const res = await agent.post(path).send({ email: account.email, password: account.password });
-    expect(res.status, `sign-in failed: ${JSON.stringify(res.body)}`).toBe(200);
+    agent.set("cookie", `ev_${account.role === "admin" ? "admin" : account.id}_access=${accessTokenFor(account.id, account.role)}`);
     if (account.role === "admin") agent.set("x-session-role", "admin");
     return agent;
   }
@@ -111,8 +109,5 @@ export async function setupIntegration(dbName: string) {
     return { account, agent: await signIn(account) };
   }
 
-  /** The newest email the app "sent" to this address. */
-  const lastEmailTo = (email: string) => mailer.lastTo?.(email);
-
-  return { app, env, createAccount, signIn, signedIn, lastEmailTo };
+  return { app, env, createAccount, signIn, signedIn };
 }

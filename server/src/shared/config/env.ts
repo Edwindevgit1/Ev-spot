@@ -8,6 +8,9 @@ import { parseTrustProxy } from "./trustProxy.js";
  */
 export const DEV_PAYMENT_SECRET = "evspot-development-payment-secret";
 
+/** The same public value as in auth-service/src/config/env.ts, so the two work together in development without any setup. */
+const DEV_INTERNAL_SERVICE_KEY = "evspot-development-internal-service-key-not-for-production";
+
 const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -18,27 +21,17 @@ const schema = z
      */
     ORPHAN_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(60_000),
     MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/evspot"),
-    /** Signs access tokens. At least 32 characters. Never commit the real value. */
+    /** Verifies the access tokens the auth service signs, so both need the same value. At least 32 characters. Never commit the real value. */
     JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
-    ACCESS_TTL_MIN: z.coerce.number().int().positive().default(15),
-    REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
     /** pino log level: fatal, error, warn, info, debug, trace, silent. */
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
     /** Exact origin(s) of the web apps, comma separated. Used for CORS with cookies. */
     CLIENT_URL: z.string().default("http://localhost:5173"),
-    /** SMTP server that sends verification codes. Required in production. Without it, development prints the mail to the console. */
-    SMTP_HOST: z.string().optional(),
-    SMTP_PORT: z.coerce.number().int().positive().default(587),
-    SMTP_USER: z.string().optional(),
-    SMTP_PASS: z.string().optional(),
-    SMTP_FROM: z.string().default("EV Spot <no-reply@evspot.local>"),
     /** OSRM routing server used by the map module. The public demo is for light use only; host your own in production. */
     OSRM_URL: z.string().url().default("https://router.project-osrm.org"),
     /** OSRM server with the foot (walking) profile. Leave unset to use OSRM_URL, which must then serve foot too. The public demo serves driving only. */
     OSRM_WALKING_URL: z.string().url().optional(),
-    /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
-    GOOGLE_CLIENT_ID: z.string().optional(),
     /**
      * "true" turns on everything that pretends money moved: test wallet top-ups, test plan payments and the development
      * payment secret. Off unless set, and refused in production. Payments made with it on are stored as simulated.
@@ -57,6 +50,10 @@ const schema = z
      * development default is used.
      */
     AGENT_SERVICE_KEY: z.string().min(32, "AGENT_SERVICE_KEY must be at least 32 characters").optional(),
+    /** The auth service (auth-service/). Required in production. */
+    AUTH_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+    /** Proves that a call between this server and the auth service comes from the other one. Same value on both. At least 32 characters. */
+    INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
   })
   .refine((e) => e.NODE_ENV !== "production" || e.PAYMENTS_SIMULATED !== "true", {
     message: "PAYMENTS_SIMULATED cannot be true in production",
@@ -66,9 +63,9 @@ const schema = z
     message: "PAYMENT_GATEWAY_SECRET is the public development secret, which is only allowed while payments are simulated",
     path: ["PAYMENT_GATEWAY_SECRET"],
   })
-  .refine((e) => e.NODE_ENV !== "production" || !!e.SMTP_HOST, {
-    message: "SMTP_HOST is required in production",
-    path: ["SMTP_HOST"],
+  .refine((e) => e.NODE_ENV !== "production" || (!!e.AUTH_SERVICE_URL && !!e.INTERNAL_SERVICE_KEY && e.INTERNAL_SERVICE_KEY !== DEV_INTERNAL_SERVICE_KEY), {
+    message: "AUTH_SERVICE_URL and an INTERNAL_SERVICE_KEY of your own are required in production",
+    path: ["INTERNAL_SERVICE_KEY"],
   })
   .refine((e) => parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV === "production") !== null, {
     message: "TRUST_PROXY must be a hop count (0-5) or a comma-separated list of IP addresses, CIDR ranges, loopback, linklocal or uniquelocal",
@@ -89,6 +86,8 @@ export const env = {
   ...parsed.data,
   trustProxy: parseTrustProxy(parsed.data.TRUST_PROXY, parsed.data.NODE_ENV === "production")!,
   agentServiceKey: parsed.data.AGENT_SERVICE_KEY ?? (parsed.data.NODE_ENV === "production" ? undefined : DEV_AGENT_SERVICE_KEY),
+  AUTH_SERVICE_URL: (parsed.data.AUTH_SERVICE_URL ?? "http://localhost:4003").replace(/\/$/, ""),
+  internalServiceKey: parsed.data.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
   isProd: parsed.data.NODE_ENV === "production",
   isTest: parsed.data.NODE_ENV === "test",
   paymentsSimulated: parsed.data.PAYMENTS_SIMULATED === "true",

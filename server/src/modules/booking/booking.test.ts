@@ -14,8 +14,7 @@ const { User } = await import("../auth/models/user/user.model.js");
 const { Station } = await import("../station/models/station.model.js");
 const { Booking } = await import("./models/booking.model.js");
 const { Notification } = await import("../user/models/notification.model.js");
-const { jwtConfig } = await import("../../shared/config/jwt.js");
-const { TokenService } = await import("../auth/services/auth/token.service.js");
+const { accessTokenFor } = await import("../../test/tokens.js");
 
 let base = "";
 let server: import("node:http").Server;
@@ -32,13 +31,12 @@ afterAll(async () => {
   await mongoose.disconnect();
 });
 
-const tokens = new TokenService(jwtConfig);
 const as =
   (id: string, role: "user" | "owner" | "admin") =>
   (path: string, method = "GET", body?: unknown) =>
     fetch(base + path, {
       method,
-      headers: { "content-type": "application/json", cookie: `ev_${id}_access=${tokens.generateAccessToken({ userId: id, role })}`, "x-session-role": id },
+      headers: { "content-type": "application/json", cookie: `ev_${id}_access=${accessTokenFor(id, role)}`, "x-session-role": id },
       body: body ? JSON.stringify(body) : undefined,
     }).then(async (r) => ({ status: r.status, json: (await r.json()) as any }));
 

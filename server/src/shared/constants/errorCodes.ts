@@ -44,6 +44,8 @@ export const ERROR_CODES = {
   SUBSCRIPTION_REQUIRED: "SUBSCRIPTION_REQUIRED",
   /** X-EvSpot-Agent-Key was sent but is not the agent service's key. */
   AGENT_KEY_INVALID: "AGENT_KEY_INVALID",
+  /** X-EvSpot-Service-Key is missing or wrong on a call to /internal/*. */
+  SERVICE_KEY_INVALID: "SERVICE_KEY_INVALID",
   /** The energy amount changed (an owner correction) after the driver was shown it. Nothing was taken; show the new amount. */
   AMOUNT_CHANGED: "AMOUNT_CHANGED",
   /** A payment attempt holds the session, so it cannot be corrected or written off now. */

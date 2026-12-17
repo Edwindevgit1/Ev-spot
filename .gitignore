@@ -11,6 +11,10 @@ build/
 # TypeScript cache
 *.tsbuildinfo
 
+# Next.js
+.next/
+next-env.d.ts
+
 
 # Environment variables
 .env
@@ -19,6 +23,7 @@ build/
 # Optional per-service settings beside deploy/compose.yml
 deploy/server.env
 deploy/agent.env
+deploy/auth.env
 
 # Claude configuration
 .claude/

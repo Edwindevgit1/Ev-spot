@@ -1,0 +1,13 @@
+import type { TokenPayload } from "@/interfaces/service/auth/ITokenService";
+
+/** What a controller or middleware may read of a request. Built once per request by utils/routeHandler.ts. */
+export interface IHttpRequest {
+  headers: Headers;
+  cookies: Readonly<Record<string, string>>;
+  /** The client's address, as the outermost trusted proxy reported it. */
+  ip: string;
+  /** The parsed JSON. After validation: the checked value, with the schema's trimming and defaults applied. */
+  body: unknown;
+  /** Set by AuthMiddleware.authenticate. */
+  user?: TokenPayload;
+}

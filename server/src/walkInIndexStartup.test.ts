@@ -58,8 +58,6 @@ function startServer(port: number) {
       MONGODB_URI: DB,
       JWT_ACCESS_SECRET: "startup-test-secret-startup-test-secret",
       CLIENT_URL: "http://localhost:5999",
-      SMTP_HOST: "",
-      GOOGLE_CLIENT_ID: "",
       PAYMENT_GATEWAY_SECRET: "startup-test-gateway-secret",
       LOG_LEVEL: "info",
     },

@@ -2,9 +2,11 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Where /api/* is proxied. The monolithic server (../server) on 4001 by default; the end-to-end tests point this at
+// Where the rest of /api/* is proxied. The server (../server) on 4001 by default; the end-to-end tests point this at
 // their own test server instead, so they never touch the development database.
 const API = process.env.EVSPOT_API_URL ?? "http://localhost:4001";
+// Where /api/auth/* is proxied: the auth service (../auth-service), on 4003 by default.
+const AUTH = process.env.EVSPOT_AUTH_URL ?? "http://localhost:4003";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
 const AGENT = process.env.EVSPOT_AGENT_URL ?? "http://localhost:4002";
 
@@ -16,10 +18,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      // /api/auth/* goes straight to the monolithic server (../../server, port 4001).
-      // Same origin in the browser, so httpOnly cookies just work.
-      "/api/auth": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
-      // Feature modules on the same server: user (profile, notifications), admin, map (routing).
+      // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
+      "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
+      // Feature modules on the server: user (profile, notifications), admin, map (routing).
       "/api/user": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, "/user") },
       "/api/admin": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, "/admin") },
       "/api/map": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, "/map") },

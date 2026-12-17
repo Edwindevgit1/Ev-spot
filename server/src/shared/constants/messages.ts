@@ -1,41 +1,9 @@
+/** The messages for signing in are in the auth service (auth-service/src/constants/messages.ts). */
 export const AUTH_MESSAGES = {
-  REGISTER_SUCCESS: "Account created. Enter the 6-digit code we emailed you.",
-  EMAIL_VERIFIED: "Email verified. You can log in now.",
-  CODE_SENT: "If an unverified account exists for this email, a new code is on its way.",
-  LOGIN_SUCCESS: "Logged in.",
-  LOGOUT_SUCCESS: "Logged out.",
-  USER_FETCHED_SUCCESS: "User fetched.",
-  TOKEN_REFRESHED: "Session refreshed.",
-
-  EMAIL_ALREADY_EXISTS: "An account with this email already exists. Try logging in.",
-  /** One message for a wrong password, an unknown email and a wrong role, so nothing leaks. */
-  INVALID_CREDENTIALS: "Email or password is incorrect.",
   NOT_AUTHENTICATED: "Please log in.",
-  REFRESH_FAILED: "Please log in again.",
   ACCESS_DENIED: "You do not have access to this.",
-  USER_NOT_FOUND: "User not found.",
-  EMAIL_NOT_VERIFIED: "Verify your email before logging in.",
   ACCOUNT_BLOCKED: "This account has been blocked. Contact support if you think this is a mistake.",
   AGENT_KEY_INVALID: "This request could not be verified.",
-  INVALID_OTP: "That code is not right. Check the email and try again.",
-  OTP_EXPIRED: "That code has expired. Request a new one.",
-  OTP_ATTEMPTS_EXCEEDED: "Too many wrong codes. Request a new one.",
-  RESEND_COOLDOWN: "Please wait before requesting another code.",
-  PASSWORD_RESET_CODE_SENT: "If an account exists for this email, a reset code is on its way.",
-  RESET_CODE_VERIFIED: "Code verified. Choose a new password.",
-  PASSWORD_RESET_SUCCESS: "Your password has been changed. Log in with your new password.",
-  SET_PASSWORD_CODE_SENT: "We emailed you a 6-digit code. Enter it to set your password.",
-  PASSWORD_SET: "Password set. You can now log in with your email and password.",
-  PASSWORD_CHANGED: "Your password has been updated.",
-  CURRENT_PASSWORD_WRONG: "Your current password is not right.",
-  NEW_PASSWORD_SAME: "Choose a password different from your current one.",
-  NO_PASSWORD_YET: "This account has no password yet. Set one first.",
-  RESET_SESSION_INVALID: "Your reset session has expired. Start again.",
-  GOOGLE_NOT_CONFIGURED: "Google sign-in is not set up on the server yet.",
-  GOOGLE_AUTH_FAILED: "Google sign-in did not work. Try again.",
-  GOOGLE_NO_ACCOUNT: "No account uses this Google account yet. Sign up with Google first.",
-  GOOGLE_EMAIL_NOT_VERIFIED: "Your Google account email is not verified. Verify it with Google and try again.",
-  GOOGLE_OWNER_NEEDS_EMAIL: "Station owners sign up with email, because we need a mobile number for each station.",
 } as const;
 
 export const USER_MESSAGES = {
@@ -46,6 +14,8 @@ export const USER_MESSAGES = {
   NOTIFICATIONS_ALL_READ: "All notifications marked as read.",
   NOTIFICATION_NOT_FOUND: "Notification not found.",
   NOTHING_TO_UPDATE: "Change at least one field.",
+  NOT_FOUND: "User not found.",
+  WELCOMED: "Welcome sent.",
 } as const;
 
 export const STATION_MESSAGES = {

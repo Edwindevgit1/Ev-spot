@@ -24,3 +24,7 @@ client/public/
 **/.mypy_cache/
 **/.pytest_cache/
 **/.ruff_cache/
+
+# Next.js (generated)
+**/.next/
+**/next-env.d.ts
