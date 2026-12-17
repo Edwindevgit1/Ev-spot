@@ -5,7 +5,7 @@ import { expect, isolateFromInternet, logIn, SEED, test } from "../support/fixtu
 /*
  * A walk-in request through the charging assistant (Phase 6g), in a real browser, end to end. Real: the client, the EV Spot API
  * and its database, and the agent service (unchanged, on its own throwaway database). Replaced (agent-service/src/test/
- * e2eDoubles.ts): the language model, scripted per step (this is NOT a real-model evaluation: the model only picks the station
+ * e2e_doubles.py): the language model, scripted per step (this is NOT a real-model evaluation: the model only picks the station
  * search; everything after that is the real agent service and the real EV Spot), and, where a test says so, one walk-in answer
  * that is lost or delayed on its way back from EV Spot to the agent, or time passing for the agent's open requests.
  *

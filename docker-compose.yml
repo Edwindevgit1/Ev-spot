@@ -1,0 +1,11 @@
+# Builds and runs EV Spot from this checkout. The services are defined once, in deploy/compose.yml (what the server
+# runs); this file only adds building from source and the local extras. Settings are read from deploy/.env.
+# Needs Docker Compose 2.24 or later. See deploy/README.md, "Running the stack locally".
+name: evspot
+
+include:
+  - project_directory: deploy
+    path:
+      - deploy/compose.yml
+      - deploy/compose.build.yml
+      - deploy/compose.local.yml

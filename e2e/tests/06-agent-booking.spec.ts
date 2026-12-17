@@ -4,7 +4,7 @@ import { expect, isolateFromInternet, logIn, openStationOnMap, SEED, test, TEST_
 
 /*
  * Booking through the charging assistant (Phase 5), in a real browser, end to end. Real: the client, the EV Spot API and its
- * database, and the agent service (unchanged, on its own throwaway database). Replaced (agent-service/src/test/e2eDoubles.ts):
+ * database, and the agent service (unchanged, on its own throwaway database). Replaced (agent-service/src/test/e2e_doubles.py):
  * the language model, scripted per step, and, where a test says so, one booking answer that is lost or delayed on its way back
  * from EV Spot to the agent. Nothing here uses a real language model.
  *

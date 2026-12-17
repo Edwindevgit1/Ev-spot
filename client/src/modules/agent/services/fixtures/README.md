@@ -6,7 +6,7 @@ sends.
 
 ## How they were made
 
-The real agent-service ran (express app, driver authentication, conversation service, orchestrator, tools, card builder,
+The real agent-service ran (HTTP app, driver authentication, conversation service, orchestrator, tools, card builder,
 DTO mappers) over real HTTP against a throwaway MongoDB. Only the two outside systems were replaced: the language model
 (a scripted one that picks the tools) and EV Spot's data API (the agent test suite's fake data: three stations, one car,
 and a booking side that behaves like the EV Spot server's: quote, wallet, and `POST /bookings` with one booking per request key).
@@ -44,7 +44,7 @@ mongod --port 27018 --dbpath <a throwaway folder>     # a throwaway MongoDB, in 
 cd agent-service && npm run fixtures:capture
 ```
 
-The script is `agent-service/scripts/capture-client-fixtures.ts`. It replaces the `.json` files here and leaves this README and
+The script is `agent-service/scripts/capture_client_fixtures.py`. It replaces the `.json` files here and leaves this README and
 `load.ts` alone. It uses a scripted model and the agent test suite's fixed fake EV Spot data, and a throwaway database that
 it drops afterwards. It refuses to run (before connecting to anything or writing a file) unless the database is local, named
 `evspot_agent_<something>_test`, and not the one in `MONGODB_URI`; and it refuses `NODE_ENV=production`. To use another
@@ -52,5 +52,5 @@ throwaway database, set `FIXTURE_CAPTURE_MONGODB_URI`. After regenerating, run t
 change in what the agent service sends.
 
 A re-run rewrites a fixture only when its response changed in substance (anything but ids, times, hashes and timings);
-unchanged files are kept as they are, so a re-run makes no churn. Rewritten files are plain `JSON.stringify` output: run
+unchanged files are kept as they are, so a re-run makes no churn. Rewritten files are plain two-space JSON: run
 `npm run format` in `client/` afterwards. A fixture the script no longer captures is removed.

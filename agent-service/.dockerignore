@@ -1,9 +1,15 @@
-node_modules
-dist
-coverage
-.env
-.env.*
+.venv
+**/__pycache__
+**/.*_cache
+**/.env
+**/.env.*
 !.env.example
-*.log
-src/**/*.test.ts
+**/*.log
+# Not part of the running service.
+evaluation-results
+scripts
+src/**/test_*.py
+src/**/conftest.py
 src/test
+# The evaluation tools use the test doubles, which are not in the image. The service itself imports none of them.
+src/modules/agent/evaluation

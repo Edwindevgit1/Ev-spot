@@ -18,3 +18,9 @@ package-lock.json
 
 # Static assets
 client/public/
+
+# Python (agent-service)
+**/.venv/
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/

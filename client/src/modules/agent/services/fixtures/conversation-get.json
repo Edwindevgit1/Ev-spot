@@ -1,7 +1,7 @@
 {
   "request": {
     "method": "GET",
-    "path": "/agent/conversations/6b1b7b0d6e8b4168d34c789d"
+    "path": "/agent/conversations/6b23bcbc6deddea0c7184594"
   },
   "status": 200,
   "body": {
@@ -9,47 +9,47 @@
     "message": "Conversation fetched",
     "data": {
       "conversation": {
-        "id": "6b1b7b0d6e8b4168d34c789d",
+        "id": "6b23bcbc6deddea0c7184594",
         "title": "Hi there!",
         "status": "active",
         "messageCount": 30,
-        "createdAt": "2026-12-11T04:24:45.578Z",
-        "lastMessageAt": "2026-12-11T04:24:45.809Z",
+        "createdAt": "2026-12-17T10:43:08.337Z",
+        "lastMessageAt": "2026-12-17T10:43:08.567Z",
         "state": {
           "resultsCount": 3,
-          "resultsAt": "2026-12-11T04:24:45.777Z",
-          "resultsExpiresAt": "2026-12-11T04:54:45.777Z"
+          "resultsAt": "2026-12-17T10:43:08.524Z",
+          "resultsExpiresAt": "2026-12-17T11:13:08.524Z"
         }
       },
       "messages": [
         {
-          "id": "6b1b7b0d6e8b4168d34c789e",
+          "id": "6b23bcbc6deddea0c7184595",
           "role": "user",
           "text": "Hi there!",
-          "createdAt": "2026-12-11T04:24:45.594Z",
+          "createdAt": "2026-12-17T10:43:08.342Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c789f",
+          "id": "6b23bcbc6deddea0c7184596",
           "role": "assistant",
           "text": "Hello! How can I help?",
-          "createdAt": "2026-12-11T04:24:45.602Z",
+          "createdAt": "2026-12-17T10:43:08.348Z",
           "cards": []
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a0",
+          "id": "6b23bcbc6deddea0c7184597",
           "role": "user",
           "text": "Find the nearest charger for my car.",
-          "createdAt": "2026-12-11T04:24:45.615Z",
+          "createdAt": "2026-12-17T10:43:08.355Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a1",
+          "id": "6b23bcbc6deddea0c7184598",
           "role": "assistant",
           "text": "Select the car you are charging on the map first.",
-          "createdAt": "2026-12-11T04:24:45.637Z",
+          "createdAt": "2026-12-17T10:43:08.363Z",
           "cards": [
             {
               "type": "vehicle_required",
@@ -65,18 +65,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a3",
+          "id": "6b23bcbc6deddea0c718459a",
           "role": "user",
           "text": "Find the nearest charger for my car.",
-          "createdAt": "2026-12-11T04:24:45.649Z",
+          "createdAt": "2026-12-17T10:43:08.371Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a4",
+          "id": "6b23bcbc6deddea0c718459b",
           "role": "assistant",
           "text": "Your current location is needed. Allow location access on the map and try again.",
-          "createdAt": "2026-12-11T04:24:45.652Z",
+          "createdAt": "2026-12-17T10:43:08.378Z",
           "cards": [
             {
               "type": "location_required"
@@ -84,18 +84,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a6",
+          "id": "6b23bcbc6deddea0c718459d",
           "role": "user",
           "text": "Find charging stations for my car.",
-          "createdAt": "2026-12-11T04:24:45.662Z",
+          "createdAt": "2026-12-17T10:43:08.385Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a7",
+          "id": "6b23bcbc6deddea0c718459e",
           "role": "assistant",
-          "text": "Here's what I found for your car.\n\nNearest compatible stations for your Nexon:\n1. Marine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\n2. Kaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\n3. Fort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
-          "createdAt": "2026-12-11T04:24:45.667Z",
+          "text": "Here's what I found for your car.\n\nNearest compatible stations for your Nexon (within 150 km):\n1. Marine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\n2. Kaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\n3. Fort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
+          "createdAt": "2026-12-17T10:43:08.394Z",
           "cards": [
             {
               "type": "stations",
@@ -177,18 +177,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78a9",
+          "id": "6b23bcbc6deddea0c71845a0",
           "role": "user",
           "text": "Is the second one free right now?",
-          "createdAt": "2026-12-11T04:24:45.681Z",
+          "createdAt": "2026-12-17T10:43:08.408Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78aa",
+          "id": "6b23bcbc6deddea0c71845a1",
           "role": "assistant",
           "text": "Here you go.\n\nKaloor Budget (owner reports busy): C1 CCS2 30 kW: no session or booking recorded; C2 Type 2 22 kW: no session or booking recorded (doesn't fit your car).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
-          "createdAt": "2026-12-11T04:24:45.686Z",
+          "createdAt": "2026-12-17T10:43:08.417Z",
           "cards": [
             {
               "type": "availability",
@@ -233,23 +233,22 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78ac",
+          "id": "6b23bcbc6deddea0c71845a3",
           "role": "user",
           "text": "What slots are free tomorrow at the first one?",
-          "createdAt": "2026-12-11T04:24:45.695Z",
+          "createdAt": "2026-12-17T10:43:08.424Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78ad",
+          "id": "6b23bcbc6deddea0c71845a4",
           "role": "assistant",
-          "text": "Here you go.\n\nFree one-hour slots at Marine Drive Hub on Fri, 11 Dec 2026 (station's local time):\nC1 (CCS2, 50 kW): 15:00, 16:00\nSlots can be taken at any moment; booking checks again before anything is charged.",
-          "createdAt": "2026-12-11T04:24:45.707Z",
+          "text": "Here you go.\n\nFree one-hour slots at Marine Drive Hub on Fri, 11 Dec 2026 (station's local time):\nC1 (CCS2, 50 kW): 3:00 pm, 4:00 pm\nSlots can be taken at any moment; booking checks again before anything is charged.",
+          "createdAt": "2026-12-17T10:43:08.433Z",
           "cards": [
             {
               "type": "slots",
               "stationId": "64b0000000000000000000d1",
-              "stationName": "Marine Drive Hub",
               "date": "2026-12-11",
               "timeZone": "Asia/Kolkata",
               "chargers": [
@@ -276,23 +275,24 @@
                     "driverBusy": 0
                   }
                 }
-              ]
+              ],
+              "stationName": "Marine Drive Hub"
             }
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78af",
+          "id": "6b23bcbc6deddea0c71845a6",
           "role": "user",
           "text": "Compare all three of them.",
-          "createdAt": "2026-12-11T04:24:45.716Z",
+          "createdAt": "2026-12-17T10:43:08.442Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b0",
+          "id": "6b23bcbc6deddea0c71845a7",
           "role": "assistant",
           "text": "Here's the comparison.\n\nMarine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\nKaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\nFort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nNearest: Marine Drive Hub. Cheapest: Kaloor Budget. Fastest: Fort Kochi Fast. Nearest likely to have a free charger: Fort Kochi Fast. (Among the compared stations only.)\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
-          "createdAt": "2026-12-11T04:24:45.720Z",
+          "createdAt": "2026-12-17T10:43:08.450Z",
           "cards": [
             {
               "type": "comparison",
@@ -369,18 +369,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b2",
+          "id": "6b23bcbc6deddea0c71845a9",
           "role": "user",
           "text": "Compare all three of them.",
-          "createdAt": "2026-12-11T04:24:45.728Z",
+          "createdAt": "2026-12-17T10:43:08.458Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b3",
+          "id": "6b23bcbc6deddea0c71845aa",
           "role": "assistant",
           "text": "Here's the comparison.\n\nMarine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\nKaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\nA station: Not a station you can use right now.\nNearest: Marine Drive Hub. Cheapest: Kaloor Budget. Fastest: Marine Drive Hub. Nearest likely to have a free charger: none of these. (Among the compared stations only.)\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
-          "createdAt": "2026-12-11T04:24:45.732Z",
+          "createdAt": "2026-12-17T10:43:08.467Z",
           "cards": [
             {
               "type": "comparison",
@@ -442,18 +442,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b5",
+          "id": "6b23bcbc6deddea0c71845ac",
           "role": "user",
           "text": "What car am I using?",
-          "createdAt": "2026-12-11T04:24:45.741Z",
+          "createdAt": "2026-12-17T10:43:08.475Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b6",
+          "id": "6b23bcbc6deddea0c71845ad",
           "role": "assistant",
           "text": "Here you go.\n\nYour selected car is Nexon (KL-07-AB-1): CCS2 connector, 40 kWh battery. EV Spot doesn't record its make, model or maximum charging power.",
-          "createdAt": "2026-12-11T04:24:45.744Z",
+          "createdAt": "2026-12-17T10:43:08.483Z",
           "cards": [
             {
               "type": "vehicle",
@@ -469,18 +469,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b8",
+          "id": "6b23bcbc6deddea0c71845af",
           "role": "user",
           "text": "Show me chargers within half a kilometre of me.",
-          "createdAt": "2026-12-11T04:24:45.753Z",
+          "createdAt": "2026-12-17T10:43:08.490Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78b9",
+          "id": "6b23bcbc6deddea0c71845b0",
           "role": "assistant",
           "text": "Here's what I found for your car.\n\nNo compatible station is within 0.5 km. The nearest is 1.3 km away in a straight line.\nClosest alternatives:\n1. Marine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\n2. Kaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\n3. Fort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nSearched the 3 nearest compatible stations EV Spot returned (all within about 4.2 km). These results hold for the whole network: no station outside that set could rank higher for this request.\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
-          "createdAt": "2026-12-11T04:24:45.756Z",
+          "createdAt": "2026-12-17T10:43:08.499Z",
           "cards": [
             {
               "type": "stations",
@@ -564,33 +564,33 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78bb",
+          "id": "6b23bcbc6deddea0c71845b2",
           "role": "user",
           "text": "Is the first one free right now?",
-          "createdAt": "2026-12-11T04:24:45.765Z",
+          "createdAt": "2026-12-17T10:43:08.507Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78bc",
+          "id": "6b23bcbc6deddea0c71845b3",
           "role": "assistant",
           "text": "The station list I showed earlier is out of date and may have changed. Ask me to search again, and then tell me which one you mean.",
-          "createdAt": "2026-12-11T04:24:45.768Z",
+          "createdAt": "2026-12-17T10:43:08.511Z",
           "cards": []
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78bd",
+          "id": "6b23bcbc6deddea0c71845b4",
           "role": "user",
           "text": "Now find the cheapest charger.",
-          "createdAt": "2026-12-11T04:24:45.775Z",
+          "createdAt": "2026-12-17T10:43:08.518Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78be",
+          "id": "6b23bcbc6deddea0c71845b5",
           "role": "assistant",
-          "text": "Here you go.\n\nCheapest compatible stations for your Nexon:\n1. Kaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\n2. Marine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\n3. Fort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.\nThis list replaces the one I showed earlier; station numbers now refer to this list.",
-          "createdAt": "2026-12-11T04:24:45.778Z",
+          "text": "Here you go.\n\nCheapest compatible stations for your Nexon (within 150 km):\n1. Kaloor Budget — 4 km away in a straight line; about 8 min (2.3 km) by road; ₹9.00/kWh; up to 30 kW; owner reports busy.\n2. Marine Drive Hub — 1.3 km away in a straight line; about 8 min (2.3 km) by road; ₹12.00/kWh; up to 50 kW; every fitting charger has a session or booking recorded now.\n3. Fort Kochi Fast — 4.2 km away in a straight line; about 8 min (2.3 km) by road; ₹18.00/kWh; up to 120 kW; likely has a free charger (owner says available; 2 fitting chargers with no session or booking recorded).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.\nThis list replaces the one I showed earlier; station numbers now refer to this list.",
+          "createdAt": "2026-12-17T10:43:08.527Z",
           "cards": [
             {
               "type": "stations",
@@ -672,18 +672,18 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78c0",
+          "id": "6b23bcbc6deddea0c71845b7",
           "role": "user",
           "text": "Check the chargers at the selected station.",
-          "createdAt": "2026-12-11T04:24:45.786Z",
+          "createdAt": "2026-12-17T10:43:08.535Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78c1",
+          "id": "6b23bcbc6deddea0c71845b8",
           "role": "assistant",
           "text": "Here you go.\n\nKaloor Budget (owner reports busy): C1 CCS2 30 kW: no session or booking recorded; C2 Type 2 22 kW: no session or booking recorded (doesn't fit your car).\nAvailability comes from the owner's status and EV Spot's own records, not live charger data.",
-          "createdAt": "2026-12-11T04:24:45.789Z",
+          "createdAt": "2026-12-17T10:43:08.544Z",
           "cards": [
             {
               "type": "availability",
@@ -728,33 +728,33 @@
           ]
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78c3",
+          "id": "6b23bcbc6deddea0c71845ba",
           "role": "user",
           "text": "Hello there!",
-          "createdAt": "2026-12-11T04:24:45.798Z",
+          "createdAt": "2026-12-17T10:43:08.552Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78c4",
+          "id": "6b23bcbc6deddea0c71845bb",
           "role": "assistant",
           "text": "Hello! How can I help?",
-          "createdAt": "2026-12-11T04:24:45.800Z",
+          "createdAt": "2026-12-17T10:43:08.556Z",
           "cards": []
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78c5",
+          "id": "6b23bcbc6deddea0c71845bc",
           "role": "user",
           "text": "Check the chargers at the selected station.",
-          "createdAt": "2026-12-11T04:24:45.807Z",
+          "createdAt": "2026-12-17T10:43:08.563Z",
           "inputMode": "text",
           "status": "answered"
         },
         {
-          "id": "6b1b7b0d6e8b4168d34c78c6",
+          "id": "6b23bcbc6deddea0c71845bd",
           "role": "assistant",
           "text": "No station is selected on the map. Select one on the map, or tell me its number from the list.",
-          "createdAt": "2026-12-11T04:24:45.809Z",
+          "createdAt": "2026-12-17T10:43:08.566Z",
           "cards": []
         }
       ],

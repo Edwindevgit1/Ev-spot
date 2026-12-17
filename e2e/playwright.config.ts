@@ -7,10 +7,10 @@ import "./support/testDay";
  *
  *   API      http://localhost:4101  server/src/test/e2eServer.ts: the real app on the throwaway MongoDB database
  *                                   evspot_e2e_test (local port 27018), seeded with test accounts. Emails stay in memory.
- *   Doubles  http://localhost:4103  agent-service/src/test/e2eDoubles.ts: the agent's two outside systems replaced, a
+ *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API above (it can lose or delay one booking answer) and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
- *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.ts) on its throwaway database
+ *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
  *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API and /api/agent to the agent.
  *
@@ -20,6 +20,8 @@ const API_URL = "http://localhost:4101";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
+// The agent service's interpreter: its virtual environment, or AGENT_PYTHON (CI installs into the runner's Python).
+const AGENT_PYTHON = process.env.AGENT_PYTHON ?? ".venv/bin/python";
 
 export default defineConfig({
   testDir: "./tests",
@@ -52,7 +54,7 @@ export default defineConfig({
       stdout: "pipe",
     },
     {
-      command: "npx tsx src/test/e2eDoubles.ts",
+      command: `${AGENT_PYTHON} -m src.test.e2e_doubles`,
       cwd: "../agent-service",
       url: `${DOUBLES_URL}/__doubles/health`,
       reuseExistingServer: false,
@@ -63,7 +65,7 @@ export default defineConfig({
     {
       // The real agent service, unchanged. Its database is a throwaway test one (the service refuses any database not named
       // evspot_agent*, and the doubles refuse any that is not a local *_test one when they clear it).
-      command: "npx tsx src/server.ts",
+      command: `${AGENT_PYTHON} -m src.server`,
       cwd: "../agent-service",
       url: `${AGENT_URL}/health`,
       reuseExistingServer: false,

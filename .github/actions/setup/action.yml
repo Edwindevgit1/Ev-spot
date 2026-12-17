@@ -1,5 +1,5 @@
 name: Set up Node and install dependencies
-description: Installs Node (with the npm cache) and runs `npm ci` in each folder given. EV Spot has five separate npm packages, so each CI job names the ones it needs.
+description: Installs Node and runs `npm ci` in each folder given; for agent-service, installs Python and its requirements. Each CI job names the folders it needs.
 
 inputs:
   packages:
@@ -18,13 +18,22 @@ runs:
           package-lock.json
           client/package-lock.json
           server/package-lock.json
-          agent-service/package-lock.json
           e2e/package-lock.json
+    - uses: actions/setup-python@v6
+      if: contains(inputs.packages, 'agent-service')
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: agent-service/requirements*.txt
     - name: Install dependencies
       shell: bash
       run: |
         for dir in ${{ inputs.packages }}; do
-          echo "::group::npm ci in $dir"
-          (cd "$dir" && npm ci)
+          echo "::group::Install in $dir"
+          if [ "$dir" = agent-service ]; then
+            (cd "$dir" && python -m pip install -r requirements-dev.txt)
+          else
+            (cd "$dir" && npm ci)
+          fi
           echo "::endgroup::"
         done

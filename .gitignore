@@ -16,6 +16,9 @@ build/
 .env
 .env.*
 !.env.example
+# Optional per-service settings beside deploy/compose.yml
+deploy/server.env
+deploy/agent.env
 
 # Claude configuration
 .claude/
@@ -31,3 +34,10 @@ playwright-report/
 blob-report/
 playwright/.cache/
 e2e/.auth/
+
+# Python (agent-service)
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

@@ -37,6 +37,12 @@ services:
   agent:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-agent:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # Longer than the service's own 10s shutdown timeout, so connections are closed before Docker would kill it.
+    stop_grace_period: 30s
+    # Optional settings (timeouts, limits, LOG_LEVEL: see agent-service/.env.example). The values below win over the file.
+    env_file:
+      - path: agent.env
+        required: false
     environment:
       NODE_ENV: production
       MONGODB_URI: mongodb://mongo:27017/evspot_agent
@@ -64,6 +70,12 @@ services:
     restart: unless-stopped
     volumes:
       - ollama-data:/root/.ollama
+    # Says the Ollama server answers, not that the model is downloaded: the agent's GET /ready checks that.
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
 volumes:
   caddy-data:

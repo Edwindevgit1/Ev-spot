@@ -75,7 +75,7 @@ export interface MessageDraft {
   readonly context: Readonly<AgentWireContext>;
 }
 
-/** The error codes the agent service returns (agent-service/src/shared/constants/errorCodes.ts). */
+/** The error codes the agent service returns (agent-service/src/shared/constants/error_codes.py). */
 export const AGENT_ERROR_CODES = {
   VALIDATION: "VALIDATION",
   BAD_JSON: "BAD_JSON",

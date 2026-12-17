@@ -1,4 +1,4 @@
-// ESLint for the whole repository (client/, server/, agent-service/, e2e/). One config, run from the repo root: `npm run lint`.
+// ESLint for the whole repository (client/, server/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
 //
 // Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' TypeScript 7:
 // type errors are the job of `tsc` (`npm run typecheck`), style is the job of Prettier. ESLint looks for bugs and
@@ -12,7 +12,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // Generated output and dependencies are never linted.
-  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/playwright-report/**", "**/test-results/**", "**/blob-report/**", "**/.vite/**", "client/public/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/playwright-report/**", "**/test-results/**", "**/blob-report/**", "**/.vite/**", "**/.venv/**", "client/public/**"] },
 
   // Every JS/TS file: ESLint's recommended rules, then typescript-eslint's.
   js.configs.recommended,
@@ -34,19 +34,12 @@ export default tseslint.config(
 
   // Server: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
   {
-    files: ["server/**/*.ts", "agent-service/**/*.ts"],
+    files: ["server/**/*.ts"],
     languageOptions: { globals: globals.node },
     rules: { "no-console": "warn" },
   },
   {
-    files: [
-      "server/src/scripts/**",
-      "server/src/test/**",
-      "server/src/shared/config/env.ts",
-      "server/src/modules/notifications/services/mail/console.mailer.ts",
-      "agent-service/src/shared/config/env.ts",
-      "agent-service/scripts/**",
-    ],
+    files: ["server/src/scripts/**", "server/src/test/**", "server/src/shared/config/env.ts", "server/src/modules/notifications/services/mail/console.mailer.ts"],
     rules: { "no-console": "off" },
   },
 
@@ -67,7 +60,7 @@ export default tseslint.config(
   },
   // Config files that run in Node.
   {
-    files: ["client/vite.config.ts", "client/vitest.config.ts", "server/vitest.config.ts", "agent-service/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"],
+    files: ["client/vite.config.ts", "client/vitest.config.ts", "server/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"],
     languageOptions: { globals: globals.node },
   },
 

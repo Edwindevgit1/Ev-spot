@@ -205,7 +205,7 @@ Component tests use the captured fixtures and mock only the network functions (`
 `05-agent-map.spec.ts` runs the real client and EV Spot API in Chromium with the agent service replaced by `e2e/support/fakeAgent.ts`
 (the same captured answers); set `EVSPOT_SHOTS=<folder>` to also save screenshots. `06-agent-booking.spec.ts` runs the real
 agent service too, with a scripted model, for the booking request journeys (see `TESTING.md`). To refresh the fixtures from a real agent
-service on a throwaway database: `cd agent-service && npm run fixtures:capture`.
+service: they are recorded exchanges, described in `services/fixtures/README.md`.
 
 ## Known limitations
 

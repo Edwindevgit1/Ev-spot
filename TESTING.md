@@ -34,8 +34,9 @@ npm test                  # unit and component tests, no server needed
 npm run test:coverage     # report in client/coverage/index.html
 
 # Agent service (cd agent-service)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-npm run test:llm          # opt-in: the evaluation cases against a real local Ollama model (not part of npm test; see below)
+npm run setup             # first time only (Python 3.12)
+npm test                  # pytest (the approval tests need the test MongoDB on 27018)
+npm run test:llm          # opt-in: the evaluation cases against a real local Ollama model (not part of npm test)
 
 # End-to-end (cd e2e)
 npm install && npm run install:browsers   # first time only
@@ -60,7 +61,7 @@ The end-to-end specs, in the order they run (one worker, one shared seeded datab
 | `12-agent-multi-charger`          | a station with two chargers that fit the car and one that does not: choosing each, a "C2" that isn't listed, an answer given a message later, and a booking request for the second charger                                                                                                                                                                                                                                                                                                              | **the real agent service**, with a scripted model                        |
 
 **Walk-in tests (`08`).** Real: the client, the EV Spot API and its database, and the unchanged agent service. Test doubles
-(`agent-service/src/test/e2eDoubles.ts`, controlled from `e2e/support/agentDoubles.ts`): the scripted model (it only picks the
+(`agent-service/src/test/e2e_doubles.py`, controlled from `e2e/support/agentDoubles.ts`): the scripted model (it only picks the
 station search; this is **not** a real-model evaluation), one walk-in answer lost or delayed on its way back to the agent
 (`/__doubles/walk-in-fault`), a count of walk-in requests that reached EV Spot (`/__doubles/walk-ins-posted`), and "time passing":
 `/__doubles/age-actions` moves open requests' approval deadlines into the past in the agent's throwaway database, so the 5-minute
@@ -73,10 +74,9 @@ pages and the chat card is checked to stay "sent" (it is a record of what the dr
 (`e2e/support/testDay.ts`), so a run that crosses midnight in India keeps asking about the same day.
 
 **No real language model runs in the end-to-end tests.** In `06` and `08` the agent service is the real one, unchanged; only its two
-outside systems are test doubles (`agent-service/src/test/e2eDoubles.ts`): a model that speaks the Ollama API and answers from a
+outside systems are test doubles (`agent-service/src/test/e2e_doubles.py`): a model that speaks the Ollama API and answers from a
 script each test sets, and a transparent proxy to the test API that can lose or delay one booking answer (a lost response
-after the booking was made). The real-model evaluation is separate (`npm run test:llm` in `agent-service`, needs Ollama; see
-the agent service README, Known limits).
+after the booking was made). The real-model evaluation is separate (`npm run test:llm` in `agent-service`, needs Ollama).
 
 Set `EVSPOT_SHOTS=<folder>` to save screenshots of each layout in `05`. To see the agent's logs during a run:
 `E2E_AGENT_LOG_LEVEL=info`, and one line per proxied EV Spot call: `E2E_DOUBLES_LOG=1`.
@@ -100,7 +100,7 @@ server processes.
   | Port       | Server                                                                     | Database                |
   | ---------- | -------------------------------------------------------------------------- | ----------------------- |
   | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                      | `evspot_e2e_test`       |
-  | 4102       | the real agent service (`agent-service/src/server.ts`, `NODE_ENV=test`)    | `evspot_agent_e2e_test` |
+  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)    | `evspot_agent_e2e_test` |
   | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model | none                    |
   | 5273       | the client (Vite), `/api` to 4101 and `/api/agent` to 4102                 | none                    |
 

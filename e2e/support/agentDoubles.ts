@@ -1,5 +1,5 @@
 /*
- * The agent service's test doubles (agent-service/src/test/e2eDoubles.ts), as the tests drive them. The agent service, the
+ * The agent service's test doubles (agent-service/src/test/e2e_doubles.py), as the tests drive them. The agent service, the
  * EV Spot API and the client are real; only the language model is scripted, and one booking answer can be lost or delayed.
  */
 export const DOUBLES_URL = "http://localhost:4103";

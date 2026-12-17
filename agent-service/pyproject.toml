@@ -1,0 +1,45 @@
+[project]
+name = "ev-spot-agent-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "httpx~=0.29",
+  "langgraph~=1.3",
+  "pydantic~=2.14",
+  "pymongo~=4.20",
+  "python-dotenv~=1.0",
+  "starlette>=0.46",
+  "tzdata",
+  "uvicorn[standard]>=0.34",
+]
+
+[dependency-groups]
+dev = ["pytest~=9.2", "pytest-asyncio", "ruff", "mypy"]
+
+[tool.ruff]
+line-length = 200
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# The long lines are word lists, patterns and the fixed wording shown to drivers.
+ignore = ["E501", "B905", "UP047"]
+
+[tool.ruff.lint.per-file-ignores]
+# A pytest fixture is imported by name and then named again as a test's argument.
+"**/test_*.py" = ["F811"]
+
+[tool.mypy]
+ignore_missing_imports = true
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["src"]
+markers = [
+  "integration: needs the throwaway MongoDB on 127.0.0.1:27018",
+  "llm: opt-in evaluation against the real installed model",
+]
+asyncio_default_fixture_loop_scope = "function"
+asyncio_mode = "auto"

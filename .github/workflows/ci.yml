@@ -25,6 +25,8 @@ permissions:
 
 env:
   CI: true
+  # The agent service scripts use the runner's Python (locally they use agent-service/.venv).
+  AGENT_PYTHON: python
   # Do not install Git hooks on the CI machine (`npm ci` at the root would run Husky's prepare script).
   HUSKY: "0"
 
@@ -42,7 +44,7 @@ jobs:
         run: npm run lint
       - name: Prettier check
         run: npm run format:check
-      - name: TypeScript (client, server, agent-service, e2e)
+      - name: Type check (client, server, agent-service, e2e)
         run: npm run typecheck
 
   unit:
@@ -151,7 +153,7 @@ jobs:
     name: End-to-end tests (Playwright)
     needs: [quality, unit, integration]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       mongo:
         image: mongo:8
@@ -201,6 +203,12 @@ jobs:
       COMPOSE: docker compose -f deploy/compose.yml -f deploy/compose.build.yml
     steps:
       - uses: actions/checkout@v7
+      - name: Validate the Compose files
+        run: |
+          $COMPOSE config --quiet
+          docker compose config --quiet
+      - name: Build the agent image
+        run: docker build --tag evspot-agent:ci agent-service
       # No Ollama here: the services must start and answer without a model.
       - name: Build and start
         run: $COMPOSE up -d --build --wait --wait-timeout 180 web server agent mongo
@@ -210,6 +218,25 @@ jobs:
           curl -fsS http://localhost/api/agent/health
           curl -fsS http://localhost/ | grep -q '<div id="root">'
           curl -fsS http://localhost/a/deep/link | grep -q '<div id="root">'
+      - name: Check the agent container
+        run: |
+          agent="$($COMPOSE ps -q agent)"
+          # The image's own health check passes.
+          for _ in $(seq 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' "$agent")" = healthy ] && break
+            sleep 2
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' "$agent")" = healthy
+          test "$($COMPOSE exec -T agent id -u)" != 0
+          # Not ready without a model, and nothing is served to a caller who is not signed in.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/agent/ready)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/agent/conversations)" = 401
+          # Stops cleanly on SIGTERM, then starts again.
+          $COMPOSE stop agent
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$agent")" = 0
+          docker logs "$agent" 2>&1 | grep -q 'SIGTERM received'
+          $COMPOSE up -d --wait --wait-timeout 120 agent
+          curl -fsS http://localhost/api/agent/health
       - name: Container logs
         if: ${{ failure() }}
         run: $COMPOSE logs --tail 100

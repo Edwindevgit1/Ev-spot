@@ -31,6 +31,15 @@ Conversation API, under `/api/agent` on the web app's origin:
 The driver-facing chat, cards and map integration are in the web app: see
 [`client/src/modules/agent/README.md`](../client/src/modules/agent/README.md).
 
+## Implementation
+
+Python 3.12: **FastAPI** on **uvicorn** (HTTP), **Pydantic** (strict request, tool and EV Spot schemas), **LangGraph**
+(the turn's state machine: route, plan, model ⇄ tools, compose), **PyMongo** async and **httpx**. Ollama is called directly
+over HTTP. There is deliberately no retrieval (RAG) or vector store: stations, chargers, slots and prices are live records
+read through EV Spot's API, and a copy of them would go stale. The folders are the same as before the move from TypeScript;
+files are named in `snake_case`. Replies, cards, state, HTTP status codes and headers match the TypeScript version; the
+wording of some field errors on a malformed request is Pydantic's.
+
 ## How it fits together
 
 | Part                       | Port (development) | Database       | Owns                                                                                       |
@@ -50,7 +59,7 @@ The driver-facing chat, cards and map integration are in the web app: see
 - **Database ownership.** This service writes only `evspot_agent` (four collections: `agent_conversations`, `agent_messages`,
   `agent_tool_executions`, `agent_pending_actions`), and never holds copies of bookings, wallets or users. A booking exists
   only in EV Spot; an action stores its EV Spot booking id and reference.
-- **Booking request lifecycle** (state machine in `src/modules/action/rules/actionState.ts`): a slot picked on a slots card
+- **Booking request lifecycle** (state machine in `src/modules/action/rules/action_state.py`): a slot picked on a slots card
   and the driver's battery levels make a proposal (`proposed`, with a 300 s deadline and a `paramsHash` of its exact
   details). Approve (with that hash) claims it atomically (`approving`), re-checks car, slot, price and wallet with EV Spot,
   and sends one `POST /bookings` keyed by the action id: `succeeded` (the booking is `pending` until the station confirms it),
@@ -61,7 +70,7 @@ The driver-facing chat, cards and map integration are in the web app: see
   found by its key in `GET /bookings`, re-sent with the same key within the deadline, or closed with EV Spot's proof that
   nothing was made (see Approving a booking). It is never sent as a new booking.
 - **What the assistant says about requests (Phase 6e).** All of it is fixed wording chosen by the request's _kind_ and real
-  status, never by the model or by what the driver typed (`orchestration/actionWording.ts`). A booking is a reserved slot:
+  status, never by the model or by what the driver typed (`orchestration/action_wording.py`). A booking is a reserved slot:
   the driver approves the **booking card**, the request is sent, and the station owner still needs to confirm it. A walk-in is
   charging now: the driver approves the **walk-in card**, a walk-in request is sent, the owner must accept it and choose the
   charger, no booking fee is taken, approving does not start charging, and the driver pays for the energy used after charging.
@@ -110,12 +119,12 @@ Both filters come from the driver's words, never from the model, and apply to fi
 ### Turn deadline
 
 A turn ends within `AGENT_TURN_TIMEOUT_MS` (120 s). A model call is given only the time left, a tool is not started or
-waited for past it, and an EV Spot read still open then is cancelled (`shared/utils/turnDeadline.ts`). Approvals are not
+waited for past it, and an EV Spot read still open then is cancelled (`shared/utils/turn_deadline.py`). Approvals are not
 turns: a booking or walk-in write is never cut off by this.
 
 ### Environment
 
-All variables, with defaults, are in `src/shared/config/env.ts` (and most in `.env.example`).
+All variables, with defaults, are in `src/shared/config/env.py` (and most in `.env.example`).
 
 | Variable                                          | Default (development)                       | Notes                                                                           |
 | ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -133,14 +142,24 @@ All variables, with defaults, are in `src/shared/config/env.ts` (and most in `.e
 ### Tests
 
 ```bash
-npm test                 # unit + integration (needs the throwaway test MongoDB on 127.0.0.1:27018)
-npm run typecheck && npm run lint && npm run format:check && npm run build
-npm run fixtures:capture # regenerate the client's captured responses (throwaway database; see the client fixtures README)
-npm run test:llm         # opt-in real-model evaluation against local Ollama (see Known limits)
+npm run setup            # once: creates .venv (needs python3.12) and installs requirements-dev.txt
+npm test                 # pytest (the approval tests need the throwaway test MongoDB on 127.0.0.1:27018)
+npm run typecheck && npm run lint
 ```
 
+Tests sit beside the code: `test_*_unit.py` need nothing, other `test_*.py` need the test MongoDB, and `test_*_llm.py` are
+opt-in (they are skipped unless `RUN_LLM_EVAL=1`).
+
+```bash
+npm run test:llm          # the evaluation against the real Ollama model; reports go to evaluation-results/
+npm run fixtures:capture  # re-records the client's fixtures (see client/src/modules/agent/services/fixtures/README.md)
+```
+
+`test:llm` measures accuracy and asserts only safety properties. Failed cases are kept in
+`src/modules/agent/evaluation/regressions.json` and replayed by later runs.
+
 The browser end-to-end tests run this service unchanged, with the model and one network failure replaced by test doubles
-(`src/test/e2eDoubles.ts`): see `TESTING.md` at the repository root.
+(`src/test/e2e_doubles.py`): see `TESTING.md` at the repository root.
 
 ## Running it locally
 
@@ -152,7 +171,7 @@ ollama pull llama3.2:latest           # once
 cd server && npm run dev
 
 # 3. Agent service (port 4002), in another terminal
-cd agent-service && npm install && cp .env.example .env && npm run dev
+cd agent-service && npm run setup && cp .env.example .env && npm run dev
 
 # 4. Web app (port 5173): /api/* goes to the server, /api/agent/* to the agent
 cd client && npm run dev
@@ -161,7 +180,7 @@ curl http://localhost:5173/api/agent/health   # liveness
 curl http://localhost:5173/api/agent/ready    # MongoDB + EV Spot server + Ollama model
 ```
 
-Production build: `npm run build && npm start`, or `docker build -t evspot-agent agent-service`. In production
+Production: `npm start` with the environment set, or `docker build -t evspot-agent agent-service`. In production
 `MONGODB_URI`, `EVSPOT_API_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
 defaults), and `AGENT_SERVICE_KEY` must equal the EV Spot server's. See
 `.env.example`. Behind a reverse proxy, route `/api/agent/*` to this service with the `/api/agent` prefix removed, on
@@ -214,7 +233,7 @@ permission.
   `client/src/modules/car/selectedCar.ts`) and `location`. Hints only; the car is used only if `GET /cars` lists it.
 - Tools (read-only, strict Zod arguments, JSON Schema generated for the model): `get_selected_vehicle`,
   `find_compatible_stations`, `get_charger_availability`, `get_booking_slots`, `compare_stations`.
-- `ranking.ts`: nearest / cheapest / fastest, optional distance, power and "likely available" filters, with reasons
+- `ranking.py`: nearest / cheapest / fastest, optional distance, power and "likely available" filters, with reasons
   and closest alternatives when nothing matches. "Likely available" = owner says available AND a fitting charger has
   no recorded session or booking now; it is never presented as physically verified.
 
@@ -332,7 +351,7 @@ any other source file names or calls `createBooking`, or is handed it at runtime
 Chat text never approves, rejects or changes a booking action; only the card's Approve or Reject button (the routes above,
 with the request's `paramsHash`) does. While the conversation has a live action, a message that reads as an answer to it
 ("yes", "ok go ahead", "book it", "confirm", "no", "cancel", even the hash pasted in) is matched by fixed rules
-(`isDecisionReply` in `orchestration/intent.ts`), never by the model. The whole message must be the answer: every word an
+(`isDecisionReply` in `orchestration/intent.py`), never by the model. The whole message must be the answer: every word an
 answer word or filler, so a question that only mentions one ("can you confirm which charger is available?") is handled as
 usual. A matched message gets fixed wording: "Use Approve or Reject on
 the booking card." (or, while the request is `approving` or `outcome_unknown`, that it is still being processed). No model
@@ -362,13 +381,8 @@ unit test runs every case against a model that claims bookings and asks for book
   limit the reference check applies (`RESULTS_MAX_AGE_MS`), or `null` when there is no list. Clients use it and keep no limit of their own.
 - **A clarification is not stored as such.** `outcome: "clarification"` is returned with the turn that asked, but only the text
   is kept with the message, so reloaded history cannot tell a clarification from any other reply. Persisting the outcome is left for a later decision.
-- **Client fixtures:** `npm run fixtures:capture` regenerates the client's captured agent responses (see
-  `scripts/capture-client-fixtures.ts`; it needs a throwaway MongoDB and refuses any other database).
-- **The real-model evaluation is opt-in.** `npm run test:llm` runs the whole case set against local Ollama (not in CI);
-  `EVAL_ROUNDS=3 npm run test:llm` runs it three times, as a change to the prompt, tools or routing should be checked.
-  Each run writes its report to `evaluation-results/`.
 - **Time-of-day words are matched, not understood.** A phrase outside the ones listed below may not be noticed, and the whole
-  day is listed. Payment and charging status replies still write times on the 24-hour clock.
+  day is listed.
 - **Rate-limit counters are in memory**, per process, on both services. Fine for one instance; several instances need a
   shared store (e.g. Redis via express-rate-limit's `store` option).
 

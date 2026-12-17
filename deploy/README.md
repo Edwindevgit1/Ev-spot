@@ -10,6 +10,28 @@
 
 Publishing needs no setup. Deployment stays off until you complete the steps below.
 
+## Running the stack locally
+
+With Docker Engine and Compose 2.24 or later, from the repository root:
+
+```sh
+cp deploy/.env.example deploy/.env    # then fill in the values; never commit it
+docker compose config --quiet         # check the configuration
+docker compose up -d --build --wait   # web, server, agent, MongoDB and Ollama
+docker compose exec ollama ollama pull llama3.2:latest   # once; a few GB
+```
+
+The web app is on `http://localhost` (set `HTTP_PORT` to move it) and the agent also on `http://127.0.0.1:4002`
+(`/health` is liveness, `/ready` also checks MongoDB, the EV Spot server and the model). Containers reach each other by
+service name (`mongo`, `server`, `agent`, `ollama`), never `localhost`.
+
+The agent can run by itself, with its database: `docker compose up -d --build --wait agent mongo`. It is then live but not
+ready, until `server` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
+required values in `deploy/.env`.
+
+Stop with `docker compose down`. The database, the model and Caddy's certificates stay in named volumes;
+`docker compose down -v` deletes them.
+
 ## Turning deployment on
 
 1. **A Linux server (x86-64)** with Docker Engine and the Compose plugin, ports 80 and 443 open, a domain pointing at it,
