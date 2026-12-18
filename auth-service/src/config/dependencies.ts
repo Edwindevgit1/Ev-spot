@@ -18,7 +18,7 @@ import { GoogleVerifier } from "@/services/auth/google.verifier";
 import { OtpService } from "@/services/auth/otp.service";
 import { TokenService } from "@/services/auth/token.service";
 import { ConsoleMailer, type IMailer, MemoryMailer, SmtpMailer } from "@/services/email";
-import { ServerClient } from "@/services/server/server.client";
+import { UserServiceClient } from "@/services/user/userService.client";
 import { AuthCookies } from "@/utils/authCookies";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
@@ -32,10 +32,9 @@ function createMailer(env: Env): IMailer {
 }
 
 function build(env: Env) {
-  const userRepository = new UserRepository();
+  const userRepository = new UserRepository(new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
   const sessionRepository = new SessionRepository();
   const tokenService = new TokenService({ accessSecret: env.JWT_ACCESS_SECRET, accessExpiresInMinutes: env.ACCESS_TTL_MIN });
-  const serverClient = new ServerClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY);
   const mailer = createMailer(env);
 
   const authService = new AuthService(
@@ -49,7 +48,6 @@ function build(env: Env) {
     mailer,
     new GoogleVerifier(env.GOOGLE_CLIENT_ID),
     env.REFRESH_TTL_DAYS,
-    (user) => serverClient.accountCreated(user._id.toString()),
   );
 
   return {

@@ -1,0 +1,71 @@
+/*
+ * Test accounts for the end-to-end tests, which run all three services. An account lives in three places, under one id:
+ * the person in the user service's database, the password in the auth service's, and this server's copy. The e2e seed
+ * writes all three directly (they are throwaway test databases); in the app only the user service changes an account.
+ */
+import bcrypt from "bcryptjs";
+import mongoose, { type Connection } from "mongoose";
+import { assertTestDatabase } from "./testDatabase.js";
+
+export interface SeedAccount {
+  name: string;
+  email: string;
+  password: string;
+  role: "user" | "owner" | "admin";
+  phone?: string;
+  ownerStatus?: "approved";
+}
+
+export class E2EAccounts {
+  private _user!: Connection;
+  private _auth!: Connection;
+
+  constructor(
+    private _userUri: string,
+    private _authUri: string,
+    private _saltRounds: number,
+  ) {
+    assertTestDatabase(_userUri);
+    assertTestDatabase(_authUri);
+  }
+
+  async connect(): Promise<void> {
+    this._user = await mongoose.createConnection(this._userUri).asPromise();
+    this._auth = await mongoose.createConnection(this._authUri).asPromise();
+  }
+
+  async close(): Promise<void> {
+    await Promise.all([this._user.close(), this._auth.close()]);
+  }
+
+  /** Empties both services' databases, keeping their collections and indexes (each service built them at startup). */
+  async reset(): Promise<void> {
+    for (const db of [this._user, this._auth]) for (const c of await db.db!.collections()) await c.deleteMany({});
+  }
+
+  /** The account in the user service and its credentials in the auth service. Returns the id for this server's copy. */
+  async create(a: SeedAccount): Promise<mongoose.Types.ObjectId> {
+    const _id = new mongoose.Types.ObjectId();
+    const now = new Date();
+    await this._user.collection("users").insertOne({
+      _id,
+      name: a.name,
+      email: a.email,
+      ...(a.phone ? { phone: a.phone } : {}),
+      role: a.role,
+      ...(a.ownerStatus ? { ownerStatus: a.ownerStatus } : {}),
+      blocked: false,
+      superAdmin: false,
+      emailVerified: true,
+      // Already in this server's copy, so nothing is left to send.
+      syncVersion: 1,
+      syncedVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await this._auth
+      .collection("auth_credentials")
+      .insertOne({ _id, email: a.email, passwordHash: await bcrypt.hash(a.password, this._saltRounds), emailVerified: true, createdAt: now, updatedAt: now });
+    return _id;
+  }
+}

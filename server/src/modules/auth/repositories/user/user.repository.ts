@@ -7,13 +7,4 @@ export class UserRepository extends BaseRepository<IUser> implements IUserReposi
   constructor() {
     super(User);
   }
-
-  async findById(userId: string): Promise<IUser | null> {
-    // The hash is selected only so the mapper can tell whether a password exists. It is never returned.
-    return await User.findById(userId).select("+passwordHash");
-  }
-
-  async existsByEmail(email: string): Promise<boolean> {
-    return (await User.exists({ email })) !== null;
-  }
 }

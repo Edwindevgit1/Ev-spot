@@ -5,8 +5,8 @@ Each business module owns its own routes, controllers, services, repositories an
 
 | Module          | Responsibilities                                   | Status                                                                                                              |
 | --------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `auth`          | Checking sessions, and the `User` model            | Signing in moved to its own service, [auth-service](../auth-service/README.md). What is left verifies its tokens    |
-| `users`         | Profiles, account details, roles                   | Planned (the `User` model is still in `auth`)                                                                       |
+| `auth`          | Checking sessions                                  | Signing in is its own service, [auth-service](../auth-service/README.md). What is left verifies its tokens          |
+| `users`         | Profiles, account details, roles                   | Its own service, [user-service](../user-service/README.md). This server keeps a read-only copy of each account      |
 | `stations`      | Station details, chargers, pricing, availability   | Planned                                                                                                             |
 | `discovery`     | Nearby search, distance, filters                   | Planned                                                                                                             |
 | `favorites`     | Saved stations                                     | Planned                                                                                                             |
@@ -132,24 +132,20 @@ Every response is `{ success, message, data? }`. Errors are `{ success: false, m
 `code` is a stable string (`UNAUTHENTICATED`, `SLOT_TAKEN`, `VALIDATION`, ...). `errors` maps field names to messages.
 Tokens travel only in httpOnly cookies, never in JSON.
 
-| Method | Path                         | Notes                                                                                                 |
-| ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------- |
-| GET    | `/health`                    |                                                                                                       |
-| POST   | `/internal/accounts/created` | For the auth service only, with `x-evspot-service-key`. Sends the welcome. Not exposed by the gateway |
+| Method | Path                      | Notes                                                                                                                     |
+| ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`                 |                                                                                                                           |
+| POST   | `/internal/accounts/sync` | For the user service only, with `x-evspot-service-key`. Updates the account copy and notifies. Not exposed by the gateway |
 
-Sign-up, login, emails and tokens are the auth service's. This server verifies its access tokens (`JWT_ACCESS_SECRET`, the same value
-on both) and reads the account in `auth_users` on every request.
+Sign-up, login, emails and tokens are the auth service's; accounts, profiles, approvals and blocks are the user service's.
+This server verifies the access tokens (`JWT_ACCESS_SECRET`, the same value everywhere) and reads its copy of the account
+(`user_accounts`, kept up to date by the user service) on every request.
 `/health` answers `{ data: { service: "ev-spot-server", status: "ok" } }`.
 
 ## Creating an admin
 
-Admins cannot sign up through the API. Create one with the script, using values you choose:
-
-```bash
-ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" ADMIN_PASSWORD='a long passphrase' npm run admin:create
-```
-
-The password needs 12 to 72 bytes. The script refuses an email that already exists and never changes an existing account.
+Admins cannot sign up through the API. Create one with `npm run admin:create` in `auth-service/` (see its README), and make
+them a super admin with `npm run superadmin:grant` in `user-service/`.
 
 ## Deliberate differences from Save-Bite
 

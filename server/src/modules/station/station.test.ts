@@ -50,7 +50,7 @@ const station = {
 describe("stations: owners list and add their own", () => {
   it("is for owners only", async () => {
     assert.equal((await fetch(base + "/stations")).status, 401);
-    const driver = await User.create({ name: "Dee", email: "station-driver@example.test", passwordHash: "x", role: "user", emailVerified: true });
+    const driver = await User.create({ name: "Dee", email: "station-driver@example.test", role: "user", emailVerified: true });
     assert.equal((await as(driver.id, "user")("/stations")).status, 403);
     assert.equal((await as(driver.id, "user")("/stations", "POST", station)).status, 403);
   });
@@ -59,7 +59,6 @@ describe("stations: owners list and add their own", () => {
     const pending = await User.create({
       name: "Pending Owner",
       email: "station-pending@example.test",
-      passwordHash: "x",
       role: "owner",
       ownerStatus: "pending",
       phone: "9876543220",
@@ -73,8 +72,8 @@ describe("stations: owners list and add their own", () => {
   });
 
   it("lets an approved owner add a station and see only their own", async () => {
-    const owner = await User.create({ name: "Kochi Owner", email: "station-owner@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543221", emailVerified: true });
-    const other = await User.create({ name: "Other Owner", email: "station-other@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543222", emailVerified: true });
+    const owner = await User.create({ name: "Kochi Owner", email: "station-owner@example.test", role: "owner", ownerStatus: "approved", phone: "9876543221", emailVerified: true });
+    const other = await User.create({ name: "Other Owner", email: "station-other@example.test", role: "owner", ownerStatus: "approved", phone: "9876543222", emailVerified: true });
     await subscribeOwner(owner._id);
     await subscribeOwner(other._id);
     const call = as(owner.id, "owner");
@@ -108,7 +107,6 @@ describe("stations: owners list and add their own", () => {
     const blocked = await User.create({
       name: "Blocked Owner",
       email: "station-blocked@example.test",
-      passwordHash: "x",
       role: "owner",
       ownerStatus: "approved",
       blocked: true,
@@ -167,7 +165,7 @@ describe("stations: admin reviews each station profile", () => {
   const admin = () => User.findOne({ role: "admin" });
   const ownerCall = async () => as((await User.findOne({ email: "station-owner@example.test" }))!.id, "owner");
   const adminCall = async () => {
-    if (!(await admin())) await User.create({ name: "Review Admin", email: "station-reviewer@example.test", passwordHash: "x", role: "admin", emailVerified: true });
+    if (!(await admin())) await User.create({ name: "Review Admin", email: "station-reviewer@example.test", role: "admin", emailVerified: true });
     return as((await admin())!.id, "admin");
   };
 
@@ -295,7 +293,7 @@ describe("stations: admin reviews each station profile", () => {
 describe("stations: approved stations on the driver map", () => {
   let driverId: string | undefined;
   const driverCall = async () => {
-    driverId ??= (await User.create({ name: "Map Driver", email: "station-map-driver@example.test", passwordHash: "x", role: "user", emailVerified: true })).id;
+    driverId ??= (await User.create({ name: "Map Driver", email: "station-map-driver@example.test", role: "user", emailVerified: true })).id;
     return as(driverId, "user");
   };
   // bbox is west,south,east,north: longitude first, then latitude.

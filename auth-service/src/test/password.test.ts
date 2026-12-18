@@ -7,8 +7,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "./integration";
 
-const { app, createAccount, signIn, signedIn, lastEmailTo } = await setupIntegration("evspot_password_test");
-const { User } = await import("@/models/user/user.model");
+const { app, createAccount, signIn, signedIn, lastEmailTo, Credentials } = await setupIntegration("evspot_password_test");
 const { PasswordReset } = await import("@/models/passwordReset/passwordReset.model");
 
 /** The 6-digit code in the newest email to this address. */
@@ -126,7 +125,7 @@ describe("change password (signed in)", () => {
   it("changes the password when the current one is right, and the new one works for login", async () => {
     const { account, agent } = await signedIn();
     // passwordHash is never selected by default (select: false), so ask for it.
-    const hashOf = async () => (await User.findById(account.id).select("+passwordHash"))?.passwordHash;
+    const hashOf = async () => (await Credentials.findById(account.id).select("+passwordHash"))?.passwordHash;
     const before = await hashOf();
     expect(before).toBeDefined();
 

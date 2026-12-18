@@ -25,6 +25,7 @@ import type { IAuthService } from "@/interfaces/service/auth/IAuthService";
 import type { IOtpService } from "@/interfaces/service/auth/IOtpService";
 import type { IPasswordHasher } from "@/interfaces/service/auth/IPasswordHasher";
 import type { ITokenService } from "@/interfaces/service/auth/ITokenService";
+import { Credentials } from "@/models/credentials/credentials.model";
 import { type IUser, type Role } from "@/models/user/user.model";
 import { OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, OTP_TTL_MINUTES } from "@/services/auth/otp.service";
 import { type IMailer, passwordResetMail, verificationCodeMail } from "@/services/email";
@@ -61,8 +62,6 @@ export class AuthService implements IAuthService {
     private _googleVerifier: IGoogleVerifier,
     /** How long a refresh session lives. From config (REFRESH_TTL_DAYS). */
     private _refreshExpiresInDays: number,
-    /** Called once for every new account, e.g. to send a welcome notification. Must not throw. */
-    private _onAccountCreated?: (user: IUser) => Promise<void>,
   ) {}
 
   /**
@@ -116,17 +115,16 @@ export class AuthService implements IAuthService {
     }
 
     try {
-      const created = await this._userRepository.create({
+      // The user service welcomes the new account (through the server's notifications).
+      await this._userRepository.create({
         name: pending.name,
         email: pending.email,
         ...(pending.phone ? { phone: pending.phone } : {}),
         passwordHash: pending.passwordHash,
         ...(pending.googleId ? { googleId: pending.googleId } : {}),
         role: pending.role,
-        ownerStatus: pending.role === "owner" ? "pending" : undefined,
         emailVerified: true,
       });
-      await this._onAccountCreated?.(created);
     } catch (e) {
       // Two verifications racing for the same email: the unique index decides.
       if (typeof e === "object" && e && "code" in e && e.code === 11000) throw this.emailTaken();
@@ -346,6 +344,12 @@ export class AuthService implements IAuthService {
 
   async revokeSessions(userId: string): Promise<void> {
     await this._sessionRepository.revokeAllForUser(userId);
+  }
+
+  async credentials(userId: string): Promise<{ hasPassword: boolean; emailVerified: boolean } | null> {
+    if (!/^[a-f0-9]{24}$/.test(userId)) return null;
+    const found = await Credentials.findById(userId).select("+passwordHash");
+    return found ? { hasPassword: !!found.passwordHash, emailVerified: found.emailVerified } : null;
   }
 
   async getMe(userId: string): Promise<IUser> {

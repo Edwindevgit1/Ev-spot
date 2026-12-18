@@ -57,11 +57,9 @@ export async function setupIntegration(dbName: string) {
   const { default: App } = await import("../app.js");
   const { env } = await import("../shared/config/env.js");
   const { User } = await import("../modules/auth/models/user/user.model.js");
-  const { BcryptPasswordHasher } = await import("../modules/auth/services/auth/bcryptPasswordHasher.js");
   const { accessTokenFor } = await import("./tokens.js");
 
   const app: Application = new App().app;
-  const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
 
   beforeAll(async () => {
     await mongoose.connect(env.MONGODB_URI);
@@ -81,7 +79,6 @@ export async function setupIntegration(dbName: string) {
     const user = await User.create({
       name: input.name ?? `Test ${role} ${counter}`,
       email: input.email ?? `${role}${counter}.${Date.now()}@example.test`,
-      passwordHash: await hasher.hash(password),
       role,
       emailVerified: true,
       ...(role === "owner" ? { ownerStatus: input.ownerStatus ?? "approved", phone: input.phone ?? "9876543210" } : {}),

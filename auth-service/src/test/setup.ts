@@ -7,8 +7,6 @@ process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
 // Tests hash many passwords; the lowest bcrypt cost keeps them fast. Production uses the configured cost.
 process.env.BCRYPT_SALT_ROUNDS ??= "4";
 process.env.LOG_LEVEL ??= "silent";
-// Nothing listens here. A test that wants the server to answer starts its own (see internal.test.ts).
-process.env.SERVER_URL ??= "http://127.0.0.1:1";
 
 // Every connection a test opens is checked first: only a local database named *_test, because tests drop it.
 const connect = mongoose.connect.bind(mongoose);

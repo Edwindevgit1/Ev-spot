@@ -24,6 +24,7 @@ next-env.d.ts
 deploy/server.env
 deploy/agent.env
 deploy/auth.env
+deploy/user.env
 
 # Claude configuration
 .claude/

@@ -18,6 +18,8 @@ services:
         condition: service_healthy
       auth:
         condition: service_healthy
+      user:
+        condition: service_healthy
 
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
@@ -31,13 +33,12 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
       CLIENT_URL: ${CLIENT_URL:?set CLIENT_URL in .env}
-      AUTH_SERVICE_URL: http://auth:4003
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
         condition: service_healthy
 
-  # Sign-up, login, passwords and sessions. Shares the server's database until the User service exists.
+  # Sign-up, login, passwords and sessions, in its own database, auth_db.
   auth:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-auth:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -48,11 +49,27 @@ services:
         required: false
     environment:
       APP_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/evspot
+      MONGODB_URI: mongodb://mongo:27017/auth_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
-      SERVER_URL: http://server:4001
+      USER_SERVICE_URL: http://user:4004
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Accounts: profiles, roles, owner approval and blocking, in its own database, user_db. Sends every change to the
+  # server's copy of the account.
+  user:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-user:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/user_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      AUTH_SERVICE_URL: http://auth:4003
+      SERVER_URL: http://server:4001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
         condition: service_healthy

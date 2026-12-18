@@ -9,13 +9,18 @@ import { AuthCookies } from "@/utils/authCookies";
 import { clientAddress, parseCookies } from "@/utils/httpRequest";
 
 const secret = "s".repeat(32);
-const PROD = { APP_ENV: "production", JWT_ACCESS_SECRET: secret, SMTP_HOST: "smtp.example.test", SERVER_URL: "http://server:4001/", INTERNAL_SERVICE_KEY: "k".repeat(32) };
+const PROD = { APP_ENV: "production", JWT_ACCESS_SECRET: secret, SMTP_HOST: "smtp.example.test", USER_SERVICE_URL: "http://user:4004/", INTERNAL_SERVICE_KEY: "k".repeat(32) };
 
 describe("environment", () => {
   it("needs only the token secret in development", () => {
-    expect(parseEnv({ JWT_ACCESS_SECRET: secret })).toMatchObject({ APP_ENV: "development", SERVER_URL: "http://localhost:4001", isProd: false });
+    expect(parseEnv({ JWT_ACCESS_SECRET: secret })).toMatchObject({ APP_ENV: "development", USER_SERVICE_URL: "http://localhost:4004", isProd: false });
     expect(() => parseEnv({})).toThrow("JWT_ACCESS_SECRET is required");
     expect(() => parseEnv({ JWT_ACCESS_SECRET: "short" })).toThrow("at least 32");
+  });
+
+  it("uses its own database, auth_db, unless told otherwise", () => {
+    expect(parseEnv({ JWT_ACCESS_SECRET: secret }).MONGODB_URI).toBe("mongodb://127.0.0.1:27017/auth_db");
+    expect(parseEnv({ JWT_ACCESS_SECRET: secret, MONGODB_URI: "mongodb://db:27017/elsewhere" }).MONGODB_URI).toBe("mongodb://db:27017/elsewhere");
   });
 
   it("is production when nothing says otherwise and NODE_ENV does, as under next start", () => {
@@ -23,8 +28,8 @@ describe("environment", () => {
     expect(parseEnv({ NODE_ENV: "production", APP_ENV: "test", JWT_ACCESS_SECRET: secret }).isProd).toBe(false);
   });
 
-  it.each(["SMTP_HOST", "SERVER_URL", "INTERNAL_SERVICE_KEY"])("production refuses to start without %s", (key) => {
-    expect(parseEnv(PROD).SERVER_URL).toBe("http://server:4001");
+  it.each(["SMTP_HOST", "USER_SERVICE_URL", "INTERNAL_SERVICE_KEY"])("production refuses to start without %s", (key) => {
+    expect(parseEnv(PROD).USER_SERVICE_URL).toBe("http://user:4004");
     expect(() => parseEnv({ ...PROD, [key]: "" })).toThrow(`${key} is required in production`);
   });
 

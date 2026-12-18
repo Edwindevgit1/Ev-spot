@@ -12,7 +12,7 @@ npm run dev              # http://localhost:4003
 ```
 
 The web app reaches it as `/api/auth/*` (`client/vite.config.ts` in development, `client/Caddyfile` in production), so
-`server/` (4001), `auth-service/` (4003) and `client/` (5173) must all run to sign in.
+`server/` (4001), `auth-service/` (4003), `user-service/` (4004) and `client/` (5173) must all run to sign in.
 
 | Command                              | What it does                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------- |
@@ -66,22 +66,20 @@ Every answer is `{ success, message, data? }`, errors `{ success: false, message
 | POST   | `/auth/forgot-password`, `/auth/verify-reset-code`, `/auth/reset-password` | The three steps of a reset. Ends every session                                       |
 | POST   | `/auth/set-password/code`, `/auth/set-password`, `/auth/change-password`   | Signed in                                                                            |
 | GET    | `/health`, `/ready`                                                        | Alive; alive and connected to the database                                           |
-| POST   | `/internal/sessions/revoke`                                                | For `server/` only, with `x-evspot-service-key`. Not exposed by the gateway          |
+| POST   | `/internal/sessions/revoke`, GET `/internal/credentials/:id`               | For the user service only, with `x-evspot-service-key`. Not exposed by the gateway   |
 
-## How it works with the server
+## How it works with the other services
 
-- **Access tokens.** This service signs them, the server verifies them with the same `JWT_ACCESS_SECRET` and reads the
-  account on every request, so a block or a role change applies at once.
-- **Blocking an account.** The server sets the block, then calls `/internal/sessions/revoke`.
-- **A new account.** This service calls the server's `/internal/accounts/created`, which sends the welcome notification. If
-  the server is down the account is still created, without a welcome. An event on a message broker should replace this call.
+- **User service.** Owns the account (name, role, approval, block) in `user_db`. This service keeps only how it signs in
+  (`auth_credentials`: email, password hash, Google id) under the same id, creates accounts there when an emailed code is
+  entered, and reads the account there on every sign-in and `/auth/me`. While it is down, sign-in answers 503.
+- **Access tokens.** This service signs them; the server and the user service verify them with the same
+  `JWT_ACCESS_SECRET` and read the account on every request, so a block or a role change applies at once.
+- **Blocking an account.** The user service sets the block, then calls `/internal/sessions/revoke`. It also asks
+  `/internal/credentials/:id` whether an account has a password.
+- `npm run admin:create` creates an admin (needs the user service running).
 
 ## What is not separate yet
 
-- **The database.** Both use `evspot`. This service owns `auth_sessions`, `auth_pending_signups` and
-  `auth_password_resets`. `auth_users` is shared: it also holds the profile, role, approval and block, which the server's
-  admin, station and booking code reads. It is split when the User service is built. Until then
-  `src/models/user/user.model.ts` and the server's copy must stay the same.
 - **Rate limits** are counted in memory, so run one instance until they move to the shared Redis.
 - **Emails** are sent from here until there is a Notification service.
-- `npm run admin:create` is still in `server/`, beside the other admin scripts.

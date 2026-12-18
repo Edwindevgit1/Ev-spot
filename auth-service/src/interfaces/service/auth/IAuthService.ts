@@ -47,6 +47,8 @@ export interface IAuthService {
   logout(refreshToken: string | undefined): Promise<void>;
   /** Ends every session of an account, on every device. For the server, when an admin blocks an account or removes admin rights. */
   revokeSessions(userId: string): Promise<void>;
+  /** Whether the account has a password and a verified email. Null when it has no credentials here. */
+  credentials(userId: string): Promise<{ hasPassword: boolean; emailVerified: boolean } | null>;
   getMe(userId: string): Promise<IUser>;
   /** Re-reads the account, so a demoted admin loses access at once. */
   getAdminMe(userId: string): Promise<IUser>;

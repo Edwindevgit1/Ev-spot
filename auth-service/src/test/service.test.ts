@@ -3,31 +3,13 @@
  * EV Spot server, blocked accounts, and how it treats odd requests. Sign-up, login and passwords are in auth.test.ts and
  * password.test.ts.
  */
-import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import mongoose from "mongoose";
 import request from "supertest";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { routePaths } from "./app";
 import { setupIntegration } from "./integration";
 
-/** Stands in for the EV Spot server, and notes what it is told. */
-const told: { url?: string; headers: IncomingHttpHeaders; body: unknown }[] = [];
-let answer = 200;
-const server: Server = createServer((req, res) => {
-  let body = "";
-  req.on("data", (c: Buffer) => (body += c.toString()));
-  req.on("end", () => {
-    told.push({ url: req.url, headers: req.headers, body: JSON.parse(body) });
-    res.writeHead(answer).end("{}");
-  });
-});
-await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-process.env.SERVER_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-afterAll(() => server.close());
-
-const { app, env, createAccount, signedIn, lastEmailTo } = await setupIntegration("evspot_auth_service_test");
-const { User } = await import("@/models/user/user.model");
+const { app, env, users, User, Credentials, createAccount, signedIn, lastEmailTo } = await setupIntegration("evspot_auth_service_test");
 const { Session } = await import("@/models/session/session.model");
 
 const login = (a: { email: string; password: string }) => request(app).post("/auth/login").send({ email: a.email, password: a.password });
@@ -60,6 +42,7 @@ describe("the addresses it answers", () => {
       "/auth/verify-email",
       "/auth/verify-reset-code",
       "/health",
+      "/internal/credentials/[id]",
       "/internal/sessions/revoke",
       "/ready",
     ]);
@@ -69,6 +52,20 @@ describe("the addresses it answers", () => {
     const res = await request(app).post(path).send({});
     expect(res.status).toBe(401);
     expect(res.body.code).toBe("UNAUTHENTICATED");
+  });
+});
+
+describe("its own database", () => {
+  it("holds the four auth collections, each with the indexes the sign-in rules rest on, and no accounts", async () => {
+    const db = mongoose.connection.db!;
+    const unique = async (name: string) => (await db.collection(name).indexes()).filter((i) => i.unique).map((i) => Object.keys(i.key).join());
+    expect(await unique("auth_credentials")).toEqual(expect.arrayContaining(["email", "googleId"]));
+    // The person (name, role, block) lives in the user service.
+    expect((await db.listCollections().toArray()).map((c) => c.name)).not.toContain("auth_users");
+    expect(await unique("auth_sessions")).toContain("tokenHash");
+    expect(await unique("auth_pending_signups")).toContain("email");
+    expect(await unique("auth_password_resets")).toContain("email");
+    expect((await db.collection("auth_sessions").indexes()).some((i) => i.expireAfterSeconds === 0)).toBe(true);
   });
 });
 
@@ -87,25 +84,64 @@ describe("health", () => {
   });
 });
 
-describe("telling the server about a new account", () => {
-  it("sends the account id once, with the service key, only when the code is right", async () => {
-    told.length = 0;
-    const res = await signUp("welcome@example.test");
-    expect(res.status).toBe(200);
-    const user = await User.findOne({ email: "welcome@example.test" });
-    expect(told).toHaveLength(1);
-    expect(told[0]).toMatchObject({ url: "/internal/accounts/created", body: { userId: user!.id }, headers: { "x-evspot-service-key": env.INTERNAL_SERVICE_KEY } });
+describe("the account lives in the user service", () => {
+  it("is created there when the code is right, with the service key; only the credentials are kept here", async () => {
+    const before = users.state.created.length;
+    expect((await signUp("split@example.test")).status).toBe(200);
+    const made = users.state.created.slice(before);
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ email: "split@example.test", name: "New Driver", role: "user" });
+    const credentials = await Credentials.findById(made[0]!.id).select("+passwordHash").lean();
+    expect(Object.keys(credentials!).sort()).toEqual(["__v", "_id", "createdAt", "email", "emailVerified", "passwordHash", "updatedAt"]);
   });
 
-  it("still creates the account when the server refuses the call or is down", async () => {
-    answer = 500;
-    expect((await signUp("server-error@example.test")).status).toBe(200);
-    answer = 200;
-    expect((await login({ email: "server-error@example.test", password: "correct horse 9" })).status).toBe(200);
+  it("finishes a sign-up whose account was made but whose credentials were not (a crash between the two)", async () => {
+    users.add({ name: "Half Done", email: "half@example.test", role: "user" });
+    expect((await signUp("half@example.test")).status).toBe(200);
+    expect((await login({ email: "half@example.test", password: "correct horse 9" })).status).toBe(200);
+  });
+
+  it("does not create a second account for an email that has one", async () => {
+    const account = await createAccount();
+    const res = await request(app).post("/auth/signup").send({ name: "Again", email: account.email, password: "correct horse 9" });
+    expect([res.status, res.body.code]).toEqual([409, "EMAIL_TAKEN"]);
+  });
+
+  it("answers 503, not 'wrong password', while the user service is down, and creates nothing", async () => {
+    const account = await createAccount();
+    users.state.down = true;
+    try {
+      const res = await login(account);
+      expect([res.status, res.body.code]).toEqual([503, "UPSTREAM_UNAVAILABLE"]);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+      await request(app).post("/auth/signup").send({ name: "Later", email: "later@example.test", password: "correct horse 9" }).expect(201);
+      const code = lastEmailTo("later@example.test")?.text.match(/code is: (\d{6})/)?.[1];
+      expect((await request(app).post("/auth/verify-email").send({ email: "later@example.test", code })).status).toBe(503);
+    } finally {
+      users.state.down = false;
+    }
+    expect(await Credentials.exists({ email: "later@example.test" })).toBeNull();
   });
 });
 
-describe("ending sessions for the server", () => {
+describe("credentials for the user service", () => {
+  const ask = (id: string, key: string = env.INTERNAL_SERVICE_KEY) => request(app).get(`/internal/credentials/${id}`).set("x-evspot-service-key", key);
+
+  it("says whether an account has a password, and nothing else", async () => {
+    const account = await createAccount();
+    const res = await ask(account.id);
+    expect(res.body.data).toEqual({ hasPassword: true, emailVerified: true });
+    expect(JSON.stringify(res.body)).not.toContain("$2");
+  });
+
+  it("is 404 for an unknown or malformed id, and refused without the key", async () => {
+    expect((await ask("64b7f0c2a1b2c3d4e5f6a7b8")).status).toBe(404);
+    expect((await ask("nope")).status).toBe(404);
+    expect((await ask((await createAccount()).id, "wrong".repeat(10))).status).toBe(401);
+  });
+});
+
+describe("ending sessions for the user service", () => {
   const revoke = (userId: unknown, key?: string) => {
     const req = request(app).post("/internal/sessions/revoke");
     return (key === undefined ? req : req.set("x-evspot-service-key", key)).send({ userId });

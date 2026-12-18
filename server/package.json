@@ -17,16 +17,13 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "admin:create": "tsx src/scripts/create-admin.ts",
     "stations:backfill-codes": "tsx src/scripts/backfill-station-codes.ts",
-    "superadmin:grant": "tsx src/scripts/grant-super-admin.ts",
     "obligations:report": "tsx src/scripts/pending-obligations.ts",
     "reconcile:report": "tsx src/scripts/reconcile.ts",
     "revenue:recover": "tsx src/scripts/recover-revenue.ts",
     "e2e:server": "tsx src/test/e2eServer.ts"
   },
   "dependencies": {
-    "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -39,7 +36,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -47,6 +43,7 @@
     "@types/node": "^26.6.11",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "bcryptjs": "^3.0.3",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",

@@ -79,8 +79,8 @@ const moveSlot = (id: string, startIn: number) => Booking.updateOne({ _id: id },
 
 describe("bookings: fee when booking, energy after charging, owner actions, cancellation rules and wallets", () => {
   it("sets up an owner, a station with three chargers, and drivers with cars and money", async () => {
-    owner = await User.create({ name: "Olive Owner", email: "olive@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543230", emailVerified: true });
-    otherOwner = await User.create({ name: "Other Owner", email: "other-owner@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543231", emailVerified: true });
+    owner = await User.create({ name: "Olive Owner", email: "olive@example.test", role: "owner", ownerStatus: "approved", phone: "9876543230", emailVerified: true });
+    otherOwner = await User.create({ name: "Other Owner", email: "other-owner@example.test", role: "owner", ownerStatus: "approved", phone: "9876543231", emailVerified: true });
     await subscribeOwner(owner._id);
     await subscribeOwner(otherOwner._id);
     const station = await Station.create({
@@ -102,9 +102,9 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
       tariffPaisePerKwh: 1200,
     });
     stationId = station.id;
-    a = await User.create({ name: "Asha Driver", email: "asha@example.test", passwordHash: "x", role: "user", phone: "9876543240", emailVerified: true });
-    b = await User.create({ name: "Bala Driver", email: "bala@example.test", passwordHash: "x", role: "user", emailVerified: true });
-    c = await User.create({ name: "Chitra Driver", email: "chitra@example.test", passwordHash: "x", role: "user", emailVerified: true });
+    a = await User.create({ name: "Asha Driver", email: "asha@example.test", role: "user", phone: "9876543240", emailVerified: true });
+    b = await User.create({ name: "Bala Driver", email: "bala@example.test", role: "user", emailVerified: true });
+    c = await User.create({ name: "Chitra Driver", email: "chitra@example.test", role: "user", emailVerified: true });
     const car = { nickname: "Fortuner", registrationNumber: "KL-07-AB-1234", batteryKwh: 40.5, connectorType: "CCS2" };
     carA = (await callA()("/cars", "POST", car)).json.data.car.id;
     carB = (await callB()("/cars", "POST", { ...car, registrationNumber: "KL-07-CD-5678" })).json.data.car.id;
@@ -496,7 +496,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
   });
 
   it("refuses payment when the wallet is short, leaves the session awaiting payment, and completes it once the driver has added the money", async () => {
-    const d = await User.create({ name: "Divya Driver", email: "divya@example.test", passwordHash: "x", role: "user", emailVerified: true });
+    const d = await User.create({ name: "Divya Driver", email: "divya@example.test", role: "user", emailVerified: true });
     const callD = as(d.id, "user");
     const carD = (await callD("/cars", "POST", { nickname: "Nexon", registrationNumber: "KL-07-EF-9012", batteryKwh: 40.5, connectorType: "CCS2" })).json.data.car.id;
     await callD("/wallet/topup", "POST", { amountRupees: 40 });

@@ -1,52 +1,46 @@
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { type Document, Schema } from "mongoose";
 
 export const ROLES = ["user", "owner", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
+/**
+ * This server's copy of an EV Spot account. The user service (user-service/) owns accounts and sends every change here
+ * (POST /internal/accounts/sync); nothing in this server writes one. It is read on every request (sign-in check, blocked
+ * owners, names on bookings). Passwords and sessions are in the auth service and never here.
+ */
 export interface IUser extends Document {
   name: string;
   email: string;
   /** Mobile number, digits with an optional leading +. Required for owners. */
   phone?: string;
-  /** bcrypt hash. Excluded from queries unless asked for (see UserRepository.findByEmailWithPassword). Absent for Google-only accounts. */
-  passwordHash?: string;
-  /** Google account ID (the token's sub). Set when the account signed up or logged in with Google. */
-  googleId?: string;
   role: Role;
   /** Owners need admin approval before they can list stations. */
   ownerStatus?: "pending" | "approved" | "rejected";
-  /** A blocked account cannot log in or refresh its session until an admin unblocks it. */
+  /** A blocked account is refused on its next request. */
   blocked?: boolean;
-  /** Only on admin accounts. A super admin manages other admins (make, remove, block). Set with the superadmin:grant script. */
+  /** Only on admin accounts. */
   superAdmin?: boolean;
-  /** Must be true before the account can log in. An account is only created after its code is verified, so new accounts always have it. */
   emailVerified: boolean;
+  /** The user service's version of this copy. A change with a lower or equal version is old and is ignored. */
+  syncVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/* Collection `auth_users`. Created and secured by the auth module; the user module reads it and edits profile fields only. */
+/* Collection `user_accounts`. Written only by the user module's AccountSyncService. */
 const userSchema = new Schema<IUser>(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, maxlength: 16 },
-    // Google-only accounts have no password. Everything else still needs one.
-    passwordHash: {
-      type: String,
-      select: false,
-      required: function (this: IUser) {
-        return !this.googleId;
-      },
-    },
-    googleId: { type: String, unique: true, sparse: true },
     role: { type: String, enum: ROLES, required: true, default: "user" },
     ownerStatus: { type: String, enum: ["pending", "approved", "rejected"] },
     blocked: { type: Boolean, default: false },
     superAdmin: { type: Boolean, default: false },
     emailVerified: { type: Boolean, required: true, default: false },
+    syncVersion: { type: Number },
   },
-  { timestamps: true, collection: "auth_users" },
+  { timestamps: true, collection: "user_accounts" },
 );
 
 export const User = mongoose.model<IUser>("User", userSchema);

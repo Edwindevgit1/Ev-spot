@@ -1,2 +1,2 @@
-/** User module: the signed-in person's own profile. Credentials and sessions stay in the auth module. */
-export type { IUserService } from "./interfaces/service/IUserService.js";
+/** User module: notifications, and this server's copy of accounts. Profiles and accounts are the user service's (user-service/). */
+export type { IAccountSyncService } from "./interfaces/service/IAccountSyncService.js";

@@ -29,10 +29,9 @@ export const ROUTES = {
     WEBHOOKS: "/webhooks",
   },
   INTERNAL: {
-    ACCOUNT_CREATED: "/accounts/created",
+    ACCOUNT_SYNC: "/accounts/sync",
   },
   USER: {
-    PROFILE: "/profile",
     NOTIFICATIONS: "/notifications",
     NOTIFICATIONS_READ_ALL: "/notifications/read-all",
     NOTIFICATION_READ: "/notifications/:id/read",
@@ -65,7 +64,6 @@ export const ROUTES = {
     SUBSCRIPTION_REVENUE: "/subscriptions/revenue",
     SUBSCRIPTION_PAYMENTS: "/subscriptions/payments",
     SUBSCRIPTION_COMMISSIONS: "/subscriptions/commissions",
-    OWNERS: "/owners",
     /** Phase 7e: closes an unpaid energy payment without charging the driver. */
     BOOKING_WRITE_OFF: "/bookings/:id/write-off",
     WALK_IN_WRITE_OFF: "/walk-ins/:id/write-off",
@@ -75,32 +73,15 @@ export const ROUTES = {
     PAYMENTS_LEDGER: "/payments/ledger",
     /** The admin dashboard: every figure, series and recent list in one read. Read only. */
     DASHBOARD: "/dashboard",
-    /** Every account (drivers, station owners, admins), newest first. */
-    USERS: "/users",
-    /** One account, for the user detail page. */
-    USER: "/users/:id",
-    /** Blocks or unblocks a driver or station owner. Admin accounts use the super admin routes. */
-    BLOCK_USER: "/users/:id/block",
-    UNBLOCK_USER: "/users/:id/unblock",
+    /** Account lists, blocks, approvals and admin rights are the user service's (user-service/). */
     /** One driver's registered cars, bookings and wallet transactions, for the admin user page. */
     USER_CARS: "/users/:id/cars",
     USER_BOOKINGS: "/users/:id/bookings",
     USER_TRANSACTIONS: "/users/:id/transactions",
-    /** Super admins only. Turns a driver into an admin. */
-    MAKE_ADMIN: "/users/:id/make-admin",
-    /** Super admins only. Turns an admin back into a driver. */
-    REMOVE_ADMIN: "/admins/:id/remove",
-    /** Super admins only. Blocks or unblocks an admin. */
-    BLOCK_ADMIN: "/admins/:id/block",
-    UNBLOCK_ADMIN: "/admins/:id/unblock",
     /** One station owner with their own details and every station they listed. */
     OWNER: "/owners/:id",
     /** One owner's plan and whether they can operate now, for the station review page. */
     OWNER_SUBSCRIPTION: "/owners/:id/subscription",
-    APPROVE_OWNER: "/owners/:id/approve",
-    REJECT_OWNER: "/owners/:id/reject",
-    BLOCK_OWNER: "/owners/:id/block",
-    UNBLOCK_OWNER: "/owners/:id/unblock",
     /** Station profiles awaiting or past review. ?status= filters them. */
     STATIONS: "/stations",
     REVIEW_STATION: "/stations/:id/review",

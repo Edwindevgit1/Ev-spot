@@ -76,7 +76,7 @@ const get = (path: string, signedIn = true) =>
 beforeAll(async () => {
   await mongoose.connect(env.MONGODB_URI);
   await mongoose.connection.dropDatabase();
-  const driver = await User.create({ name: "Map Driver", email: "map-driver@example.test", passwordHash: "x", role: "user", emailVerified: true });
+  const driver = await User.create({ name: "Map Driver", email: "map-driver@example.test", role: "user", emailVerified: true });
   userId = driver.id;
   token = accessTokenFor(userId, "user");
   server = new App().app.listen(0);

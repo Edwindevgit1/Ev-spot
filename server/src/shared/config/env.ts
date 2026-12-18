@@ -8,7 +8,7 @@ import { parseTrustProxy } from "./trustProxy.js";
  */
 export const DEV_PAYMENT_SECRET = "evspot-development-payment-secret";
 
-/** The same public value as in auth-service/src/config/env.ts, so the two work together in development without any setup. */
+/** The same public value as in the other services' env, so they work together in development without any setup. */
 const DEV_INTERNAL_SERVICE_KEY = "evspot-development-internal-service-key-not-for-production";
 
 const schema = z
@@ -50,9 +50,7 @@ const schema = z
      * development default is used.
      */
     AGENT_SERVICE_KEY: z.string().min(32, "AGENT_SERVICE_KEY must be at least 32 characters").optional(),
-    /** The auth service (auth-service/). Required in production. */
-    AUTH_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
-    /** Proves that a call between this server and the auth service comes from the other one. Same value on both. At least 32 characters. */
+    /** Proves that a call between EV Spot services comes from one of them. The same value on every service. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
   })
   .refine((e) => e.NODE_ENV !== "production" || e.PAYMENTS_SIMULATED !== "true", {
@@ -63,8 +61,8 @@ const schema = z
     message: "PAYMENT_GATEWAY_SECRET is the public development secret, which is only allowed while payments are simulated",
     path: ["PAYMENT_GATEWAY_SECRET"],
   })
-  .refine((e) => e.NODE_ENV !== "production" || (!!e.AUTH_SERVICE_URL && !!e.INTERNAL_SERVICE_KEY && e.INTERNAL_SERVICE_KEY !== DEV_INTERNAL_SERVICE_KEY), {
-    message: "AUTH_SERVICE_URL and an INTERNAL_SERVICE_KEY of your own are required in production",
+  .refine((e) => e.NODE_ENV !== "production" || (!!e.INTERNAL_SERVICE_KEY && e.INTERNAL_SERVICE_KEY !== DEV_INTERNAL_SERVICE_KEY), {
+    message: "An INTERNAL_SERVICE_KEY of your own is required in production",
     path: ["INTERNAL_SERVICE_KEY"],
   })
   .refine((e) => parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV === "production") !== null, {
@@ -86,7 +84,6 @@ export const env = {
   ...parsed.data,
   trustProxy: parseTrustProxy(parsed.data.TRUST_PROXY, parsed.data.NODE_ENV === "production")!,
   agentServiceKey: parsed.data.AGENT_SERVICE_KEY ?? (parsed.data.NODE_ENV === "production" ? undefined : DEV_AGENT_SERVICE_KEY),
-  AUTH_SERVICE_URL: (parsed.data.AUTH_SERVICE_URL ?? "http://localhost:4003").replace(/\/$/, ""),
   internalServiceKey: parsed.data.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
   isProd: parsed.data.NODE_ENV === "production",
   isTest: parsed.data.NODE_ENV === "test",

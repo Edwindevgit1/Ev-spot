@@ -80,11 +80,11 @@ describe("commission maths", () => {
 
 describe("subscriptions", () => {
   it("sets up people", async () => {
-    admin = await User.create({ name: "Ada Admin", email: "ada@example.test", passwordHash: "x", role: "admin", emailVerified: true });
-    owner = await User.create({ name: "Olive Owner", email: "olive@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543230", emailVerified: true });
-    owner2 = await User.create({ name: "Omar Owner", email: "omar@example.test", passwordHash: "x", role: "owner", ownerStatus: "approved", phone: "9876543231", emailVerified: true });
-    pendingOwner = await User.create({ name: "Pat Pending", email: "pat@example.test", passwordHash: "x", role: "owner", ownerStatus: "pending", phone: "9876543232", emailVerified: true });
-    driver = await User.create({ name: "Dan Driver", email: "dan@example.test", passwordHash: "x", role: "user", emailVerified: true });
+    admin = await User.create({ name: "Ada Admin", email: "ada@example.test", role: "admin", emailVerified: true });
+    owner = await User.create({ name: "Olive Owner", email: "olive@example.test", role: "owner", ownerStatus: "approved", phone: "9876543230", emailVerified: true });
+    owner2 = await User.create({ name: "Omar Owner", email: "omar@example.test", role: "owner", ownerStatus: "approved", phone: "9876543231", emailVerified: true });
+    pendingOwner = await User.create({ name: "Pat Pending", email: "pat@example.test", role: "owner", ownerStatus: "pending", phone: "9876543232", emailVerified: true });
+    driver = await User.create({ name: "Dan Driver", email: "dan@example.test", role: "user", emailVerified: true });
     A = as(admin.id, "admin");
     O = as(owner.id, "owner");
     O2 = as(owner2.id, "owner");

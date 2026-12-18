@@ -7,5 +7,7 @@ services:
     build: ../server
   auth:
     build: ../auth-service
+  user:
+    build: ../user-service
   agent:
     build: ../agent-service

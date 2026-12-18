@@ -8,18 +8,22 @@ import "./support/testDay";
  *   API      http://localhost:4101  server/src/test/e2eServer.ts: the real app on the throwaway MongoDB database
  *                                   evspot_e2e_test (local port 27018), seeded with test accounts. Emails stay in memory.
  *                                   Also a mail server on 4106 that keeps the emailed codes for the tests.
- *   Auth     http://localhost:4105  the real auth service (auth-service/), built for production, on the API's database.
+ *   Auth     http://localhost:4105  the real auth service (auth-service/), built for production, on evspot_auth_e2e_test.
+ *   User     http://localhost:4107  the real user service (user-service/), built for production, on evspot_user_e2e_test. It
+ *                                   keeps the API's copy of every account up to date. The API seeds the accounts in all three.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API above (it can lose or delay one booking answer) and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
  *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
- *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API, /api/auth to the auth service and /api/agent to the agent.
+ *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API, /api/auth to the auth service, accounts to the user
+ *                                   service and /api/agent to the agent.
  *
  * Run: `npm test` here (needs the test MongoDB on 27018, like the server's integration tests).
  */
 const API_URL = "http://localhost:4101";
 const AUTH_URL = "http://localhost:4105";
+const USER_URL = "http://localhost:4107";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -66,16 +70,36 @@ export default defineConfig({
       stdout: "pipe",
       env: {
         APP_ENV: "test",
-        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_e2e_test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_auth_e2e_test",
         // The same as in server/src/test/e2eServer.ts.
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         BCRYPT_SALT_ROUNDS: "4",
-        SERVER_URL: API_URL,
+        USER_SERVICE_URL: USER_URL,
         INTERNAL_SERVICE_KEY: "",
         SMTP_HOST: "127.0.0.1",
         SMTP_PORT: "4106",
         SMTP_USER: "",
         GOOGLE_CLIENT_ID: "",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
+      // The real user service, as it runs in production. It sends every account change to the API's copy.
+      command: "npm run build && npx next start --port 4107",
+      cwd: "../user-service",
+      url: `${USER_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_user_e2e_test",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        AUTH_SERVICE_URL: AUTH_URL,
+        SERVER_URL: API_URL,
+        INTERNAL_SERVICE_KEY: "",
+        SYNC_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
         NEXT_TELEMETRY_DISABLED: "1",
       },
@@ -120,6 +144,7 @@ export default defineConfig({
       env: {
         EVSPOT_API_URL: API_URL,
         EVSPOT_AUTH_URL: AUTH_URL,
+        EVSPOT_USER_URL: USER_URL,
         EVSPOT_AGENT_URL: AGENT_URL,
         EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
         VITE_GOOGLE_CLIENT_ID: "",

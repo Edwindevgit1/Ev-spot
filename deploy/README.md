@@ -2,11 +2,11 @@
 
 ## The pipeline
 
-| Workflow      | When                          | What it does                                                                                  |
-| ------------- | ----------------------------- | --------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test            |
-| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
-| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                        |
+| Workflow      | When                          | What it does                                                                                           |
+| ------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                     |
+| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-user`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
+| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                 |
 
 Publishing needs no setup. Deployment stays off until you complete the steps below.
 
@@ -17,16 +17,16 @@ With Docker Engine and Compose 2.24 or later, from the repository root:
 ```sh
 cp deploy/.env.example deploy/.env    # then fill in the values; never commit it
 docker compose config --quiet         # check the configuration
-docker compose up -d --build --wait   # web, server, auth, agent, MongoDB and Ollama
+docker compose up -d --build --wait   # web, server, auth, user, agent, MongoDB and Ollama
 docker compose exec ollama ollama pull llama3.2:latest   # once; a few GB
 ```
 
 The web app is on `http://localhost` (set `HTTP_PORT` to move it) and the agent also on `http://127.0.0.1:4002`
 (`/health` is liveness, `/ready` also checks MongoDB, the EV Spot server and the model). Containers reach each other by
-service name (`mongo`, `server`, `auth`, `agent`, `ollama`), never `localhost`.
+service name (`mongo`, `server`, `auth`, `user`, `agent`, `ollama`), never `localhost`.
 
 The agent can run by itself, with its database: `docker compose up -d --build --wait agent mongo`. It is then live but not
-ready, until `server`, `auth` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
+ready, until `server`, `auth`, `user` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
 required values in `deploy/.env`.
 
 Stop with `docker compose down`. The database, the model and Caddy's certificates stay in named volumes;
@@ -55,14 +55,20 @@ To approve each deployment by hand, add yourself as a required reviewer on the `
 
 ## After the first deployment
 
-Create the administrator:
+Create the administrator. The production images do not include the admin scripts yet, so run them from a checkout of
+this repository that can reach the server's MongoDB (for example through an SSH tunnel to the `mongo` container) and the
+user service:
 
 ```sh
-cd ~/evspot
+cd auth-service
 read -rsp "Admin password (12+ characters): " ADMIN_PASSWORD && export ADMIN_PASSWORD && echo
-docker compose exec -e ADMIN_EMAIL=you@example.com -e ADMIN_NAME="Your Name" -e ADMIN_PASSWORD server node dist/scripts/create-admin.js
+MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/auth_db USER_SERVICE_URL=<user service address> \
+  ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Name" npm run admin:create
 unset ADMIN_PASSWORD
 ```
+
+`INTERNAL_SERVICE_KEY` and `JWT_ACCESS_SECRET` must be the production values. Then make them a super admin with
+`npm run superadmin:grant -- you@example.com` in `user-service/` (with `MONGODB_URI` pointing at `user_db`).
 
 ## Rolling back
 

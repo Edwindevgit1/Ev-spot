@@ -1,22 +1,42 @@
 /*
- * The service's routes behind a plain HTTP server, for the integration tests: it finds every src/app/.../route.ts, as
- * Next.js does, and calls the exported handler. The middlewares, controllers, services and database are the real ones.
- * Next.js itself (startup, response headers, unknown methods) is covered by the end-to-end tests in ../e2e.
+ * The service's routes behind a plain HTTP server, for the integration tests: it finds every src/app/.../route.ts and
+ * matches addresses the way Next.js does (fixed folders before [id] folders, [...path] last), then calls the handler with
+ * its params. The middlewares, controllers, services and database are the real ones.
  */
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { Readable } from "node:stream";
 
-type RouteModule = Partial<Record<string, (request: Request) => Promise<Response> | Response>>;
+type Handler = (request: Request, context: { params: Promise<Record<string, string | string[]>> }) => Promise<Response> | Response;
+type RouteModule = Partial<Record<string, Handler>>;
 const modules = import.meta.glob<RouteModule>("../app/**/route.ts", { eager: true });
-const routes = new Map(Object.entries(modules).map(([file, mod]) => [file.slice("../app".length, -"/route.ts".length), mod]));
+
+const routes = Object.entries(modules)
+  .map(([file, mod]) => {
+    const path = file.slice("../app".length, -"/route.ts".length);
+    const names: string[] = [];
+    const pattern = path.replace(/\[(\.\.\.)?(\w+)\]/g, (_m, rest: string | undefined, name: string) => {
+      names.push(name);
+      return rest ? "(.+)" : "([^/]+)";
+    });
+    const rank = path.includes("[...") ? 2 : path.includes("[") ? 1 : 0;
+    return { path, names, rest: path.includes("[..."), regex: new RegExp(`^${pattern}$`), rank, mod };
+  })
+  .sort((a, b) => a.rank - b.rank);
 
 /** The folders in src/app that answer, e.g. "/auth/login". */
-export const routePaths = [...routes.keys()].sort();
+export const routePaths = routes.map((r) => r.path).sort();
+
+function match(pathname: string) {
+  for (const r of routes) {
+    const m = r.regex.exec(pathname);
+    if (m) return { mod: r.mod, params: Object.fromEntries(r.names.map((n, i) => [n, r.rest ? m[i + 1]!.split("/") : decodeURIComponent(m[i + 1]!)])) };
+  }
+  throw new Error(`no route for ${pathname}`);
+}
 
 function toRequest(req: IncomingMessage): Request {
   const headers = new Headers();
   for (let i = 0; i < req.rawHeaders.length; i += 2) headers.append(req.rawHeaders[i]!, req.rawHeaders[i + 1]!);
-  // Next.js does this too when no proxy has.
   if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", req.socket.remoteAddress ?? "");
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   return new Request(new URL(req.url ?? "/", "http://auth.test"), {
@@ -30,8 +50,8 @@ export function createApp(): Server {
   return createServer((req, res) => {
     void (async () => {
       const request = toRequest(req);
-      const mod = routes.get(new URL(request.url).pathname) ?? routes.get("/[...path]")!;
-      const response = (await mod[request.method]?.(request)) ?? new Response(null, { status: 405 });
+      const { mod, params } = match(new URL(request.url).pathname);
+      const response = (await mod[request.method]?.(request, { params: Promise.resolve(params) })) ?? new Response(null, { status: 405 });
       res.statusCode = response.status;
       response.headers.forEach((value, name) => name !== "set-cookie" && res.setHeader(name, value));
       const cookies = response.headers.getSetCookie();

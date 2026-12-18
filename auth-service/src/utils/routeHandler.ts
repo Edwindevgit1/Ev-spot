@@ -10,7 +10,7 @@ import type { Role } from "@/models/user/user.model";
 import { toHttpRequest } from "./httpRequest";
 
 export interface RouteOptions {
-  /** Only the server may call this: it must send the internal service key. */
+  /** Only another EV Spot service may call this: it must send the internal service key. */
   internal?: boolean;
   /** Needs a signed-in account. With a role: an account that has it right now. */
   auth?: boolean | Role;
@@ -20,6 +20,8 @@ export interface RouteOptions {
 }
 
 type Controller = (req: IHttpRequest) => Promise<NextResponse>;
+/** What Next.js passes a route.ts handler for an address with [segments]. */
+type RouteContext = { params?: Promise<Record<string, string | string[]>> };
 
 /**
  * Makes the function a Next.js route.ts exports: it runs the middlewares in a fixed order (who is calling, how often, is
@@ -28,10 +30,12 @@ type Controller = (req: IHttpRequest) => Promise<NextResponse>;
  */
 export const route =
   (pick: (deps: Dependencies) => Controller, options: RouteOptions = {}) =>
-  async (request: Request): Promise<Response> => {
+  async (request: Request, context?: RouteContext): Promise<Response> => {
     try {
       const deps = getDependencies();
-      const req = await toHttpRequest(request, getEnv().TRUST_PROXY_HOPS);
+      const raw = (await context?.params) ?? {};
+      const params = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v.join("/") : v]));
+      const req = await toHttpRequest(request, getEnv().TRUST_PROXY_HOPS, params);
       if (options.internal) deps.internalServiceMiddleware.verify(req);
       if (options.auth) await deps.authMiddleware.authenticate(req);
       if (typeof options.auth === "string") deps.authMiddleware.authorize(req, options.auth);

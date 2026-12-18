@@ -1,7 +1,7 @@
 # EV Spot server. Build from this folder on its own:  docker build -t evspot-server server
 #
 # Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, CLIENT_URL,
-# AUTH_SERVICE_URL, INTERNAL_SERVICE_KEY and AGENT_SERVICE_KEY are needed; see ../deploy/README.md.
+# INTERNAL_SERVICE_KEY and AGENT_SERVICE_KEY are needed; see ../deploy/README.md.
 
 FROM node:24-alpine AS build
 WORKDIR /app

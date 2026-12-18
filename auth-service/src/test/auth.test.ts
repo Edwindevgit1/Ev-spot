@@ -3,12 +3,10 @@ import type { AddressInfo } from "node:net";
 import { beforeAll, describe, it } from "vitest";
 
 const { setupIntegration } = await import("./integration");
-const { app, env, mailer, lastEmailTo } = await setupIntegration("evspot_auth_test");
-const { User } = await import("@/models/user/user.model");
+const { app, env, mailer, lastEmailTo, User } = await setupIntegration("evspot_auth_test");
 const { Session } = await import("@/models/session/session.model");
 const { PendingSignup } = await import("@/models/pendingSignup/pendingSignup.model");
 const { TokenService } = await import("@/services/auth/token.service");
-const { BcryptPasswordHasher } = await import("@/services/auth/bcryptPasswordHasher");
 
 let base = "";
 beforeAll(() => {
@@ -353,7 +351,7 @@ describe("admin login", () => {
   const admin = { email: "admin@example.test", password: "an admin passphrase 1" };
 
   beforeAll(async () => {
-    await User.create({ name: "Admin", email: admin.email, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(admin.password), role: "admin", emailVerified: true });
+    await User.create({ name: "Admin", email: admin.email, password: admin.password, role: "admin", emailVerified: true });
   });
 
   it("lets an admin in and proves the role server-side", async () => {
@@ -411,9 +409,8 @@ describe("separate sessions per role in one browser", () => {
   const owner = { email: "both-owner@example.test", password: "an owner passphrase 1" };
 
   it("lets a driver, an owner and an admin be signed in together, and logging one out leaves the others", async () => {
-    const hasher = new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS);
-    await User.create({ name: "Admin", email: admin.email, passwordHash: await hasher.hash(admin.password), role: "admin", emailVerified: true });
-    await User.create({ name: "Owner", email: owner.email, passwordHash: await hasher.hash(owner.password), role: "owner", ownerStatus: "approved", phone: "9876543210", emailVerified: true });
+    await User.create({ name: "Admin", email: admin.email, password: admin.password, role: "admin", emailVerified: true });
+    await User.create({ name: "Owner", email: owner.email, password: owner.password, role: "owner", ownerStatus: "approved", phone: "9876543210", emailVerified: true });
 
     const c = client(); // one cookie jar = one browser
     const driverLogin = await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
@@ -451,7 +448,7 @@ describe("separate sessions per role in one browser", () => {
 
   it("keeps two drivers signed in side by side in one browser, and logging one out leaves the other", async () => {
     const second = { email: "second-driver@example.test", password: "a second driver passphrase 1" };
-    await User.create({ name: "Second Driver", email: second.email, passwordHash: await new BcryptPasswordHasher(env.BCRYPT_SALT_ROUNDS).hash(second.password), role: "user", emailVerified: true });
+    await User.create({ name: "Second Driver", email: second.email, password: second.password, role: "user", emailVerified: true });
     const c = client();
     const one = await c.call("/auth/login", { body: { email: "driver@example.test", password: good.password } });
     const two = await c.call("/auth/login", { body: second });

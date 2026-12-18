@@ -7,6 +7,13 @@ import { defineConfig } from "vite";
 const API = process.env.EVSPOT_API_URL ?? "http://localhost:4001";
 // Where /api/auth/* is proxied: the auth service (../auth-service), on 4003 by default.
 const AUTH = process.env.EVSPOT_AUTH_URL ?? "http://localhost:4003";
+// Where accounts are proxied: the user service (../user-service), on 4004 by default.
+const USER = process.env.EVSPOT_USER_URL ?? "http://localhost:4004";
+/**
+ * The addresses the user service answers: the profile, and the admin pages that list, block and approve accounts. The rest
+ * of /api/admin (a user's cars, bookings and wallet, an owner's stations) stays on the server. The same list as in Caddyfile.
+ */
+export const USER_SERVICE_PATHS = "^/api/(user/profile|admin/(users|owners)|admin/users/[^/?]+|admin/(users|admins|owners)/[^/?]+/(block|unblock|make-admin|remove|approve|reject))(\\?.*)?$";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
 const AGENT = process.env.EVSPOT_AGENT_URL ?? "http://localhost:4002";
 
@@ -18,9 +25,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      // Accounts: the user service. Before /api/user and /api/admin, so it is matched first.
+      [USER_SERVICE_PATHS]: { target: USER, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
-      // Feature modules on the server: user (profile, notifications), admin, map (routing).
+      // Feature modules on the server: user (notifications), admin, map (routing).
       "/api/user": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, "/user") },
       "/api/admin": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, "/admin") },
       "/api/map": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, "/map") },

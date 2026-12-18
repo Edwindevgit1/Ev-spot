@@ -144,8 +144,7 @@ async function newOwner(kind: "initial" | "renewal"): Promise<Owner> {
   n += 1;
   const user = await User.create({
     name: `Owner ${n}`,
-    email: `crash${n}@example.test`,
-    passwordHash: "x".repeat(20),
+    email: `crash${n}@example.test`.repeat(20),
     role: "owner",
     ownerStatus: "approved",
     phone: "9876543210",

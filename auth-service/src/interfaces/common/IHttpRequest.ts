@@ -4,6 +4,8 @@ import type { TokenPayload } from "@/interfaces/service/auth/ITokenService";
 export interface IHttpRequest {
   headers: Headers;
   cookies: Readonly<Record<string, string>>;
+  /** The dynamic parts of the address, e.g. { id } for /admin/users/[id]. */
+  params: Readonly<Record<string, string>>;
   /** The client's address, as the outermost trusted proxy reported it. */
   ip: string;
   /** The parsed JSON. After validation: the checked value, with the schema's trimming and defaults applied. */

@@ -17,6 +17,7 @@ export const AUTH_MESSAGES = {
   EMAIL_NOT_VERIFIED: "Verify your email before logging in.",
   ACCOUNT_BLOCKED: "This account has been blocked. Contact support if you think this is a mistake.",
   SERVICE_KEY_INVALID: "This request could not be verified.",
+  UPSTREAM_UNAVAILABLE: "Signing in is not available right now. Try again in a moment.",
   INVALID_OTP: "That code is not right. Check the email and try again.",
   OTP_EXPIRED: "That code has expired. Request a new one.",
   OTP_ATTEMPTS_EXCEEDED: "Too many wrong codes. Request a new one.",

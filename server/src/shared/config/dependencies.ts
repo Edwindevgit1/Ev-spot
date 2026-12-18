@@ -8,19 +8,13 @@ import { StationRepository } from "../../modules/station/repositories/station.re
 import { StationService } from "../../modules/station/services/station.service.js";
 import { AuthMiddleware } from "../middlewares/auth.middleware.js";
 import { UserRepository } from "../../modules/auth/repositories/user/user.repository.js";
-import { AuthServiceClient } from "../../modules/auth/services/auth/authService.client.js";
 import { TokenService } from "../../modules/auth/services/auth/token.service.js";
+import { AccountSyncService } from "../../modules/user/services/accountSync.service.js";
 import { AccountEventsController } from "../../modules/user/controllers/accountEvents.controller.js";
 import { NotificationController } from "../../modules/user/controllers/notification.controller.js";
 import { NotificationRepository } from "../../modules/user/repositories/notification.repository.js";
 import { NotificationService } from "../../modules/user/services/notification.service.js";
-import { UserController } from "../../modules/user/controllers/user.controller.js";
-import { UserProfileRepository } from "../../modules/user/repositories/userProfile.repository.js";
-import { UserService } from "../../modules/user/services/user.service.js";
-import { AdminController } from "../../modules/admin/controllers/admin.controller.js";
-import { AdminOwnerRepository } from "../../modules/admin/repositories/adminOwner.repository.js";
 import { AdminUserRepository } from "../../modules/admin/repositories/adminUser.repository.js";
-import { AdminService } from "../../modules/admin/services/admin.service.js";
 import { AdminActivityService } from "../../modules/admin/services/adminActivity.service.js";
 import { AdminActivityController } from "../../modules/admin/controllers/adminActivity.controller.js";
 import { AdminDashboardController } from "../../modules/admin/controllers/adminDashboard.controller.js";
@@ -65,25 +59,14 @@ import { ChargerAvailabilityService } from "../../modules/availability/services/
 
 const userRepository = new UserRepository();
 const tokenService = new TokenService(env.JWT_ACCESS_SECRET);
-/** Signing in, passwords and sessions belong to the auth service (auth-service/). */
-const authServiceClient = new AuthServiceClient(env.AUTH_SERVICE_URL, env.internalServiceKey);
 
 const notificationService = new NotificationService(new NotificationRepository());
-const userProfileRepository = new UserProfileRepository();
-const userService = new UserService(userProfileRepository);
-const adminService = new AdminService(
-  new AdminOwnerRepository(),
-  new AdminUserRepository(),
-  (id, title, body) => notificationService.notify(id, title, body),
-  (userId) => authServiceClient.revokeSessions(userId),
-);
 const routingService = new OsrmRoutingService(env.OSRM_URL, env.OSRM_WALKING_URL ?? env.OSRM_URL);
 
 export const authMiddleware = new AuthMiddleware(tokenService, (userId) => userRepository.findById(userId));
 export const notificationController = new NotificationController(notificationService);
-export const userController = new UserController(userService);
-export const accountEventsController = new AccountEventsController(userProfileRepository, notificationService);
-export const adminController = new AdminController(adminService);
+/** The user service keeps this server's copy of accounts up to date; account changes become notifications here. */
+export const accountEventsController = new AccountEventsController(new AccountSyncService((id, title, body) => notificationService.notify(id, title, body)));
 export const mapController = new MapController(routingService);
 export const walletService = new WalletService(new WalletRepository(), env.paymentsSimulated);
 export const walletController = new WalletController(walletService);

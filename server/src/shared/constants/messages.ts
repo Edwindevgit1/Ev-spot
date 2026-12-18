@@ -15,7 +15,8 @@ export const USER_MESSAGES = {
   NOTIFICATION_NOT_FOUND: "Notification not found.",
   NOTHING_TO_UPDATE: "Change at least one field.",
   NOT_FOUND: "User not found.",
-  WELCOMED: "Welcome sent.",
+  ACCOUNT_SYNCED: "Account copy updated.",
+  ACCOUNT_SYNC_STALE: "A newer version of this account is already here.",
 } as const;
 
 export const STATION_MESSAGES = {
