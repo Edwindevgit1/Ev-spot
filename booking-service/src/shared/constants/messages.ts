@@ -2,6 +2,7 @@
 export const AUTH_MESSAGES = {
   UPSTREAM_UNAVAILABLE: "This is not available right now. Try again in a moment.",
   NOT_AUTHENTICATED: "Please log in.",
+  SERVICE_KEY_INVALID: "This call is only for EV Spot services.",
   ACCESS_DENIED: "You do not have access to this.",
   ACCOUNT_BLOCKED: "This account has been blocked. Contact support if you think this is a mistake.",
   AGENT_KEY_INVALID: "This request could not be verified.",

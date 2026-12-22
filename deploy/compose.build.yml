@@ -15,5 +15,7 @@ services:
     build: ../station-service
   booking:
     build: ../booking-service
+  charging:
+    build: ../charging-service
   agent:
     build: ../agent-service

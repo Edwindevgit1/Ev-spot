@@ -4,7 +4,7 @@
 #   unit ─────┼──> e2e        (the slow browser tests only start when the fast checks are green)
 #   integration ┘
 #   coverage                  (independent; uploads the HTML reports)
-#   quality ──> stack         (builds the seven images, starts them together and checks they answer)
+#   quality ──> stack         (builds the eight images, starts them together and checks they answer)
 #
 # Everything runs against throwaway data: a MongoDB service container that disappears with the job, and the
 # test-only secrets the test setup files set themselves. No real secrets, no real payments. Publishing and deployment are
@@ -39,12 +39,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: ". client server auth-service user-service notification-service station-service booking-service agent-service e2e"
+          packages: ". client server auth-service user-service notification-service station-service booking-service charging-service agent-service e2e"
       - name: ESLint
         run: npm run lint
       - name: Prettier check
         run: npm run format:check
-      - name: Type check (client, server, auth-service, user-service, notification-service, station-service, booking-service, agent-service, e2e)
+      - name: Type check (client, server, auth-service, user-service, notification-service, station-service, booking-service, charging-service, agent-service, e2e)
         run: npm run typecheck
 
   unit:
@@ -66,6 +66,8 @@ jobs:
           - package: station-service
             command: npm run test:unit
           - package: booking-service
+            command: npm run test:unit
+          - package: charging-service
             command: npm run test:unit
           - package: agent-service
             command: npm run test:unit
@@ -99,7 +101,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: "server auth-service user-service notification-service station-service booking-service agent-service"
+          packages: "server auth-service user-service notification-service station-service booking-service charging-service agent-service"
       - name: Run integration tests (server)
         working-directory: server
         run: npm run test:integration
@@ -122,6 +124,12 @@ jobs:
       # Builds it and starts it with production settings: what the tests above cannot see, loading each module once.
       - name: Start the built booking service (booking-service)
         working-directory: booking-service
+        run: npm run test:production
+      - name: Run integration tests (charging-service)
+        working-directory: charging-service
+        run: npm run test:integration
+      - name: Start the built charging service (charging-service)
+        working-directory: charging-service
         run: npm run test:production
       # The agent's tests use the same throwaway MongoDB (database evspot_agent_test) and stub EV Spot and Ollama
       # servers: no model and no EV Spot server are needed.
@@ -198,11 +206,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: "client server auth-service user-service notification-service station-service booking-service agent-service e2e"
+          packages: "client server auth-service user-service notification-service station-service booking-service charging-service agent-service e2e"
       - name: Install the Chromium browser
         working-directory: e2e
         run: npx playwright install --with-deps chromium
-      # Playwright starts the test API (port 4101, database evspot_e2e_test), the auth service (port 4105), the user service (port 4107), the notification service (port 4108), the station service (port 4109), the booking service (port 4110), the agent service and its test doubles
+      # Playwright starts the test API (port 4101, database evspot_e2e_test), the auth service (port 4105), the user service (port 4107), the notification service (port 4108), the station service (port 4109), the booking service (port 4110), the charging service (port 4111), the agent service and its test doubles
       # (ports 4102-4104) and the web app (port 5273) itself.
       - name: Run end-to-end tests
         working-directory: e2e
@@ -242,7 +250,7 @@ jobs:
         run: docker build --tag evspot-agent:ci agent-service
       # No Ollama here: the services must start and answer without a model.
       - name: Build and start
-        run: $COMPOSE up -d --build --wait --wait-timeout 180 web server auth user notification station booking agent mongo
+        run: $COMPOSE up -d --build --wait --wait-timeout 180 web server auth user notification station booking charging agent mongo
       - name: Check the web app and the APIs through the proxy
         run: |
           curl -fsS http://localhost/api/health
@@ -250,15 +258,17 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/auth/me)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"email":"a@example.test","password":"x"}' http://localhost/api/auth/login)" = 401
           # A refusal reaches the caller as one, in the built services (not as a 500).
-          for path in /api/user/profile /api/stations /api/bookings /api/walk-ins; do
+          for path in /api/user/profile /api/stations /api/bookings /api/walk-ins /api/owner/charging/records; do
             test "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost$path")" = 401 || { echo "$path did not ask to log in"; exit 1; }
           done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/charger/start)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/charging/energy)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/accounts/sync)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/stations/sync)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/core/wallet.openHolds)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/user/notifications/../../internal/emails --path-as-is)" != 200
           # Accounts, notifications, stations and bookings go to their services (its answers carry the Next.js services' strict CSP), the rest of /api/admin to the server.
-          for path in /api/user/profile /api/user/notifications /api/user/notifications/stream /api/stations /api/admin/stations /api/admin/owners/0123456789abcdef01234567 /api/admin/users /api/admin/owners /api/admin/users/0123456789abcdef01234567 /api/bookings /api/walk-ins /api/owner/bookings /api/admin/payments/attention /api/map/stations/availability; do
+          for path in /api/user/profile /api/user/notifications /api/user/notifications/stream /api/stations /api/admin/stations /api/admin/owners/0123456789abcdef01234567 /api/admin/users /api/admin/owners /api/admin/users/0123456789abcdef01234567 /api/bookings /api/walk-ins /api/owner/bookings /api/admin/payments/attention /api/map/stations/availability /api/owner/charging/records; do
             curl -sI "http://localhost$path" | grep -qi "content-security-policy: default-src 'none'" || { echo "$path did not reach its service"; exit 1; }
           done
           for path in /api/admin/users/0123456789abcdef01234567/cars /api/admin/owners/0123456789abcdef01234567/subscription /api/owner/wallet /api/admin/users/0123456789abcdef01234567/bookings; do

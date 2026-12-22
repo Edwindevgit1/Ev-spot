@@ -51,7 +51,9 @@ async function answer(req: IncomingMessage, res: ServerResponse, url: URL) {
 export function createApp(): Server {
   return createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://booking.test");
-    if (!BOOKING_PATHS.test(url.pathname) && url.pathname !== "/health" && url.pathname !== "/ready") return void core.app(req, res);
+    // Not behind the gateway, but this service's own: its health checks and what the charging service calls.
+    const own = url.pathname === "/health" || url.pathname === "/ready" || url.pathname.startsWith("/internal/charging/");
+    if (!BOOKING_PATHS.test(url.pathname) && !own) return void core.app(req, res);
     void answer(req, res, url).catch((e: unknown) => res.destroy(e as Error));
   });
 }

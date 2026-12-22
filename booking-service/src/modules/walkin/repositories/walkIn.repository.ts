@@ -46,6 +46,15 @@ export class WalkInRepository {
     return await withCustomer(await WalkIn.findOne({ _id: id, stationId: { $in: stationIds } }), this._customers);
   }
 
+  async findById(id: string): Promise<IWalkIn | null> {
+    return await WalkIn.findById(id);
+  }
+
+  /** The walk-in charging on this charger now. */
+  async findChargingOn(stationId: string, chargerIndex: number): Promise<IWalkIn | null> {
+    return await WalkIn.findOne({ stationId, chargerIndex, status: "charging" }).sort({ startedAt: -1 });
+  }
+
   /**
    * Moves a walk-in to a new state only while it is still in one of the expected states. Null when it is not, so two
    * people acting at once cannot both win.

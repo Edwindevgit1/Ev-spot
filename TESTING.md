@@ -39,6 +39,10 @@ npm test                  # unit + integration (needs the test MongoDB on 27018)
 # Booking service (cd booking-service; run `npm ci` in ../server first: its tests run the real server beside it)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 
+# Charging service (cd charging-service)
+npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm run test:production   # builds it and starts it with production settings
+
 # Agent service (cd agent-service)
 npm run setup             # first time only (Python 3.12)
 npm test                  # pytest (the approval tests need the test MongoDB on 27018)
@@ -65,6 +69,7 @@ The end-to-end specs, in the order they run (one worker, one shared seeded datab
 | `10-payment-ui`                   | Phase 7d: the driver pays a walk-in (charging info and source labels, the displayed amount sent), the owner corrects the energy (server-priced preview) while the driver, on the old amount, is told and charged nothing, an admin writes a stuck payment off, and role separation                                                                                                                                                                                                                      |
 | `11-agent-slot-filters`           | charger and time-of-day filters: applied, kept by follow-ups, cleared, and the questions asked before any slots are read                                                                                                                                                                                                                                                                                                                                                                                | **the real agent service**, with a scripted model                        |
 | `12-agent-multi-charger`          | a station with two chargers that fit the car and one that does not: choosing each, a "C2" that isn't listed, an answer given a message later, and a booking request for the second charger                                                                                                                                                                                                                                                                                                              | **the real agent service**, with a scripted model                        |
+| `16-charger-progress`             | a walk-in measured by a charger: live progress for the driver and the owner, and the measured energy becoming the bill                                                                                                                                                                                                                                                                                                                                                                                  | not used                                                                 |
 
 **Walk-in tests (`08`).** Real: the client, the EV Spot API and its database, and the unchanged agent service. Test doubles
 (`agent-service/src/test/e2e_doubles.py`, controlled from `e2e/support/agentDoubles.ts`): the scripted model (it only picks the
@@ -112,6 +117,7 @@ server processes.
   | 4108       | the real notification service (`notification-service/`, a production build)                                                                                  | `evspot_notification_e2e_test` |
   | 4109       | the real station service (`station-service/`, a production build)                                                                                            | `evspot_station_e2e_test`      |
   | 4110       | the real booking service (`booking-service/`, a production build)                                                                                            | `evspot_booking_e2e_test`      |
+  | 4111       | the real charging service (`charging-service/`, a production build)                                                                                          | `evspot_charging_e2e_test`     |
   | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                                                                                   | none                           |
   | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                                                                   | none                           |
   | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107, notifications to 4108, stations to 4109, bookings to 4110 and `/api/agent` to 4102 | none                           |

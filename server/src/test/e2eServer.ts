@@ -65,6 +65,7 @@ const accounts = new E2EAccounts(
   process.env.E2E_NOTIFICATION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_notification_e2e_test",
   process.env.E2E_STATION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_station_e2e_test",
   process.env.E2E_BOOKING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_booking_e2e_test",
+  process.env.E2E_CHARGING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_charging_e2e_test",
   env.BCRYPT_SALT_ROUNDS,
 );
 

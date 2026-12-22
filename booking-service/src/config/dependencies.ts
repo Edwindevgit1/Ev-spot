@@ -8,6 +8,9 @@ import { RateLimitMiddleware } from "@/middlewares/rateLimit.middleware";
 import { ChargerAvailabilityController } from "@/modules/availability/controllers/chargerAvailability.controller";
 import { ChargerAvailabilityService } from "@/modules/availability/services/chargerAvailability.service";
 import { BookingController } from "@/modules/booking/controllers/booking.controller";
+import { InternalServiceMiddleware } from "@/middlewares/internalService.middleware";
+import { ChargingLinkController } from "@/modules/chargingLink/controllers/chargingLink.controller";
+import { ChargingLinkService } from "@/modules/chargingLink/services/chargingLink.service";
 import { OwnerBookingController } from "@/modules/booking/controllers/ownerBooking.controller";
 import { ExpiryReconciler } from "@/modules/booking/jobs/expiryReconciler";
 import { HoldReconciler } from "@/modules/booking/jobs/holdReconciler";
@@ -57,6 +60,8 @@ function build(env: Env) {
   const ownerBookingService = new OwnerBookingService(bookings, core.stations, bookingService, notify, ownerSubscribed);
   const walkInService = new WalkInService(walkIns, core.cars, core.stations, notify, energyPayments, customers);
   const ownerWalkInService = new OwnerWalkInService(walkIns, core.stations, bookings, notify, ownerSubscribed);
+  // What the charging service asks: what is charging on a charger, and the energy a charger measured.
+  const chargingLinkService = new ChargingLinkService(bookings, walkIns, core.stations, ownerBookingService, ownerWalkInService);
   // The owner's energy correction and the admin's write-off of a stuck payment.
   const stuckPaymentService = new StuckPaymentService([bookingAdapter, walkInAdapter], core.stations, energyPayments, notify);
   /** Display names for the admin's payment list: names only. */
@@ -71,6 +76,8 @@ function build(env: Env) {
     energyPayments,
     stuckPaymentService,
     bookingController: new BookingController(bookingService),
+    chargingLinkController: new ChargingLinkController(chargingLinkService),
+    internalServiceMiddleware: new InternalServiceMiddleware(env.INTERNAL_SERVICE_KEY),
     ownerBookingController: new OwnerBookingController(ownerBookingService),
     walkInController: new WalkInController(walkInService),
     ownerWalkInController: new OwnerWalkInController(ownerWalkInService),

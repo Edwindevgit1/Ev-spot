@@ -1,4 +1,4 @@
-// ESLint for the whole repository (client/, server/, auth-service/, user-service/, notification-service/, station-service/, booking-service/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
+// ESLint for the whole repository (client/, server/, auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
 //
 // Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' TypeScript 7:
 // type errors are the job of `tsc` (`npm run typecheck`), style is the job of Prettier. ESLint looks for bugs and
@@ -48,7 +48,7 @@ export default tseslint.config(
 
   // Server: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
   {
-    files: ["server/**/*.ts", "auth-service/**/*.ts", "user-service/**/*.ts", "notification-service/**/*.ts", "station-service/**/*.ts", "booking-service/**/*.ts"],
+    files: ["server/**/*.ts", "auth-service/**/*.ts", "user-service/**/*.ts", "notification-service/**/*.ts", "station-service/**/*.ts", "booking-service/**/*.ts", "charging-service/**/*.ts"],
     languageOptions: { globals: globals.node },
     rules: { "no-console": "warn" },
   },
@@ -66,6 +66,8 @@ export default tseslint.config(
       "station-service/src/instrumentation.node.ts",
       "booking-service/src/instrumentation.node.ts",
       "booking-service/src/scripts/**",
+      "charging-service/src/instrumentation.node.ts",
+      "charging-service/src/scripts/**",
       "notification-service/src/services/email/console.mailer.ts",
     ],
     rules: { "no-console": "off" },

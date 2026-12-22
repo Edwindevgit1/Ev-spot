@@ -22,6 +22,7 @@ export class E2EAccounts {
   private _notification!: Connection;
   private _station!: Connection;
   private _booking!: Connection;
+  private _charging!: Connection;
 
   constructor(
     private _userUri: string,
@@ -29,9 +30,10 @@ export class E2EAccounts {
     private _notificationUri: string,
     private _stationUri: string,
     private _bookingUri: string,
+    private _chargingUri: string,
     private _saltRounds: number,
   ) {
-    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri]) assertTestDatabase(uri);
+    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri]) assertTestDatabase(uri);
   }
 
   async connect(): Promise<void> {
@@ -40,15 +42,16 @@ export class E2EAccounts {
     this._notification = await mongoose.createConnection(this._notificationUri).asPromise();
     this._station = await mongoose.createConnection(this._stationUri).asPromise();
     this._booking = await mongoose.createConnection(this._bookingUri).asPromise();
+    this._charging = await mongoose.createConnection(this._chargingUri).asPromise();
   }
 
   async close(): Promise<void> {
-    await Promise.all([this._user.close(), this._auth.close(), this._notification.close(), this._station.close(), this._booking.close()]);
+    await Promise.all([this._user.close(), this._auth.close(), this._notification.close(), this._station.close(), this._booking.close(), this._charging.close()]);
   }
 
   /** Empties the other services' databases (and the notification service's notices), keeping their collections and indexes (each service built them at startup). */
   async reset(): Promise<void> {
-    for (const db of [this._user, this._auth, this._notification, this._station, this._booking]) for (const c of await db.db!.collections()) await c.deleteMany({});
+    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging]) for (const c of await db.db!.collections()) await c.deleteMany({});
   }
 
   /** The station as the station service holds it: the same station, under the same id, as this server's copy. */

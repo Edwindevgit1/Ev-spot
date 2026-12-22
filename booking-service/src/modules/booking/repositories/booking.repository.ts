@@ -181,6 +181,11 @@ export class BookingRepository {
     return (await Booking.updateOne({ _id: bookingId, "closureRefund.state": "pending" }, { $set: { "closureRefund.state": "done" }, $unset: { "closureRefund.lastError": "" } })).modifiedCount === 1;
   }
 
+  /** The session in progress on this charger, the latest one if an early start left two. */
+  async findOngoingOnCharger(stationId: string, chargerIndex: number): Promise<IBooking | null> {
+    return await Booking.findOne({ stationId, chargerIndex, status: "ongoing" }).sort({ startedAt: -1 });
+  }
+
   /** True when another session is in progress on this charger. */
   async hasOngoingOnCharger(stationId: Types.ObjectId | string, chargerIndex: number, exceptBookingId: Types.ObjectId | string): Promise<boolean> {
     return !!(await Booking.exists({ stationId, chargerIndex, status: "ongoing", _id: { $ne: exceptBookingId } }));

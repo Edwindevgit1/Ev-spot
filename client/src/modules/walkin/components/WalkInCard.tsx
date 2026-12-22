@@ -1,5 +1,6 @@
 import { RefreshCw, X, Zap } from "lucide-react";
 import { useRef, useState } from "react";
+import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
@@ -56,6 +57,8 @@ export function WalkInCard({ walkIn: w, balancePaise, onPay, onCancel, onRefresh
       </div>
 
       <p className="text-sm">{(STATUS_TEXT[w.status] ?? (() => ""))(w)}</p>
+
+      {w.status === "charging" && <ChargingProgress kind="walk_in" sessionId={w.id} audience="driver" onRecorded={onRefresh} />}
 
       <ChargingInfoPanel charging={w.charging} />
       <DriverPayment

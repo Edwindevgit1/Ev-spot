@@ -48,6 +48,8 @@ export const API_ROUTES = {
   FAVORITES: "/favorites",
   /** Drivers: charging at a station without a booking. */
   WALK_INS: "/walk-ins",
+  /** What a charger has measured for a booking or walk-in, for its driver and the station's owner. */
+  chargingSession: (kind: "booking" | "walk_in", id: string) => `/charging/sessions/${kind}/${id}`,
   walkInAction: (id: string, action: "cancel" | "pay") => `/walk-ins/${id}/${action}`,
   /** Station owners: walk-ins at their stations. */
   OWNER_WALK_INS: "/owner/walk-ins",

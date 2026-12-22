@@ -30,6 +30,10 @@ const BOOKING = process.env.EVSPOT_BOOKING_URL ?? "http://localhost:4007";
  */
 export const BOOKING_SERVICE_PATHS =
   "^/api/((bookings|walk-ins|owner/bookings|owner/walk-ins)(/[^?]*)?|admin/(bookings|walk-ins)/[^/?]+/write-off|admin/payments/attention|map/stations/availability)(\\?.*)?$";
+// Where charger reports and live progress are served: the charging service (../charging-service), on 4008 by default.
+const CHARGING = process.env.EVSPOT_CHARGING_URL ?? "http://localhost:4008";
+/** The addresses the charging service answers: what chargers report, and reading it back. The same list as in Caddyfile. */
+export const CHARGING_SERVICE_PATHS = "^/api/(charger|charging|owner/charging)(/[^?]*)?(\\?.*)?$";
 // Where /api/user/notifications is proxied: the notification service (../notification-service), on 4005 by default.
 const NOTIFICATION = process.env.EVSPOT_NOTIFICATION_URL ?? "http://localhost:4005";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
@@ -49,6 +53,8 @@ export default defineConfig({
       [STATION_SERVICE_PATHS]: { target: STATION, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Bookings and walk-ins: the booking service. Before /api/owner, /api/admin and /api/map.
       [BOOKING_SERVICE_PATHS]: { target: BOOKING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      // Charger reports and live progress: the charging service. Before /api/owner.
+      [CHARGING_SERVICE_PATHS]: { target: CHARGING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
       // A person's notifications: the notification service.

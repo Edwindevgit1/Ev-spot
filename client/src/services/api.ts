@@ -7,6 +7,13 @@ import { store } from "../redux/store";
 import { markShown } from "../utils/apiError";
 import { getSessionKey } from "../utils/sessionRole";
 
+declare module "axios" {
+  export interface AxiosRequestConfig {
+    /** A background read the page works without: a failure is not shown to the person. */
+    quiet?: boolean;
+  }
+}
+
 /*
  * The one HTTP client. `withCredentials` sends the httpOnly session cookies.
  * In dev, /api/auth/* is proxied to the monolithic server (vite.config.ts).
@@ -27,6 +34,7 @@ api.interceptors.request.use((config) => {
 const notifyServerProblem = (error: AxiosError): void => {
   // A request the app cancelled (a page left, or a newer read replaced it) is not a server problem.
   if (axios.isCancel(error)) return;
+  if (error.config?.quiet) return;
   if (!error.response) {
     notify.error(AUTH_MESSAGES.NETWORK);
   } else if (error.response.status >= 500) {

@@ -16,6 +16,7 @@ import { cn } from "../../../lib/utils";
 import { parseApiError } from "../../../utils/apiError";
 import { formatRupees } from "../../wallet/services/wallet.service";
 import { istDate, istDateTime, istTime } from "../constants/format";
+import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { PAYMENT_STATUS_LABEL, type BookingStatus } from "../services/booking.service";
 import { BookingStatusBadge } from "./OwnerBookings";
 import {
@@ -328,6 +329,7 @@ export default function OwnerBookingDetail() {
             )}
             {b.status === "ongoing" && (
               <>
+                <ChargingProgress kind="booking" sessionId={b.id} audience="owner" onRecorded={() => void getOwnerBooking(b.id).then(setB, () => undefined)} />
                 <p className="text-sm text-ink-secondary">
                   Charging since {b.timeline.startedAt ? istTime(b.timeline.startedAt) : "—"}. When it is finished, enter the energy delivered. The driver then pays for it.
                 </p>

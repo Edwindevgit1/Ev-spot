@@ -48,6 +48,13 @@ tests run the real server beside this service, so wallet and commission calls go
 | GET       | `/map/stations/availability`                                        | anyone                     |
 | GET       | `/health`, `/ready`                                                 | alive; alive and connected |
 
+Only for the charging service (the internal service key, never through the gateway):
+
+| Method | Path                         | What it does                                                                    |
+| ------ | ---------------------------- | ------------------------------------------------------------------------------- |
+| GET    | `/internal/charging/session` | the session in progress on `?stationId=&chargerIndex=`, or null                 |
+| POST   | `/internal/charging/energy`  | finishes it with `{ kind, id, consumedKwh }`, as the owner's own entry would do |
+
 ## How it works with the other services
 
 - **Server.** Still owns the wallet, commission, cars and which stations can be booked. Each need is one call,

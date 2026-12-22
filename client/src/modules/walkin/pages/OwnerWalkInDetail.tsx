@@ -1,5 +1,6 @@
 import { ArrowLeft, Mail, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { Link, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
@@ -202,6 +203,7 @@ export default function OwnerWalkInDetail() {
 
             {w.status === "charging" && (
               <>
+                <ChargingProgress kind="walk_in" sessionId={w.id} audience="owner" onRecorded={() => void getOwnerWalkIn(w.id).then(setW, () => undefined)} />
                 <p className="text-sm text-ink-secondary">
                   Charging since {w.timeline.startedAt ? istTime(w.timeline.startedAt) : "—"}. When it is finished, enter the energy delivered. The driver then pays for it.
                 </p>
