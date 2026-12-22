@@ -19,7 +19,8 @@ export class ResponseError extends AppError {
 export const errorMiddleware = (error: unknown): NextResponse => {
   if (error instanceof AppError) {
     const res = ResponseHelper.error(error.statusCode, error.message, error.code, error.errors);
-    if (error instanceof ResponseError) error.decorate(res);
+    // Not `instanceof`: the error may come from another copy of this module (see errors/AppError.ts).
+    (error as Partial<ResponseError>).decorate?.(res);
     return res;
   }
   // Unexpected: log the detail, tell the client nothing about the internals.

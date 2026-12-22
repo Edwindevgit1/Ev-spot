@@ -2,11 +2,11 @@
 
 ## The pipeline
 
-| Workflow      | When                          | What it does                                                                                                                        |
-| ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                                                  |
-| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-user`, `-notification`, `-station`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
-| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                                              |
+| Workflow      | When                          | What it does                                                                                                                                    |
+| ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                                                              |
+| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-user`, `-notification`, `-station`, `-booking`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
+| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                                                          |
 
 Publishing needs no setup. Deployment stays off until you complete the steps below.
 
@@ -23,7 +23,7 @@ docker compose exec ollama ollama pull llama3.2:latest   # once; a few GB
 
 The web app is on `http://localhost` (set `HTTP_PORT` to move it) and the agent also on `http://127.0.0.1:4002`
 (`/health` is liveness, `/ready` also checks MongoDB, the EV Spot server and the model). Containers reach each other by
-service name (`mongo`, `server`, `auth`, `user`, `notification`, `station`, `agent`, `ollama`), never `localhost`.
+service name (`mongo`, `server`, `auth`, `user`, `notification`, `station`, `booking`, `agent`, `ollama`), never `localhost`.
 
 The agent can run by itself, with its database: `docker compose up -d --build --wait agent mongo`. It is then live but not
 ready, until `server`, `auth`, `user` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
@@ -69,6 +69,23 @@ unset ADMIN_PASSWORD
 
 `INTERNAL_SERVICE_KEY` and `JWT_ACCESS_SECRET` must be the production values. Then make them a super admin with
 `npm run superadmin:grant -- you@example.com` in `user-service/` (with `MONGODB_URI` pointing at `user_db`).
+
+## Moving to the booking service
+
+Once, when a deployment that already has bookings first gets the booking service: the deployment starts it and the new
+server together, and earlier bookings stay in the server's database until they are copied. Until then their drivers and
+owners cannot see them; the booking fees held for them are not touched. From a checkout that can reach the server's
+MongoDB (as above):
+
+```sh
+cd booking-service && npm ci
+export SOURCE_MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/evspot MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/booking_db
+npm run import:server              # says what it would do
+npm run import:server -- --apply   # does it
+```
+
+Back up the database first. Rolling back to a version without the booking service is not tested: that server would treat
+the copies of newer bookings as its own records.
 
 ## Rolling back
 

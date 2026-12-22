@@ -13,5 +13,7 @@ services:
     build: ../notification-service
   station:
     build: ../station-service
+  booking:
+    build: ../booking-service
   agent:
     build: ../agent-service

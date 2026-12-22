@@ -1,0 +1,50 @@
+/*
+ * Runs before every integration test file: the real EV Spot server over its own throwaway database, and a stand-in for the
+ * user service that answers from that database (which is where these tests make their accounts). This service is pointed
+ * at both, so wallet, commission, car and station calls go over HTTP to the real code, as they do in production.
+ */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { randomBytes } from "node:crypto";
+import { afterAll } from "vitest";
+import { startCore } from "../../../server/src/test/coreHarness.js";
+
+export const coreDatabase = `mongodb://127.0.0.1:27018/evspot_core_${randomBytes(6).toString("hex")}_test`;
+export const core = await startCore(coreDatabase);
+
+const account = (u: any) => ({
+  id: u._id.toString(),
+  name: u.name,
+  email: u.email,
+  ...(u.phone ? { phone: u.phone } : {}),
+  role: u.role,
+  ...(u.ownerStatus ? { ownerStatus: u.ownerStatus } : {}),
+  blocked: !!u.blocked,
+  createdAt: u.createdAt.toISOString(),
+});
+const users = createServer((req, res) => {
+  void (async () => {
+    const url = new URL(req.url ?? "/", "http://users.test");
+    const answer = (status: number, data?: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify({ success: status < 400, message: "", ...(data ? { data } : {}) }));
+    };
+    const id = url.pathname.split("/")[3];
+    if (id) {
+      const found = /^[a-f0-9]{24}$/.test(id) ? await core.User.findById(id) : null;
+      return found ? answer(200, { account: account(found) }) : answer(404);
+    }
+    const ids = (url.searchParams.get("ids") ?? "").split(",").filter((v) => /^[a-f0-9]{24}$/.test(v));
+    answer(200, { accounts: (await core.User.find({ _id: { $in: ids } })).map(account) });
+  })().catch((e: unknown) => res.destroy(e as Error));
+});
+await new Promise<void>((done) => users.listen(0, "127.0.0.1", done));
+
+process.env.SERVER_URL = core.url;
+process.env.USER_SERVICE_URL = `http://127.0.0.1:${(users.address() as AddressInfo).port}`;
+
+afterAll(async () => {
+  users.closeAllConnections();
+  users.close();
+  await core.stop();
+});

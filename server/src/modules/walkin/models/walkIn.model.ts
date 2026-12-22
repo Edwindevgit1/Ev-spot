@@ -1,6 +1,6 @@
 import mongoose, { type Document, Schema, type Types } from "mongoose";
 import { CONNECTOR_TYPES, type ConnectorType } from "../../station/models/station.model.js";
-import { ENERGY_PAYMENT_INDEXES, energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types.js";
+import { energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types.js";
 
 /** AC or DC, as the charger is classed when the owner reserves it. */
 export type WalkInChargerType = "AC" | "DC";
@@ -55,9 +55,9 @@ export interface IWalkIn extends Document {
   /** The driver's payment for the energy, and the owner's payout (Phase 7a; see payment/energyPayment.types.ts). Absent on a walk-in made before they existed: it is simply due while it is awaiting payment. */
   payment?: IEnergyPayment;
   payout?: IEnergyPayout;
-  /** True while the walk-in is in progress. A unique index allows one per driver. */
+  /** True while the walk-in is in progress. The booking service allows one per driver. */
   active: boolean;
-  /** True while the walk-in holds a charger (accepted or charging). A unique index allows one per charger. */
+  /** True while the walk-in holds a charger (accepted or charging). The booking service allows one per charger. */
   occupiesCharger: boolean;
   status: WalkInStatus;
   /** The owner's reason for declining, or who cancelled. */
@@ -119,37 +119,9 @@ const walkInSchema = new Schema<IWalkIn>(
   },
   { timestamps: true, collection: "walk_in_sessions" },
 );
+// This is a read-only copy (see bookingLink/services/sessionCopy.service.ts): no unique index; the booking service enforces the rules.
 
-// One walk-in in progress per driver.
-walkInSchema.index({ userId: 1, active: 1 }, { unique: true, partialFilterExpression: { active: true } });
-// One walk-in per driver and request key, for good: a repeated or delayed request finds the walk-in it made. Only walk-ins
-// requested with a key are in it.
-walkInSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
-// One charger, one session at a time.
-walkInSchema.index({ stationId: 1, chargerIndex: 1 }, { unique: true, partialFilterExpression: { occupiesCharger: true } });
 walkInSchema.index({ userId: 1, requestedAt: -1 });
 walkInSchema.index({ stationId: 1, status: 1, requestedAt: -1 });
-/* The sweeps' indexes (Phase 7a): attempts to resume, and payouts to apply. Partial and additive; created by ensureWalkInIndexes() with the rest. */
-for (const i of ENERGY_PAYMENT_INDEXES) walkInSchema.index(i.key, { partialFilterExpression: i.partial });
 
 export const WalkIn = mongoose.model<IWalkIn>("WalkIn", walkInSchema);
-
-/** The request-key index the idempotent POST /walk-ins depends on: unique per driver and key, keyed walk-ins only. */
-export const isRequestKeyIndex = (i: { key: Record<string, unknown>; unique?: boolean; partialFilterExpression?: Record<string, unknown> }): boolean =>
-  Object.keys(i.key).join(",") === "userId,clientRequestId" &&
-  i.key.userId === 1 &&
-  i.key.clientRequestId === 1 &&
-  i.unique === true &&
-  (i.partialFilterExpression?.clientRequestId as { $type?: unknown } | undefined)?.$type === "string";
-
-/**
- * Builds the walk-in indexes that are missing (it never drops one), then checks that the request-key index is there exactly
- * as required. Throws otherwise: the server must not take requests without it, or a repeated keyed request could make a
- * second walk-in. Awaited at startup before the server listens.
- */
-export async function ensureWalkInIndexes(): Promise<void> {
-  await WalkIn.createIndexes();
-  if (!(await WalkIn.collection.indexes()).some((i) => isRequestKeyIndex(i))) {
-    throw new Error("The walk-in request-key index (unique on userId and clientRequestId, keyed walk-ins only) is missing or not as required.");
-  }
-}

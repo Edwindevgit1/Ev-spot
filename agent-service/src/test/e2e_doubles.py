@@ -4,7 +4,8 @@ not part of the service. The agent service itself runs unchanged (python -m src.
 
   Model    http://localhost:4104  speaks the Ollama HTTP API (/api/tags, /api/chat). It answers from a script that each test
                                   sets (a tool call, or one sentence); with no script it says one fixed greeting.
-  EV Spot  http://localhost:4103  a transparent proxy to the real E2E API server (http://localhost:4101). A test can ask it
+  EV Spot  http://localhost:4103  a transparent proxy to the real E2E API server (http://localhost:4101) and booking service
+                                  (http://localhost:4110), split by path as the gateway splits them. A test can ask it
                                   to answer the next POST /bookings late (hold) or not at all (lose: the server makes the
                                   booking, then the connection is cut before the answer reaches the agent).
 
@@ -36,9 +37,11 @@ from urllib.parse import parse_qsl, urlsplit
 
 from pymongo import MongoClient
 
+from src.shared.constants.routes import BOOKING_SERVICE_PATHS
 from src.test.test_database import assert_test_database
 
 API = urlsplit(os.environ.get("E2E_API_URL") or "http://localhost:4101")
+BOOKING = urlsplit(os.environ.get("E2E_BOOKING_URL") or "http://localhost:4110")
 PROXY_PORT = int(os.environ.get("E2E_EVSPOT_PROXY_PORT") or 4103)
 LLM_PORT = int(os.environ.get("E2E_LLM_PORT") or 4104)
 AGENT_DB = os.environ.get("E2E_AGENT_MONGODB_URI") or "mongodb://127.0.0.1:27018/evspot_agent_e2e_test"
@@ -185,7 +188,8 @@ class Proxy(Handler):
                 fault, state.walk_in_fault = state.walk_in_fault, None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in _HOP}
         try:
-            upstream = http.client.HTTPConnection(API.hostname or "localhost", API.port, timeout=60)
+            target = BOOKING if any(path == p or path.startswith(f"{p}/") for p in BOOKING_SERVICE_PATHS) else API
+            upstream = http.client.HTTPConnection(target.hostname or "localhost", target.port, timeout=60)
             upstream.request(self.command, self.path, body=body, headers={**headers, "content-length": str(len(body))})
             up = upstream.getresponse()
             data = up.read()
@@ -218,7 +222,7 @@ def main() -> None:
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"[e2e doubles] model on http://localhost:{LLM_PORT}", flush=True)
-    print(f"[e2e doubles] EV Spot proxy on http://localhost:{PROXY_PORT} -> {API.geturl()}", flush=True)
+    print(f"[e2e doubles] EV Spot proxy on http://localhost:{PROXY_PORT} -> {API.geturl()} and {BOOKING.geturl()}", flush=True)
     stop = threading.Event()
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *_: stop.set())

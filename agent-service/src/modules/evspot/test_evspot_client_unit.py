@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from src.modules.evspot.errors import EvSpotApiError, EvSpotUnavailableError
+from src.modules.evspot.evspot_client import EvSpotClient
 from src.test.evspot_mock import AGENT_KEY, CREDS, client_answering
 from src.test.stub_server import DRIVER_ID, TOKEN
 
@@ -58,3 +59,29 @@ async def test_refuses_a_path_that_could_change_the_target(path):
     with pytest.raises(ValueError, match="Unsafe EV Spot path"):
         await client.request(path)
     assert sent == []
+
+
+@pytest.mark.parametrize(
+    ("path", "host"),
+    [
+        ("/bookings", "booking.test"),
+        ("/bookings/slots", "booking.test"),
+        ("/bookings/requests/key-1/close", "booking.test"),
+        ("/walk-ins", "booking.test"),
+        ("/map/stations/availability", "booking.test"),
+        ("/cars", "evspot.test"),
+        ("/wallet", "evspot.test"),
+        ("/map/route", "evspot.test"),
+        ("/bookings-archive", "evspot.test"),
+    ],
+)
+async def test_sends_booking_paths_to_the_booking_service(path, host):
+    sent = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"success": True, "message": "ok"})
+
+    client = EvSpotClient("http://evspot.test", 500, AGENT_KEY, httpx.AsyncClient(transport=httpx.MockTransport(handle)), booking_url="http://booking.test")
+    await client.request(path, credentials=CREDS)
+    assert sent[0].url.host == host

@@ -8,6 +8,7 @@ PROD = {
     "MONGODB_URI": "mongodb://mongo:27017/evspot_agent",
     "EVSPOT_API_URL": "http://server:4001",
     "AUTH_SERVICE_URL": "http://auth:4003/",
+    "BOOKING_SERVICE_URL": "http://booking:4007/",
     "OLLAMA_URL": "http://ollama:11434",
 }
 
@@ -17,6 +18,7 @@ def test_local_defaults_outside_production():
     assert (e.PORT, e.MONGODB_URI, e.EVSPOT_API_URL) == (4002, "mongodb://127.0.0.1:27017/evspot_agent", "http://localhost:4001")
     assert (e.OLLAMA_URL, e.OLLAMA_MODEL, e.trust_proxy) == ("http://localhost:11434", "llama3.2:latest", 0)
     assert e.AGENT_SERVICE_KEY == "evspot-development-agent-service-key-not-for-production"
+    assert e.BOOKING_SERVICE_URL == "http://localhost:4007"
 
 
 def test_production_has_no_localhost_fallbacks():

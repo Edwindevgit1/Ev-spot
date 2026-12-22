@@ -42,5 +42,9 @@ class EVSPOT_ROUTES:
         return f"/bookings/requests/{_part(client_request_id)}/close"
 
 
+# What the booking service serves; everything else is the EV Spot server's (the gateway splits them the same way).
+BOOKING_SERVICE_PATHS = (EVSPOT_ROUTES.BOOKINGS, EVSPOT_ROUTES.WALK_INS, EVSPOT_ROUTES.CHARGER_AVAILABILITY)
+
+
 # Header carrying the agent key to the EV Spot server.
 AGENT_KEY_HEADER = "x-evspot-agent-key"

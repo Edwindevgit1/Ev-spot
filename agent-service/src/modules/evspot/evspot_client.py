@@ -1,5 +1,5 @@
 """
-HTTP client for the EV Spot server. Server-to-server: no CORS, no browser.
+HTTP client for the EV Spot server and the booking service, which answer in the same shape. Server-to-server: no CORS, no browser.
 - Every call has a timeout, and one made during a chat turn also ends at the turn's deadline.
 - Redirects are refused, so a relayed session cookie can never follow a redirect to another host.
 - Every call carries the agent key. It grants nothing; the driver's own session still decides.
@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 import httpx
 
-from src.shared.constants.routes import AGENT_KEY_HEADER, EVSPOT_ROUTES
+from src.shared.constants.routes import AGENT_KEY_HEADER, BOOKING_SERVICE_PATHS, EVSPOT_ROUTES
 from src.shared.utils.js import num, rx
 from src.shared.utils.turn_deadline import turn_remaining
 
@@ -38,8 +38,10 @@ def _safe_segments(path: str) -> bool:
 
 
 class EvSpotClient:
-    def __init__(self, base_url: str, timeout_ms: int, agent_key: str | None = None, http: httpx.AsyncClient | None = None):
+    def __init__(self, base_url: str, timeout_ms: int, agent_key: str | None = None, http: httpx.AsyncClient | None = None, booking_url: str | None = None):
         self._base_url = base_url
+        # Without one, every path goes to `base_url` (a gateway, or a client for one service only).
+        self._booking_url = booking_url or base_url
         self._timeout_ms = timeout_ms
         self._agent_key = agent_key
         self._http = http or httpx.AsyncClient(follow_redirects=False, trust_env=False)
@@ -60,6 +62,7 @@ class EvSpotClient:
         """Calls one endpoint and returns its `data`. Raises EvSpotApiError (4xx) or EvSpotUnavailableError."""
         if not _SAFE_PATH.search(path) or not _safe_segments(path):
             raise ValueError(f"Unsafe EV Spot path: {path}")
+        base_url = self._booking_url if any(path == p or path.startswith(f"{p}/") for p in BOOKING_SERVICE_PATHS) else self._base_url
         params = {k: v if isinstance(v, str) else num(v) for k, v in (query or {}).items() if v is not None}
         headers = {"accept": "application/json", "user-agent": "evspot-agent-service"}
         if self._agent_key:
@@ -80,7 +83,7 @@ class EvSpotClient:
             async with asyncio.timeout(limit):
                 res = await self._http.request(
                     method,
-                    self._base_url + path,
+                    base_url + path,
                     params=params or None,
                     headers=headers,
                     timeout=limit,

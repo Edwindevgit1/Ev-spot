@@ -14,13 +14,7 @@ export const ROUTES = {
     HEALTH: "/health",
     CARS: "/cars",
     FAVORITES: "/favorites",
-    /** Drivers: charging at a station without a booking. */
-    WALK_INS: "/walk-ins",
     WALLET: "/wallet",
-    BOOKINGS: "/bookings",
-    OWNER_BOOKINGS: "/owner/bookings",
-    /** Station owners: walk-ins at their stations. */
-    OWNER_WALK_INS: "/owner/walk-ins",
     OWNER_WALLET: "/owner/wallet",
     OWNER_SUBSCRIPTION: "/owner/subscription",
     /** Server-to-server calls from the payment gateway. No session; every call is signature-checked. */
@@ -30,6 +24,9 @@ export const ROUTES = {
     ACCOUNT_SYNC: "/accounts/sync",
     /** From the station service. */
     STATION_SYNC: "/stations/sync",
+    /** From the booking service: a wallet, commission, car or station operation, and its copies of bookings and walk-ins. */
+    CORE: "/core/:operation",
+    SESSION_SYNC: "/sessions/sync",
   },
   OWNER_SUBSCRIPTION: {
     PLANS: "/plans",
@@ -59,11 +56,6 @@ export const ROUTES = {
     SUBSCRIPTION_REVENUE: "/subscriptions/revenue",
     SUBSCRIPTION_PAYMENTS: "/subscriptions/payments",
     SUBSCRIPTION_COMMISSIONS: "/subscriptions/commissions",
-    /** Phase 7e: closes an unpaid energy payment without charging the driver. */
-    BOOKING_WRITE_OFF: "/bookings/:id/write-off",
-    WALK_IN_WRITE_OFF: "/walk-ins/:id/write-off",
-    /** Phase 7d: the sessions still waiting for their energy payment, for an admin to review. Read only. */
-    PAYMENTS_ATTENTION: "/payments/attention",
     /** Every payment on the platform, newest first, with filters and cursor paging. Read only. */
     PAYMENTS_LEDGER: "/payments/ledger",
     /** The admin dashboard: every figure, series and recent list in one read. Read only. */
@@ -81,7 +73,5 @@ export const ROUTES = {
     ROUTE: "/route",
     /** Approved charging stations inside ?bbox=west,south,east,north */
     STATIONS: "/stations",
-    /** Drivers: ?ids=<id>,<id>&carId=<id>. Each charger's recorded occupancy and the owner-reported station status. */
-    STATION_AVAILABILITY: "/stations/availability",
   },
 } as const;

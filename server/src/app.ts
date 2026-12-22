@@ -13,17 +13,14 @@ import { errorMiddleware } from "./shared/middlewares/error.middleware.js";
 import adminRoutes from "./modules/admin/routes/admin.route.js";
 import mapRoutes from "./modules/map/routes/map.route.js";
 import accountEventsRoutes from "./modules/user/routes/accountEvents.route.js";
+import bookingLinkRoutes, { sessionCopyBody } from "./modules/bookingLink/routes/bookingLink.route.js";
 import stationEventsRoutes from "./modules/station/routes/stationEvents.route.js";
 import carRoutes from "./modules/car/routes/car.route.js";
 import favoriteRoutes from "./modules/favorite/routes/favorite.route.js";
-import walkInRoutes from "./modules/walkin/routes/walkIn.route.js";
-import ownerWalkInRoutes from "./modules/walkin/routes/ownerWalkIn.route.js";
 import walletRoutes from "./modules/wallet/routes/wallet.route.js";
 import ownerWalletRoutes from "./modules/wallet/routes/ownerWallet.route.js";
-import bookingRoutes from "./modules/booking/routes/booking.route.js";
 import ownerSubscriptionRoutes from "./modules/subscription/routes/ownerSubscription.route.js";
 import webhookRoutes from "./modules/subscription/routes/webhook.route.js";
-import ownerBookingRoutes from "./modules/booking/routes/ownerBooking.route.js";
 
 export default class App {
   public app: Application;
@@ -44,6 +41,8 @@ export default class App {
     this.app.use(helmet());
     // Only the configured web origins may call with cookies. Everything else is refused.
     this.app.use(cors({ origin: env.clientOrigins, credentials: true }));
+    // Before the small limit below: the booking service sends whole bookings here.
+    this.app.use(`${ROUTES.BASE.INTERNAL}${ROUTES.INTERNAL.SESSION_SYNC}`, ...sessionCopyBody);
     // The raw bytes are kept for webhooks: a signature is computed over exactly what the gateway sent.
     this.app.use(
       express.json({
@@ -60,17 +59,14 @@ export default class App {
 
   private routes(): void {
     this.app.use(ROUTES.BASE.INTERNAL, stationEventsRoutes);
+    this.app.use(ROUTES.BASE.INTERNAL, bookingLinkRoutes);
     this.app.use(ROUTES.BASE.INTERNAL, accountEventsRoutes);
     this.app.use(ROUTES.BASE.ADMIN, adminRoutes);
     this.app.use(ROUTES.BASE.MAP, mapRoutes);
     this.app.use(ROUTES.BASE.CARS, carRoutes);
     this.app.use(ROUTES.BASE.FAVORITES, favoriteRoutes);
-    this.app.use(ROUTES.BASE.WALK_INS, walkInRoutes);
-    this.app.use(ROUTES.BASE.OWNER_WALK_INS, ownerWalkInRoutes);
     this.app.use(ROUTES.BASE.WALLET, walletRoutes);
     this.app.use(ROUTES.BASE.OWNER_WALLET, ownerWalletRoutes);
-    this.app.use(ROUTES.BASE.BOOKINGS, bookingRoutes);
-    this.app.use(ROUTES.BASE.OWNER_BOOKINGS, ownerBookingRoutes);
     this.app.use(ROUTES.BASE.OWNER_SUBSCRIPTION, ownerSubscriptionRoutes);
     this.app.use(ROUTES.BASE.WEBHOOKS, webhookRoutes);
     this.app.get(ROUTES.BASE.HEALTH, (_req, res) => {

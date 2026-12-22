@@ -13,7 +13,6 @@ const { default: App } = await import("../../app.js");
 const { env } = await import("../../shared/config/env.js");
 const { User } = await import("../auth/models/user/user.model.js");
 const { Station } = await import("../station/models/station.model.js");
-const { Booking } = await import("../booking/models/booking.model.js");
 const { OwnerSubscription, SubscriptionPayment, CommissionTransaction } = await import("./models/subscription.model.js");
 const { accessTokenFor } = await import("../../test/tokens.js");
 const { commissionFor, CommissionService } = await import("./services/commission.service.js");
@@ -397,54 +396,15 @@ describe("subscriptions", () => {
     assert.equal(await svcSplit.adjustForRefund(new mongoose.Types.ObjectId(), 100), null);
   });
 
-  it("the real booking workflow: completed sessions pay commission, cancelled ones do not", async () => {
-    const IST = 330 * 60_000;
-    const slot = (daysAhead: number, hour: number) => {
-      const ist = new Date(Date.now() + IST);
-      return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + daysAhead, hour) - IST).toISOString();
-    };
-    const { Car } = await import("../car/models/car.model.js");
-    const { Wallet } = await import("../wallet/models/wallet.model.js");
+  it("a session the booking service pays out shows in the owner's and admin's commission histories", async () => {
+    // What the booking service asks for when a driver pays for 20 kWh at ₹10 and the ₹30 fee (see bookingLink).
     const station = (await Station.findOne({ code: "EVS-000777" }))!;
-    const car = await Car.create({ userId: driver._id, nickname: "Nexon", registrationNumber: "KL07AB1234", batteryKwh: 40, connectorType: "CCS2" });
-    await Wallet.updateOne({ userId: driver._id }, { $set: { balancePaise: 100000 } }, { upsert: true });
-    const book = async (hour: number) => {
-      const r = await D("/bookings", "POST", { stationId: station.id, carId: car.id, startsAt: slot(2, hour), socCurrent: 20, socTarget: 70, chargerIndex: 0 });
-      assert.equal(r.status, 201, JSON.stringify(r.json));
-      return r.json.data.booking.id as string;
-    };
-    const ownerWallet = async () => (await as(owner.id, "owner")("/owner/wallet")).json.data.balancePaise as number;
-
-    // 1) cancelled: no commission
-    const cancelled = await book(10);
-    assert.equal((await O(`/owner/bookings/${cancelled}/reject`, "PATCH", { reason: "closed that day" })).status, 200);
-    assert.equal(await CommissionTransaction.countDocuments({ bookingId: cancelled }), 0);
-
-    // 2) completed and paid: 20 kWh at 10 rupees = 20000 paise energy + 3000 fee
-    const id = await book(11);
-    assert.equal((await O(`/owner/bookings/${id}/confirm`, "PATCH")).status, 200);
-    await Booking.updateOne({ _id: id }, { startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 3_600_000) });
-    assert.equal((await O(`/owner/bookings/${id}/start`, "PATCH")).status, 200);
-    const done = await O(`/owner/bookings/${id}/complete`, "PATCH", { consumedKwh: 20 });
-    assert.equal(done.status, 200, JSON.stringify(done.json));
-    assert.equal(done.json.data.booking.status, "awaiting_payment");
-    // not paid yet: no commission, no earnings
-    assert.equal(await CommissionTransaction.countDocuments({ bookingId: id }), 0);
-    const walletBefore = await ownerWallet();
-    const paid = await D(`/bookings/${id}/pay`, "PATCH");
-    assert.equal(paid.status, 200, JSON.stringify(paid.json));
-
-    const rec = await CommissionTransaction.findOne({ bookingId: id });
-    assert.ok(rec, "commission recorded");
-    assert.equal(rec!.grossPaise, 23000);
-    assert.equal(rec!.commissionPaise, 2300);
-    assert.equal(rec!.ownerNetPaise, 20700);
-    assert.equal(rec!.settlement, "retained");
-    assert.ok(rec!.ownerWalletTransactionId);
-    assert.equal((await ownerWallet()) - walletBefore, 20700, "owner wallet credited the net amount only");
-    // paying again is refused and commissions are not duplicated
-    assert.equal((await D(`/bookings/${id}/pay`, "PATCH")).status, 409);
-    assert.equal(await CommissionTransaction.countDocuments({ bookingId: id }), 1);
+    const service = new CommissionService(new SubscriptionRepository());
+    const id = new mongoose.Types.ObjectId().toString();
+    const session = { _id: new mongoose.Types.ObjectId(id), ownerId: owner._id, stationId: station._id, userId: driver._id };
+    const decision = await service.decideFor(session, 23000);
+    assert.equal(decision.netPaise, 20700);
+    await service.markCredited(decision.record!._id, "tx2");
 
     // owner and admin histories show it
     const mine = (await O("/owner/subscription/commissions")).json.data;

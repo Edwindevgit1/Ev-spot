@@ -1,5 +1,10 @@
 # Payment, charging status and stuck sessions: design (Phase 7)
 
+**Where it runs now.** Bookings, walk-ins, their energy payments and the sweeps for them moved to
+[booking-service](booking-service/README.md), with the same rules. The wallet, commission, subscriptions and the money report
+stay in `server/`, and the booking service reaches them over HTTP, every money step carrying its key. Below, a sweep for
+bookings or walk-ins that is said to run on `ORPHAN_SWEEP_INTERVAL_MS` runs on the booking service's `SWEEP_INTERVAL_MS`.
+
 Status: **Phase 7 is built** (7-0, 7-cap, 7a, 7e, 7b, 7c, 7d, 7f). Sections 1 to 3 are kept as written when the design was made: **Found**
 describes the code as it was before Phase 7, **Planned** the design. What was built is in the "as implemented" sections, which win
 where they differ. The state tables and the sweep are collected in "Phase 7f" at the end.
@@ -413,7 +418,7 @@ tokens and long numbers removed (`shared/utils/sweepFailure.ts`). No amounts, na
 **Finding what is stuck** (needs database access; there is no admin screen for this):
 
 - Logs: `Obligation failed, will retry` (warn), and `Obligation stuck` (error) from the fifth attempt.
-- `npm run obligations:report` in `server/` lists every open refund, payout, claim and unanswered booking, oldest first. `STUCK` means
+- `npm run obligations:report` in `booking-service/` lists every open refund, payout, claim and unanswered booking, oldest first. `STUCK` means
   owed for 15 minutes (`--stuck-after=<minutes>`) or five attempts. Exit code 2 when anything is stuck, so a scheduled job can alert.
   `--stuck-only`, `--json`. It only reads.
 

@@ -15,6 +15,7 @@ _DEV_DEFAULTS = {
     "MONGODB_URI": "mongodb://127.0.0.1:27017/evspot_agent",
     "EVSPOT_API_URL": "http://localhost:4001",
     "AUTH_SERVICE_URL": "http://localhost:4003",
+    "BOOKING_SERVICE_URL": "http://localhost:4007",
     "OLLAMA_URL": "http://localhost:11434",
 }
 # Matches the EV Spot server's development default. Production sets AGENT_SERVICE_KEY on both services.
@@ -30,6 +31,8 @@ class _Schema(BaseModel):
     EVSPOT_API_URL: str | None = None
     # The auth service (auth-service/): says who a session belongs to, through GET /auth/me.
     AUTH_SERVICE_URL: str | None = None
+    # The booking service (booking-service/): bookings, walk-ins and charger availability.
+    BOOKING_SERVICE_URL: str | None = None
     OLLAMA_URL: str | None = None
     OLLAMA_MODEL: str = Field("llama3.2:latest", min_length=1)
     # Set explicitly: Ollama's default context is much smaller than the model's, and overflow is cut silently.
@@ -51,7 +54,7 @@ class _Schema(BaseModel):
     AGENT_SERVICE_KEY: str | None = Field(None, min_length=32)
     LOG_LEVEL: Literal["fatal", "error", "warn", "info", "debug", "trace", "silent"] = "info"
 
-    @field_validator("EVSPOT_API_URL", "AUTH_SERVICE_URL", "OLLAMA_URL")
+    @field_validator("EVSPOT_API_URL", "AUTH_SERVICE_URL", "BOOKING_SERVICE_URL", "OLLAMA_URL")
     @classmethod
     def _url(cls, v: str | None) -> str | None:
         if v is not None:
@@ -64,7 +67,9 @@ class _Schema(BaseModel):
         if parse_trust_proxy(self.TRUST_PROXY, self.NODE_ENV == "production") is None:
             problems.append("TRUST_PROXY must be a hop count (0-5) or a comma-separated list of IP addresses, CIDR ranges, loopback, linklocal or uniquelocal")
         if self.NODE_ENV == "production":
-            problems += [f"{k} is required in production" for k in ("MONGODB_URI", "EVSPOT_API_URL", "AUTH_SERVICE_URL", "OLLAMA_URL", "AGENT_SERVICE_KEY") if not getattr(self, k)]
+            problems += [
+                f"{k} is required in production" for k in ("MONGODB_URI", "EVSPOT_API_URL", "AUTH_SERVICE_URL", "BOOKING_SERVICE_URL", "OLLAMA_URL", "AGENT_SERVICE_KEY") if not getattr(self, k)
+            ]
         if problems:
             raise ValueError("; ".join(problems))
         return self
@@ -77,6 +82,7 @@ class AgentEnv:
     MONGODB_URI: str
     EVSPOT_API_URL: str
     AUTH_SERVICE_URL: str
+    BOOKING_SERVICE_URL: str
     OLLAMA_URL: str
     OLLAMA_MODEL: str
     OLLAMA_NUM_CTX: int
@@ -114,6 +120,7 @@ def parse_env(source: dict[str, str]) -> AgentEnv:
         values[key] = values[key] or default
     values["EVSPOT_API_URL"] = values["EVSPOT_API_URL"].rstrip("/")
     values["AUTH_SERVICE_URL"] = values["AUTH_SERVICE_URL"].rstrip("/")
+    values["BOOKING_SERVICE_URL"] = values["BOOKING_SERVICE_URL"].rstrip("/")
     values["OLLAMA_URL"] = values["OLLAMA_URL"].rstrip("/")
     values["AGENT_SERVICE_KEY"] = values["AGENT_SERVICE_KEY"] or _DEV_AGENT_SERVICE_KEY
     return AgentEnv(**values, trust_proxy=parse_trust_proxy(e.TRUST_PROXY, e.NODE_ENV == "production"))  # type: ignore[arg-type]

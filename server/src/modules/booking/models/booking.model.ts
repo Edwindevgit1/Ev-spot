@@ -1,6 +1,6 @@
 import mongoose, { type Document, Schema, type Types } from "mongoose";
 import { CONNECTOR_TYPES, type ConnectorType } from "../../station/models/station.model.js";
-import { ENERGY_PAYMENT_INDEXES, energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types.js";
+import { energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types.js";
 
 /**
  * pending: waiting for the owner. confirmed: accepted. ongoing: charging now. awaiting_payment: charging is done and the
@@ -141,7 +141,10 @@ export interface IBooking extends Document {
   updatedAt: Date;
 }
 
-/* Collection `bookings`. Owned by the booking module. */
+/*
+ * Collection `bookings`: this server's read-only copy. The booking service (booking-service/) owns bookings and sends each
+ * one here when it changes. No unique index: copies can arrive out of order, and the booking service enforces the rules.
+ */
 const bookingSchema = new Schema<IBooking>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -266,20 +269,9 @@ const bookingSchema = new Schema<IBooking>(
   },
   { timestamps: true, collection: "bookings" },
 );
-// One booking per charger slot. Cancelled and rejected bookings give their slot back (holdsSlot is cleared), so they are left out.
-bookingSchema.index({ stationId: 1, chargerIndex: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
-// One driver, one car: a driver holds at most one active booking per start time, on any charger or station.
-bookingSchema.index({ userId: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
-// One booking per driver and idempotency key. Bookings made without a key are left out, so they are unaffected.
-// The sweep finds refunds still owed. Only pending ones are indexed, so it stays tiny.
-bookingSchema.index({ "refundObligation.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "refundObligation.state": "pending" } });
-bookingSchema.index({ "closureRefund.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "closureRefund.state": "pending" } });
-bookingSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
 bookingSchema.index({ userId: 1, startsAt: -1 });
 bookingSchema.index({ stationId: 1, createdAt: -1 });
-// Finds pending bookings whose slot has begun (they are rejected and refunded).
-bookingSchema.index({ status: 1, startsAt: 1 });
-/* The sweeps' indexes (Phase 7a): attempts to resume, and payouts to apply. Partial, so a booking that has neither costs nothing. Declared here, not made by hand: Booking.syncIndexes() runs at startup and drops what the schema does not declare. */
-for (const i of ENERGY_PAYMENT_INDEXES) bookingSchema.index(i.key, { partialFilterExpression: i.partial });
+// The dashboard counts by status.
+bookingSchema.index({ status: 1 });
 
 export const Booking = mongoose.model<IBooking>("Booking", bookingSchema);

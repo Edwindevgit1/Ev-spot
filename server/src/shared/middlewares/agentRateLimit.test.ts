@@ -94,7 +94,7 @@ describe("the agent key grants nothing but its own rate-limit bucket", () => {
   });
 
   it("a valid key with an owner's session cannot reach driver routes", async () => {
-    const res = await owner.get("/bookings").set(AGENT_KEY_HEADER, env.agentServiceKey!);
+    const res = await owner.get("/favorites").set(AGENT_KEY_HEADER, env.agentServiceKey!);
     expect(res.status).toBe(403);
   });
 });

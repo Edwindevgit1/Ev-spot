@@ -21,6 +21,13 @@
 			uri strip_prefix /api
 			reverse_proxy station:4006
 		}
+		# Bookings and walk-ins: the booking service, with the admin's write-offs and stuck payments, and charger availability.
+		# The same list as BOOKING_SERVICE_PATHS in vite.config.ts.
+		@booking path_regexp ^/api/((bookings|walk-ins|owner/bookings|owner/walk-ins)(/.*)?|admin/(bookings|walk-ins)/[^/]+/write-off|admin/payments/attention|map/stations/availability)$
+		handle @booking {
+			uri strip_prefix /api
+			reverse_proxy booking:4007
+		}
 		# A person's notifications: the notification service. Its own paths start with /user/notifications.
 		handle /api/user/notifications* {
 			uri strip_prefix /api

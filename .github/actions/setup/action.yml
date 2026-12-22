@@ -22,6 +22,7 @@ runs:
           user-service/package-lock.json
           notification-service/package-lock.json
           station-service/package-lock.json
+          booking-service/package-lock.json
           e2e/package-lock.json
     - uses: actions/setup-python@v6
       if: contains(inputs.packages, 'agent-service')

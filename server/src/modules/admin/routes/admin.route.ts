@@ -1,9 +1,8 @@
 import { Router } from "express";
-import { adminActivityController, adminDashboardController, authMiddleware, stuckPaymentController, subscriptionController } from "../../../shared/config/dependencies.js";
+import { adminActivityController, adminDashboardController, authMiddleware, subscriptionController } from "../../../shared/config/dependencies.js";
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
-import { writeOffSchema } from "../../payment/stuckPayment.validations.js";
 import { ledgerQuerySchema } from "../validations/adminLedger.validations.js";
 import { adminOwnersQuerySchema, setEnabledSchema, updatePlanSchema } from "../../subscription/validations/subscription.validations.js";
 
@@ -20,11 +19,6 @@ router.get(ROUTES.ADMIN.USER_BOOKINGS, adminActivityController.bookings);
 router.get(ROUTES.ADMIN.USER_TRANSACTIONS, adminActivityController.transactions);
 
 // Super admins only: they decide who is an admin. Each route re-checks the superAdmin flag in the database.
-// Closes an unpaid energy payment without charging the driver (reason of at least 10 characters). Any admin.
-router.patch(ROUTES.ADMIN.BOOKING_WRITE_OFF, rateLimiter(60, 15 * 60_000), validateRequest(writeOffSchema), stuckPaymentController.writeOffBooking);
-router.patch(ROUTES.ADMIN.WALK_IN_WRITE_OFF, rateLimiter(60, 15 * 60_000), validateRequest(writeOffSchema), stuckPaymentController.writeOffWalkIn);
-// The sessions still waiting for their energy payment (read only), for the stuck-payment view.
-router.get(ROUTES.ADMIN.PAYMENTS_ATTENTION, stuckPaymentController.attention);
 // Every payment on the platform, newest first (read only). Filters by type and direction; pages by cursor.
 router.get(ROUTES.ADMIN.PAYMENTS_LEDGER, validateRequest(ledgerQuerySchema), adminActivityController.ledger);
 router.get(ROUTES.ADMIN.OWNER_SUBSCRIPTION, subscriptionController.adminOwnerStanding);

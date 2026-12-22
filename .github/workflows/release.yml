@@ -50,6 +50,8 @@ jobs:
             context: notification-service
           - image: station
             context: station-service
+          - image: booking
+            context: booking-service
           - image: agent
             context: agent-service
           - image: web

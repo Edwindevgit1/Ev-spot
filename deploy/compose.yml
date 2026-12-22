@@ -22,6 +22,8 @@ services:
         condition: service_healthy
       notification:
         condition: service_healthy
+      booking:
+        condition: service_healthy
 
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
@@ -111,6 +113,24 @@ services:
       mongo:
         condition: service_healthy
 
+  # Bookings, walk-ins and their energy payments, in its own database, booking_db. The wallet, commission, cars and
+  # stations are asked of the server, which also keeps a copy of every booking.
+  booking:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-booking:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/booking_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      SERVER_URL: http://server:4001
+      USER_SERVICE_URL: http://user:4004
+      NOTIFICATION_SERVICE_URL: http://notification:4005
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
+      AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
   agent:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-agent:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -125,6 +145,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017/evspot_agent
       EVSPOT_API_URL: http://server:4001
       AUTH_SERVICE_URL: http://auth:4003
+      BOOKING_SERVICE_URL: http://booking:4007
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:latest}
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}

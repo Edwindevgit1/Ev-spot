@@ -15,13 +15,15 @@ import "./support/testDay";
  *                                   It stores the API's notices and sends the auth service's emails to the mail server.
  *   Stations http://localhost:4109  the real station service (station-service/) on evspot_station_e2e_test. It sends every
  *                                   station change to the API's copy. The API seeds the stations in both.
+ *   Booking  http://localhost:4110  the real booking service (booking-service/) on evspot_booking_e2e_test. Its wallet,
+ *                                   commission, car and station calls go to the API above, which keeps its copy of bookings.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
- *            http://localhost:4104  transparent proxy to the API above (it can lose or delay one booking answer) and a
+ *            http://localhost:4104  transparent proxy to the API and booking service (it can lose or delay one booking answer), and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
  *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
  *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API, /api/auth to the auth service, accounts to the user
- *                                   service and /api/agent to the agent.
+ *                                   service, bookings and walk-ins to the booking service and /api/agent to the agent.
  *
  * Run: `npm test` here (needs the test MongoDB on 27018, like the server's integration tests).
  */
@@ -30,6 +32,7 @@ const AUTH_URL = "http://localhost:4105";
 const USER_URL = "http://localhost:4107";
 const NOTIFICATION_URL = "http://localhost:4108";
 const STATION_URL = "http://localhost:4109";
+const BOOKING_URL = "http://localhost:4110";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -150,12 +153,37 @@ export default defineConfig({
       },
     },
     {
+      // The real booking service, as it runs in production. It sends every booking and walk-in to the API's copy.
+      command: "npm run build && npx next start --port 4110",
+      cwd: "../booking-service",
+      url: `${BOOKING_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_booking_e2e_test",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        SERVER_URL: API_URL,
+        USER_SERVICE_URL: USER_URL,
+        NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        INTERNAL_SERVICE_KEY: "",
+        AGENT_SERVICE_KEY: "",
+        // No sweeps: each test drives the steps itself.
+        SWEEP_INTERVAL_MS: "0",
+        SYNC_INTERVAL_MS: "1000",
+        NOTIFICATION_RELAY_INTERVAL_MS: "1000",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
       command: `${AGENT_PYTHON} -m src.test.e2e_doubles`,
       cwd: "../agent-service",
       url: `${DOUBLES_URL}/__doubles/health`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { E2E_API_URL: API_URL, E2E_DOUBLES_LOG: process.env.E2E_DOUBLES_LOG ?? "" },
+      env: { E2E_API_URL: API_URL, E2E_BOOKING_URL: BOOKING_URL, E2E_DOUBLES_LOG: process.env.E2E_DOUBLES_LOG ?? "" },
       stdout: "pipe",
     },
     {
@@ -173,6 +201,7 @@ export default defineConfig({
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_agent_e2e_test",
         EVSPOT_API_URL: DOUBLES_URL,
         AUTH_SERVICE_URL: AUTH_URL,
+        BOOKING_SERVICE_URL: DOUBLES_URL,
         OLLAMA_URL: "http://localhost:4104",
         LOG_LEVEL: process.env.E2E_AGENT_LOG_LEVEL ?? "warn",
       },
@@ -192,6 +221,7 @@ export default defineConfig({
         EVSPOT_USER_URL: USER_URL,
         EVSPOT_NOTIFICATION_URL: NOTIFICATION_URL,
         EVSPOT_STATION_URL: STATION_URL,
+        EVSPOT_BOOKING_URL: BOOKING_URL,
         EVSPOT_AGENT_URL: AGENT_URL,
         EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
         VITE_GOOGLE_CLIENT_ID: "",

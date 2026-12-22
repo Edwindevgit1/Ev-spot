@@ -59,12 +59,15 @@ class Dependencies:
     llm_provider: OllamaProvider
     evspot_client: EvSpotClient
     auth_client: EvSpotClient
+    booking_health: EvSpotClient
     app: FastAPI
 
 
 def build_dependencies(env: AgentEnv) -> Dependencies:
     database = AgentDatabase(env.MONGODB_URI)
-    evspot_client = EvSpotClient(env.EVSPOT_API_URL, env.UPSTREAM_TIMEOUT_MS, env.AGENT_SERVICE_KEY)
+    evspot_client = EvSpotClient(env.EVSPOT_API_URL, env.UPSTREAM_TIMEOUT_MS, env.AGENT_SERVICE_KEY, booking_url=env.BOOKING_SERVICE_URL)
+    # For readiness: the client above asks only the EV Spot server for its health.
+    booking_health = EvSpotClient(env.BOOKING_SERVICE_URL, env.UPSTREAM_TIMEOUT_MS)
     # The auth service speaks the same API as the EV Spot server, so it gets a client of its own. Used to verify sessions only.
     auth_client = EvSpotClient(env.AUTH_SERVICE_URL, env.UPSTREAM_TIMEOUT_MS, env.AGENT_SERVICE_KEY)
     # The one EV Spot client. Only the approval service receives it whole; everything else gets a view with no booking write.
@@ -87,7 +90,14 @@ def build_dependencies(env: AgentEnv) -> Dependencies:
     )
     driver_auth = DriverAuthService(auth_client, Logger)
     readiness = ReadinessService(
-        {"database": database_probe(database), "evspotApi": evspot_probe(evspot_client), "authService": evspot_probe(auth_client), "llm": llm_probe(llm_provider)}, env.READINESS_TIMEOUT_MS
+        {
+            "database": database_probe(database),
+            "evspotApi": evspot_probe(evspot_client),
+            "authService": evspot_probe(auth_client),
+            "bookingService": evspot_probe(booking_health),
+            "llm": llm_probe(llm_provider),
+        },
+        env.READINESS_TIMEOUT_MS,
     )
     orchestrator = Orchestrator(
         llm_provider,
@@ -145,4 +155,4 @@ def build_dependencies(env: AgentEnv) -> Dependencies:
             walk_in_approvals=walk_in_approvals,
         )
     )
-    return Dependencies(database, llm_provider, evspot_client, auth_client, app)
+    return Dependencies(database, llm_provider, evspot_client, auth_client, booking_health, app)

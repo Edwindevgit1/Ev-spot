@@ -63,6 +63,7 @@ async def start() -> None:
         await llm.close()
         await deps.evspot_client.close()
         await deps.auth_client.close()
+        await deps.booking_health.close()
         await deps.database.disconnect()
 
 

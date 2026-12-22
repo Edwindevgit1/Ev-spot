@@ -17,7 +17,6 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "obligations:report": "tsx src/scripts/pending-obligations.ts",
     "reconcile:report": "tsx src/scripts/reconcile.ts",
     "revenue:recover": "tsx src/scripts/recover-revenue.ts",
     "e2e:server": "tsx src/test/e2eServer.ts"

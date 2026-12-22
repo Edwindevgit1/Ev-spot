@@ -10,7 +10,7 @@ Each business module owns its own routes, controllers, services, repositories an
 | `stations`      | Station details, chargers, pricing, availability   | Managing them is its own service, [station-service](../station-service/README.md). This server keeps a read-only copy |
 | `discovery`     | Nearby search, distance, filters                   | Planned                                                                                                               |
 | `favorites`     | Saved stations                                     | Planned                                                                                                               |
-| `booking`       | Booking requests, reservation status, cancellation | Planned                                                                                                               |
+| `booking`       | Booking requests, reservation status, cancellation | Its own service, [booking-service](../booking-service/README.md). This server keeps a read-only copy                  |
 | `reviews`       | Ratings and feedback                               | Planned                                                                                                               |
 | `admin`         | Approvals and management                           | Planned                                                                                                               |
 | `notifications` | Booking updates, OTP emails, alerts                | Built: verification code emails (SMTP, or printed to the terminal in development). Booking and other alerts planned   |
@@ -55,28 +55,30 @@ There is no payment gateway, so in production nobody can add money: leave `PAYME
 
 The server creates what is missing and drops nothing, except on `bookings`, whose indexes it makes match the schema.
 
-| Collection                | Unique index                                                        |
-| ------------------------- | ------------------------------------------------------------------- |
-| `wallets`                 | `userId`                                                            |
-| `wallet_transactions`     | `userId, type, requestKey` (lines with a key)                       |
-| `subscription_plans`      | `planType`                                                          |
-| `owner_subscriptions`     | `ownerId` once for `active` and once for `pending`                  |
-| `subscription_payments`   | `providerOrderId`; `providerPaymentId` (sparse)                     |
-| `revenue_entries`         | `paymentId`                                                         |
-| `commission_transactions` | `bookingId`                                                         |
-| `gateway_capture_reviews` | `orderId, providerPaymentId, reason`                                |
-| `gateway_payment_claims`  | `providerPaymentId`                                                 |
-| `walk_in_sessions`        | `userId, clientRequestId` (checked); one active walk-in and charger |
+| Collection                | Unique index                                       |
+| ------------------------- | -------------------------------------------------- |
+| `wallets`                 | `userId`                                           |
+| `wallet_transactions`     | `userId, type, requestKey` (lines with a key)      |
+| `subscription_plans`      | `planType`                                         |
+| `owner_subscriptions`     | `ownerId` once for `active` and once for `pending` |
+| `subscription_payments`   | `providerOrderId`; `providerPaymentId` (sparse)    |
+| `revenue_entries`         | `paymentId`                                        |
+| `commission_transactions` | `bookingId`                                        |
+| `gateway_capture_reviews` | `orderId, providerPaymentId, reason`               |
+| `gateway_payment_claims`  | `providerPaymentId`                                |
 
-The server **does not start** if a unique index in the first nine rows, or the walk-in request key, cannot be built as
-declared, which is what existing duplicates cause. To look for them before deploying, per index:
+The server **does not start** if one of these cannot be built as declared, which is what existing duplicates cause. To look for them before deploying, per index:
 
 ```js
 db.revenue_entries.aggregate([{ $group: { _id: "$paymentId", n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }]);
 ```
 
 Repeat with that row's fields (and its condition as a first `$match`). Do not delete financial records to make an index
-build; find out why they are there. Booking and energy-payment index problems are only logged, so read the start-up log.
+build; find out why they are there.
+
+`bookings`, `walk_in_sessions` and `ev_stations` are read-only copies of other services' records and have no unique indexes
+here. **Moving an existing deployment to the booking service:** stop the old server, start the new server and the booking
+service, then bring the earlier bookings over once ([how](../booking-service/README.md#bookings-made-before-this-service-existed)).
 
 ## Structure
 
@@ -132,10 +134,12 @@ Every response is `{ success, message, data? }`. Errors are `{ success: false, m
 `code` is a stable string (`UNAUTHENTICATED`, `SLOT_TAKEN`, `VALIDATION`, ...). `errors` maps field names to messages.
 Tokens travel only in httpOnly cookies, never in JSON.
 
-| Method | Path                      | Notes                                                                                                                     |
-| ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health`                 |                                                                                                                           |
-| POST   | `/internal/accounts/sync` | For the user service only, with `x-evspot-service-key`. Updates the account copy and notifies. Not exposed by the gateway |
+| Method | Path                        | Notes                                                                                                                     |
+| ------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`                   |                                                                                                                           |
+| POST   | `/internal/accounts/sync`   | For the user service only, with `x-evspot-service-key`. Updates the account copy and notifies. Not exposed by the gateway |
+| POST   | `/internal/core/:operation` | For the booking service only, with the same header: one wallet, commission, car or station operation                      |
+| POST   | `/internal/sessions/sync`   | For the booking service only: keeps the copy of bookings and walk-ins                                                     |
 
 Sign-up, login, emails and tokens are the auth service's; accounts, profiles, approvals and blocks are the user service's.
 This server verifies the access tokens (`JWT_ACCESS_SECRET`, the same value everywhere) and reads its copy of the account

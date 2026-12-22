@@ -1,0 +1,84 @@
+/*
+ * Bringing bookings made before this service existed over from the server's database, and what follows: the driver sees
+ * them, the server's copy stays in step, and the fee held for one is handed to this service again only then.
+ */
+import mongoose from "mongoose";
+import { describe, expect, it } from "vitest";
+import { setupIntegration } from "./integration";
+
+const { env, createAccount, signIn } = await setupIntegration("evspot_booking_import_test");
+const { core } = await import("./core.setup");
+const { importFromServer } = await import("../services/migration/importFromServer");
+const { getDependencies } = await import("../config/dependencies");
+const { Booking } = await import("../modules/booking/models/booking.model");
+
+const id = () => new mongoose.Types.ObjectId();
+const oldDb = () => core.mongoose.connection.db!;
+const here = () => mongoose.connection.db!;
+
+function oldBooking(userId: mongoose.Types.ObjectId, over: Record<string, unknown> = {}) {
+  const startsAt = new Date("2030-03-01T04:30:00Z");
+  return {
+    _id: id(),
+    userId,
+    stationId: id(),
+    carId: id(),
+    stationName: "Old Hub",
+    carLabel: "Nexon",
+    startsAt,
+    endsAt: new Date(startsAt.getTime() + 3_600_000),
+    chargerIndex: 0,
+    holdsSlot: true,
+    status: "confirmed",
+    amountPaise: 3000,
+    paymentStatus: "paid",
+    refundedPaise: 0,
+    issues: [],
+    createdAt: new Date("2029-12-01T00:00:00Z"),
+    updatedAt: new Date("2029-12-01T00:00:00Z"),
+    ...over,
+  };
+}
+
+describe("importing from the server's database", () => {
+  it("only says what it would do until told to, then inserts what is missing, once", async () => {
+    const account = await createAccount();
+    const booking = oldBooking(new mongoose.Types.ObjectId(account.id));
+    await oldDb().collection("bookings").insertOne(booking);
+    await oldDb().collection("booking_requests").insertOne({ _id: id(), userId: booking.userId, clientRequestId: "import-key-000000001", bookingId: booking._id });
+    // A copy of a booking this service made is not brought back.
+    await oldDb()
+      .collection("bookings")
+      .insertOne(oldBooking(booking.userId, { mirrorVersion: 4, startsAt: new Date("2030-04-01T04:30:00Z") }));
+
+    const dry = await importFromServer(oldDb(), here(), { apply: false });
+    expect(dry.map((r) => [r.collection, r.missing, r.inserted])).toEqual([
+      ["bookings", 1, 0],
+      ["booking_requests", 1, 0],
+      ["walk_in_sessions", 0, 0],
+    ]);
+    expect(await here().collection("bookings").countDocuments()).toBe(0);
+
+    const done = await importFromServer(oldDb(), here(), { apply: true });
+    expect(done.map((r) => r.inserted)).toEqual([1, 1, 0]);
+    expect((await importFromServer(oldDb(), here(), { apply: true })).map((r) => r.missing)).toEqual([0, 0, 0]);
+
+    const agent = await signIn(account);
+    const listed = (await agent.get("/bookings").expect(200)).body.data.bookings as { id: string }[];
+    expect(listed.map((b) => b.id)).toContain(booking._id.toString());
+
+    await getDependencies().mirrorSync.flush();
+    expect((await oldDb().collection("bookings").findOne({ _id: booking._id }))!.mirrorVersion).toBeGreaterThanOrEqual(1);
+    expect(env.MONGODB_URI).toContain("import");
+  });
+
+  it("reports a record a unique index refuses, and carries on", async () => {
+    const userId = id();
+    const mine = oldBooking(userId, { startsAt: new Date("2030-05-01T04:30:00Z") });
+    await Booking.collection.insertOne(mine);
+    const clash = oldBooking(userId, { stationId: mine.stationId, startsAt: mine.startsAt });
+    await oldDb().collection("bookings").insertOne(clash);
+    const [bookings] = await importFromServer(oldDb(), here(), { apply: true });
+    expect(bookings!.refused).toEqual([clash._id.toString()]);
+  });
+});
