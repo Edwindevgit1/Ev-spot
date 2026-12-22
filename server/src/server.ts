@@ -14,7 +14,8 @@ import { BookingRequestRepository } from "./modules/booking/repositories/booking
 import { OrphanReconciler } from "./modules/booking/jobs/orphanReconciler.js";
 import { EnergyPaymentReconciler } from "./modules/payment/energyPaymentReconciler.js";
 import { ensureEnergyPaymentIndexes } from "./modules/payment/energyPayment.indexes.js";
-import { bookingService, energyPayments, walletService, walletPlanPayments } from "./shared/config/dependencies.js";
+import { NotificationRelay } from "./modules/user/jobs/notificationRelay.js";
+import { bookingService, energyPayments, notificationService, walletService, walletPlanPayments } from "./shared/config/dependencies.js";
 import { ensureMoneyIndexes } from "./shared/config/moneyIndexes.js";
 
 class ServerApp {
@@ -61,12 +62,17 @@ class ServerApp {
     const planPayments = new WalletPlanReconciler(walletPlanPayments, Logger, env.ORPHAN_SWEEP_INTERVAL_MS);
     planPayments.start();
 
+    // Notices that did not reach the notification service (it was down) are sent again: see NotificationRelay.
+    const notices = new NotificationRelay(notificationService, Logger, env.NOTIFICATION_RELAY_INTERVAL_MS);
+    notices.start();
+
     const shutdown = async () => {
       reconciler.stop();
       paymentReconciler.stop();
       expiry.stop();
       holds.stop();
       planPayments.stop();
+      notices.stop();
       this._server.close();
       await this._db.disconnect();
       process.exit(0);

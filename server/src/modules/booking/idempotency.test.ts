@@ -10,7 +10,7 @@ const { signedIn, createAccount, env } = await setupIntegration("evspot_idempote
 const { Station } = await import("../station/models/station.model.js");
 const { Booking } = await import("./models/booking.model.js");
 const { WalletTransaction } = await import("../wallet/models/wallet.model.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 
 const HOUR = 3_600_000;
 const IST = 330 * 60_000;

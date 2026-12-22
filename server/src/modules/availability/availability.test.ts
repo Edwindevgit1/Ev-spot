@@ -15,7 +15,7 @@ const { WalkIn } = await import("../walkin/models/walkIn.model.js");
 const { Car } = await import("../car/models/car.model.js");
 const { User } = await import("../auth/models/user/user.model.js");
 const { WalletTransaction } = await import("../wallet/models/wallet.model.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 
 const HOUR = 3_600_000;
 let codes = 100;

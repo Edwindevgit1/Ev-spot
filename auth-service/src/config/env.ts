@@ -25,12 +25,10 @@ const schema = z
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
     /** pino log level. */
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-    /** Sends the emailed codes. Required in production. Without it, development prints the mail to the terminal. */
-    SMTP_HOST: optional,
-    SMTP_PORT: z.coerce.number().int().positive().default(587),
-    SMTP_USER: optional,
-    SMTP_PASS: optional,
-    SMTP_FROM: z.string().default("EV Spot <no-reply@evspot.local>"),
+    /** The notification service, which sends this service's emails. Required in production. */
+    NOTIFICATION_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+    /** "memory" keeps emails in this process instead of sending them: the integration tests only. Refused in production. */
+    MAILER: z.enum(["service", "memory"]).default("service"),
     /** OAuth client ID from Google Cloud Console. Enables "Continue with Google". Public, not a secret. */
     GOOGLE_CLIENT_ID: optional,
     /** The user service, which owns accounts: every sign-in reads the account there. Required in production. */
@@ -42,9 +40,10 @@ const schema = z
   })
   .superRefine((e, ctx) => {
     if (e.APP_ENV !== "production") return;
-    for (const key of ["SMTP_HOST", "USER_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
+    for (const key of ["NOTIFICATION_SERVICE_URL", "USER_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
       if (!e[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
     }
+    if (e.MAILER === "memory") ctx.addIssue({ code: "custom", path: ["MAILER"], message: "MAILER=memory is for tests only" });
     if (e.INTERNAL_SERVICE_KEY === DEV_INTERNAL_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["INTERNAL_SERVICE_KEY"], message: "INTERNAL_SERVICE_KEY is the public development key" });
   });
 
@@ -57,6 +56,7 @@ export function parseEnv(source: Record<string, string | undefined>) {
   const e = parsed.data;
   return {
     ...e,
+    NOTIFICATION_SERVICE_URL: (e.NOTIFICATION_SERVICE_URL ?? "http://localhost:4005").replace(/\/$/, ""),
     USER_SERVICE_URL: (e.USER_SERVICE_URL ?? "http://localhost:4004").replace(/\/$/, ""),
     INTERNAL_SERVICE_KEY: e.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
     isProd: e.APP_ENV === "production",

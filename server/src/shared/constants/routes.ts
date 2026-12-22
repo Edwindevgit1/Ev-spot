@@ -9,7 +9,6 @@ export const ROUTES = {
   BASE: {
     /** Calls from the other EV Spot services, with the internal service key. The gateway does not expose it. */
     INTERNAL: "/internal",
-    USER: "/user",
     ADMIN: "/admin",
     MAP: "/map",
     STATIONS: "/stations",
@@ -30,11 +29,6 @@ export const ROUTES = {
   },
   INTERNAL: {
     ACCOUNT_SYNC: "/accounts/sync",
-  },
-  USER: {
-    NOTIFICATIONS: "/notifications",
-    NOTIFICATIONS_READ_ALL: "/notifications/read-all",
-    NOTIFICATION_READ: "/notifications/:id/read",
   },
   OWNER_SUBSCRIPTION: {
     PLANS: "/plans",

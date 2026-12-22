@@ -1,0 +1,28 @@
+import type { NextResponse } from "next/server";
+import { ERROR_CODES } from "@/constants/errorCodes";
+import { COMMON_MESSAGES } from "@/constants/messages";
+import { StatusCode } from "@/constants/statusCode";
+import { AppError } from "@/errors/AppError";
+import { Logger } from "@/utils/logger";
+import { ResponseHelper } from "@/utils/ResponseHelper";
+
+/** An error that also sets response headers, such as how long to wait, or cookies to clear. */
+export class ResponseError extends AppError {
+  constructor(
+    cause: AppError,
+    readonly decorate: (res: NextResponse) => void,
+  ) {
+    super(cause.message, cause.statusCode, cause.code, cause.errors);
+  }
+}
+
+export const errorMiddleware = (error: unknown): NextResponse => {
+  if (error instanceof AppError) {
+    const res = ResponseHelper.error(error.statusCode, error.message, error.code, error.errors);
+    if (error instanceof ResponseError) error.decorate(res);
+    return res;
+  }
+  // Unexpected: log the detail, tell the client nothing about the internals.
+  Logger.error("Unhandled error", error);
+  return ResponseHelper.error(StatusCode.INTERNAL_SERVER_ERROR, COMMON_MESSAGES.INTERNAL, ERROR_CODES.INTERNAL);
+};

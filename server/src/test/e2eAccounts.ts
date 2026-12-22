@@ -19,28 +19,30 @@ export interface SeedAccount {
 export class E2EAccounts {
   private _user!: Connection;
   private _auth!: Connection;
+  private _notification!: Connection;
 
   constructor(
     private _userUri: string,
     private _authUri: string,
+    private _notificationUri: string,
     private _saltRounds: number,
   ) {
-    assertTestDatabase(_userUri);
-    assertTestDatabase(_authUri);
+    for (const uri of [_userUri, _authUri, _notificationUri]) assertTestDatabase(uri);
   }
 
   async connect(): Promise<void> {
     this._user = await mongoose.createConnection(this._userUri).asPromise();
     this._auth = await mongoose.createConnection(this._authUri).asPromise();
+    this._notification = await mongoose.createConnection(this._notificationUri).asPromise();
   }
 
   async close(): Promise<void> {
-    await Promise.all([this._user.close(), this._auth.close()]);
+    await Promise.all([this._user.close(), this._auth.close(), this._notification.close()]);
   }
 
-  /** Empties both services' databases, keeping their collections and indexes (each service built them at startup). */
+  /** Empties the other services' databases (and the notification service's notices), keeping their collections and indexes (each service built them at startup). */
   async reset(): Promise<void> {
-    for (const db of [this._user, this._auth]) for (const c of await db.db!.collections()) await c.deleteMany({});
+    for (const db of [this._user, this._auth, this._notification]) for (const c of await db.db!.collections()) await c.deleteMany({});
   }
 
   /** The account in the user service and its credentials in the auth service. Returns the id for this server's copy. */

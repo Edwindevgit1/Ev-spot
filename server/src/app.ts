@@ -13,7 +13,6 @@ import { errorMiddleware } from "./shared/middlewares/error.middleware.js";
 import adminRoutes from "./modules/admin/routes/admin.route.js";
 import mapRoutes from "./modules/map/routes/map.route.js";
 import accountEventsRoutes from "./modules/user/routes/accountEvents.route.js";
-import userRoutes from "./modules/user/routes/user.route.js";
 import stationRoutes from "./modules/station/routes/station.route.js";
 import carRoutes from "./modules/car/routes/car.route.js";
 import favoriteRoutes from "./modules/favorite/routes/favorite.route.js";
@@ -61,7 +60,6 @@ export default class App {
 
   private routes(): void {
     this.app.use(ROUTES.BASE.INTERNAL, accountEventsRoutes);
-    this.app.use(ROUTES.BASE.USER, userRoutes);
     this.app.use(ROUTES.BASE.ADMIN, adminRoutes);
     this.app.use(ROUTES.BASE.MAP, mapRoutes);
     this.app.use(ROUTES.BASE.STATIONS, stationRoutes);

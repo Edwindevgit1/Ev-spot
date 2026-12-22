@@ -12,7 +12,8 @@ npm run dev              # http://localhost:4003
 ```
 
 The web app reaches it as `/api/auth/*` (`client/vite.config.ts` in development, `client/Caddyfile` in production), so
-`server/` (4001), `auth-service/` (4003), `user-service/` (4004) and `client/` (5173) must all run to sign in.
+`server/` (4001), `auth-service/` (4003), `user-service/` (4004), `notification-service/` (4005, which sends the
+emailed codes) and `client/` (5173) must all run to sign in.
 
 | Command                              | What it does                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------- |
@@ -82,4 +83,3 @@ Every answer is `{ success, message, data? }`, errors `{ success: false, message
 ## What is not separate yet
 
 - **Rate limits** are counted in memory, so run one instance until they move to the shared Redis.
-- **Emails** are sent from here until there is a Notification service.

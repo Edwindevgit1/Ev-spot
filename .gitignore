@@ -25,6 +25,7 @@ deploy/server.env
 deploy/agent.env
 deploy/auth.env
 deploy/user.env
+deploy/notification.env
 
 # Claude configuration
 .claude/

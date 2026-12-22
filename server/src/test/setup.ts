@@ -20,3 +20,5 @@ mongoose.connect = ((uri: string, options?: mongoose.ConnectOptions) => {
   assertTestDatabase(uri, { allowRemote: process.env.ALLOW_REMOTE_TEST_DB === "1" });
   return connect(uri, options);
 }) as typeof mongoose.connect;
+// Nothing listens here, so notices stay in the outbox, where the tests read them. A test that wants delivery starts its own.
+process.env.NOTIFICATION_SERVICE_URL ??= "http://127.0.0.1:1";

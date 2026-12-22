@@ -9,5 +9,7 @@ services:
     build: ../auth-service
   user:
     build: ../user-service
+  notification:
+    build: ../notification-service
   agent:
     build: ../agent-service

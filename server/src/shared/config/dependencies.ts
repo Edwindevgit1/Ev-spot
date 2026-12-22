@@ -11,8 +11,7 @@ import { UserRepository } from "../../modules/auth/repositories/user/user.reposi
 import { TokenService } from "../../modules/auth/services/auth/token.service.js";
 import { AccountSyncService } from "../../modules/user/services/accountSync.service.js";
 import { AccountEventsController } from "../../modules/user/controllers/accountEvents.controller.js";
-import { NotificationController } from "../../modules/user/controllers/notification.controller.js";
-import { NotificationRepository } from "../../modules/user/repositories/notification.repository.js";
+import { NotificationServiceClient } from "../../modules/user/services/notificationService.client.js";
 import { NotificationService } from "../../modules/user/services/notification.service.js";
 import { AdminUserRepository } from "../../modules/admin/repositories/adminUser.repository.js";
 import { AdminActivityService } from "../../modules/admin/services/adminActivity.service.js";
@@ -60,11 +59,11 @@ import { ChargerAvailabilityService } from "../../modules/availability/services/
 const userRepository = new UserRepository();
 const tokenService = new TokenService(env.JWT_ACCESS_SECRET);
 
-const notificationService = new NotificationService(new NotificationRepository());
+/** Notices go to the notification service (notification-service/), through an outbox here. */
+export const notificationService = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.internalServiceKey));
 const routingService = new OsrmRoutingService(env.OSRM_URL, env.OSRM_WALKING_URL ?? env.OSRM_URL);
 
 export const authMiddleware = new AuthMiddleware(tokenService, (userId) => userRepository.findById(userId));
-export const notificationController = new NotificationController(notificationService);
 /** The user service keeps this server's copy of accounts up to date; account changes become notifications here. */
 export const accountEventsController = new AccountEventsController(new AccountSyncService((id, title, body) => notificationService.notify(id, title, body)));
 export const mapController = new MapController(routingService);

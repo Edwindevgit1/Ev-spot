@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import { assertTestDatabase } from "./testDatabase";
 
 process.env.APP_ENV = "test";
+// Emails stay in this process, so a test can read the code that was "sent".
+process.env.MAILER = "memory";
 process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
 // Tests hash many passwords; the lowest bcrypt cost keeps them fast. Production uses the configured cost.
 process.env.BCRYPT_SALT_ROUNDS ??= "4";

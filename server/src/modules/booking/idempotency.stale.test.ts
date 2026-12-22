@@ -18,7 +18,7 @@ const { BookingRequestRepository } = await import("./repositories/bookingRequest
 const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
 const { WalletRepository } = await import("../wallet/repositories/wallet.repository.js");
 const { WalletService } = await import("../wallet/services/wallet.service.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 const { Types } = await import("mongoose");
 const { BookingService } = await import("./services/booking.service.js");
 

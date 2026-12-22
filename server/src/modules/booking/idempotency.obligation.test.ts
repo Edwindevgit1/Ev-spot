@@ -13,7 +13,7 @@ const { Booking } = await import("./models/booking.model.js");
 const { WalletTransaction } = await import("../wallet/models/wallet.model.js");
 const { WalletRepository } = await import("../wallet/repositories/wallet.repository.js");
 const { BookingRepository } = await import("./repositories/booking.repository.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 const { bookingService } = await import("../../shared/config/dependencies.js");
 
 const HOUR = 3_600_000;

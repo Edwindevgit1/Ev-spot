@@ -13,6 +13,7 @@ import { RestrictedNotice } from "../../subscription/components/OwnerAccess";
 import { useOwnerAccess } from "../../subscription/components/useOwnerAccess";
 import { formatRupees } from "../../wallet/services/wallet.service";
 import { WALK_IN_STATUS_LABEL, type OwnerWalkInRow, type WalkInStatus } from "../constants/walkIn.types";
+import { onLiveNotification } from "../../../utils/liveEvents";
 import { listOwnerWalkIns } from "../services/ownerWalkIn.service";
 
 const PAGE_SIZE = 10;
@@ -91,11 +92,16 @@ export default function OwnerWalkIns() {
 
   useEffect(() => {
     let cancelled = false;
-    listOwnerWalkIns()
-      .then((list) => !cancelled && setWalkIns(list))
-      .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
+    const load = () =>
+      listOwnerWalkIns()
+        .then((list) => !cancelled && setWalkIns(list))
+        .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
+    void load();
+    // A new walk-in comes with a notice: the list is loaded again at once, so it shows without a refresh.
+    const stop = onLiveNotification(() => void load());
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 

@@ -11,6 +11,7 @@ import { parseApiError } from "../../../utils/apiError";
 import { formatRupees } from "../../wallet/services/wallet.service";
 import { istDate, istDay, istTime } from "../constants/format";
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, type BookingStatus } from "../services/booking.service";
+import { onLiveNotification } from "../../../utils/liveEvents";
 import { getOwnerBookings, type OwnerBookingRow } from "../services/ownerBooking.service";
 import { RestrictedNotice } from "../../subscription/components/OwnerAccess";
 import { useOwnerAccess } from "../../subscription/components/useOwnerAccess";
@@ -92,11 +93,16 @@ export default function OwnerBookings() {
 
   useEffect(() => {
     let cancelled = false;
-    getOwnerBookings()
-      .then((b) => !cancelled && setBookings(b))
-      .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
+    const load = () =>
+      getOwnerBookings()
+        .then((b) => !cancelled && setBookings(b))
+        .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
+    void load();
+    // A new booking comes with a notice: the list is loaded again at once, so it shows without a refresh.
+    const stop = onLiveNotification(() => void load());
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 

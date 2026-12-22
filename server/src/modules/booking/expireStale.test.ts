@@ -15,7 +15,7 @@ const { signedIn, createAccount } = await setupIntegration("evspot_expire_stale_
 const { Station } = await import("../station/models/station.model.js");
 const { Booking } = await import("./models/booking.model.js");
 const { WalletTransaction } = await import("../wallet/models/wallet.model.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 
 const HOUR = 3_600_000;
 const balance = async (agent: Agent) => (await agent.get("/wallet")).body.data.balancePaise as number;

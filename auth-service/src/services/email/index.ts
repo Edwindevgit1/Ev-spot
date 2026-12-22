@@ -1,7 +1,6 @@
-/** The emails this service sends. Moves behind the Notification service when that exists. */
+/** The emails this service writes. The notification service sends them. */
 export type { IMailer, MailMessage } from "@/interfaces/service/email/IMailer";
-export { ConsoleMailer } from "./console.mailer";
 export { MemoryMailer } from "./memory.mailer";
-export { SmtpMailer, type SmtpConfig } from "./smtp.mailer";
+export { NotificationServiceMailer } from "./notificationService.mailer";
 export { passwordResetMail } from "./templates/passwordReset.mail";
 export { verificationCodeMail } from "./templates/verificationCode.mail";

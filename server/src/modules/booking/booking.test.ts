@@ -13,7 +13,7 @@ const { env } = await import("../../shared/config/env.js");
 const { User } = await import("../auth/models/user/user.model.js");
 const { Station } = await import("../station/models/station.model.js");
 const { Booking } = await import("./models/booking.model.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 const { accessTokenFor } = await import("../../test/tokens.js");
 
 let base = "";

@@ -9,7 +9,7 @@ import { setupIntegration } from "../../test/integration.js";
 
 const { app, env, signIn } = await setupIntegration("evspot_account_events_test");
 const { User } = await import("../auth/models/user/user.model.js");
-const { Notification } = await import("./models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("./models/notificationOutbox.model.js");
 const { ADMIN_MESSAGES, WELCOME_MESSAGES } = await import("../../shared/constants/messages.js");
 
 let n = 0;
@@ -94,9 +94,9 @@ describe("the copy of an account", () => {
     const account = fresh();
     await sync(account, 1);
     const agent = await signIn({ id: account.id, role: "user" });
-    expect((await agent.get("/user/notifications")).status).toBe(200);
+    expect((await agent.get("/cars")).status).toBe(200);
     await sync({ ...account, blocked: true }, 2);
-    expect((await agent.get("/user/notifications")).body.code).toBe("ACCOUNT_BLOCKED");
+    expect((await agent.get("/cars")).body.code).toBe("ACCOUNT_BLOCKED");
   });
 });
 
@@ -122,12 +122,13 @@ describe("who may change it", () => {
   });
 });
 
-describe("signing in and profiles", () => {
+describe("signing in, profiles and notifications", () => {
   it("are not served here any more", async () => {
     expect((await request(app).post("/auth/login").send({ email: "a@example.test", password: "x" })).status).toBe(404);
     const account = fresh();
     await sync(account, 1);
     const agent = await signIn({ id: account.id, role: "user" });
     expect((await agent.get("/user/profile")).status).toBe(404);
+    expect((await agent.get("/user/notifications")).status).toBe(404);
   });
 });

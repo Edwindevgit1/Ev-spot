@@ -22,6 +22,7 @@ process.env.CLIENT_URL = process.env.E2E_WEB_URL ?? "http://localhost:5273";
 process.env.BCRYPT_SALT_ROUNDS = "4";
 process.env.LOG_LEVEL ??= "warn";
 // Never reach out to real third parties from the test server, whatever server/.env says.
+process.env.NOTIFICATION_SERVICE_URL = process.env.E2E_NOTIFICATION_URL ?? "http://localhost:4108";
 // The development key, on every service, whatever server/.env says.
 process.env.INTERNAL_SERVICE_KEY = "";
 process.env.PAYMENT_GATEWAY_SECRET = "e2e-payment-gateway-test-secret";
@@ -34,6 +35,8 @@ const { default: mongoose } = await import("mongoose");
 const { default: App } = await import("../app.js");
 const { env } = await import("../shared/config/env.js");
 const { MailSink } = await import("./mailSink.js");
+const { notificationService } = await import("../shared/config/dependencies.js");
+const { NotificationRelay } = await import("../modules/user/jobs/notificationRelay.js");
 const { User } = await import("../modules/auth/models/user/user.model.js");
 const { E2EAccounts } = await import("./e2eAccounts.js");
 const { Car } = await import("../modules/car/models/car.model.js");
@@ -59,6 +62,7 @@ export const E2E_SEED = {
 const accounts = new E2EAccounts(
   process.env.E2E_USER_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_user_e2e_test",
   process.env.E2E_AUTH_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_auth_e2e_test",
+  process.env.E2E_NOTIFICATION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_notification_e2e_test",
   env.BCRYPT_SALT_ROUNDS,
 );
 
@@ -140,6 +144,9 @@ async function seed(): Promise<void> {
 await mongoose.connect(env.MONGODB_URI);
 await accounts.connect();
 await seed();
+
+// Notices that did not reach the notification service at once are sent again, as in server.ts.
+new NotificationRelay(notificationService, { info: () => undefined, warn: () => undefined, error: console.error }, 1_000).start();
 
 const mail = new MailSink();
 await mail.listen(Number(process.env.E2E_SMTP_PORT ?? 4106));

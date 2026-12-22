@@ -10,7 +10,7 @@ const { signedIn } = await setupIntegration("evspot_walkin_idempotency_test");
 const { WalkIn } = await import("./models/walkIn.model.js");
 const { Station } = await import("../station/models/station.model.js");
 const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
-const { Notification } = await import("../user/models/notification.model.js");
+const { NotificationOutbox: Notification } = await import("../user/models/notificationOutbox.model.js");
 
 let plate = 1000;
 async function stationOf(ownerId: string, name = "Kochi Central") {

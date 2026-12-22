@@ -14,6 +14,8 @@ const USER = process.env.EVSPOT_USER_URL ?? "http://localhost:4004";
  * of /api/admin (a user's cars, bookings and wallet, an owner's stations) stays on the server. The same list as in Caddyfile.
  */
 export const USER_SERVICE_PATHS = "^/api/(user/profile|admin/(users|owners)|admin/users/[^/?]+|admin/(users|admins|owners)/[^/?]+/(block|unblock|make-admin|remove|approve|reject))(\\?.*)?$";
+// Where /api/user/notifications is proxied: the notification service (../notification-service), on 4005 by default.
+const NOTIFICATION = process.env.EVSPOT_NOTIFICATION_URL ?? "http://localhost:4005";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
 const AGENT = process.env.EVSPOT_AGENT_URL ?? "http://localhost:4002";
 
@@ -29,8 +31,9 @@ export default defineConfig({
       [USER_SERVICE_PATHS]: { target: USER, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
-      // Feature modules on the server: user (notifications), admin, map (routing).
-      "/api/user": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/user/, "/user") },
+      // A person's notifications: the notification service.
+      "/api/user/notifications": { target: NOTIFICATION, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      // Feature modules on the server: admin, map (routing).
       "/api/admin": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, "/admin") },
       "/api/map": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, "/map") },
       // Owner stations: list and add (the signed-in owner's own).

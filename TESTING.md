@@ -33,7 +33,7 @@ npm run test:watch        # re-run on save
 npm test                  # unit and component tests, no server needed
 npm run test:coverage     # report in client/coverage/index.html
 
-# Auth service (cd auth-service), user service (cd user-service)
+# Auth, user and notification services (cd auth-service, user-service or notification-service)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 
 # Agent service (cd agent-service)
@@ -100,14 +100,16 @@ server processes.
 
 - Playwright starts its **own** servers, so your development servers (4001, 4002, 5173) are not used and can keep running:
 
-  | Port       | Server                                                                                            | Database                |
-  | ---------- | ------------------------------------------------------------------------------------------------- | ----------------------- |
-  | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                                             | `evspot_e2e_test`       |
-  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)                           | `evspot_agent_e2e_test` |
-  | 4105       | the real auth service (`auth-service/`, a production build, `APP_ENV=test`)                       | `evspot_e2e_test`       |
-  | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                        | none                    |
-  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                        | none                    |
-  | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107 and `/api/agent` to 4102 | none                    |
+  | Port       | Server                                                                                                                   | Database                       |
+  | ---------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+  | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                                                                    | `evspot_e2e_test`              |
+  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)                                                  | `evspot_agent_e2e_test`        |
+  | 4105       | the real auth service (`auth-service/`, a production build, `APP_ENV=test`)                                              | `evspot_auth_e2e_test`         |
+  | 4107       | the real user service (`user-service/`, a production build)                                                              | `evspot_user_e2e_test`         |
+  | 4108       | the real notification service (`notification-service/`, a production build)                                              | `evspot_notification_e2e_test` |
+  | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                                               | none                           |
+  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                               | none                           |
+  | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107, notifications to 4108 and `/api/agent` to 4102 | none                           |
 
 - The test API seeds known accounts (`e2e/support/seed.ts`: an admin, an owner, three drivers, one of them with an empty
   wallet) and resets them at the start of every run; the agent's test database is emptied at the same time.

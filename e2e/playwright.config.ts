@@ -11,6 +11,8 @@ import "./support/testDay";
  *   Auth     http://localhost:4105  the real auth service (auth-service/), built for production, on evspot_auth_e2e_test.
  *   User     http://localhost:4107  the real user service (user-service/), built for production, on evspot_user_e2e_test. It
  *                                   keeps the API's copy of every account up to date. The API seeds the accounts in all three.
+ *   Notify   http://localhost:4108  the real notification service (notification-service/) on evspot_notification_e2e_test.
+ *                                   It stores the API's notices and sends the auth service's emails to the mail server.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API above (it can lose or delay one booking answer) and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
@@ -24,6 +26,7 @@ import "./support/testDay";
 const API_URL = "http://localhost:4101";
 const AUTH_URL = "http://localhost:4105";
 const USER_URL = "http://localhost:4107";
+const NOTIFICATION_URL = "http://localhost:4108";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -75,11 +78,30 @@ export default defineConfig({
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         BCRYPT_SALT_ROUNDS: "4",
         USER_SERVICE_URL: USER_URL,
+        NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        INTERNAL_SERVICE_KEY: "",
+        GOOGLE_CLIENT_ID: "",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
+      // The real notification service, as it runs in production. Emails go to the API's mail server on 4106.
+      command: "npm run build && npx next start --port 4108",
+      cwd: "../notification-service",
+      url: `${NOTIFICATION_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_notification_e2e_test",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        USER_SERVICE_URL: USER_URL,
         INTERNAL_SERVICE_KEY: "",
         SMTP_HOST: "127.0.0.1",
         SMTP_PORT: "4106",
         SMTP_USER: "",
-        GOOGLE_CLIENT_ID: "",
         LOG_LEVEL: "warn",
         NEXT_TELEMETRY_DISABLED: "1",
       },
@@ -145,6 +167,7 @@ export default defineConfig({
         EVSPOT_API_URL: API_URL,
         EVSPOT_AUTH_URL: AUTH_URL,
         EVSPOT_USER_URL: USER_URL,
+        EVSPOT_NOTIFICATION_URL: NOTIFICATION_URL,
         EVSPOT_AGENT_URL: AGENT_URL,
         EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
         VITE_GOOGLE_CLIENT_ID: "",

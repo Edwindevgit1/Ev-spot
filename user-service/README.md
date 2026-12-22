@@ -12,7 +12,8 @@ cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in auth-service
 npm run dev              # http://localhost:4004
 ```
 
-To use the app, run `server/` (4001), `auth-service/` (4003), `user-service/` (4004) and `client/` (5173). The web app
+To use the app, run `server/` (4001), `auth-service/` (4003), `user-service/` (4004), `notification-service/` (4005) and
+`client/` (5173). The web app
 reaches this service through the gateway (`client/vite.config.ts` in development, `client/Caddyfile` in production).
 
 | Command                                       | What it does                                                           |

@@ -17,18 +17,16 @@ import { BcryptPasswordHasher } from "@/services/auth/bcryptPasswordHasher";
 import { GoogleVerifier } from "@/services/auth/google.verifier";
 import { OtpService } from "@/services/auth/otp.service";
 import { TokenService } from "@/services/auth/token.service";
-import { ConsoleMailer, type IMailer, MemoryMailer, SmtpMailer } from "@/services/email";
+import { type IMailer, MemoryMailer, NotificationServiceMailer } from "@/services/email";
 import { UserServiceClient } from "@/services/user/userService.client";
 import { AuthCookies } from "@/utils/authCookies";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function createMailer(env: Env): IMailer {
-  const smtp = env.SMTP_HOST ? new SmtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.SMTP_FROM }) : null;
-  // Tests without a mail server read the codes from memory. The end-to-end tests run their own mail server.
-  if (env.isTest) return smtp ?? new MemoryMailer();
-  // Development always prints the code to the terminal, even when SMTP sends the real email too.
-  return new ConsoleMailer(smtp, !env.isProd);
+  // The integration tests read the codes from memory. Everywhere else the notification service sends them (in development
+  // it prints them to its terminal).
+  return env.MAILER === "memory" ? new MemoryMailer() : new NotificationServiceMailer(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
 }
 
 function build(env: Env) {
