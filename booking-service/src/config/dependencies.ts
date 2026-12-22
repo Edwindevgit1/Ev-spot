@@ -1,6 +1,6 @@
 /*
  * Composition root. The only place that knows which concrete class implements which interface.
- * What the EV Spot server holds (wallet, commission, cars, bookable stations) comes through CoreClient.
+ * What the wallet service (balances) and the EV Spot server (commission, cars, bookable stations) hold comes through CoreClient.
  */
 import { HealthController } from "@/controllers/health.controller";
 import { AuthMiddleware } from "@/middlewares/auth.middleware";
@@ -43,7 +43,7 @@ import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
-  const core = new CoreClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY);
+  const core = new CoreClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY, env.WALLET_SERVICE_URL);
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const customers = new CustomerDirectory(users);
   const notificationService = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));

@@ -9,9 +9,9 @@ import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_marker_retention_test");
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { Wallet, WalletTransaction } = await import("../../../../server/src/modules/wallet/models/wallet.model.js");
-const { WalletRepository } = await import("../../../../server/src/modules/wallet/repositories/wallet.repository.js");
-const { WalletService } = await import("../../../../server/src/modules/wallet/services/wallet.service.js");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
+const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
 const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
 const { EnergyPaymentService } = await import("./energyPayment.service");

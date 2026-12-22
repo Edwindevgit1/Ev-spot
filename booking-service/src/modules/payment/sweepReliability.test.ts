@@ -10,9 +10,9 @@ import type { SweepFailure } from "../../shared/utils/sweepFailure";
 
 await setupIntegration("evspot_sweep_reliability_test");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
-const { Wallet } = await import("../../../../server/src/modules/wallet/models/wallet.model.js");
-const { WalletRepository } = await import("../../../../server/src/modules/wallet/repositories/wallet.repository.js");
-const { WalletService } = await import("../../../../server/src/modules/wallet/services/wallet.service.js");
+const { Wallet } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
+const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
 const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
 const { EnergyPaymentService } = await import("./energyPayment.service");

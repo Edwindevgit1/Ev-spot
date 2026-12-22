@@ -1,6 +1,5 @@
-import type { IWalletTransactionDTO } from "../../wallet/dtos/wallet.dto.js";
+import type { IWalletTransactionDTO, WalletTotals } from "../../walletLink/wallet.types.js";
 import type { Role } from "../../auth/models/user/user.model.js";
-import type { WalletTotals } from "../../wallet/services/wallet.service.js";
 
 /** One transaction on the platform, with the account it belongs to. `user` is null if the account no longer exists. */
 export interface IAdminLedgerEntryDTO extends IWalletTransactionDTO {

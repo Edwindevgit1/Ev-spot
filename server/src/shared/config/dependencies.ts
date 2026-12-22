@@ -32,9 +32,7 @@ import { CarService } from "../../modules/car/services/car.service.js";
 import { FavoriteController } from "../../modules/favorite/controllers/favorite.controller.js";
 import { FavoriteRepository } from "../../modules/favorite/repositories/favorite.repository.js";
 import { FavoriteService } from "../../modules/favorite/services/favorite.service.js";
-import { WalletController } from "../../modules/wallet/controllers/wallet.controller.js";
-import { WalletRepository } from "../../modules/wallet/repositories/wallet.repository.js";
-import { WalletService } from "../../modules/wallet/services/wallet.service.js";
+import { WalletClient } from "../../modules/walletLink/wallet.client.js";
 import { SubscriptionController } from "../../modules/subscription/controllers/subscription.controller.js";
 import { SubscriptionRepository } from "../../modules/subscription/repositories/subscription.repository.js";
 import { CommissionService } from "../../modules/subscription/services/commission.service.js";
@@ -53,9 +51,9 @@ export const authMiddleware = new AuthMiddleware(tokenService, (userId) => userR
 /** The user service keeps this server's copy of accounts up to date; account changes become notifications here. */
 export const accountEventsController = new AccountEventsController(new AccountSyncService((id, title, body) => notificationService.notify(id, title, body)));
 export const mapController = new MapController(routingService);
-export const walletService = new WalletService(new WalletRepository(), env.paymentsSimulated);
-export const walletController = new WalletController(walletService);
-export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), new WalletRepository()));
+/** The wallet service (wallet-service/) holds every balance; this server only asks it. */
+export const walletService = new WalletClient(env.WALLET_SERVICE_URL, env.internalServiceKey);
+export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), walletService));
 export const adminDashboardController = new AdminDashboardController(new AdminDashboardService(new AdminDashboardRepository()));
 const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
 const subscriptionRepository = new SubscriptionRepository();

@@ -34,6 +34,12 @@
 			uri strip_prefix /api
 			reverse_proxy charging:4008
 		}
+		# Wallets: the wallet service, a driver's and an owner's own. The same list as WALLET_SERVICE_PATHS in vite.config.ts.
+		@wallet path_regexp ^/api/(wallet|owner/wallet)(/.*)?$
+		handle @wallet {
+			uri strip_prefix /api
+			reverse_proxy wallet:4009
+		}
 		# A person's notifications: the notification service. Its own paths start with /user/notifications.
 		handle /api/user/notifications* {
 			uri strip_prefix /api

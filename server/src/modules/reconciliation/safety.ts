@@ -39,8 +39,8 @@ export interface Access {
 }
 
 /** What the database itself says this connection may do. Asking needs no privilege and changes nothing. */
-export async function databaseAccess(): Promise<Access> {
-  const { authInfo } = (await mongoose.connection.db!.command({ connectionStatus: 1, showPrivileges: true })) as {
+export async function databaseAccess(connection: mongoose.Connection = mongoose.connection): Promise<Access> {
+  const { authInfo } = (await connection.db!.command({ connectionStatus: 1, showPrivileges: true })) as {
     authInfo: { authenticatedUsers: unknown[]; authenticatedUserPrivileges?: { actions: string[] }[] };
   };
   const actions = (authInfo.authenticatedUserPrivileges ?? []).flatMap((p) => p.actions).filter((a) => WRITE_ACTIONS.has(a));

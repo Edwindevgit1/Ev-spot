@@ -7,12 +7,8 @@ import type { ICar } from "../../car/models/car.model.js";
 import type { CarRepository } from "../../car/repositories/car.repository.js";
 import type { IBooking } from "../../booking/models/booking.model.js";
 import type { BookingRepository } from "../../booking/repositories/booking.repository.js";
-import type { IWalletTransaction } from "../../wallet/models/wallet.model.js";
-import type { WalletRepository } from "../../wallet/repositories/wallet.repository.js";
-import { totalsFrom, type WalletTotals } from "../../wallet/services/wallet.service.js";
+import { type IWalletReader, type IWalletTransaction, totalsFrom, toTransactionDTO, type WalletTotals, type WalletTxnType } from "../../walletLink/wallet.types.js";
 import type { IAdminUserRepository } from "../interfaces/repository/IAdminUserRepository.js";
-import { toTransactionDTO } from "../../wallet/mappers/wallet.mapper.js";
-import type { WalletTxnType } from "../../wallet/models/wallet.model.js";
 import type { IAdminLedgerResponseDTO } from "../dtos/adminLedger.dto.js";
 
 /** Rows per page of the ledger when the admin does not ask for a size. */
@@ -45,7 +41,7 @@ export class AdminActivityService {
     private _users: IAdminUserRepository,
     private _cars: CarRepository,
     private _bookings: BookingRepository,
-    private _wallet: WalletRepository,
+    private _wallet: IWalletReader,
   ) {}
 
   private async assertUser(userId: string): Promise<void> {

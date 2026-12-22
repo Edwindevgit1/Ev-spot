@@ -10,7 +10,7 @@ import { setupIntegration, type Agent } from "../../test/integration.js";
 process.env.DOTENV_CONFIG_PATH = "/dev/null";
 process.env.PAYMENT_GATEWAY_SECRET = "simulation-test-secret-123456";
 
-const { app, signedIn, createAccount, signIn } = await setupIntegration("evspot_payment_simulation_test");
+const { app, signedIn, createAccount, signIn } = await setupIntegration("evspot_payment_simulation_test", { wallet: true });
 const { default: request } = await import("supertest");
 const { SubscriptionPlan, SubscriptionPayment, RevenueEntry, OwnerSubscription } = await import("./models/subscription.model.js");
 const { SubscriptionRepository } = await import("./repositories/subscription.repository.js");

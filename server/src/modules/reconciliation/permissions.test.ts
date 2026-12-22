@@ -22,18 +22,10 @@ const hasMongod = (() => {
 })();
 
 const DB = "evspot_reconciliation_auth_test";
+const WALLET_DB = "evspot_reconciliation_auth_wallet_test";
 const PASSWORD = "throwaway-s3cret";
-const COLLECTIONS = [
-  "wallets",
-  "wallet_transactions",
-  "bookings",
-  "walk_in_sessions",
-  "owner_subscriptions",
-  "subscription_payments",
-  "gateway_capture_reviews",
-  "revenue_entries",
-  "commission_transactions",
-];
+const WALLET_COLLECTIONS = ["wallets", "wallet_transactions"];
+const COLLECTIONS = ["bookings", "walk_in_sessions", "owner_subscriptions", "subscription_payments", "gateway_capture_reviews", "revenue_entries", "commission_transactions"];
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -49,7 +41,7 @@ describe.skipIf(!hasMongod)("database permissions", () => {
   let mongod: ChildProcess;
   let dir: string;
   let port: number;
-  const uri = (user: string, password = PASSWORD) => `mongodb://${user}:${password}@127.0.0.1:${port}/${DB}?authSource=admin&serverSelectionTimeoutMS=5000`;
+  const uri = (user: string, password = PASSWORD, db = DB) => `mongodb://${user}:${password}@127.0.0.1:${port}/${db}?authSource=admin&serverSelectionTimeoutMS=5000`;
   const connect = async (url: string) => await mongoose.createConnection(url).asPromise();
 
   beforeAll(async () => {
@@ -63,13 +55,34 @@ describe.skipIf(!hasMongod)("database permissions", () => {
 
     const root = await connect(uri("root"));
     const admin = root.getClient().db("admin");
-    const find = COLLECTIONS.map((collection) => ({ resource: { db: DB, collection }, actions: ["find"] }));
+    const find = [
+      ...COLLECTIONS.map((collection) => ({ resource: { db: DB, collection }, actions: ["find"] })),
+      ...WALLET_COLLECTIONS.map((collection) => ({ resource: { db: WALLET_DB, collection }, actions: ["find"] })),
+    ];
     await admin.command({ createRole: "reconcileFindOnly", privileges: find, roles: [] });
     await admin.command({ createUser: "findonly", pwd: PASSWORD, roles: ["reconcileFindOnly"] });
-    await admin.command({ createUser: "reader", pwd: PASSWORD, roles: [{ role: "read", db: DB }] });
-    await admin.command({ createUser: "writer", pwd: PASSWORD, roles: [{ role: "readWrite", db: DB }] });
+    await admin.command({
+      createUser: "reader",
+      pwd: PASSWORD,
+      roles: [
+        { role: "read", db: DB },
+        { role: "read", db: WALLET_DB },
+      ],
+    });
+    await admin.command({
+      createUser: "writer",
+      pwd: PASSWORD,
+      roles: [
+        { role: "readWrite", db: DB },
+        { role: "readWrite", db: WALLET_DB },
+      ],
+    });
     // One wallet whose balance has no history behind it, so there is something to find.
-    await root.db!.collection("wallets").insertOne({ userId: new mongoose.Types.ObjectId(), balancePaise: 500, updatedAt: new Date(0) });
+    await root
+      .getClient()
+      .db(WALLET_DB)
+      .collection("wallets")
+      .insertOne({ userId: new mongoose.Types.ObjectId(), balancePaise: 500, updatedAt: new Date(0) });
     await root.close();
   }, 60_000);
 
@@ -83,7 +96,7 @@ describe.skipIf(!hasMongod)("database permissions", () => {
   });
 
   const cli = (url: string, ...args: string[]) =>
-    promisify(execFile)("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { env: { ...process.env, MONGODB_URI: url } }).then(
+    promisify(execFile)("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { env: { ...process.env, MONGODB_URI: url, WALLET_MONGODB_URI: url.replace(`/${DB}?`, `/${WALLET_DB}?`) } }).then(
       (r) => ({ code: 0, out: r.stdout, err: r.stderr }),
       (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, out: e.stdout, err: e.stderr }),
     );
@@ -96,7 +109,7 @@ describe.skipIf(!hasMongod)("database permissions", () => {
       expect((JSON.parse(run.out.slice(run.out.indexOf("{"))) as { findings: { code: string }[] }).findings.map((f) => f.code)).toEqual(["balance_mismatch"]);
       expect(run.err).not.toContain("Warning");
 
-      const connection = await connect(uri(user));
+      const connection = await connect(uri(user, PASSWORD, WALLET_DB));
       const wallets = connection.db!.collection("wallets");
       for (const write of [
         () => wallets.insertOne({}),

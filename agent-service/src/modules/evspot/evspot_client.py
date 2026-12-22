@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 import httpx
 
-from src.shared.constants.routes import AGENT_KEY_HEADER, BOOKING_SERVICE_PATHS, EVSPOT_ROUTES
+from src.shared.constants.routes import AGENT_KEY_HEADER, BOOKING_SERVICE_PATHS, EVSPOT_ROUTES, WALLET_SERVICE_PATHS
 from src.shared.utils.js import num, rx
 from src.shared.utils.turn_deadline import turn_remaining
 
@@ -38,16 +38,24 @@ def _safe_segments(path: str) -> bool:
 
 
 class EvSpotClient:
-    def __init__(self, base_url: str, timeout_ms: int, agent_key: str | None = None, http: httpx.AsyncClient | None = None, booking_url: str | None = None):
+    def __init__(self, base_url: str, timeout_ms: int, agent_key: str | None = None, http: httpx.AsyncClient | None = None, booking_url: str | None = None, wallet_url: str | None = None):
         self._base_url = base_url
         # Without one, every path goes to `base_url` (a gateway, or a client for one service only).
         self._booking_url = booking_url or base_url
+        self._wallet_url = wallet_url or base_url
         self._timeout_ms = timeout_ms
         self._agent_key = agent_key
         self._http = http or httpx.AsyncClient(follow_redirects=False, trust_env=False)
 
     async def close(self) -> None:
         await self._http.aclose()
+
+    def _url_for(self, path: str) -> str:
+        """Which service serves this path, as the gateway decides it."""
+        for paths, url in ((BOOKING_SERVICE_PATHS, self._booking_url), (WALLET_SERVICE_PATHS, self._wallet_url)):
+            if any(path == p or path.startswith(f"{p}/") for p in paths):
+                return url
+        return self._base_url
 
     async def request(
         self,
@@ -62,7 +70,7 @@ class EvSpotClient:
         """Calls one endpoint and returns its `data`. Raises EvSpotApiError (4xx) or EvSpotUnavailableError."""
         if not _SAFE_PATH.search(path) or not _safe_segments(path):
             raise ValueError(f"Unsafe EV Spot path: {path}")
-        base_url = self._booking_url if any(path == p or path.startswith(f"{p}/") for p in BOOKING_SERVICE_PATHS) else self._base_url
+        base_url = self._url_for(path)
         params = {k: v if isinstance(v, str) else num(v) for k, v in (query or {}).items() if v is not None}
         headers = {"accept": "application/json", "user-agent": "evspot-agent-service"}
         if self._agent_key:

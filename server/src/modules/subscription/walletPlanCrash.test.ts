@@ -8,7 +8,9 @@ import { createHmac } from "node:crypto";
 import mongoose from "mongoose";
 import { createServer } from "node:net";
 import { assertTestDatabase } from "../../test/testDatabase.js";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { startTestWallet } from "../../test/wallet.js";
+import type { WalletLine } from "../../test/wallet.js";
 
 process.env.NODE_ENV = "test";
 process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_wallet_crash_test";
@@ -21,7 +23,9 @@ process.env.JWT_ACCESS_SECRET = SECRET;
 
 const { User } = await import("../auth/models/user/user.model.js");
 const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, GatewayCaptureReview } = await import("./models/subscription.model.js");
-const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
+// The wallet service stays up while the server is killed, as it would.
+const wallet = await startTestWallet();
+const { Wallet, WalletTransaction } = wallet;
 const { accessTokenFor } = await import("../../test/tokens.js");
 
 const SERVER_DIR = fileURLToPath(new URL("../../..", import.meta.url));
@@ -70,8 +74,10 @@ async function startServer(options: { crashAt?: string; sweepMs?: number } = {})
       PAYMENTS_SIMULATED: "true",
       PAYMENT_GATEWAY_SECRET: GATEWAY_SECRET,
       ORPHAN_SWEEP_INTERVAL_MS: String(options.sweepMs ?? 0),
+      WALLET_SERVICE_URL: wallet.url,
       LOG_LEVEL: "info",
-      ...(options.crashAt ? { CRASH_AT: options.crashAt } : {}),
+      // "refundCredited" is inside the wallet service, so it is made from here (see dieInTheWallet).
+      ...(options.crashAt && options.crashAt !== "refundCredited" ? { CRASH_AT: options.crashAt } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -79,6 +85,7 @@ async function startServer(options: { crashAt?: string; sweepMs?: number } = {})
   let output = "";
   child.stdout!.on("data", (d: Buffer) => (output += d.toString()));
   child.stderr!.on("data", (d: Buffer) => (output += d.toString()));
+  if (options.crashAt === "refundCredited") dieInTheWallet(child, () => (output += `\nCRASH refundCredited\n`));
   const dead = new Promise<NodeJS.Signals | null>((r) => child.once("exit", (_c, signal) => (running.delete(child), r(signal))));
   const deadline = Date.now() + 20_000;
   while (!output.includes("listening on")) {
@@ -86,6 +93,24 @@ async function startServer(options: { crashAt?: string; sweepMs?: number } = {})
     await new Promise((r) => setTimeout(r, 50));
   }
   return { child, base: `http://127.0.0.1:${port}`, output: () => output, dead };
+}
+/**
+ * The one crash point inside the wallet service: a refund credited, its history line not yet written. Both stop there: the
+ * server is killed, and the wallet's operation fails instead of going on.
+ */
+function dieInTheWallet(child: ChildProcess, note: () => void): void {
+  const repository = Object.getPrototypeOf(wallet.repository) as { creditEnergyOnce: (...args: unknown[]) => Promise<unknown> };
+  const original = repository.creditEnergyOnce;
+  const spy = vi.spyOn(repository, "creditEnergyOnce").mockImplementation(async function (this: unknown, ...args: unknown[]) {
+    const result = await original.apply(this, args);
+    if (!String(args[2]).endsWith("#refund")) return result;
+    spy.mockRestore();
+    note();
+    child.kill("SIGKILL");
+    throw new Error("the wallet service stopped here");
+  });
+  // Never left behind for another server, even when this one stopped before reaching the point.
+  child.once("exit", () => spy.mockRestore());
 }
 const stop = async (s: Server) => {
   s.child.kill("SIGKILL");
@@ -110,6 +135,7 @@ afterEach(() => running.forEach((c) => c.kill("SIGKILL")));
 afterAll(async () => {
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
+  await wallet.stop();
 });
 
 interface Owner {
@@ -163,7 +189,7 @@ async function newOwner(kind: "initial" | "renewal"): Promise<Owner> {
 
 async function state(o: Owner) {
   const userId = oid(o.id);
-  const lines = await WalletTransaction.find({ userId });
+  const lines: WalletLine[] = await WalletTransaction.find({ userId });
   const sub = (await OwnerSubscription.findById(o.subscriptionId))!;
   const old = (await OwnerSubscription.findById(o.oldId))!;
   return {

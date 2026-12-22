@@ -8,8 +8,13 @@ export const USER_ROUTES = {
   accounts: (userIds: string[]) => `/internal/users?ids=${userIds.join(",")}`,
 } as const;
 
+export const WALLET_ROUTES = {
+  /** One wallet operation: see CoreClient. */
+  OPERATION: (operation: string) => `/internal/wallet/${operation}`,
+} as const;
+
 export const SERVER_ROUTES = {
-  /** One wallet, commission, car or station operation: see CoreClient. */
+  /** One commission, car or station operation, or the list of held fees: see CoreClient. */
   CORE: (operation: string) => `/internal/core/${operation}`,
   /** The server's read-only copy of bookings and walk-ins. */
   SESSION_SYNC: "/internal/sessions/sync",

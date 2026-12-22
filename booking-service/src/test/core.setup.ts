@@ -1,16 +1,25 @@
 /*
- * Runs before every integration test file: the real EV Spot server over its own throwaway database, and a stand-in for the
- * user service that answers from that database (which is where these tests make their accounts). This service is pointed
- * at both, so wallet, commission, car and station calls go over HTTP to the real code, as they do in production.
+ * Runs before every integration test file: the real EV Spot server and the real wallet service, each over its own
+ * throwaway database, and a stand-in for the user service that answers from the server's (which is where these tests make
+ * their accounts). This service is pointed at all three, so wallet, commission, car and station calls go over HTTP to the
+ * real code, as they do in production.
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
 import { afterAll } from "vitest";
 import { startCore } from "../../../server/src/test/coreHarness.js";
+import { startWallet } from "../../../wallet-service/src/test/walletHarness";
 
 export const coreDatabase = `mongodb://127.0.0.1:27018/evspot_core_${randomBytes(6).toString("hex")}_test`;
+export const walletDatabase = `mongodb://127.0.0.1:27018/evspot_wallet_${randomBytes(6).toString("hex")}_test`;
+// First: the server reads the wallet's address when it starts.
+export const wallet = await startWallet(walletDatabase);
+process.env.WALLET_SERVICE_URL = wallet.url;
 export const core = await startCore(coreDatabase);
+// The server's money report reads wallets where they are.
+const { useWalletDatabase } = await import("../../../server/src/modules/reconciliation/records.js");
+useWalletDatabase(wallet.connection.db as never);
 
 const account = (u: any) => ({
   id: u._id.toString(),
@@ -46,5 +55,6 @@ process.env.USER_SERVICE_URL = `http://127.0.0.1:${(users.address() as AddressIn
 afterAll(async () => {
   users.closeAllConnections();
   users.close();
+  await wallet.stop();
   await core.stop();
 });

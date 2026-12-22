@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ADMIN_MESSAGES } from "../../../shared/constants/messages.js";
-import { WALLET_TXN_TYPES } from "../../wallet/models/wallet.model.js";
+import { WALLET_TXN_TYPES } from "../../walletLink/wallet.types.js";
 
 /** The admin payments ledger. Every field is optional; `limit` is 1 to 100 (default 50). */
 export const ledgerQuerySchema = z.object({

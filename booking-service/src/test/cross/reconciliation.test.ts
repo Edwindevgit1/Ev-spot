@@ -12,9 +12,9 @@ const world = await appWorld("evspot_reconciliation_test");
 const { mongoose, signedIn, ownerAccount, selection, owner, driver, book, bookedId, charged, paidBooking, walkInSession, lateCancellation, beforeKeyedCharges } = world;
 const { Wallet, WalletTransaction, OwnerSubscription, SubscriptionPayment, RevenueEntry } = world.models;
 const { BookingRepository } = await import("../../modules/booking/repositories/booking.repository");
-const { WalletRepository } = await import("../../../../server/src/modules/wallet/repositories/wallet.repository.js");
+const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { reconcile, settled } = await import("./testWorld");
-const { core, coreDatabase } = await import("../core.setup");
+const { core, coreDatabase, walletDatabase } = await import("../core.setup");
 const SERVER_DIR = new URL("../../../../server", import.meta.url).pathname.replace(/%20/g, " ");
 type Finding = import("../../../../server/src/modules/reconciliation/report.js").Finding;
 type Agent = import("../integration").Agent;
@@ -406,7 +406,7 @@ describe("the report itself", () => {
     await settled();
     const exec = promisify(execFile);
     const cli = (uri: string, ...args: string[]) =>
-      exec("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { cwd: SERVER_DIR, env: { ...process.env, MONGODB_URI: uri } }).then(
+      exec("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { cwd: SERVER_DIR, env: { ...process.env, WALLET_MONGODB_URI: walletDatabase, MONGODB_URI: uri } }).then(
         (r) => ({ code: 0, out: r.stdout + r.stderr, stdout: r.stdout }),
         (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, out: e.stdout + e.stderr, stdout: e.stdout }),
       );

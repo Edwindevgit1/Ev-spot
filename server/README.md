@@ -36,6 +36,9 @@ Automated deployment with Docker and GitHub Actions is described in [../deploy/R
 There is no payment gateway, so in production nobody can add money: leave `PAYMENTS_SIMULATED` and
 `PAYMENT_GATEWAY_SECRET` unset. Balances already in wallets can still be spent.
 
+Balances and their history are kept by the [wallet service](../wallet-service/README.md), which this server asks
+(`WALLET_SERVICE_URL`). While it is down, what needs money answers 503 and unfinished plan payments are finished later.
+
 1. **Environment.** `NODE_ENV=production`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `CLIENT_URL` (the exact web origin),
    `SMTP_HOST` and its settings, `AGENT_SERVICE_KEY` (the same value for the agent service), and `TRUST_PROXY` if the proxies
    differ from one hop. See `.env.example`.
@@ -49,7 +52,7 @@ There is no payment gateway, so in production nobody can add money: leave `PAYME
 6. **Recover missing revenue**, once: `node dist/scripts/recover-revenue.js` lists what it would add, and with `--apply` adds
    it.
 7. **Reconcile**: `node dist/scripts/reconcile.js --require-read-only` with a read-only database user
-   ([how](../PAYMENT-DESIGN.md#running-it-against-production)).
+   ([how](../PAYMENT-DESIGN.md#running-it-against-production)). `WALLET_MONGODB_URI` names the wallet service's database.
 
 ### Required indexes
 
@@ -57,8 +60,6 @@ The server creates what is missing and drops nothing, except on `bookings`, whos
 
 | Collection                | Unique index                                       |
 | ------------------------- | -------------------------------------------------- |
-| `wallets`                 | `userId`                                           |
-| `wallet_transactions`     | `userId, type, requestKey` (lines with a key)      |
 | `subscription_plans`      | `planType`                                         |
 | `owner_subscriptions`     | `ownerId` once for `active` and once for `pending` |
 | `subscription_payments`   | `providerOrderId`; `providerPaymentId` (sparse)    |
@@ -138,7 +139,7 @@ Tokens travel only in httpOnly cookies, never in JSON.
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/health`                   |                                                                                                                           |
 | POST   | `/internal/accounts/sync`   | For the user service only, with `x-evspot-service-key`. Updates the account copy and notifies. Not exposed by the gateway |
-| POST   | `/internal/core/:operation` | For the booking service only, with the same header: one wallet, commission, car or station operation                      |
+| POST   | `/internal/core/:operation` | For the booking service only, with the same header: one commission, car or station operation, or due fee holds            |
 | POST   | `/internal/sessions/sync`   | For the booking service only: keeps the copy of bookings and walk-ins                                                     |
 
 Sign-up, login, emails and tokens are the auth service's; accounts, profiles, approvals and blocks are the user service's.

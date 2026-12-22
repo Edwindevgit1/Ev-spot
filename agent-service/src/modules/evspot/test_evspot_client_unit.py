@@ -70,18 +70,18 @@ async def test_refuses_a_path_that_could_change_the_target(path):
         ("/walk-ins", "booking.test"),
         ("/map/stations/availability", "booking.test"),
         ("/cars", "evspot.test"),
-        ("/wallet", "evspot.test"),
+        ("/wallet", "wallet.test"),
         ("/map/route", "evspot.test"),
         ("/bookings-archive", "evspot.test"),
     ],
 )
-async def test_sends_booking_paths_to_the_booking_service(path, host):
+async def test_sends_each_path_to_the_service_that_serves_it(path, host):
     sent = []
 
     def handle(request: httpx.Request) -> httpx.Response:
         sent.append(request)
         return httpx.Response(200, json={"success": True, "message": "ok"})
 
-    client = EvSpotClient("http://evspot.test", 500, AGENT_KEY, httpx.AsyncClient(transport=httpx.MockTransport(handle)), booking_url="http://booking.test")
+    client = EvSpotClient("http://evspot.test", 500, AGENT_KEY, httpx.AsyncClient(transport=httpx.MockTransport(handle)), booking_url="http://booking.test", wallet_url="http://wallet.test")
     await client.request(path, credentials=CREDS)
     assert sent[0].url.host == host

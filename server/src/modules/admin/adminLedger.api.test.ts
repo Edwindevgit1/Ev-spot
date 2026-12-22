@@ -6,11 +6,8 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
 
-const { app, createAccount, signedIn } = await setupIntegration("evspot_admin_ledger_test");
-const { WalletRepository } = await import("../wallet/repositories/wallet.repository.js");
-const { WalletService } = await import("../wallet/services/wallet.service.js");
-
-const wallet = new WalletService(new WalletRepository(), true);
+const { app, createAccount, signedIn, wallet: walletService } = await setupIntegration("evspot_admin_ledger_test", { wallet: true });
+const wallet = walletService.service;
 
 describe("admin payments ledger", () => {
   it("is for admins only: a driver and an owner get 403, a visitor 401", async () => {

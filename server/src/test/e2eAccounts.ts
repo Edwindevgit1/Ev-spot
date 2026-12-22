@@ -1,5 +1,5 @@
 /*
- * Test accounts for the end-to-end tests, which run all three services. An account lives in three places, under one id:
+ * Test accounts for the end-to-end tests, which run every service. An account lives in three places, under one id:
  * the person in the user service's database, the password in the auth service's, and this server's copy. The e2e seed
  * writes all three directly (they are throwaway test databases); in the app only the user service changes an account.
  */
@@ -23,6 +23,7 @@ export class E2EAccounts {
   private _station!: Connection;
   private _booking!: Connection;
   private _charging!: Connection;
+  private _wallet!: Connection;
 
   constructor(
     private _userUri: string,
@@ -31,9 +32,10 @@ export class E2EAccounts {
     private _stationUri: string,
     private _bookingUri: string,
     private _chargingUri: string,
+    private _walletUri: string,
     private _saltRounds: number,
   ) {
-    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri]) assertTestDatabase(uri);
+    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri]) assertTestDatabase(uri);
   }
 
   async connect(): Promise<void> {
@@ -43,15 +45,24 @@ export class E2EAccounts {
     this._station = await mongoose.createConnection(this._stationUri).asPromise();
     this._booking = await mongoose.createConnection(this._bookingUri).asPromise();
     this._charging = await mongoose.createConnection(this._chargingUri).asPromise();
+    this._wallet = await mongoose.createConnection(this._walletUri).asPromise();
   }
 
   async close(): Promise<void> {
-    await Promise.all([this._user.close(), this._auth.close(), this._notification.close(), this._station.close(), this._booking.close(), this._charging.close()]);
+    await Promise.all([this._user.close(), this._auth.close(), this._notification.close(), this._station.close(), this._booking.close(), this._charging.close(), this._wallet.close()]);
   }
 
   /** Empties the other services' databases (and the notification service's notices), keeping their collections and indexes (each service built them at startup). */
   async reset(): Promise<void> {
-    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging]) for (const c of await db.db!.collections()) await c.deleteMany({});
+    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet]) for (const c of await db.db!.collections()) await c.deleteMany({});
+  }
+
+  /** Money in this account's wallet, as a top-up in the wallet service would have left it. */
+  async createWallet(userId: mongoose.Types.ObjectId, rupees: number): Promise<void> {
+    const now = new Date();
+    const amountPaise = rupees * 100;
+    await this._wallet.collection("wallets").insertOne({ userId, balancePaise: amountPaise, createdAt: now, updatedAt: now });
+    await this._wallet.collection("wallet_transactions").insertOne({ userId, type: "topup", direction: "credit", amountPaise, balanceAfterPaise: amountPaise, note: "Money added", createdAt: now });
   }
 
   /** The station as the station service holds it: the same station, under the same id, as this server's copy. */

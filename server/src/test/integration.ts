@@ -2,16 +2,20 @@
  * Shared setup for Supertest integration tests: the real Express app and a real, throwaway MongoDB.
  *
  *   const { app, createAccount, signIn } = await setupIntegration("evspot_car_test");
+ *   const { app, wallet } = await setupIntegration("evspot_plan_test", { wallet: true });
  *
  * - Each test file passes its own database name (ending in _test), so files can run side by side.
  * - The database is dropped before the file's tests and again after them, so no test data is left behind.
  * - Signing in belongs to the auth service (auth-service/), which is not running here: `signIn` makes the session cookie itself.
  * - src/test/setup.ts refuses any database that is not a local *_test one.
+ * - With `wallet`, the wallet service runs beside the app (see wallet.ts), and its addresses go to it, as at the gateway.
  */
 import type { Application } from "express";
+import { createServer } from "node:http";
 import mongoose, { type Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
+import type { TestWallet } from "./wallet.js";
 
 export type Role = "user" | "owner" | "admin";
 export type Agent = ReturnType<typeof request.agent>;
@@ -50,16 +54,22 @@ export async function subscribeOwner(ownerId: string | Types.ObjectId): Promise<
 
 let counter = 0;
 
-export async function setupIntegration(dbName: string) {
+export async function setupIntegration(dbName: string, options: { wallet?: boolean } = {}) {
   // Must be set before the app (and its config) is imported. An explicit MONGODB_URI wins, and is still checked by setup.ts.
   process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
 
+  const walletService = options.wallet ? await (await import("./wallet.js")).startTestWallet() : undefined;
   const { default: App } = await import("../app.js");
   const { env } = await import("../shared/config/env.js");
   const { User } = await import("../modules/auth/models/user/user.model.js");
   const { accessTokenFor } = await import("./tokens.js");
 
-  const app: Application = new App().app;
+  const server: Application = new App().app;
+  let app: Application | ReturnType<typeof createServer> = server;
+  if (walletService) {
+    const { WALLET_PATHS } = await import("./wallet.js");
+    app = createServer((req, res) => (WALLET_PATHS.test(req.url ?? "") ? walletService.handle(req, res) : void server(req, res)));
+  }
 
   beforeAll(async () => {
     await mongoose.connect(env.MONGODB_URI);
@@ -69,6 +79,7 @@ export async function setupIntegration(dbName: string) {
   afterAll(async () => {
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
+    await walletService?.stop();
   });
 
   /** A verified account saved straight to the database, as if it had already signed up. Returns its id and password. */
@@ -106,5 +117,5 @@ export async function setupIntegration(dbName: string) {
     return { account, agent: await signIn(account) };
   }
 
-  return { app, env, createAccount, signIn, signedIn };
+  return { app, env, createAccount, signIn, signedIn, wallet: walletService as TestWallet };
 }

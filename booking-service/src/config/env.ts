@@ -17,8 +17,10 @@ const schema = z
     /** Verifies the access tokens the auth service signs. The same value as there. At least 32 characters. */
     JWT_ACCESS_SECRET: z.string({ error: "JWT_ACCESS_SECRET is required" }).min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-    /** The EV Spot server: the wallet, commission, cars and bookable stations, and the copy of bookings. Required in production. */
+    /** The EV Spot server: commission, cars and bookable stations, and the copy of bookings. Required in production. */
     SERVER_URL: url,
+    /** The wallet service: every balance, and the money of every booking. Required in production. */
+    WALLET_SERVICE_URL: url,
     /** The user service: who the signed-in account is, and customers' contact details. Required in production. */
     USER_SERVICE_URL: url,
     /** The notification service, which stores and shows notices. Required in production. */
@@ -38,7 +40,7 @@ const schema = z
   })
   .superRefine((e, ctx) => {
     if (e.APP_ENV !== "production") return;
-    for (const key of ["SERVER_URL", "USER_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
+    for (const key of ["SERVER_URL", "WALLET_SERVICE_URL", "USER_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
       if (!e[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
     }
     if (e.INTERNAL_SERVICE_KEY === DEV_INTERNAL_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["INTERNAL_SERVICE_KEY"], message: "INTERNAL_SERVICE_KEY is the public development key" });
@@ -58,6 +60,7 @@ export function parseEnv(source: Record<string, string | undefined>) {
   return {
     ...e,
     SERVER_URL: trimmed(e.SERVER_URL ?? "http://localhost:4001"),
+    WALLET_SERVICE_URL: trimmed(e.WALLET_SERVICE_URL ?? "http://localhost:4009"),
     USER_SERVICE_URL: trimmed(e.USER_SERVICE_URL ?? "http://localhost:4004"),
     NOTIFICATION_SERVICE_URL: trimmed(e.NOTIFICATION_SERVICE_URL ?? "http://localhost:4005"),
     INTERNAL_SERVICE_KEY: e.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,

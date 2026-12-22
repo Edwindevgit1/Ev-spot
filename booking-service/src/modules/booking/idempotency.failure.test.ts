@@ -14,9 +14,9 @@ const { Booking } = await import("./models/booking.model");
 const { BookingRequest } = await import("./models/bookingRequest.model");
 const { BookingRepository } = await import("./repositories/booking.repository");
 const { BookingRequestRepository } = await import("./repositories/bookingRequest.repository");
-const { Wallet, WalletTransaction } = await import("../../../../server/src/modules/wallet/models/wallet.model.js");
-const { WalletRepository } = await import("../../../../server/src/modules/wallet/repositories/wallet.repository.js");
-const { WalletService } = await import("../../../../server/src/modules/wallet/services/wallet.service.js");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
+const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 
 const HOUR = 3_600_000;
 const IST = 330 * 60_000;

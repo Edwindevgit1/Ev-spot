@@ -9,8 +9,8 @@ import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_session_status_test");
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { WalletRepository } = await import("../../../../server/src/modules/wallet/repositories/wallet.repository.js");
-const { WalletService } = await import("../../../../server/src/modules/wallet/services/wallet.service.js");
+const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
+const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
 const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
 const { EnergyPaymentService } = await import("./energyPayment.service");

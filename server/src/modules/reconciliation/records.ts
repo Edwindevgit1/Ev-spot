@@ -1,14 +1,14 @@
 /*
- * The records the reconciliation report reads, and what a finding is. Everything is read with the raw driver (`find` only):
+ * The records the reconciliation report reads, and what a finding is. Wallets and their history are in the wallet service's
+ * database (see useWalletDatabase); the rest is in this server's. Everything is read with the raw driver (`find` only):
  * no schema defaults are applied, nothing is cast or saved, and no index or collection can be created. Rows are made small as
  * they arrive (ids as shared strings, only the fields compared), because the whole database is compared in memory.
  */
-import type { Collection, Document, Filter } from "mongodb";
+import type { Collection, Db, Document, Filter } from "mongodb";
 import mongoose from "mongoose";
 import { SUBSCRIPTION_MESSAGES, WALLET_MESSAGES } from "../../shared/constants/messages.js";
 import { Booking } from "../booking/models/booking.model.js";
 import { WalkIn } from "../walkin/models/walkIn.model.js";
-import { Wallet, WalletTransaction } from "../wallet/models/wallet.model.js";
 import { CommissionTransaction, GatewayCaptureReview, OwnerSubscription, RevenueEntry, SubscriptionPayment } from "../subscription/models/subscription.model.js";
 
 export type Check = "wallet_balance" | "duplicate_subscription_charge" | "payment_without_activation" | "activation_without_payment" | "session_records";
@@ -95,6 +95,16 @@ async function all<T>(collection: Collection<any>, projection: Document, filter:
   return rows;
 }
 
+let walletDatabase: Db | undefined;
+/** Where the wallet service keeps its collections. The report only reads them; give it a user that can do no more. */
+export const useWalletDatabase = (db: Db): void => {
+  walletDatabase = db;
+};
+const walletCollection = (name: "wallets" | "wallet_transactions") => {
+  if (!walletDatabase) throw new Error("The report was not given the wallet database");
+  return walletDatabase.collection(name);
+};
+
 const SESSION_FIELDS = {
   userId: 1,
   ownerId: 1,
@@ -138,10 +148,10 @@ const toLine = (row: any): Line => {
   return line;
 };
 
-export const readWallets = () => all<WalletRow>(Wallet.collection, WALLET_FIELDS);
-export const readWallet = async (userId: string) => (await all<WalletRow>(Wallet.collection, WALLET_FIELDS, { userId: new mongoose.Types.ObjectId(userId) }))[0];
-export const readLines = () => all<Line>(WalletTransaction.collection, LINE_FIELDS, {}, toLine);
-export const readLinesOf = (userId: string) => all<Line>(WalletTransaction.collection, LINE_FIELDS, { userId: new mongoose.Types.ObjectId(userId) }, toLine);
+export const readWallets = () => all<WalletRow>(walletCollection("wallets"), WALLET_FIELDS);
+export const readWallet = async (userId: string) => (await all<WalletRow>(walletCollection("wallets"), WALLET_FIELDS, { userId: new mongoose.Types.ObjectId(userId) }))[0];
+export const readLines = () => all<Line>(walletCollection("wallet_transactions"), LINE_FIELDS, {}, toLine);
+export const readLinesOf = (userId: string) => all<Line>(walletCollection("wallet_transactions"), LINE_FIELDS, { userId: new mongoose.Types.ObjectId(userId) }, toLine);
 /** Refused requests leave a tombstone under a booking id, which has no status: it is not a booking. */
 export const readBookings = () =>
   all<Row>(
@@ -206,7 +216,11 @@ export const readRevenue = () => all<Row>(RevenueEntry.collection, { paymentId: 
 
 /** Roughly how much there is to read, from the collections' own counts (no scan). */
 export const countRecords = async (): Promise<number> =>
-  (await Promise.all([Booking, WalkIn, Wallet, WalletTransaction, SubscriptionPayment].map((m) => m.collection.estimatedDocumentCount()))).reduce((a, b) => a + b, 0);
+  (
+    await Promise.all(
+      [Booking.collection, WalkIn.collection, walletCollection("wallets"), walletCollection("wallet_transactions"), SubscriptionPayment.collection].map((c) => c.estimatedDocumentCount()),
+    )
+  ).reduce((a, b) => a + b, 0);
 
 /** Whether something was written too lately to be judged. */
 export type Recent = (at?: Date | number) => boolean;

@@ -24,7 +24,7 @@ import type { IPaymentGateway } from "./paymentGateway.js";
 import { addMonth } from "./addMonth.js";
 import { periodOf, WalletPlanPayments } from "./walletPlanPayments.js";
 import { accessFor, ownerHasLiveSubscription } from "./ownerAccess.js";
-import type { WalletService } from "../../wallet/services/wallet.service.js";
+import type { IPlanWallet } from "../../walletLink/wallet.types.js";
 
 /** The payment provider recorded for a plan paid from the owner's wallet. */
 
@@ -77,7 +77,7 @@ export class SubscriptionService {
      */
     private _simulated: boolean,
     /** Plans are paid from the owner's wallet; the money then goes to the platform's revenue. */
-    wallet?: WalletService,
+    wallet?: IPlanWallet,
   ) {
     this.walletPayments = wallet ? new WalletPlanPayments(_repo, wallet, _notify) : undefined;
   }

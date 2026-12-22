@@ -632,13 +632,21 @@ one reading is reported as `payout_match_ambiguous`.
 
    ```js
    // in mongosh, on the admin database
-   db.createUser({ user: "reconcile", pwd: passwordPrompt(), roles: [{ role: "read", db: "evspot" }] });
+   db.createUser({
+     user: "reconcile",
+     pwd: passwordPrompt(),
+     roles: [
+       { role: "read", db: "evspot" },
+       { role: "read", db: "wallet_db" },
+     ],
+   });
    ```
 
    `find` on the nine collections the report reads is enough, if a narrower custom role is wanted
    (`permissions.test.ts` lists them and runs the report that way).
 
-2. Pass that user's URI in the environment (it takes precedence over `server/.env`) with `--require-read-only`. The script
+2. Pass that user's URI in the environment (it takes precedence over `server/.env`) with `--require-read-only`, as
+   `MONGODB_URI` for the server's database and as `WALLET_MONGODB_URI` for the wallet service's (`wallet_db`). The script
    asks the database what the user may do and does not start if it can write, or if the database has no authentication.
 3. It reads whole collections, twice when it finds something. Add `readPreference=secondaryPreferred` to the URI on a replica
    set, or choose a quiet hour.

@@ -1,17 +1,17 @@
 /*
- * The EV Spot server holds the wallet, the platform commission, drivers' cars, and which stations can be booked. Each
- * call is one operation: POST /internal/core/<operation> with its arguments. Values travel as Extended JSON, so ids and
- * times arrive as ids and times.
+ * What other services hold for this one: the wallet service every balance; the EV Spot server the platform commission,
+ * drivers' cars and which stations can be booked. Each call is one operation: POST /internal/wallet/<operation> or
+ * /internal/core/<operation> with its arguments. Values travel as Extended JSON, so ids and times arrive as ids and times.
  *
  * Three kinds of failure. The booking steps treat the first as final and the other two alike:
  *  - the operation refused (not enough money): an AppError, as final as if it had happened here;
- *  - the operation broke on the server: an Error carrying the server's description of it, as if it had broken here;
+ *  - the operation broke over there: an Error carrying that service's description of it, as if it had broken here;
  *  - no answer, or a broken one: CoreUnavailableError. The operation may or may not have happened, so anything held is
  *    kept and the request or the sweep repeats it, which is safe (every operation is keyed).
  */
 import mongoose from "mongoose";
 import type { ERROR_CODES } from "@/shared/constants/errorCodes";
-import { SERVER_ROUTES, SERVICE_KEY_HEADER } from "@/shared/constants/routes";
+import { SERVER_ROUTES, SERVICE_KEY_HEADER, WALLET_ROUTES } from "@/shared/constants/routes";
 import { AppError } from "@/shared/errors/AppError";
 import type { ICommission, IEnergyMarker, IWalletHolds, IWalletLedger } from "@/interfaces/core/money";
 import type { ICarSource, IStationSource } from "@/interfaces/core/sources";
@@ -22,8 +22,8 @@ const { EJSON } = mongoose.mongo.BSON;
 const TIMEOUT_MS = 10_000;
 
 export class CoreUnavailableError extends Error {
-  constructor(reason: string) {
-    super(`The EV Spot server did not answer: ${reason}`);
+  constructor(reason: string, who = "EV Spot server") {
+    super(`The ${who} did not answer: ${reason}`);
     this.name = "CoreUnavailableError";
   }
 }
@@ -44,12 +44,21 @@ export class CoreClient {
   constructor(
     private _baseUrl: string,
     private _serviceKey: string,
+    private _walletUrl: string,
   ) {}
 
-  private async send(path: string, body: unknown): Promise<string> {
+  /** Where an operation is answered. Which held fees are older than this service only the server knows, so it lists them. */
+  private route(operation: string): { url: string; who: string } {
+    const wallet = operation.startsWith("wallet.") && operation !== "wallet.dueHolds";
+    return wallet
+      ? { url: this._walletUrl + WALLET_ROUTES.OPERATION(operation.slice("wallet.".length)), who: "wallet service" }
+      : { url: this._baseUrl + SERVER_ROUTES.CORE(operation), who: "EV Spot server" };
+  }
+
+  private async send(url: string, body: unknown, who?: string): Promise<string> {
     let res: Response;
     try {
-      res = await fetch(this._baseUrl + path, {
+      res = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         // Without ignoreUndefined an argument left undefined would arrive as null, and skip its default.
@@ -57,27 +66,28 @@ export class CoreClient {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {
-      throw new CoreUnavailableError((e as Error).name);
+      throw new CoreUnavailableError((e as Error).name, who);
     }
-    if (!res.ok) throw new CoreUnavailableError(`status ${res.status}`);
+    if (!res.ok) throw new CoreUnavailableError(`status ${res.status}`, who);
     return await res.text();
   }
 
   async call<T>(operation: string, ...args: unknown[]): Promise<T> {
     // Numbered, not a list: an argument left out stays left out, where a list would turn it into null.
-    const text = await this.send(SERVER_ROUTES.CORE(operation), { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) });
+    const { url, who } = this.route(operation);
+    const text = await this.send(url, { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) }, who);
     let answer: Answer;
     try {
       answer = EJSON.parse(text, { relaxed: true }) as Answer;
     } catch {
-      throw new CoreUnavailableError("unreadable answer");
+      throw new CoreUnavailableError("unreadable answer", who);
     }
     if (!answer.ok) {
       if (answer.fault) {
         const { message, ...rest } = answer.fault;
         throw Object.assign(new Error(message), rest);
       }
-      if (!answer.error) throw new CoreUnavailableError("unexpected answer");
+      if (!answer.error) throw new CoreUnavailableError("unexpected answer", who);
       throw new AppError(answer.error.message, answer.error.status, answer.error.code);
     }
     return answer.result as T;
@@ -85,7 +95,7 @@ export class CoreClient {
 
   /** Sends one booking or walk-in to the server's copy. */
   async sendCopy(kind: SessionKind, record: Record<string, unknown>): Promise<void> {
-    await this.send(SERVER_ROUTES.SESSION_SYNC, { kind, record });
+    await this.send(this._baseUrl + SERVER_ROUTES.SESSION_SYNC, { kind, record });
   }
 
   /** The booking fees the wallet holds and has not finished with, for the operator's report. */

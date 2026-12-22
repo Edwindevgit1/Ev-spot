@@ -52,5 +52,7 @@ export const ERROR_CODES = {
   PAYMENT_IN_PROGRESS: "PAYMENT_IN_PROGRESS",
   /** The owner has already corrected this session's energy the most times allowed. */
   CORRECTION_LIMIT_REACHED: "CORRECTION_LIMIT_REACHED",
+  /** Another service this one depends on did not answer. */
+  UPSTREAM_UNAVAILABLE: "UPSTREAM_UNAVAILABLE",
   INTERNAL: "INTERNAL",
 } as const;

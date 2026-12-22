@@ -26,6 +26,8 @@ services:
         condition: service_healthy
       charging:
         condition: service_healthy
+      wallet:
+        condition: service_healthy
 
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
@@ -40,6 +42,7 @@ services:
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
       CLIENT_URL: ${CLIENT_URL:?set CLIENT_URL in .env}
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      WALLET_SERVICE_URL: http://wallet:4009
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
@@ -115,8 +118,24 @@ services:
       mongo:
         condition: service_healthy
 
-  # Bookings, walk-ins and their energy payments, in its own database, booking_db. The wallet, commission, cars and
-  # stations are asked of the server, which also keeps a copy of every booking.
+  # Every balance and its history, in its own database, wallet_db. The booking service and the server take and give money
+  # through it. It serves nothing while the server still holds wallets from before it existed (see README.md).
+  wallet:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-wallet:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/wallet_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      USER_SERVICE_URL: http://user:4004
+      SERVER_URL: http://server:4001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Bookings, walk-ins and their energy payments, in its own database, booking_db. Money is the wallet service's;
+  # commission, cars and stations are asked of the server, which also keeps a copy of every booking.
   booking:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-booking:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -125,6 +144,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017/booking_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       SERVER_URL: http://server:4001
+      WALLET_SERVICE_URL: http://wallet:4009
       USER_SERVICE_URL: http://user:4004
       NOTIFICATION_SERVICE_URL: http://notification:4005
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
@@ -164,6 +184,7 @@ services:
       EVSPOT_API_URL: http://server:4001
       AUTH_SERVICE_URL: http://auth:4003
       BOOKING_SERVICE_URL: http://booking:4007
+      WALLET_SERVICE_URL: http://wallet:4009
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:latest}
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}

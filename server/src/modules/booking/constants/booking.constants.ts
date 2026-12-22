@@ -7,9 +7,6 @@ export const FIRST_SLOT_HOUR = 6;
 export const LAST_SLOT_HOUR = 21;
 /** How far ahead a driver can book. */
 export const BOOKING_WINDOW_DAYS = 14;
-/** Top-up limits, in whole rupees. */
-export const MIN_TOPUP_RUPEES = 10;
-export const MAX_TOPUP_RUPEES = 10000;
 /** Reasons an owner writes (rejecting a booking, reporting an issue). */
 export const MIN_NOTE_LENGTH = 3;
 export const MAX_REASON_LENGTH = 300;

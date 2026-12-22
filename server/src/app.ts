@@ -17,8 +17,6 @@ import bookingLinkRoutes, { sessionCopyBody } from "./modules/bookingLink/routes
 import stationEventsRoutes from "./modules/station/routes/stationEvents.route.js";
 import carRoutes from "./modules/car/routes/car.route.js";
 import favoriteRoutes from "./modules/favorite/routes/favorite.route.js";
-import walletRoutes from "./modules/wallet/routes/wallet.route.js";
-import ownerWalletRoutes from "./modules/wallet/routes/ownerWallet.route.js";
 import ownerSubscriptionRoutes from "./modules/subscription/routes/ownerSubscription.route.js";
 import webhookRoutes from "./modules/subscription/routes/webhook.route.js";
 
@@ -65,8 +63,6 @@ export default class App {
     this.app.use(ROUTES.BASE.MAP, mapRoutes);
     this.app.use(ROUTES.BASE.CARS, carRoutes);
     this.app.use(ROUTES.BASE.FAVORITES, favoriteRoutes);
-    this.app.use(ROUTES.BASE.WALLET, walletRoutes);
-    this.app.use(ROUTES.BASE.OWNER_WALLET, ownerWalletRoutes);
     this.app.use(ROUTES.BASE.OWNER_SUBSCRIPTION, ownerSubscriptionRoutes);
     this.app.use(ROUTES.BASE.WEBHOOKS, webhookRoutes);
     this.app.get(ROUTES.BASE.HEALTH, (_req, res) => {

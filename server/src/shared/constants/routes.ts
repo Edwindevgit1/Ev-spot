@@ -14,8 +14,6 @@ export const ROUTES = {
     HEALTH: "/health",
     CARS: "/cars",
     FAVORITES: "/favorites",
-    WALLET: "/wallet",
-    OWNER_WALLET: "/owner/wallet",
     OWNER_SUBSCRIPTION: "/owner/subscription",
     /** Server-to-server calls from the payment gateway. No session; every call is signature-checked. */
     WEBHOOKS: "/webhooks",

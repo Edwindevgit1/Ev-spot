@@ -5,8 +5,7 @@ import { catchAsync } from "../../../shared/utils/catchAsync.js";
 import { ResponseHelper } from "../../../shared/utils/ResponseHelper.js";
 import { toCarDTO } from "../../car/mappers/car.mapper.js";
 import { toBookingDTO } from "../../booking/mappers/booking.mapper.js";
-import { toTransactionDTO } from "../../wallet/mappers/wallet.mapper.js";
-import type { WalletTxnType } from "../../wallet/models/wallet.model.js";
+import { toTransactionDTO, type WalletTxnType } from "../../walletLink/wallet.types.js";
 import type { AdminActivityService } from "../services/adminActivity.service.js";
 
 export class AdminActivityController {

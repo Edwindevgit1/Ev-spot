@@ -1,19 +1,18 @@
 /*
- * What the booking service (booking-service/) may ask of this server: the wallet, the platform commission, a driver's car,
- * and which stations can be booked. A fixed list, nothing else. Every money operation here is keyed, so the booking service
- * can repeat it after a lost answer. The wallet's unkeyed pay, refund and earn are deliberately not offered.
+ * What the booking service (booking-service/) may ask of this server: the platform commission, a driver's car, and which
+ * stations can be booked. A fixed list, nothing else. Its wallet calls go to the wallet service; only the two below, which
+ * concern what is held here, are answered by this server.
  */
 import mongoose from "mongoose";
 import { Booking } from "../../booking/models/booking.model.js";
 import type { CarRepository } from "../../car/repositories/car.repository.js";
 import type { StationRepository } from "../../station/repositories/station.repository.js";
 import type { CommissionService } from "../../subscription/services/commission.service.js";
-import type { IRequestHold, IWallet } from "../../wallet/models/wallet.model.js";
-import { Wallet } from "../../wallet/models/wallet.model.js";
-import type { WalletService } from "../../wallet/services/wallet.service.js";
+import type { WalletClient } from "../../walletLink/wallet.client.js";
+import type { IWalletHolds } from "../../walletLink/wallet.types.js";
 
 export interface CoreDependencies {
-  wallet: WalletService;
+  wallet: Pick<WalletClient, "dueHolds">;
   commission: CommissionService;
   cars: CarRepository;
   stations: StationRepository;
@@ -22,14 +21,12 @@ export interface CoreDependencies {
 
 export type CoreOperation = (...args: any[]) => Promise<unknown>;
 
-type Holds = { userId: unknown; requestHolds?: IRequestHold[] };
-
 /**
  * A fee held for a booking that was made before the booking service existed, and has not been brought over to it, must not
  * be handed to it as abandoned: it would find no booking and give the money back. Such a booking is one here that the
  * booking service never sent (it has no mirrorVersion).
  */
-async function withoutOlderBookings(wallets: Holds[]): Promise<Holds[]> {
+async function withoutOlderBookings(wallets: IWalletHolds[]): Promise<IWalletHolds[]> {
   const holds = wallets.flatMap((w) => w.requestHolds ?? []);
   if (holds.length === 0) return wallets;
   const ids = holds.flatMap((h) => (h.bookingId ? [h.bookingId] : []));
@@ -44,45 +41,11 @@ async function withoutOlderBookings(wallets: Holds[]): Promise<Holds[]> {
 }
 
 export function coreOperations({ wallet, commission, cars, stations, ownerSubscribed }: CoreDependencies): ReadonlyMap<string, CoreOperation> {
-  const walletOperation =
-    (name: keyof WalletService): CoreOperation =>
-    (...args) =>
-      (wallet[name] as CoreOperation).apply(wallet, args);
-  const keyed = [
-    "payForRequest",
-    "refundForRequest",
-    "refundBookingFee",
-    "recordFeeTaken",
-    "adoptHold",
-    "releaseAbandonedHold",
-    "writeAbandonedLines",
-    "deferHold",
-    "isFeeReleased",
-    "settleRequest",
-    "requestHoldState",
-    "debitEnergyOnce",
-    "fenceEnergyDebit",
-    "markerSeq",
-    "energyDebitExists",
-    "settleEnergyMarker",
-    "recordEnergyDebit",
-    "creditEnergyOnce",
-    "recordEnergyCredit",
-    "refundOnce",
-  ] as const;
-
   return new Map<string, CoreOperation>([
-    ...keyed.map((name): [string, CoreOperation] => [`wallet.${name}`, walletOperation(name)]),
-    [
-      "wallet.dueHolds",
-      async (cutoff: Date, now: Date) => {
-        const due: Holds[] = [];
-        for await (const w of wallet.dueHolds(cutoff, now) as AsyncIterable<IWallet>) due.push({ userId: w.userId, requestHolds: w.requestHolds ?? [] });
-        return await withoutOlderBookings(due);
-      },
-    ],
-    // For the operator's report of what is still owed (booking-service `npm run obligations:report`). Read only.
-    ["wallet.openHolds", async () => await Wallet.find({ requestHolds: { $elemMatch: { $or: [{ state: "held" }, { owesLines: true }] } } }, { userId: 1, requestHolds: 1 }).lean()],
+    // The wallet is the wallet service's. This one stays here, because which holds are older than the booking service is known here.
+    ["wallet.dueHolds", async (cutoff: Date, now: Date) => await withoutOlderBookings(await wallet.dueHolds(cutoff, now))],
+    // Asked by the wallet service before it serves anything: balances still here have to be brought over first.
+    ["wallet.legacyCount", async () => await mongoose.connection.db!.collection("wallets").countDocuments()],
     ["commission.split", (session, grossPaise) => commission.split(session, grossPaise)],
     ["commission.decideFor", (session, grossPaise) => commission.decideFor(session, grossPaise)],
     ["commission.findFor", (sessionId) => commission.findFor(sessionId)],

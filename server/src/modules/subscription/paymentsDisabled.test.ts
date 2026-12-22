@@ -9,10 +9,10 @@ process.env.DOTENV_CONFIG_PATH = "/dev/null";
 process.env.PAYMENTS_SIMULATED = "false";
 delete process.env.PAYMENT_GATEWAY_SECRET;
 
-const { app, env, signedIn, createAccount, signIn } = await setupIntegration("evspot_payments_off_test");
+const { app, env, signedIn, createAccount, signIn, wallet } = await setupIntegration("evspot_payments_off_test", { wallet: true });
 const { default: request } = await import("supertest");
 const { SubscriptionPlan, SubscriptionPayment, RevenueEntry, OwnerSubscription } = await import("./models/subscription.model.js");
-const { Wallet } = await import("../wallet/models/wallet.model.js");
+const { Wallet } = wallet;
 
 const PRICE = 50_000;
 const devSign = (data: string) => createHmac("sha256", "evspot-development-payment-secret").update(data).digest("hex");

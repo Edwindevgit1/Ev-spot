@@ -6,11 +6,12 @@
 import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
+import type { WalletLine } from "../../test/wallet.js";
 import type { PaymentStep } from "./services/walletPlanPayments.js";
 
-const { signedIn } = await setupIntegration("evspot_wallet_plan_payment_test");
+const { signedIn, wallet } = await setupIntegration("evspot_wallet_plan_payment_test", { wallet: true });
 const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry } = await import("./models/subscription.model.js");
-const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
+const { Wallet, WalletTransaction } = wallet;
 const { SubscriptionRepository } = await import("./repositories/subscription.repository.js");
 const { WalletPlanPayments } = await import("./services/walletPlanPayments.js");
 const { walletService, walletPlanPayments } = await import("../../shared/config/dependencies.js");
@@ -47,7 +48,7 @@ const sub = async (o: Owner) => (await OwnerSubscription.findById(o.subscription
 /** Everything that would show a second charge, or a month given twice. */
 async function money(o: Owner) {
   const userId = oid(o.id);
-  const lines = await WalletTransaction.find({ userId, type: { $in: ["subscription", "refund"] } });
+  const lines: WalletLine[] = await WalletTransaction.find({ userId, type: { $in: ["subscription", "refund"] } });
   return {
     balance: (await Wallet.findOne({ userId }))!.balancePaise,
     debits: lines.filter((l) => l.type === "subscription").length,
@@ -272,7 +273,7 @@ describe("a worker that wakes up late", () => {
     await renew(o).expect(201);
     // A month passes: the settled marker is old, and the next wallet write of this kind drops it.
     await Wallet.collection.updateOne({ userId: oid(o.id) }, { $set: { "energyMarkers.$[].at": new Date(Date.now() - 31 * DAY) } });
-    await walletService.creditEnergyOnce(o.id, 100, `energy:${new mongoose.Types.ObjectId().toString()}`);
+    await wallet.service.creditEnergyOnce(o.id, 100, `energy:${new mongoose.Types.ObjectId().toString()}`);
     const paymentId = (await SubscriptionPayment.findOne({ ownerId: o.id, kind: "renewal" }))!._id.toString();
     expect(await walletService.debitTaken(o.id, `plan:${paymentId}`)).toBe(false);
     slow.release();

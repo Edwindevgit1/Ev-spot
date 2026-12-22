@@ -7,10 +7,10 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
 
-const { app, env, createAccount } = await setupIntegration("evspot_booking_link_test");
+const { app, env, createAccount, wallet } = await setupIntegration("evspot_booking_link_test", { wallet: true });
 const { Booking } = await import("../booking/models/booking.model.js");
 const { Car } = await import("../car/models/car.model.js");
-const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
+const { Wallet } = wallet;
 
 const { EJSON, ObjectId } = mongoose.mongo.BSON;
 const KEY = "x-evspot-service-key";
@@ -32,42 +32,32 @@ const funded = async (userId: string, balancePaise: number) => Wallet.create({ u
 
 describe("core operations", () => {
   it("need the service key, on every address", async () => {
-    for (const path of ["/internal/core/wallet.markerSeq", "/internal/sessions/sync"]) {
+    for (const path of ["/internal/core/wallet.legacyCount", "/internal/sessions/sync"]) {
       expect((await post(path, {}, "")).status).toBe(401);
       expect((await post(path, {}, "wrong-key-wrong-key-wrong-key-wrong-key")).status).toBe(401);
     }
   });
 
-  it("are a fixed list: the unkeyed money operations and anything else are not offered", async () => {
-    for (const name of ["wallet.pay", "wallet.refund", "wallet.earn", "wallet.topUp", "constructor", "wallet.__proto__"]) expect((await call(name)).status, name).toBe(404);
-    expect((await post("/internal/core/wallet.markerSeq", { args: {} })).status).toBe(400);
-    expect((await post("/internal/core/wallet.markerSeq", { count: 99, args: {} })).status).toBe(400);
-  });
-
-  it("take a keyed fee once, and answer a refusal as a result", async () => {
-    const { id: userId } = await createAccount();
-    await funded(userId, 5000);
-    const bookingId = new ObjectId();
-    const first = await call("wallet.payForRequest", userId, 3000, bookingId, "link-key-0000000001", 1);
-    const again = await call("wallet.payForRequest", userId, 3000, bookingId, "link-key-0000000001", 1);
-    expect([first.answer!.result.status, again.answer!.result.status]).toEqual(["paid", "paid"]);
-    expect(again.answer!.result.transactionId).toBe(first.answer!.result.transactionId);
-    expect((await Wallet.findOne({ userId }))!.balancePaise).toBe(2000);
-    // The booking id arrived as an id, not as text.
-    expect(await WalletTransaction.countDocuments({ userId, bookingId: new mongoose.Types.ObjectId(bookingId.toString()) })).toBe(1);
-
-    const poor = await call("wallet.payForRequest", userId, 3000, new ObjectId(), "link-key-0000000002", 1);
-    expect(poor.answer).toMatchObject({ ok: false, error: { status: 400, code: "INSUFFICIENT_BALANCE" } });
+  it("are a fixed list: the wallet's operations are the wallet service's, and nothing else is offered", async () => {
+    for (const name of ["wallet.pay", "wallet.topUp", "wallet.payForRequest", "wallet.markerSeq", "constructor", "wallet.__proto__"]) expect((await call(name)).status, name).toBe(404);
+    expect((await post("/internal/core/wallet.legacyCount", { args: {} })).status).toBe(400);
+    expect((await post("/internal/core/wallet.legacyCount", { count: 99, args: {} })).status).toBe(400);
   });
 
   it("answer a broken operation with its kind, never its data", async () => {
-    vi.spyOn(Wallet, "findOne").mockImplementationOnce(() => {
+    vi.spyOn(Car, "findOne").mockImplementationOnce(() => {
       throw Object.assign(new Error('E11000 dup key: { userId: ObjectId("0123456789abcdef01234567") }'), { name: "MongoServerError", code: 11000, codeName: "DuplicateKey" });
     });
-    const { status, answer } = await call("wallet.requestHoldState", new ObjectId().toString(), "link-key-0000000003");
+    const { status, answer } = await call("cars.findOwned", new ObjectId().toString(), new ObjectId().toString());
     expect(status).toBe(200);
     expect(answer).toEqual({ ok: false, fault: { name: "MongoServerError", codeName: "DuplicateKey", code: 11000, message: "E11000 dup key: <details>" } });
     vi.restoreAllMocks();
+  });
+
+  it("say how many wallets are still here from before the wallet service", async () => {
+    expect((await call("wallet.legacyCount")).answer!.result).toBe(0);
+    await mongoose.connection.db!.collection("wallets").insertOne({ userId: new mongoose.Types.ObjectId(), balancePaise: 100 });
+    expect((await call("wallet.legacyCount")).answer!.result).toBe(1);
   });
 
   it("answer a car with its ids kept, and only to its own driver", async () => {
@@ -83,7 +73,7 @@ describe("core operations", () => {
     const { id: userId } = await createAccount();
     await funded(userId, 20_000);
     const [older, sent, unsaved] = [new ObjectId(), new ObjectId(), new ObjectId()];
-    const hold = (id: InstanceType<typeof ObjectId>, key: string) => call("wallet.payForRequest", userId, 3000, id, key, 1);
+    const hold = (id: InstanceType<typeof ObjectId>, key: string) => wallet.service.payForRequest(userId, 3000, new mongoose.Types.ObjectId(id.toString()), key, 1);
     await hold(older, "older-key-000000001");
     await hold(sent, "sent-key-0000000001");
     await hold(unsaved, "unsaved-key-00000001");
@@ -95,9 +85,8 @@ describe("core operations", () => {
     const due = (await call("wallet.dueHolds", later, later)).answer!.result as { userId: unknown; requestHolds: { key: string }[] }[];
     const keys = due.filter((w) => String(w.userId) === userId).flatMap((w) => w.requestHolds.map((h) => h.key));
     expect(keys.sort()).toEqual(["sent-key-0000000001", "unsaved-key-00000001"]);
-    // The operator's report still lists all three.
-    const open = (await call("wallet.openHolds")).answer!.result as { userId: unknown; requestHolds: unknown[] }[];
-    expect(open.find((w) => String(w.userId) === userId)!.requestHolds).toHaveLength(3);
+    // The wallet itself still holds all three.
+    expect((await wallet.Wallet.findOne({ userId }).select("+requestHolds")).requestHolds).toHaveLength(3);
   });
 });
 

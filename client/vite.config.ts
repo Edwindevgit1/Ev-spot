@@ -34,6 +34,10 @@ export const BOOKING_SERVICE_PATHS =
 const CHARGING = process.env.EVSPOT_CHARGING_URL ?? "http://localhost:4008";
 /** The addresses the charging service answers: what chargers report, and reading it back. The same list as in Caddyfile. */
 export const CHARGING_SERVICE_PATHS = "^/api/(charger|charging|owner/charging)(/[^?]*)?(\\?.*)?$";
+// Where wallets are served: the wallet service (../wallet-service), on 4009 by default.
+const WALLET = process.env.EVSPOT_WALLET_URL ?? "http://localhost:4009";
+/** The addresses the wallet service answers: a driver's and an owner's own wallet. The same list as in Caddyfile. */
+export const WALLET_SERVICE_PATHS = "^/api/(wallet|owner/wallet)(/[^?]*)?(\\?.*)?$";
 // Where /api/user/notifications is proxied: the notification service (../notification-service), on 4005 by default.
 const NOTIFICATION = process.env.EVSPOT_NOTIFICATION_URL ?? "http://localhost:4005";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
@@ -55,6 +59,8 @@ export default defineConfig({
       [BOOKING_SERVICE_PATHS]: { target: BOOKING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Charger reports and live progress: the charging service. Before /api/owner.
       [CHARGING_SERVICE_PATHS]: { target: CHARGING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      // Wallets: the wallet service. Before /api/owner.
+      [WALLET_SERVICE_PATHS]: { target: WALLET, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
       // A person's notifications: the notification service.
@@ -66,9 +72,7 @@ export default defineConfig({
       "/api/cars": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, "/cars") },
       // A driver's favorite stations: list, save and remove.
       "/api/favorites": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/favorites/, "/favorites") },
-      // Driver wallet (balance, add money).
-      "/api/wallet": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/wallet/, "/wallet") },
-      // Station owners: their wallet and subscription.
+      // Station owners: their subscription.
       "/api/owner": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/owner/, "/owner") },
       // The AI charging agent: its own service, not the monolith. Same origin in the browser, so the driver's session
       // cookies reach it; the agent relays only the access cookie to the server above to act as that driver.

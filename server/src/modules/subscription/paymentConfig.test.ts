@@ -15,7 +15,7 @@ function load(vars: Record<string, string>) {
   const run = spawnSync("npx", ["tsx", "-e", code], { cwd: SERVER_DIR, env, encoding: "utf8" });
   return { ok: run.status === 0, errors: run.stderr, result: run.status === 0 ? (JSON.parse(run.stdout) as { simulated: boolean; secret: string | null }) : null };
 }
-const production = { NODE_ENV: "production", NOTIFICATION_SERVICE_URL: "http://notification:4005", INTERNAL_SERVICE_KEY: "k".repeat(40) };
+const production = { NODE_ENV: "production", NOTIFICATION_SERVICE_URL: "http://notification:4005", WALLET_SERVICE_URL: "http://wallet:4009", INTERNAL_SERVICE_KEY: "k".repeat(40) };
 
 describe("payment simulation configuration", { timeout: 60_000 }, () => {
   it("is off by default, with no built-in secret, even when NODE_ENV is unset", () => {

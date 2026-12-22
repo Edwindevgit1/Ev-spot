@@ -18,7 +18,7 @@ import { SUBSCRIPTION_MESSAGES as M, WALLET_MESSAGES } from "../../../shared/con
 import { StatusCode } from "../../../shared/constants/statusCode.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import { PAYMENT_LEASE_MS } from "../../payment/energyPayment.constants.js";
-import type { WalletService } from "../../wallet/services/wallet.service.js";
+import type { IPlanWallet } from "../../walletLink/wallet.types.js";
 import { gatewayRefundKey, planPaymentKey, planRefundKey, WALLET_PROVIDER, walletReference, type PaymentMode } from "../constants/subscription.constants.js";
 import type { IAppliedPayment, IOwnerSubscription, ISubscriptionPayment } from "../models/subscription.model.js";
 import type { SubscriptionRepository } from "../repositories/subscription.repository.js";
@@ -35,7 +35,7 @@ export const periodOf = (kind: Kind, sub: IOwnerSubscription): string => (kind =
 export class WalletPlanPayments {
   constructor(
     private _repo: SubscriptionRepository,
-    private _wallet: WalletService,
+    private _wallet: IPlanWallet,
     private _notify: (ownerId: string, title: string, body: string) => Promise<void>,
     /** Called between the steps. For tests, which stop a payment there as a crash would. */
     private _step: (step: PaymentStep, paymentId: string) => Promise<void> = async () => undefined,

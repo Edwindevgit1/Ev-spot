@@ -8,7 +8,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { CoreClient, CoreUnavailableError } from "./core.client";
 
 const { EJSON, ObjectId } = mongoose.mongo.BSON;
-const core = new CoreClient("http://server.test", "key");
+const core = new CoreClient("http://server.test", "key", "http://wallet.test");
 const answers = (body: unknown, status = 200) =>
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(typeof body === "string" ? body : EJSON.stringify(body as object, { relaxed: true }), { status }));
 const failure = () =>
@@ -24,15 +24,27 @@ describe("CoreClient", () => {
     const fetched = answers({ ok: true, result: null });
     const id = new ObjectId();
     const at = new Date("2030-01-02T03:04:05Z");
-    await core.call("wallet.example", id, undefined, at, { note: "x", bookingId: undefined });
+    await core.call("commission.example", id, undefined, at, { note: "x", bookingId: undefined });
     const [url, init] = fetched.mock.calls[0]!;
-    expect(url).toBe("http://server.test/internal/core/wallet.example");
+    expect(url).toBe("http://server.test/internal/core/commission.example");
     const sent = EJSON.parse(init!.body as string, { relaxed: true }) as { count: number; args: Record<string, unknown> };
     expect(sent.count).toBe(4);
     expect(Object.keys(sent.args)).toEqual(["0", "2", "3"]);
     expect(Object.keys(sent.args["3"] as object)).toEqual(["note"]);
     expect(sent.args["0"]).toEqual(id);
     expect(sent.args["2"]).toEqual(at);
+  });
+
+  it.each([
+    ["wallet.requestHoldState", "http://wallet.test/internal/wallet/requestHoldState"],
+    ["wallet.openHolds", "http://wallet.test/internal/wallet/openHolds"],
+    // Which held fees are older than this service is known to the server, so it lists them.
+    ["wallet.dueHolds", "http://server.test/internal/core/wallet.dueHolds"],
+    ["cars.findOwned", "http://server.test/internal/core/cars.findOwned"],
+  ])("asks %s of the service that holds it", async (operation, address) => {
+    const fetched = answers({ ok: true, result: null });
+    await core.call(operation);
+    expect(fetched.mock.calls[0]![0]).toBe(address);
   });
 
   it("gives a car and a station the id string a stored document has", async () => {
@@ -63,7 +75,7 @@ describe("CoreClient", () => {
     ["an unreadable answer", () => answers("<html>")],
     ["an answer of the wrong shape", () => answers({ ok: false })],
     ["no connection", () => vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("fetch failed"))],
-  ])("says the server is unavailable for %s", async (_case, arrange) => {
+  ])("says the service is unavailable for %s", async (_case, arrange) => {
     arrange();
     const e = await failure();
     expect(e).toBeInstanceOf(CoreUnavailableError);

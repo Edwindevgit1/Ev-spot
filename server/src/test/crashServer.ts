@@ -1,6 +1,8 @@
 /*
  * The real server (src/server.ts), which kills itself with SIGKILL straight after one chosen database write, for the
  * process-kill tests. SIGKILL runs no handler, `finally` or shutdown code, so what is left is what a dead process leaves.
+ * The wallet is the wallet service, which the test runs itself: a crash point after a wallet write is this server dying as
+ * the answer arrives.
  * Test only: refuses anything but a throwaway database, and is not part of the build.
  */
 import { assertTestDatabase } from "./testDatabase.js";
@@ -8,8 +10,7 @@ import { assertTestDatabase } from "./testDatabase.js";
 assertTestDatabase(process.env.MONGODB_URI ?? "");
 
 const { SubscriptionRepository } = await import("../modules/subscription/repositories/subscription.repository.js");
-const { WalletService } = await import("../modules/wallet/services/wallet.service.js");
-const { WalletRepository } = await import("../modules/wallet/repositories/wallet.repository.js");
+const { WalletClient } = await import("../modules/walletLink/wallet.client.js");
 
 type Method = (...args: never[]) => Promise<unknown>;
 /** Each point: the method that makes the write, and which of its calls is meant. */
@@ -23,17 +24,16 @@ const points: Record<string, [object, string, ((args: unknown[], result: unknown
   reviewed: [SubscriptionRepository.prototype, "noteCapture"],
   extraNoted: [SubscriptionRepository.prototype, "addExtraCapture"],
   extraReturned: [SubscriptionRepository.prototype, "markExtraReturned"],
-  debit: [WalletService.prototype, "debitPlanOnce"],
-  history: [WalletService.prototype, "recordPlanDebit"],
+  debit: [WalletClient.prototype, "debitPlanOnce"],
+  history: [WalletClient.prototype, "recordPlanDebit"],
   previousEnded: [SubscriptionRepository.prototype, "transition", (a) => (a[2] as { status?: string }).status === "ended" && !!(a[2] as { endedReason?: string }).endedReason?.startsWith("Switched")],
   applied: [SubscriptionRepository.prototype, "applyPayment", (_a, r) => r === true],
   revenue: [SubscriptionRepository.prototype, "creditRevenue"],
   paid: [SubscriptionRepository.prototype, "settlePayment", (a) => (a[1] as { status?: string }).status === "paid"],
-  settled: [WalletService.prototype, "settleEnergyMarker"],
-  fenced: [WalletRepository.prototype, "fenceEnergyDebit", (_a, r) => r === true],
+  settled: [WalletClient.prototype, "settleEnergyMarker"],
+  fenced: [WalletClient.prototype, "fenceEnergyDebit", (_a, r) => r === true],
   refused: [SubscriptionRepository.prototype, "refusePayment", (_a, r) => r === true],
-  refundCredited: [WalletRepository.prototype, "creditEnergyOnce", (a) => String(a[2]).endsWith("#refund")],
-  refundLine: [WalletService.prototype, "refundOnce"],
+  refundLine: [WalletClient.prototype, "refundOnce"],
   failed: [SubscriptionRepository.prototype, "settlePayment", (a) => (a[1] as { status?: string }).status === "failed"],
 };
 

@@ -12,8 +12,8 @@ const { Station } = await import("../../../../server/src/modules/station/models/
 const { Booking } = await import("./models/booking.model");
 const { BookingRequest } = await import("./models/bookingRequest.model");
 const { BookingRepository } = await import("./repositories/booking.repository");
-const { Wallet, WalletTransaction } = await import("../../../../server/src/modules/wallet/models/wallet.model.js");
-const { WalletService } = await import("../../../../server/src/modules/wallet/services/wallet.service.js");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 
 const HOUR = 3_600_000;
 const IST = 330 * 60_000;

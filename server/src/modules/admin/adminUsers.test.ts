@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
 
-const { signedIn } = await setupIntegration("evspot_admin_users_test");
+const { signedIn } = await setupIntegration("evspot_admin_users_test", { wallet: true });
 
 describe("admin users: one driver's activity", () => {
   it("shows the driver's cars, bookings and wallet, and 404 for an unknown account", async () => {

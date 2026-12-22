@@ -117,21 +117,11 @@ export const FAVORITE_MESSAGES = {
   STATION_NOT_FOUND: "Charging station not found.",
 } as const;
 
+/** The wallet's words this server needs: its refusal, and the history notes the money report recognises. Kept equal to the wallet service's and booking service's. */
 export const WALLET_MESSAGES = {
-  FETCHED: "Wallet fetched.",
-  TOPPED_UP: "Money added to your wallet.",
-  TOPUP_UNAVAILABLE: "Adding money is not available yet.",
-  AMOUNT_INVALID: "Enter a whole amount from ₹10 to ₹10,000.",
   INSUFFICIENT: "Not enough money in your wallet. Add money and try again.",
-  TOPUP_NOTE: "Money added",
-  BOOKING_PAID_NOTE: "Booking fee",
   ENERGY_CHARGE_NOTE: "Energy used",
-  BOOKING_REFUND_NOTE: "Booking refunded",
-  REFUND_CANCELLED_NOTE: "Booking cancelled, fully refunded",
-  REFUND_REJECTED_NOTE: "Booking rejected, fully refunded",
   REFUND_UNUSED_NOTE: "Unused energy refunded",
-  REFUND_ENERGY_ONLY_NOTE: "Energy refunded, booking fee kept",
-  EARNING_NOTE: "Booking earnings",
 } as const;
 
 export const BOOKING_MESSAGES = {
@@ -229,6 +219,7 @@ export const COMMON_MESSAGES = {
   BAD_JSON: "Request body is not valid JSON.",
   NOT_FOUND: "Not found.",
   RATE_LIMITED: "Too many attempts. Please wait a few minutes and try again.",
+  UPSTREAM_UNAVAILABLE: "This is not available right now. Try again in a moment.",
   INTERNAL: "Something went wrong. Please try again.",
 } as const;
 

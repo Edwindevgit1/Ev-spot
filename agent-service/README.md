@@ -133,6 +133,7 @@ All variables, with defaults, are in `src/shared/config/env.py` (and most in `.e
 | `EVSPOT_API_URL`                                  | `http://localhost:4001`                     | required in production                                                          |
 | `AUTH_SERVICE_URL`                                | `http://localhost:4003`                     | required in production                                                          |
 | `BOOKING_SERVICE_URL`                             | `http://localhost:4007`                     | required in production                                                          |
+| `WALLET_SERVICE_URL`                              | `http://localhost:4009`                     | required in production                                                          |
 | `OLLAMA_URL`, `OLLAMA_MODEL`                      | `http://localhost:11434`, `llama3.2:latest` | `OLLAMA_URL` required in production                                             |
 | `AGENT_SERVICE_KEY`                               | a development key                           | must equal the EV Spot server's; required in production (not in `.env.example`) |
 | `ACTION_TTL_SECONDS`                              | `300`                                       | how long a booking request can be approved                                      |
@@ -183,7 +184,7 @@ curl http://localhost:5173/api/agent/ready    # MongoDB + EV Spot server + Ollam
 ```
 
 Production: `npm start` with the environment set, or `docker build -t evspot-agent agent-service`. In production
-`MONGODB_URI`, `EVSPOT_API_URL`, `AUTH_SERVICE_URL`, `BOOKING_SERVICE_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
+`MONGODB_URI`, `EVSPOT_API_URL`, `AUTH_SERVICE_URL`, `BOOKING_SERVICE_URL`, `WALLET_SERVICE_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
 defaults), and `AGENT_SERVICE_KEY` must equal the EV Spot server's. See
 `.env.example`. Behind a reverse proxy, route `/api/agent/*` to this service with the `/api/agent` prefix removed, on
 the same origin as the web app, so the session cookies reach it.
@@ -583,6 +584,7 @@ agent-service/
 | `PORT`                                   | `4002`                                   | `4002`                                                                                               |
 | `EVSPOT_API_URL`                         | `http://localhost:4001`                  | `http://server:4001` (service name; never `localhost` inside a container)                            |
 | `BOOKING_SERVICE_URL`                    | `http://localhost:4007`                  | `http://booking:4007`                                                                                |
+| `WALLET_SERVICE_URL`                     | `http://localhost:4009`                  | `http://wallet:4009`                                                                                 |
 | `OLLAMA_URL`                             | `http://localhost:11434`                 | `http://host.docker.internal:11434` (Ollama on the host) or `http://ollama:11434` (Ollama container) |
 | `OLLAMA_MODEL`                           | `llama3.2:latest`                        | same                                                                                                 |
 | `LLM_TIMEOUT_MS` / `UPSTREAM_TIMEOUT_MS` | `30000` / `8000`                         | same                                                                                                 |

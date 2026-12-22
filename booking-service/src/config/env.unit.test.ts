@@ -6,6 +6,7 @@ const production = {
   APP_ENV: "production",
   JWT_ACCESS_SECRET: SECRET,
   SERVER_URL: "http://server:4001/",
+  WALLET_SERVICE_URL: "http://wallet:4009",
   USER_SERVICE_URL: "http://user:4004",
   NOTIFICATION_SERVICE_URL: "http://notification:4005",
   INTERNAL_SERVICE_KEY: "k".repeat(32),
@@ -27,7 +28,7 @@ describe("parseEnv", () => {
   });
 
   it("requires the other services' addresses and a real internal key in production, and has no built-in agent key", () => {
-    expect(() => parseEnv({ APP_ENV: "production", JWT_ACCESS_SECRET: SECRET })).toThrow(/SERVER_URL.*USER_SERVICE_URL.*NOTIFICATION_SERVICE_URL.*INTERNAL_SERVICE_KEY/);
+    expect(() => parseEnv({ APP_ENV: "production", JWT_ACCESS_SECRET: SECRET })).toThrow(/SERVER_URL.*WALLET_SERVICE_URL.*USER_SERVICE_URL.*NOTIFICATION_SERVICE_URL.*INTERNAL_SERVICE_KEY/);
     const env = parseEnv(production);
     expect(env.SERVER_URL).toBe("http://server:4001");
     expect(env.AGENT_SERVICE_KEY).toBeUndefined();

@@ -7,10 +7,11 @@ import mongoose from "mongoose";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
+import type { WalletLine } from "../../test/wallet.js";
 
-const { app, signedIn } = await setupIntegration("evspot_wallet_gateway_test");
+const { app, signedIn, wallet } = await setupIntegration("evspot_wallet_gateway_test", { wallet: true });
 const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry } = await import("./models/subscription.model.js");
-const { Wallet, WalletTransaction } = await import("../wallet/models/wallet.model.js");
+const { Wallet, WalletTransaction } = wallet;
 const { SubscriptionRepository } = await import("./repositories/subscription.repository.js");
 const { WalletPlanPayments } = await import("./services/walletPlanPayments.js");
 const { walletService, walletPlanPayments } = await import("../../shared/config/dependencies.js");
@@ -52,7 +53,7 @@ async function dueForRenewal() {
   return { ...o, expiry };
 }
 async function result(o: Owner) {
-  const lines = await WalletTransaction.find({ userId: o.id });
+  const lines: WalletLine[] = await WalletTransaction.find({ userId: o.id });
   return {
     spent: START - (await Wallet.findOne({ userId: o.id }))!.balancePaise,
     refunds: lines.filter((l) => l.type === "refund").length,

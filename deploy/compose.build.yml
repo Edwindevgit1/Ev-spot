@@ -17,5 +17,7 @@ services:
     build: ../booking-service
   charging:
     build: ../charging-service
+  wallet:
+    build: ../wallet-service
   agent:
     build: ../agent-service

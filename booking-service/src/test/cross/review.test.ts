@@ -11,7 +11,7 @@ const world = await appWorld("evspot_reconciliation_review_test");
 const { mongoose, models, owner, driver, bookedId, charged, paidBooking, walkInSession } = world;
 const { Booking, WalletTransaction, Wallet, SubscriptionPayment, OwnerSubscription, RevenueEntry, CommissionTransaction } = models;
 const { reconcile, settled } = await import("./testWorld");
-const { core, coreDatabase } = await import("../core.setup");
+const { core, coreDatabase, walletDatabase } = await import("../core.setup");
 const SERVER_DIR = new URL("../../../../server", import.meta.url).pathname.replace(/%20/g, " ");
 type Report = import("../../../../server/src/modules/reconciliation/report.js").ReconciliationReport;
 type Options = import("../../../../server/src/modules/reconciliation/report.js").ReconcileOptions;
@@ -506,7 +506,7 @@ describe("owner credits from the first walk-in code, which name no session", () 
     await settled();
     const exec = promisify(execFile);
     const cli = (...args: string[]) =>
-      exec("npx", ["tsx", "src/scripts/reconcile.ts", "--grace=0", ...args], { cwd: SERVER_DIR, env: { ...process.env, MONGODB_URI: coreDatabase } }).then(
+      exec("npx", ["tsx", "src/scripts/reconcile.ts", "--grace=0", ...args], { cwd: SERVER_DIR, env: { ...process.env, WALLET_MONGODB_URI: walletDatabase, MONGODB_URI: coreDatabase } }).then(
         (r) => r.stdout,
         (e: { stdout: string }) => e.stdout,
       );

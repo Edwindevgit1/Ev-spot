@@ -36,10 +36,14 @@ npm run test:coverage     # report in client/coverage/index.html
 # Auth, user, notification and station services (cd into that service's folder)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 
-# Booking service (cd booking-service; run `npm ci` in ../server first: its tests run the real server beside it)
+# Booking service (cd booking-service; run `npm ci` in ../server and ../wallet-service first: its tests run both beside it)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 
 # Charging service (cd charging-service)
+npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm run test:production   # builds it and starts it with production settings
+
+# Wallet service (cd wallet-service; the server's tests run it beside them, so `npm ci` here before those)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 
@@ -108,19 +112,20 @@ server processes.
 
 - Playwright starts its **own** servers, so your development servers (4001, 4002, 5173) are not used and can keep running:
 
-  | Port       | Server                                                                                                                                                       | Database                       |
-  | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
-  | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                                                                                                        | `evspot_e2e_test`              |
-  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)                                                                                      | `evspot_agent_e2e_test`        |
-  | 4105       | the real auth service (`auth-service/`, a production build, `APP_ENV=test`)                                                                                  | `evspot_auth_e2e_test`         |
-  | 4107       | the real user service (`user-service/`, a production build)                                                                                                  | `evspot_user_e2e_test`         |
-  | 4108       | the real notification service (`notification-service/`, a production build)                                                                                  | `evspot_notification_e2e_test` |
-  | 4109       | the real station service (`station-service/`, a production build)                                                                                            | `evspot_station_e2e_test`      |
-  | 4110       | the real booking service (`booking-service/`, a production build)                                                                                            | `evspot_booking_e2e_test`      |
-  | 4111       | the real charging service (`charging-service/`, a production build)                                                                                          | `evspot_charging_e2e_test`     |
-  | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                                                                                   | none                           |
-  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                                                                   | none                           |
-  | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107, notifications to 4108, stations to 4109, bookings to 4110 and `/api/agent` to 4102 | none                           |
+  | Port       | Server                                                                                                                                                                        | Database                       |
+  | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+  | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                                                                                                                         | `evspot_e2e_test`              |
+  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)                                                                                                       | `evspot_agent_e2e_test`        |
+  | 4105       | the real auth service (`auth-service/`, a production build, `APP_ENV=test`)                                                                                                   | `evspot_auth_e2e_test`         |
+  | 4107       | the real user service (`user-service/`, a production build)                                                                                                                   | `evspot_user_e2e_test`         |
+  | 4108       | the real notification service (`notification-service/`, a production build)                                                                                                   | `evspot_notification_e2e_test` |
+  | 4109       | the real station service (`station-service/`, a production build)                                                                                                             | `evspot_station_e2e_test`      |
+  | 4110       | the real booking service (`booking-service/`, a production build)                                                                                                             | `evspot_booking_e2e_test`      |
+  | 4111       | the real charging service (`charging-service/`, a production build)                                                                                                           | `evspot_charging_e2e_test`     |
+  | 4112       | the real wallet service (`wallet-service/`, a production build)                                                                                                               | `evspot_wallet_e2e_test`       |
+  | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                                                                                                    | none                           |
+  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                                                                                    | none                           |
+  | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107, notifications to 4108, stations to 4109, bookings to 4110, wallets to 4112 and `/api/agent` to 4102 | none                           |
 
 - The test API seeds known accounts (`e2e/support/seed.ts`: an admin, an owner, three drivers, one of them with an empty
   wallet) and resets them at the start of every run; the agent's test database is emptied at the same time.

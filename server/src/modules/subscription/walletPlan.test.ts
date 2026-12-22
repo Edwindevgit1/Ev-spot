@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { setupIntegration, type Agent } from "../../test/integration.js";
 
-const { signedIn, createAccount, signIn } = await setupIntegration("evspot_wallet_plan_test");
+const { signedIn, createAccount, signIn } = await setupIntegration("evspot_wallet_plan_test", { wallet: true });
 const { SubscriptionPlan, OwnerSubscription } = await import("./models/subscription.model.js");
 
 const DAY = 24 * 60 * 60 * 1000;

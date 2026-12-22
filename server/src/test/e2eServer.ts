@@ -23,6 +23,7 @@ process.env.BCRYPT_SALT_ROUNDS = "4";
 process.env.LOG_LEVEL ??= "warn";
 // Never reach out to real third parties from the test server, whatever server/.env says.
 process.env.NOTIFICATION_SERVICE_URL = process.env.E2E_NOTIFICATION_URL ?? "http://localhost:4108";
+process.env.WALLET_SERVICE_URL = process.env.E2E_WALLET_URL ?? "http://localhost:4112";
 // The development key, on every service, whatever server/.env says.
 process.env.INTERNAL_SERVICE_KEY = "";
 process.env.PAYMENT_GATEWAY_SECRET = "e2e-payment-gateway-test-secret";
@@ -41,8 +42,6 @@ const { User } = await import("../modules/auth/models/user/user.model.js");
 const { E2EAccounts } = await import("./e2eAccounts.js");
 const { Car } = await import("../modules/car/models/car.model.js");
 const { Station } = await import("../modules/station/models/station.model.js");
-const { WalletRepository } = await import("../modules/wallet/repositories/wallet.repository.js");
-const { WalletService } = await import("../modules/wallet/services/wallet.service.js");
 
 /** Known test data. The e2e tests read the same values from e2e/support/seed.ts. */
 export const E2E_SEED = {
@@ -66,6 +65,7 @@ const accounts = new E2EAccounts(
   process.env.E2E_STATION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_station_e2e_test",
   process.env.E2E_BOOKING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_booking_e2e_test",
   process.env.E2E_CHARGING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_charging_e2e_test",
+  process.env.E2E_WALLET_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_wallet_e2e_test",
   env.BCRYPT_SALT_ROUNDS,
 );
 
@@ -116,12 +116,11 @@ async function seed(): Promise<void> {
   });
 
   await Car.create({ userId: driverDoc._id, ...car });
-  // Through the real wallet service, in its test top-up mode.
-  await new WalletService(new WalletRepository(), true).topUp(driverDoc._id.toString(), driver.walletRupees);
+  await accounts.createWallet(driverDoc._id, driver.walletRupees);
   for (const extra of [secondDriver, emptyWalletDriver]) {
     const doc = await account({ name: extra.name, email: extra.email, password: extra.password, role: "user" });
     await Car.create({ userId: doc._id, ...car });
-    if (extra.walletRupees > 0) await new WalletService(new WalletRepository(), true).topUp(doc._id.toString(), extra.walletRupees);
+    if (extra.walletRupees > 0) await accounts.createWallet(doc._id, extra.walletRupees);
   }
 
   await station({

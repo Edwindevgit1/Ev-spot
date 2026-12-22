@@ -28,7 +28,7 @@ export async function appWorld(database: string) {
   const mongoose = (await import("mongoose")).default;
   const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
   const { Booking } = await import("../../modules/booking/models/booking.model");
-  const { Wallet, WalletTransaction } = await import("../../../../server/src/modules/wallet/models/wallet.model.js");
+  const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
   const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, CommissionTransaction } = await import("../../../../server/src/modules/subscription/models/subscription.model.js");
   let counter = 0;
   const admin = { agent: undefined as unknown as Agent };

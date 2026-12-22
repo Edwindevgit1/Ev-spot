@@ -10,7 +10,7 @@ import { setupIntegration, type Agent } from "../../test/integration";
 const { signedIn } = await setupIntegration("evspot_booking_concurrency_test");
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
 const { Booking } = await import("./models/booking.model");
-const { WalletTransaction } = await import("../../../../server/src/modules/wallet/models/wallet.model.js");
+const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 
 const TARIFF = 1200; // ₹12 per kWh
 const FEE = 3000; // ₹30 booking fee
