@@ -11,5 +11,7 @@ services:
     build: ../user-service
   notification:
     build: ../notification-service
+  station:
+    build: ../station-service
   agent:
     build: ../agent-service

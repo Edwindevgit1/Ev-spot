@@ -3,9 +3,11 @@
  * Repositories -> services (take repositories) -> controllers and middleware (take services).
  */
 import { env } from "./env.js";
-import { StationController } from "../../modules/station/controllers/station.controller.js";
+import { StationEventsController } from "../../modules/station/controllers/stationEvents.controller.js";
+import { StationMapController } from "../../modules/station/controllers/stationMap.controller.js";
 import { StationRepository } from "../../modules/station/repositories/station.repository.js";
-import { StationService } from "../../modules/station/services/station.service.js";
+import { StationMapService } from "../../modules/station/services/stationMap.service.js";
+import { StationSyncService } from "../../modules/station/services/stationSync.service.js";
 import { AuthMiddleware } from "../middlewares/auth.middleware.js";
 import { UserRepository } from "../../modules/auth/repositories/user/user.repository.js";
 import { TokenService } from "../../modules/auth/services/auth/token.service.js";
@@ -108,7 +110,9 @@ const paymentAttention = new PaymentAttentionService([bookingAdapter, walkInAdap
 export const stuckPaymentController = new StuckPaymentController(stuckPaymentService, ownerBookingService, ownerWalkInService, paymentAttention);
 export const favoriteController = new FavoriteController(new FavoriteService(new FavoriteRepository(), (stationIds) => new StationRepository().findApprovedByIds(stationIds)));
 
-export const stationController = new StationController(new StationService(new StationRepository(), userRepository, (id, title, body) => notificationService.notify(id, title, body)));
+export const stationMapController = new StationMapController(new StationMapService(new StationRepository()));
+/** The station service (station-service/) owns stations; this server keeps a copy and tells the owner what changed. */
+export const stationEventsController = new StationEventsController(new StationSyncService((id, title, body) => notificationService.notify(id, title, body)));
 
 // Charger availability reads each module's own data through its repository. It writes nothing and triggers no clean-up.
 export const chargerAvailabilityController = new ChargerAvailabilityController(

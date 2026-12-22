@@ -6,4 +6,6 @@ export interface IAccountService {
   /** Creates the account, or returns the one that already has this email (a retried sign-up). Owners start pending. */
   create(data: ICreateAccountRequestDTO): Promise<{ user: IUser; created: boolean }>;
   get(userId: string): Promise<IUser>;
+  /** The accounts that exist among these ids (at most MAX_LOOKUP). Ids with no account are left out. */
+  getMany(userIds: string[]): Promise<IUser[]>;
 }

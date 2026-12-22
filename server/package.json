@@ -17,7 +17,6 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "stations:backfill-codes": "tsx src/scripts/backfill-station-codes.ts",
     "obligations:report": "tsx src/scripts/pending-obligations.ts",
     "reconcile:report": "tsx src/scripts/reconcile.ts",
     "revenue:recover": "tsx src/scripts/recover-revenue.ts",

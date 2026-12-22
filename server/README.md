@@ -3,17 +3,17 @@
 The EV Spot backend, as a **modular monolith**: a single Express process, a single database connection, one `package.json`.
 Each business module owns its own routes, controllers, services, repositories and models. Modules talk to each other only through their public entry point, never by importing another module's internal files.
 
-| Module          | Responsibilities                                   | Status                                                                                                              |
-| --------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `auth`          | Checking sessions                                  | Signing in is its own service, [auth-service](../auth-service/README.md). What is left verifies its tokens          |
-| `users`         | Profiles, account details, roles                   | Its own service, [user-service](../user-service/README.md). This server keeps a read-only copy of each account      |
-| `stations`      | Station details, chargers, pricing, availability   | Planned                                                                                                             |
-| `discovery`     | Nearby search, distance, filters                   | Planned                                                                                                             |
-| `favorites`     | Saved stations                                     | Planned                                                                                                             |
-| `booking`       | Booking requests, reservation status, cancellation | Planned                                                                                                             |
-| `reviews`       | Ratings and feedback                               | Planned                                                                                                             |
-| `admin`         | Approvals and management                           | Planned                                                                                                             |
-| `notifications` | Booking updates, OTP emails, alerts                | Built: verification code emails (SMTP, or printed to the terminal in development). Booking and other alerts planned |
+| Module          | Responsibilities                                   | Status                                                                                                                |
+| --------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `auth`          | Checking sessions                                  | Signing in is its own service, [auth-service](../auth-service/README.md). What is left verifies its tokens            |
+| `users`         | Profiles, account details, roles                   | Its own service, [user-service](../user-service/README.md). This server keeps a read-only copy of each account        |
+| `stations`      | Station details, chargers, pricing, availability   | Managing them is its own service, [station-service](../station-service/README.md). This server keeps a read-only copy |
+| `discovery`     | Nearby search, distance, filters                   | Planned                                                                                                               |
+| `favorites`     | Saved stations                                     | Planned                                                                                                               |
+| `booking`       | Booking requests, reservation status, cancellation | Planned                                                                                                               |
+| `reviews`       | Ratings and feedback                               | Planned                                                                                                               |
+| `admin`         | Approvals and management                           | Planned                                                                                                               |
+| `notifications` | Booking updates, OTP emails, alerts                | Built: verification code emails (SMTP, or printed to the terminal in development). Booking and other alerts planned   |
 
 Planned modules get their folder when their first file is written, so the tree only shows what exists.
 

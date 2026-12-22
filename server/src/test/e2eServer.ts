@@ -40,7 +40,7 @@ const { NotificationRelay } = await import("../modules/user/jobs/notificationRel
 const { User } = await import("../modules/auth/models/user/user.model.js");
 const { E2EAccounts } = await import("./e2eAccounts.js");
 const { Car } = await import("../modules/car/models/car.model.js");
-const { Station, formatStationCode } = await import("../modules/station/models/station.model.js");
+const { Station } = await import("../modules/station/models/station.model.js");
 const { WalletRepository } = await import("../modules/wallet/repositories/wallet.repository.js");
 const { WalletService } = await import("../modules/wallet/services/wallet.service.js");
 
@@ -63,6 +63,7 @@ const accounts = new E2EAccounts(
   process.env.E2E_USER_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_user_e2e_test",
   process.env.E2E_AUTH_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_auth_e2e_test",
   process.env.E2E_NOTIFICATION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_notification_e2e_test",
+  process.env.E2E_STATION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_station_e2e_test",
   env.BCRYPT_SALT_ROUNDS,
 );
 
@@ -79,6 +80,13 @@ async function account(a: import("./e2eAccounts.js").SeedAccount) {
     emailVerified: true,
     syncVersion: 1,
   });
+}
+
+/** One station in the station service's database and, under the same id, in this server's copy. */
+async function station(data: Record<string, unknown>): Promise<void> {
+  const _id = new mongoose.Types.ObjectId();
+  await accounts.createStation({ _id, ...data });
+  await Station.create({ _id, ...data, syncVersion: 1 });
 }
 
 async function seed(): Promise<void> {
@@ -114,26 +122,27 @@ async function seed(): Promise<void> {
     if (extra.walletRupees > 0) await new WalletService(new WalletRepository(), true).topUp(doc._id.toString(), extra.walletRupees);
   }
 
-  await Station.create({
+  await station({
     ...approvedStation,
-    code: formatStationCode(990001),
+    code: "EVS-990001",
     ownerId: ownerDoc._id,
     connectors: [{ type: "CCS2", powerKw: 50 }],
     providerType: "station_owner",
     reviewStatus: "approved",
+    reviewedAt: new Date(),
     reviewHistory: [{ decision: "approved", note: "", reviewedAt: new Date() }],
   });
-  await Station.create({
+  await station({
     ...pendingStation,
-    code: formatStationCode(990002),
+    code: "EVS-990002",
     ownerId: ownerDoc._id,
     connectors: [{ type: "Type 2", powerKw: 22 }],
     providerType: "house_owner",
     reviewStatus: "pending",
   });
-  await Station.create({
+  await station({
     ...secondPendingStation,
-    code: formatStationCode(990003),
+    code: "EVS-990003",
     ownerId: ownerDoc._id,
     connectors: [{ type: "CCS2", powerKw: 30 }],
     providerType: "station_owner",

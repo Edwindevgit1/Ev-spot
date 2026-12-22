@@ -11,6 +11,8 @@ export const USER_MESSAGES = {
   NOTHING_TO_UPDATE: "Change at least one field.",
   NOT_FOUND: "User not found.",
   ACCOUNT_FETCHED: "Account fetched.",
+  ACCOUNTS_FETCHED: "Accounts fetched.",
+  LOOKUP_IDS: "Send 1 to 100 account ids.",
   ACCOUNT_CREATED: "Account created.",
   UPSTREAM_UNAVAILABLE: "This is not available right now. Try again in a moment.",
 } as const;

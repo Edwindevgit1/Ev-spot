@@ -1,12 +1,11 @@
 import { Router } from "express";
-import { adminActivityController, adminDashboardController, authMiddleware, stationController, stuckPaymentController, subscriptionController } from "../../../shared/config/dependencies.js";
+import { adminActivityController, adminDashboardController, authMiddleware, stuckPaymentController, subscriptionController } from "../../../shared/config/dependencies.js";
 import { ROUTES } from "../../../shared/constants/routes.js";
 import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
 import { writeOffSchema } from "../../payment/stuckPayment.validations.js";
 import { ledgerQuerySchema } from "../validations/adminLedger.validations.js";
 import { adminOwnersQuerySchema, setEnabledSchema, updatePlanSchema } from "../../subscription/validations/subscription.validations.js";
-import { blockStationSchema, listReviewQuerySchema, reviewStationSchema } from "../../station/validations/station.validations.js";
 
 const router = Router();
 
@@ -28,14 +27,7 @@ router.patch(ROUTES.ADMIN.WALK_IN_WRITE_OFF, rateLimiter(60, 15 * 60_000), valid
 router.get(ROUTES.ADMIN.PAYMENTS_ATTENTION, stuckPaymentController.attention);
 // Every payment on the platform, newest first (read only). Filters by type and direction; pages by cursor.
 router.get(ROUTES.ADMIN.PAYMENTS_LEDGER, validateRequest(ledgerQuerySchema), adminActivityController.ledger);
-router.get(ROUTES.ADMIN.OWNER, stationController.getOwnerDetail);
 router.get(ROUTES.ADMIN.OWNER_SUBSCRIPTION, subscriptionController.adminOwnerStanding);
-
-router.get(ROUTES.ADMIN.STATIONS, validateRequest(listReviewQuerySchema), stationController.listForReview);
-router.get(ROUTES.ADMIN.STATION, stationController.getForReview);
-router.patch(ROUTES.ADMIN.BLOCK_STATION, rateLimiter(60, 15 * 60_000), validateRequest(blockStationSchema), stationController.block);
-router.patch(ROUTES.ADMIN.UNBLOCK_STATION, rateLimiter(60, 15 * 60_000), stationController.unblock);
-router.patch(ROUTES.ADMIN.REVIEW_STATION, rateLimiter(60, 15 * 60_000), validateRequest(reviewStationSchema), stationController.review);
 
 // Subscription plans and the money they bring in. Any admin can read; changing a price is rate limited and validated.
 router.get(ROUTES.ADMIN.SUBSCRIPTION_PLANS, subscriptionController.adminPlans);

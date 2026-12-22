@@ -12,6 +12,10 @@ export class UserRepository implements IUserRepository {
     return valid(userId) ? await User.findById(userId) : null;
   }
 
+  async findByIds(userIds: string[]): Promise<IUser[]> {
+    return await User.find({ _id: { $in: userIds.filter(valid) } });
+  }
+
   async createOrFind(data: Parameters<IUserRepository["createOrFind"]>[0]): Promise<{ user: IUser; created: boolean }> {
     try {
       return { user: await User.create(data), created: true };

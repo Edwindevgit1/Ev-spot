@@ -48,6 +48,10 @@ export interface IAccountDTO {
   createdAt: string;
 }
 
+export interface IAccountListResponseDTO {
+  accounts: IAccountDTO[];
+}
+
 export interface IAccountResponseDTO {
   account: IAccountDTO;
   /** False when an account with this email already existed: it is returned unchanged. */

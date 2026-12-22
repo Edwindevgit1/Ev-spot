@@ -1,0 +1,12 @@
+/** Stable machine-readable codes returned in `code`. The web app branches on these. */
+export const ERROR_CODES = {
+  VALIDATION: "VALIDATION",
+  UNAUTHENTICATED: "UNAUTHENTICATED",
+  FORBIDDEN: "FORBIDDEN",
+  RATE_LIMITED: "RATE_LIMITED",
+  NOT_FOUND: "NOT_FOUND",
+  ACCOUNT_BLOCKED: "ACCOUNT_BLOCKED",
+  BAD_JSON: "BAD_JSON",
+  UPSTREAM_UNAVAILABLE: "UPSTREAM_UNAVAILABLE",
+  INTERNAL: "INTERNAL",
+} as const;

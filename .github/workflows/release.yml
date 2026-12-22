@@ -1,4 +1,4 @@
-# Continuous delivery. After CI passes for a push to main, publishes the six images to GitHub's container registry,
+# Continuous delivery. After CI passes for a push to main, publishes the seven images to GitHub's container registry,
 # then (only if switched on) deploys that exact commit to the server. Setup: deploy/README.md.
 #
 # "Run workflow" redeploys an already published commit, for example to roll back.
@@ -48,6 +48,8 @@ jobs:
             context: user-service
           - image: notification
             context: notification-service
+          - image: station
+            context: station-service
           - image: agent
             context: agent-service
           - image: web

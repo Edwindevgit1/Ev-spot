@@ -1,0 +1,43 @@
+{
+  "name": "@evspot/station-service",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "EV Spot station service: owners' charging stations and the admin's review of them. A Next.js app that serves only an API.",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "next dev --port 4006",
+    "build": "next build",
+    "start": "next start --port 4006",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write . --ignore-path ../.prettierignore",
+    "format:check": "prettier --check . --ignore-path ../.prettierignore",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.6",
+    "next": "^16.5.3",
+    "pino": "^10.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/supertest": "^7.2.1",
+    "pino-pretty": "^13.2.0",
+    "supertest": "^7.3.2",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

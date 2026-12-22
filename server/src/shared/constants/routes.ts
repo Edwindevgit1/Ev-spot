@@ -11,7 +11,6 @@ export const ROUTES = {
     INTERNAL: "/internal",
     ADMIN: "/admin",
     MAP: "/map",
-    STATIONS: "/stations",
     HEALTH: "/health",
     CARS: "/cars",
     FAVORITES: "/favorites",
@@ -29,6 +28,8 @@ export const ROUTES = {
   },
   INTERNAL: {
     ACCOUNT_SYNC: "/accounts/sync",
+    /** From the station service. */
+    STATION_SYNC: "/stations/sync",
   },
   OWNER_SUBSCRIPTION: {
     PLANS: "/plans",
@@ -72,17 +73,8 @@ export const ROUTES = {
     USER_CARS: "/users/:id/cars",
     USER_BOOKINGS: "/users/:id/bookings",
     USER_TRANSACTIONS: "/users/:id/transactions",
-    /** One station owner with their own details and every station they listed. */
-    OWNER: "/owners/:id",
     /** One owner's plan and whether they can operate now, for the station review page. */
     OWNER_SUBSCRIPTION: "/owners/:id/subscription",
-    /** Station profiles awaiting or past review. ?status= filters them. */
-    STATIONS: "/stations",
-    REVIEW_STATION: "/stations/:id/review",
-    BLOCK_STATION: "/stations/:id/block",
-    UNBLOCK_STATION: "/stations/:id/unblock",
-    /** One station for the review detail page. */
-    STATION: "/stations/:id",
   },
   MAP: {
     /** GET ?from=lat,lng&to=lat,lng: fastest driving route. */

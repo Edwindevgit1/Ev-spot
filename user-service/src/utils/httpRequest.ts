@@ -55,6 +55,7 @@ async function readJson(request: Request): Promise<unknown> {
 export async function toHttpRequest(request: Request, proxyHops: number, params: Record<string, string> = {}): Promise<IHttpRequest> {
   return {
     params,
+    query: new URL(request.url).searchParams,
     headers: request.headers,
     cookies: parseCookies(request.headers.get("cookie")),
     ip: clientAddress(request.headers, proxyHops),

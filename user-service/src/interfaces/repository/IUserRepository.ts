@@ -6,6 +6,8 @@ import type { IUser, OwnerStatus, Role } from "@/models/user/user.model";
  */
 export interface IUserRepository {
   findById(userId: string): Promise<IUser | null>;
+  /** The accounts that exist among these ids. A malformed id is left out. */
+  findByIds(userIds: string[]): Promise<IUser[]>;
   /** Creates the account, or returns the one that already has this email. */
   createOrFind(data: Pick<IUser, "name" | "email" | "role" | "emailVerified"> & { phone?: string; ownerStatus?: OwnerStatus }): Promise<{ user: IUser; created: boolean }>;
   updateProfile(userId: string, set: { name?: string; phone?: string }, unset: { phone?: true }): Promise<IUser | null>;

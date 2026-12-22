@@ -12,7 +12,7 @@ cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in auth-service
 npm run dev              # http://localhost:4004
 ```
 
-To use the app, run `server/` (4001), `auth-service/` (4003), `user-service/` (4004), `notification-service/` (4005) and
+To use the app, run `server/` (4001), `auth-service/` (4003), `user-service/` (4004), `notification-service/` (4005), `station-service/` (4006) and
 `client/` (5173). The web app
 reaches this service through the gateway (`client/vite.config.ts` in development, `client/Caddyfile` in production).
 
@@ -39,10 +39,13 @@ Admins are created with `npm run admin:create` in `auth-service/`, which needs t
 | GET    | `/internal/users/:id`                                                           | the auth service: one account, for every sign-in                  |
 | GET    | `/health`, `/ready`                                                             | alive; alive and connected to the database                        |
 
-A user's cars, bookings and wallet, and an owner's stations, are still served by `server/`.
+A user's cars, bookings and wallet are still served by `server/`; stations are the
+[station service](../station-service/README.md)'s.
 
 ## How it works with the other services
 
+- **Station service.** Asks who is signed in, and reads several accounts at once (`GET /internal/users?ids=`) for the
+  admin's station lists.
 - **Auth service.** Keeps only how an account signs in (password, Google link, sessions) in `auth_db`, under the same id.
   It creates accounts here when an emailed code is entered, and reads the account here on every sign-in. This service
   asks it to end an account's sessions when it is blocked or loses admin rights, and whether an account has a password.

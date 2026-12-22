@@ -26,11 +26,15 @@ test("an owner's open walk-ins page shows a new walk-in at once, with its notice
   const owner = await context.newPage();
   try {
     await logIn(owner, SEED.owner);
+    // Leave the app first, so the stream waited for below is this page's and not the one the sign-in screen opened.
+    await owner.goto("about:blank");
     const stream = owner.waitForResponse((r) => r.url().includes("/api/user/notifications/stream"));
+    const listed = owner.waitForResponse((r) => r.url().endsWith("/api/owner/walk-ins"));
     await owner.goto("/owner/walk-ins");
     expect((await stream).headers()["content-type"]).toMatch(/^text\/event-stream/);
-    let reloads = 0;
-    owner.on("framenavigated", (f) => f === owner.mainFrame() && reloads++);
+    await listed;
+    // A mark on the loaded page: a reload would lose it. (The app's own address changes keep it.)
+    await owner.evaluate(() => document.body.setAttribute("data-not-reloaded", "yes"));
 
     await logIn(page, D);
     await cancelOpen(page);
@@ -43,7 +47,7 @@ test("an owner's open walk-ins page shows a new walk-in at once, with its notice
     const rows = (await (await owner.request.get("/api/owner/walk-ins")).json()).data.walkIns as { id: string; reference: string }[];
     const reference = rows.find((r) => r.id === made.id)!.reference;
     await expect(owner.getByRole("link", { name: `View details of walk-in ${reference}` })).toBeVisible({ timeout: 10_000 });
-    expect(reloads).toBe(0);
+    await expect(owner.locator("body")).toHaveAttribute("data-not-reloaded", "yes");
 
     // The notice itself is in the owner's list too.
     const notices = (await (await owner.request.get("/api/user/notifications")).json()).data.notifications as { title: string }[];

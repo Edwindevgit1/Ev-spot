@@ -6,6 +6,8 @@ export interface IHttpRequest {
   cookies: Readonly<Record<string, string>>;
   /** The dynamic parts of the address, e.g. { id } for /admin/users/[id]. */
   params: Readonly<Record<string, string>>;
+  /** The query string. */
+  query: URLSearchParams;
   /** The client's address, as the outermost trusted proxy reported it. */
   ip: string;
   /** The parsed JSON. After validation: the checked value, with the schema's trimming and defaults applied. */

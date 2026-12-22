@@ -45,6 +45,25 @@ describe("the addresses it answers", () => {
   });
 });
 
+describe("looking up several accounts", () => {
+  const lookup = (ids: string, headers: Record<string, string> = key) => request(app).get(`/internal/users?ids=${ids}`).set(headers);
+
+  it("answers with those that exist, and leaves out unknown and malformed ids", async () => {
+    const a = (await create({ name: "Look One", email: "look1@example.test", role: "owner", phone: "9876500000" })).body.data.account.id as string;
+    const b = (await create({ name: "Look Two", email: "look2@example.test", role: "user" })).body.data.account.id as string;
+    const res = await lookup(`${a},${b},${new mongoose.Types.ObjectId().toString()},nonsense`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.accounts.map((x: { id: string }) => x.id).sort()).toEqual([a, b].sort());
+    expect(res.body.data.accounts.find((x: { id: string }) => x.id === a)).toMatchObject({ name: "Look One", email: "look1@example.test", phone: "9876500000", blocked: false });
+  });
+
+  it("is for services only, and takes 1 to 100 ids", async () => {
+    expect((await lookup("a", {})).status).toBe(401);
+    expect((await lookup("")).status).toBe(400);
+    expect((await lookup(Array.from({ length: 101 }, () => new mongoose.Types.ObjectId().toString()).join(","))).status).toBe(400);
+  });
+});
+
 describe("creating an account", () => {
   it("creates it verified, owners pending, and sends it to the server", async () => {
     const res = await create({ name: "Asha", email: "Asha@Example.test", role: "owner", phone: "98765 43210" });

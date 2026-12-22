@@ -1,16 +1,16 @@
 /*
  * Unit tests for finding stations: the map's bounding box and route queries, distances, the "nearest chargers for my
- * car" search, what a driver is allowed to see, and station input validation. No database.
- * The approved-stations-in-a-box query against a real database is in station.test.ts.
+ * car" search, and what a driver is allowed to see. No database.
+ * The queries against a real database are in stationCopy.test.ts.
  */
 import mongoose from "mongoose";
 import { describe, expect, it, vi } from "vitest";
-import { MAP_MESSAGES, STATION_MESSAGES } from "../../shared/constants/messages.js";
+import { MAP_MESSAGES } from "../../shared/constants/messages.js";
 import { CarService, distanceKm } from "../car/services/car.service.js";
 import { parseRouteQuery } from "../map/validations/map.validations.js";
 import { toPublicStationDTO } from "./mappers/station.mapper.js";
-import { DEFAULT_TARIFF_PAISE_PER_KWH, formatStationCode } from "./models/station.model.js";
-import { approvedInBoxSchema, createStationSchema, parseBbox, reviewStationSchema, updateStationSchema } from "./validations/station.validations.js";
+import { DEFAULT_TARIFF_PAISE_PER_KWH } from "./models/station.model.js";
+import { approvedInBoxSchema, parseBbox } from "./validations/station.validations.js";
 
 const KOCHI = { lat: 9.9312, lng: 76.2673 };
 const ALUVA = { lat: 10.1076, lng: 76.3516 };
@@ -168,47 +168,5 @@ describe("toPublicStationDTO: what a driver sees on the map", () => {
     const dto = toPublicStationDTO(doc as never);
     expect(dto.tariffPaisePerKwh).toBe(DEFAULT_TARIFF_PAISE_PER_KWH);
     expect(dto.connectors).toEqual([{ type: "CCS2", powerKw: 60 }, { type: "Type 2" }]);
-  });
-});
-
-describe("station input validation", () => {
-  const valid = { name: "Kochi Hub", address: "MG Road, Kochi", latitude: KOCHI.lat, longitude: KOCHI.lng, connectors: [{ type: "CCS2", powerKw: 60 }], providerType: "station_owner" };
-  const create = (body: Record<string, unknown>) => createStationSchema.safeParse({ body });
-
-  it("accepts a complete station", () => {
-    expect(create(valid).success).toBe(true);
-  });
-
-  it.each([
-    ["no connectors", { connectors: [] }],
-    ["more than 6 connectors", { connectors: Array.from({ length: 7 }, () => ({ type: "CCS2" })) }],
-    ["an unknown connector", { connectors: [{ type: "USB-C" }] }],
-    ["a 600 kW charger", { connectors: [{ type: "CCS2", powerKw: 600 }] }],
-    ["a tariff below ₹1", { tariffPaisePerKwh: 99 }],
-    ["a tariff above ₹100", { tariffPaisePerKwh: 10_001 }],
-    ["a fractional tariff", { tariffPaisePerKwh: 1200.5 }],
-    ["a latitude off the map", { latitude: 95 }],
-    ["an owner trying to set suspended", { status: "suspended" }],
-    ["an owner trying to approve their own station", { reviewStatus: "approved" }],
-  ])("rejects %s", (_label, change) => {
-    expect(create({ ...valid, ...change }).success).toBe(false);
-  });
-
-  it("lets an edit send only the fields that change, and still checks them", () => {
-    expect(updateStationSchema.safeParse({ params: { id: "x" }, body: { tariffPaisePerKwh: 1500 } }).success).toBe(true);
-    expect(updateStationSchema.safeParse({ params: { id: "x" }, body: { tariffPaisePerKwh: 5 } }).success).toBe(false);
-  });
-
-  it("makes the admin give a note to reject or ask for a correction, but not to approve", () => {
-    const review = (body: object) => reviewStationSchema.safeParse({ params: { id: "x" }, body });
-    expect(review({ decision: "approved" }).success).toBe(true);
-    expect(review({ decision: "rejected" }).error?.issues[0]?.message).toBe(STATION_MESSAGES.NOTE_REQUIRED);
-    expect(review({ decision: "needs_correction", note: "   " }).success).toBe(false);
-    expect(review({ decision: "rejected", note: "Photos missing" }).success).toBe(true);
-  });
-
-  it("formats station codes as EVS-NNNNNN", () => {
-    expect(formatStationCode(1)).toBe("EVS-000001");
-    expect(formatStationCode(123_456)).toBe("EVS-123456");
   });
 });

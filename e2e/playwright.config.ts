@@ -13,6 +13,8 @@ import "./support/testDay";
  *                                   keeps the API's copy of every account up to date. The API seeds the accounts in all three.
  *   Notify   http://localhost:4108  the real notification service (notification-service/) on evspot_notification_e2e_test.
  *                                   It stores the API's notices and sends the auth service's emails to the mail server.
+ *   Stations http://localhost:4109  the real station service (station-service/) on evspot_station_e2e_test. It sends every
+ *                                   station change to the API's copy. The API seeds the stations in both.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API above (it can lose or delay one booking answer) and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
@@ -27,6 +29,7 @@ const API_URL = "http://localhost:4101";
 const AUTH_URL = "http://localhost:4105";
 const USER_URL = "http://localhost:4107";
 const NOTIFICATION_URL = "http://localhost:4108";
+const STATION_URL = "http://localhost:4109";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -127,6 +130,26 @@ export default defineConfig({
       },
     },
     {
+      // The real station service, as it runs in production. It sends every station change to the API's copy.
+      command: "npm run build && npx next start --port 4109",
+      cwd: "../station-service",
+      url: `${STATION_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_station_e2e_test",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        USER_SERVICE_URL: USER_URL,
+        SERVER_URL: API_URL,
+        INTERNAL_SERVICE_KEY: "",
+        SYNC_INTERVAL_MS: "1000",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
       command: `${AGENT_PYTHON} -m src.test.e2e_doubles`,
       cwd: "../agent-service",
       url: `${DOUBLES_URL}/__doubles/health`,
@@ -168,6 +191,7 @@ export default defineConfig({
         EVSPOT_AUTH_URL: AUTH_URL,
         EVSPOT_USER_URL: USER_URL,
         EVSPOT_NOTIFICATION_URL: NOTIFICATION_URL,
+        EVSPOT_STATION_URL: STATION_URL,
         EVSPOT_AGENT_URL: AGENT_URL,
         EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
         VITE_GOOGLE_CLIENT_ID: "",

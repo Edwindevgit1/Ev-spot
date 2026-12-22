@@ -1,5 +1,5 @@
 import { ERROR_CODES } from "@/constants/errorCodes";
-import { USER_MESSAGES } from "@/constants/messages";
+import { COMMON_MESSAGES, USER_MESSAGES } from "@/constants/messages";
 import { StatusCode } from "@/constants/statusCode";
 import type { ICreateAccountRequestDTO } from "@/dtos/user.dto";
 import { AppError } from "@/errors/AppError";
@@ -7,6 +7,9 @@ import type { IUserRepository } from "@/interfaces/repository/IUserRepository";
 import type { IAccountService } from "@/interfaces/service/user/IAccountService";
 import type { IUser } from "@/models/user/user.model";
 import type { AccountSync } from "@/services/sync/accountSync";
+
+/** The most accounts one bulk lookup answers. Callers with more ask in batches. */
+export const MAX_LOOKUP = 100;
 
 export class AccountService implements IAccountService {
   constructor(
@@ -26,6 +29,13 @@ export class AccountService implements IAccountService {
     // The server welcomes a new account when its copy arrives.
     if (result.created) await this._sync.deliver(result.user);
     return result;
+  }
+
+  async getMany(userIds: string[]): Promise<IUser[]> {
+    if (userIds.length === 0 || userIds.length > MAX_LOOKUP) {
+      throw new AppError(COMMON_MESSAGES.VALIDATION_FAILED, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION, { ids: USER_MESSAGES.LOOKUP_IDS });
+    }
+    return await this._users.findByIds(userIds);
   }
 
   async get(userId: string): Promise<IUser> {

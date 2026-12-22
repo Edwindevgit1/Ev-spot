@@ -1,7 +1,7 @@
 import type { NextResponse } from "next/server";
 import { USER_MESSAGES } from "@/constants/messages";
 import { StatusCode } from "@/constants/statusCode";
-import type { IAccountResponseDTO, ICreateAccountRequestDTO } from "@/dtos/user.dto";
+import type { IAccountListResponseDTO, IAccountResponseDTO, ICreateAccountRequestDTO } from "@/dtos/user.dto";
 import type { IHttpRequest } from "@/interfaces/common/IHttpRequest";
 import type { IAccountService } from "@/interfaces/service/user/IAccountService";
 import { toAccountDTO } from "@/mappers/user.mapper";
@@ -14,6 +14,13 @@ export class InternalController {
   create = async (req: IHttpRequest): Promise<NextResponse> => {
     const { user, created } = await this._accounts.create(req.body as ICreateAccountRequestDTO);
     return ResponseHelper.success<IAccountResponseDTO>(created ? StatusCode.CREATED : StatusCode.OK, USER_MESSAGES.ACCOUNT_CREATED, { account: toAccountDTO(user), created });
+  };
+
+  /** ?ids=a,b,c: several accounts at once, for a list that shows who each row belongs to. */
+  getMany = async (req: IHttpRequest): Promise<NextResponse> => {
+    const ids = (req.query.get("ids") ?? "").split(",").filter(Boolean);
+    const users = await this._accounts.getMany(ids);
+    return ResponseHelper.success<IAccountListResponseDTO>(StatusCode.OK, USER_MESSAGES.ACCOUNTS_FETCHED, { accounts: users.map(toAccountDTO) });
   };
 
   get = async (req: IHttpRequest): Promise<NextResponse> =>

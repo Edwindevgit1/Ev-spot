@@ -1,23 +1,12 @@
 import mongoose from "mongoose";
-import { formatStationCode, Station, StationCounter, type ConnectorType, type IStation, type ReviewStatus } from "../models/station.model.js";
+import { Station, type ConnectorType, type IStation } from "../models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
 import { liveSubscriptionOwnerIds, ownerHasLiveSubscription } from "../../subscription/services/ownerAccess.js";
-import type { IBlockChange, IStationRepository } from "../interfaces/repository/IStationRepository.js";
+import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {
   async findByOwner(ownerId: string): Promise<IStation[]> {
     return await Station.find({ ownerId }).sort({ createdAt: -1 });
-  }
-
-  /** Oldest first, so the admin works through the queue in order. Owner name and email are populated. */
-  async findOneForOwner(ownerId: string, stationId: string): Promise<IStation | null> {
-    if (!mongoose.isValidObjectId(stationId)) return null;
-    return await Station.findOne({ _id: stationId, ownerId });
-  }
-
-  async findForReviewById(stationId: string): Promise<(IStation & { ownerId: unknown }) | null> {
-    if (!mongoose.isValidObjectId(stationId)) return null;
-    return (await Station.findById(stationId).populate("ownerId", "name email phone blocked")) as unknown as (IStation & { ownerId: unknown }) | null;
   }
 
   /** One approved, unblocked station whose owner is not blocked and has a live subscription. Null otherwise. */
@@ -71,52 +60,5 @@ export class StationRepository implements IStationRepository {
     })
       .sort({ createdAt: -1 })
       .limit(limit);
-  }
-
-  async findForReview(status?: ReviewStatus): Promise<(IStation & { ownerId: unknown })[]> {
-    // Stations saved before reviews existed have no reviewStatus stored. They count as pending.
-    const filter: Record<string, unknown> = status === "pending" ? { $or: [{ reviewStatus: "pending" }, { reviewStatus: { $exists: false } }] } : status ? { reviewStatus: status } : {};
-    return (await Station.find(filter).sort({ createdAt: 1 }).populate("ownerId", "name email phone blocked")) as unknown as (IStation & { ownerId: unknown })[];
-  }
-
-  /** Takes the next number from the counter, so two stations saved at once never get the same code. */
-  private async nextCode(): Promise<string> {
-    const counter = await StationCounter.findOneAndUpdate({ _id: "station" }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after" });
-    return formatStationCode(counter.seq);
-  }
-
-  async create(data: Partial<IStation>): Promise<IStation> {
-    return await Station.create({ ...data, code: await this.nextCode() });
-  }
-
-  async updateForOwner(ownerId: string, stationId: string, data: Partial<IStation>): Promise<IStation | null> {
-    if (!mongoose.isValidObjectId(stationId)) return null;
-    return await Station.findOneAndUpdate({ _id: stationId, ownerId }, { $set: data }, { returnDocument: "after", runValidators: true });
-  }
-
-  async deleteForOwner(ownerId: string, stationId: string): Promise<boolean> {
-    if (!mongoose.isValidObjectId(stationId)) return false;
-    const result = await Station.deleteOne({ _id: stationId, ownerId });
-    return result.deletedCount === 1;
-  }
-
-  async setReview(stationId: string, reviewStatus: ReviewStatus, reviewNote: string): Promise<IStation | null> {
-    if (!mongoose.isValidObjectId(stationId)) return null;
-    const at = new Date();
-    return await Station.findOneAndUpdate(
-      { _id: stationId },
-      {
-        $set: { reviewStatus, reviewNote, reviewedAt: at },
-        $push: { reviewHistory: { decision: reviewStatus, note: reviewNote, reviewedAt: at } },
-      },
-      { returnDocument: "after" },
-    );
-  }
-
-  async setBlocked(stationId: string, change: IBlockChange): Promise<IStation | null> {
-    if (!mongoose.isValidObjectId(stationId)) return null;
-    // Unset values are cleared, so unblocking leaves no stale reason or status behind.
-    const set = { blocked: change.blocked, status: change.status, statusBeforeBlock: change.statusBeforeBlock ?? null, blockReason: change.blockReason ?? "" };
-    return await Station.findOneAndUpdate({ _id: stationId }, { $set: set }, { returnDocument: "after" });
   }
 }

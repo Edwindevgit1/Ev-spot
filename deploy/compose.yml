@@ -96,6 +96,21 @@ services:
       mongo:
         condition: service_healthy
 
+  # Owners' charging stations and the admin's review of them, in its own database, station_db. The server keeps a copy.
+  station:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-station:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/station_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      USER_SERVICE_URL: http://user:4004
+      SERVER_URL: http://server:4001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
   agent:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-agent:${IMAGE_TAG:-latest}
     restart: unless-stopped
