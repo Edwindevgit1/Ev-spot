@@ -27,14 +27,12 @@ kubectl -n evspot create secret generic evspot-secrets --from-env-file=secrets.e
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
-# The name matters: istioctl passes over a file that does not end in .yaml, and then finds nothing wrong with it.
 manifests="$work/evspot.yaml"
 # The files name every image as :latest. A release is one exact tag for all of them.
 kubectl kustomize "$FOLDER" | sed -E "s#ghcr\.io/edwindevgit1/ev-spot-([a-z-]+):latest#$PREFIX-\1:$TAG#" >"$manifests"
 { echo "---"; sed -E "s#(randomSamplingPercentage:) .*#\1 $TRACE_PERCENT#" telemetry.yaml; } >>"$manifests"
-# The mesh's own check of the policies and routes, before anything changes. An error stops the deployment.
-istioctl analyze --failure-threshold Error -n evspot "$manifests"
-# And the cluster's own: every object is tried without being kept, so a mistake in one does not leave half a deployment behind.
+# Every object is tried by the cluster, with Istio's own checks, without being kept: a mistake in one does not leave half a
+# deployment behind.
 kubectl apply --dry-run=server -f "$manifests" >/dev/null
 kubectl apply -f "$manifests"
 
@@ -42,3 +40,5 @@ for kind in statefulset deployment; do
   for name in $(kubectl -n evspot get "$kind" -o name); do kubectl -n evspot rollout status "$name" --timeout=300s; done
 done
 kubectl -n evspot get pods
+# Does everything the policies and routes name exist? Only now: istioctl looks for services and pods in the cluster, never in files.
+istioctl analyze --failure-threshold Error -n evspot
