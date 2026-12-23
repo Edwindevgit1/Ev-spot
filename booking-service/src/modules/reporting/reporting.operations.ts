@@ -2,7 +2,8 @@
  * What the payment service reads of bookings and walk-ins: the admin dashboard's figures, and the records the money
  * reconciliation report compares with the wallet. Read only, a fixed list, behind the service key.
  */
-import mongoose from "mongoose";
+import { pool } from "@/config/db";
+import type { Collection, Filter, IRecord } from "@/shared/db/documents";
 import { Booking } from "@/modules/booking/models/booking.model";
 import { WalkIn } from "@/modules/walkin/models/walkIn.model";
 
@@ -18,50 +19,61 @@ interface ICountAndPaise {
   paise: number;
 }
 
-/** Adds up `{ n, paise }` rows from a $group, which is empty when nothing matches. */
-const totalOf = (rows: { n?: number; paise?: number }[]): ICountAndPaise =>
-  rows.reduce<ICountAndPaise>((t, r) => ({ count: t.count + (r.n ?? 0), paise: t.paise + (r.paise ?? 0) }), { count: 0, paise: 0 });
+const add = (a: ICountAndPaise, b: ICountAndPaise): ICountAndPaise => ({ count: a.count + b.count, paise: a.paise + b.paise });
 
-const owed = (match: Record<string, unknown>, paise: unknown) => [{ $match: match }, { $group: { _id: null, n: { $sum: 1 }, paise: { $sum: paise } } }] as mongoose.PipelineStage[];
+/** A field of the record as a number. The paths are written here, never taken from a request. */
+const amount = (path: string) => `(doc #>> '{${path}}')::numeric`;
+const NET = `coalesce(${amount("payout,netPaise")}, ${amount("payout,grossPaise")})`;
+
+/** How many records match, and what `paise` adds up to over them. */
+async function owed(table: "bookings" | "walk_in_sessions", condition: string, paise: string): Promise<ICountAndPaise> {
+  const { rows } = await pool().query<{ n: string; paise: string }>(`SELECT count(*) AS n, coalesce(sum(${paise}), 0) AS paise FROM ${table} WHERE ${condition}`);
+  return { count: Number(rows[0]!.n), paise: Number(rows[0]!.paise) };
+}
+
+const pending = (field: "payout" | "closureRefund" | "refundObligation") => `doc #>> '{${field},state}' = 'pending'`;
+const AWAITING = "doc ->> 'status' = 'awaiting_payment'";
 
 /** Every figure the dashboard takes from bookings and walk-ins, in one read. `since` bounds the daily series. */
 async function dashboardFigures(since: Date, recentLimit: number) {
-  const net = { $ifNull: ["$payout.netPaise", "$payout.grossPaise"] };
-  const both = async (match: Record<string, unknown>) => {
+  const both = async (match: Filter) => {
     const [bookings, walkIns] = await Promise.all([Booking.countDocuments(match), WalkIn.countDocuments(match)]);
     return bookings + walkIns;
   };
   const [totalBookings, ongoing, charging, completed, refunded, daily, energy, walkInEnergy, payouts, walkInPayouts, closureRefunds, feeRefunds, recent] = await Promise.all([
-    Booking.countDocuments({}),
+    // A tombstone of a refused request has no status: it is not a booking.
+    Booking.countDocuments({ status: { $exists: true } }),
     Booking.countDocuments({ status: "ongoing" }),
     WalkIn.countDocuments({ status: "charging" }),
     both({ status: "completed" }),
-    Booking.aggregate<{ total: number }>([{ $group: { _id: null, total: { $sum: "$refundedPaise" } } }]),
-    Booking.aggregate<{ _id: string; n: number }>([
-      { $match: { createdAt: { $gte: since } } },
-      { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: TIME_ZONE } }, n: { $sum: 1 } } },
-    ]),
+    owed("bookings", "true", amount("refundedPaise")),
+    pool().query<{ day: string; n: string }>(
+      `SELECT to_char((doc ->> 'createdAt')::timestamptz AT TIME ZONE $2, 'YYYY-MM-DD') AS day, count(*) AS n FROM bookings WHERE doc ->> 'createdAt' >= $1 GROUP BY 1`,
+      [new Date(since).toISOString(), TIME_ZONE],
+    ),
     // What drivers still owe: the energy of sessions awaiting payment, at the amount claimed or the amount due.
-    Booking.aggregate<{ n: number; paise: number }>(owed({ status: "awaiting_payment" }, { $ifNull: ["$payment.amountPaise", "$energyDuePaise"] })),
-    WalkIn.aggregate<{ n: number; paise: number }>(owed({ status: "awaiting_payment" }, { $ifNull: ["$payment.amountPaise", "$consumedPaise"] })),
+    owed("bookings", AWAITING, `coalesce(${amount("payment,amountPaise")}, ${amount("energyDuePaise")})`),
+    owed("walk_in_sessions", AWAITING, `coalesce(${amount("payment,amountPaise")}, ${amount("consumedPaise")})`),
     // What owners are still to be credited: the net once decided, else the gross.
-    Booking.aggregate<{ n: number; paise: number }>(owed({ "payout.state": "pending" }, net)),
-    WalkIn.aggregate<{ n: number; paise: number }>(owed({ "payout.state": "pending" }, net)),
+    owed("bookings", pending("payout"), NET),
+    owed("walk_in_sessions", pending("payout"), NET),
     // Refunds a booking still owes its driver: the closure refund and the booking fee refund, each counted once.
-    Booking.aggregate<{ n: number; paise: number }>(owed({ "closureRefund.state": "pending" }, "$closureRefund.amountPaise")),
-    Booking.aggregate<{ n: number; paise: number }>(owed({ "refundObligation.state": "pending" }, "$refundObligation.amountPaise")),
-    Booking.find({}, { userId: 1, stationName: 1, carLabel: 1, status: 1, amountPaise: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(recentLimit).lean(),
+    owed("bookings", pending("closureRefund"), amount("closureRefund,amountPaise")),
+    owed("bookings", pending("refundObligation"), amount("refundObligation,amountPaise")),
+    Booking.find({ status: { $exists: true } }, { userId: 1, stationName: 1, carLabel: 1, status: 1, amountPaise: 1, createdAt: 1 })
+      .sort({ createdAt: -1 })
+      .limit(recentLimit),
   ]);
   return {
     totalBookings,
     activeSessions: ongoing + charging,
     completedSessions: completed,
-    refundedPaise: refunded[0]?.total ?? 0,
-    daily: daily.map((r) => ({ day: r._id, count: r.n })),
-    pendingDriverEnergy: totalOf([...energy, ...walkInEnergy]),
-    pendingOwnerPayouts: totalOf([...payouts, ...walkInPayouts]),
-    pendingDriverRefunds: totalOf([...closureRefunds, ...feeRefunds]),
-    recent,
+    refundedPaise: refunded.paise,
+    daily: daily.rows.map((r) => ({ day: r.day, count: Number(r.n) })),
+    pendingDriverEnergy: add(energy, walkInEnergy),
+    pendingOwnerPayouts: add(payouts, walkInPayouts),
+    pendingDriverRefunds: add(closureRefunds, feeRefunds),
+    recent: recent.map((r) => r.toObject()),
   };
 }
 
@@ -98,22 +110,22 @@ const BOOKING_FIELDS = {
 };
 const WALK_IN_FIELDS = { ...SESSION_FIELDS, consumedPaise: 1, paymentTransactionId: 1 };
 
-/** One page of raw documents in id order, after `after`. No schema defaults: a record is reported as it is stored. */
-async function page(collection: mongoose.mongo.Collection<any>, filter: Record<string, unknown>, projection: Record<string, number>, after: unknown, limit: unknown) {
+/** One page of records in id order, after `after`: a record is reported as it is stored. */
+async function page<T extends IRecord>(collection: Collection<T>, filter: Filter, projection: Record<string, number>, after: unknown, limit: unknown) {
   const size = Math.min(Math.max(Number(limit) || RECORDS_PAGE, 1), RECORDS_PAGE);
-  return await collection
-    .find({ ...filter, ...(after ? { _id: { $gt: after } } : {}) }, { projection })
+  const records = await collection
+    .find({ ...filter, ...(after ? { _id: { $gt: after } } : {}) }, projection)
     .sort({ _id: 1 })
-    .limit(size)
-    .toArray();
+    .limit(size);
+  return records.map((r) => r.toObject());
 }
 
 export function reportingOperations(): ReadonlyMap<string, ReportingOperation> {
   return new Map<string, ReportingOperation>([
     ["dashboard.figures", (since: Date, recentLimit: number) => dashboardFigures(since, Math.min(Math.max(Number(recentLimit) || 0, 1), 50))],
     // Refused requests leave a tombstone under a booking id, which has no status: it is not a booking.
-    ["records.bookings", (after?: unknown, limit?: unknown) => page(Booking.collection, { status: { $exists: true } }, BOOKING_FIELDS, after, limit)],
-    ["records.walkIns", (after?: unknown, limit?: unknown) => page(WalkIn.collection, {}, WALK_IN_FIELDS, after, limit)],
-    ["records.count", async () => (await Booking.estimatedDocumentCount()) + (await WalkIn.estimatedDocumentCount())],
+    ["records.bookings", (after?: unknown, limit?: unknown) => page(Booking, { status: { $exists: true } }, BOOKING_FIELDS, after, limit)],
+    ["records.walkIns", (after?: unknown, limit?: unknown) => page(WalkIn, {}, WALK_IN_FIELDS, after, limit)],
+    ["records.count", async () => (await Booking.countDocuments()) + (await WalkIn.countDocuments())],
   ]);
 }

@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import type { ObjectId } from "bson";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes";
 import { BOOKING_MESSAGES, SUBSCRIPTION_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages";
 import { StatusCode } from "../../../shared/constants/statusCode";
@@ -28,8 +28,8 @@ export class OwnerBookingService {
     if (!(await this._hasLiveSubscription(ownerId))) throw new AppError(SUBSCRIPTION_MESSAGES.REQUIRED, StatusCode.FORBIDDEN, ERROR_CODES.SUBSCRIPTION_REQUIRED);
   }
 
-  private async stationIds(ownerId: string): Promise<Types.ObjectId[]> {
-    return (await this._stations.findByOwner(ownerId)).map((s) => s._id as Types.ObjectId);
+  private async stationIds(ownerId: string): Promise<ObjectId[]> {
+    return (await this._stations.findByOwner(ownerId)).map((s) => s._id as ObjectId);
   }
 
   async list(ownerId: string): Promise<IBooking[]> {

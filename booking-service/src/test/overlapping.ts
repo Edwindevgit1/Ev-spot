@@ -1,11 +1,11 @@
-import type { Model } from "mongoose";
+import type { Collection, IRecord } from "../shared/db/documents";
 import { expect, vi } from "vitest";
 
 /**
  * Makes a write-off and a correction really overlap: neither writes until both have read, and then the one named writes first.
  * Left to chance, one can finish before the other has read, and both then rightly succeed.
  */
-export async function overlapping<T>(model: Model<T>, first: "write-off" | "correction", writeOff: () => Promise<unknown>, correct: () => Promise<unknown>) {
+export async function overlapping<T extends IRecord>(model: Collection<T>, first: "write-off" | "correction", writeOff: () => Promise<unknown>, correct: () => Promise<unknown>) {
   const read = model.findOne.bind(model);
   let waiting = 2;
   let bothRead!: () => void;
@@ -16,7 +16,7 @@ export async function overlapping<T>(model: Model<T>, first: "write-off" | "corr
     if (waiting <= 0) return read(...args);
     // A correction reads through the owner's stations; a write-off does not.
     const who = (args[0] as { stationId?: unknown }).stationId ? "correction" : "write-off";
-    return read(...args).then(async (doc: unknown) => {
+    return Promise.resolve(read(...args)).then(async (doc: unknown) => {
       if (--waiting === 0) bothRead();
       await both;
       if (who !== first) await done;

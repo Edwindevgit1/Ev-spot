@@ -1,5 +1,5 @@
 /*
- * Shared setup for the integration tests: the real routes, a throwaway MongoDB, and stand-ins for the user service (who
+ * Shared setup for the integration tests: the real routes, a throwaway PostgreSQL database, and stand-ins for the user service (who
  * an account is) and the booking service (who is on a charger, and what it does with the energy).
  *
  *   const { app, signedIn, booking, register } = await setupIntegration("evspot_charging_test");
@@ -7,15 +7,17 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
+import { closePool, createSchema } from "@/config/db";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "./testPostgres";
 import type { IChargerSession, IEnergyAnswer } from "@/interfaces/service/clients/IBookingClient";
 import type { IAccount } from "@/interfaces/service/clients/IUserServiceClient";
 import type { SessionKind } from "@/models/chargingRecord.model";
 
 const listen = (server: Server) => new Promise<string>((resolve) => server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
-export const objectId = () => new mongoose.Types.ObjectId().toString();
+export const objectId = () => new ObjectId().toString();
 
 export async function setupIntegration(dbName: string) {
   const accounts = new Map<string, IAccount>();
@@ -51,7 +53,8 @@ export async function setupIntegration(dbName: string) {
   });
 
   // Must be set before the configuration is read.
-  process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
+  const database = testDatabaseUrl(dbName);
+  process.env.DATABASE_URL = database;
   process.env.USER_SERVICE_URL = await listen(fakeUsers);
   process.env.BOOKING_SERVICE_URL = await listen(fakeBooking);
 
@@ -65,17 +68,16 @@ export async function setupIntegration(dbName: string) {
   let url = "";
 
   beforeAll(async () => {
-    await mongoose.connect(env.MONGODB_URI);
-    await mongoose.connection.dropDatabase();
-    await mongoose.syncIndexes();
+    await createTestDatabase(database);
+    await createSchema();
     url = await listen(app);
   });
   afterAll(async () => {
     app.close();
     fakeUsers.close();
     fakeBooking.close();
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+    await closePool();
+    await dropTestDatabase(database);
   });
 
   function signedIn(input: Partial<IAccount> = {}) {
@@ -114,8 +116,8 @@ export async function setupIntegration(dbName: string) {
 
   /** Makes waiting reports due now, and sends them, as the service's timer does later. */
   async function sweepNow(): Promise<void> {
-    const { ChargingRecord } = await import("@/models/chargingRecord.model");
-    await ChargingRecord.updateMany({ "report.state": "pending" }, { $set: { "report.nextAttemptAt": new Date(0) } });
+    const { pool } = await import("@/config/db");
+    await pool().query("UPDATE charging_records SET report_next_attempt_at = $1 WHERE report_state = 'pending'", [new Date(0)]);
     await getDependencies().energyReporter.sweep();
   }
 

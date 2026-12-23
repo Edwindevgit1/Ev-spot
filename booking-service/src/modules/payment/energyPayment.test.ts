@@ -6,6 +6,7 @@
  * recovery the same invariants are checked: the driver is debited exactly the amount due, once; the owner is credited exactly
  * once; there is at most one commission record; and everything adds up to the paise.
  */
+import { pool } from "../../config/db";
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { setupIntegration, type Agent } from "../../test/integration";
@@ -14,7 +15,7 @@ const { app, signedIn } = await setupIntegration("evspot_energy_payment_test");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
-const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { payment } = await import("../../test/core.setup");
@@ -22,8 +23,6 @@ const { OwnerSubscription, CommissionTransaction } = payment.models;
 const { EnergyPaymentService, PAYMENT_STEPS, PAYOUT_STEPS } = await import("./energyPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
 const { PAYMENT_LEASE_MS, PAYOUT_RETRY_BASE_MS, energyKey } = await import("./energyPayment.constants");
-const { ensureEnergyPaymentIndexes } = await import("./energyPayment.indexes");
-const { ENERGY_PAYMENT_INDEXES } = await import("./energyPayment.types");
 type PaymentStep = import("./energyPayment.service").PaymentStep;
 type SessionKind = import("./energyPayment.service").SessionKind;
 
@@ -681,30 +680,16 @@ describe("commission: a retry is decided from the record, not from 'already proc
 /* ====================================================================== indexes */
 
 describe("the sweep indexes", () => {
-  const partial = async (model: { collection: { indexes(): Promise<{ key: Record<string, unknown>; name?: string; partialFilterExpression?: unknown }[]> } }) =>
-    (await model.collection.indexes()).filter((i) => i.partialFilterExpression && ("payment.state" in i.key || "payout.nextAttemptAt" in i.key || "payout.settleMarkers" in i.key));
-
-  it("exist on bookings and walk-ins, are partial, and are reported present", async () => {
-    expect(await ensureEnergyPaymentIndexes()).toEqual([]);
-    for (const model of [Booking, WalkIn]) {
-      const found = await partial(model);
-      expect(found.map((i) => [JSON.stringify(i.key), JSON.stringify(i.partialFilterExpression)]).sort()).toEqual(
-        ENERGY_PAYMENT_INDEXES.map((i) => [JSON.stringify(i.key), JSON.stringify(i.partial)]).sort(),
-      );
+  it("exist on bookings and walk-ins, and only cover what a sweep looks for", async () => {
+    for (const [model, table] of [
+      [Booking, "bookings"],
+      [WalkIn, "walk_ins"],
+    ] as const) {
+      const { rows } = await pool().query<{ indexname: string; indexdef: string }>("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = $1", [model.spec.table]);
+      for (const name of [`${table}_payment_processing`, `${table}_payout_due`, `${table}_payout_markers`]) {
+        expect(rows.find((r) => r.indexname === name)?.indexdef, name).toMatch(/ WHERE /);
+      }
     }
-  });
-
-  it("survive Booking.syncIndexes(), which the server runs at every start and which drops what the schema does not declare", async () => {
-    await Booking.syncIndexes();
-    expect(await ensureEnergyPaymentIndexes()).toEqual([]);
-    expect(await partial(Booking)).toHaveLength(ENERGY_PAYMENT_INDEXES.length);
-  });
-
-  it("are additive: every index that was there before is still there afterwards", async () => {
-    const before = (await Booking.collection.indexes()).map((i) => i.name).sort();
-    await ensureEnergyPaymentIndexes();
-    const after = (await Booking.collection.indexes()).map((i) => i.name);
-    for (const name of before) expect(after).toContain(name);
   });
 });
 

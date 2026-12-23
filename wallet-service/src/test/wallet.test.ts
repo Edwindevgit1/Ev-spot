@@ -2,16 +2,17 @@
  * The wallet over HTTP: an account's own balance, the operations the other services call, and the guard that stops
  * anything being served before the older wallets are here. Real routes and a throwaway MongoDB.
  */
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Wallet, WalletTransaction } from "../models/wallet.model";
-import { READY_ID, WalletMeta } from "../models/walletMeta.model";
+import { WalletRepository } from "../repositories/wallet.repository";
+import { WalletMetaRepository } from "../repositories/walletMeta.repository";
+import { READY_ID } from "../models/walletMeta.model";
+import { Wallet, WalletMeta, WalletTransaction } from "./walletModels";
 import { ImportGate } from "../services/migration/importGate";
 import { objectId, setupIntegration } from "./integration";
 
 const { app, signedIn, internal } = await setupIntegration("evspot_wallet_test");
-const { ObjectId } = mongoose.Types;
 const funded = async (userId: string, balancePaise: number) => await Wallet.create({ userId, balancePaise });
 const balanceOf = async (userId: string) => (await Wallet.findOne({ userId }))!.balancePaise;
 
@@ -30,7 +31,7 @@ describe("before the older wallets are here", () => {
 
     await WalletMeta.create({ _id: READY_ID, source: "import", at: new Date() });
     expect((await agent.get("/wallet")).status).toBe(200);
-    const asked = vi.spyOn(WalletMeta, "exists");
+    const asked = vi.spyOn(WalletMetaRepository.prototype, "ready");
     expect((await agent.get("/wallet")).status).toBe(200);
     expect(asked).not.toHaveBeenCalled();
   });
@@ -130,11 +131,11 @@ describe("the operations for the other services", () => {
   });
 
   it("answer a broken operation with its kind, never its data", async () => {
-    vi.spyOn(Wallet, "findOne").mockImplementationOnce(() => {
-      throw Object.assign(new Error('E11000 dup key: { userId: ObjectId("0123456789abcdef01234567") }'), { name: "MongoServerError", code: 11000, codeName: "DuplicateKey" });
+    vi.spyOn(WalletRepository.prototype, "holdEntry").mockImplementationOnce(async () => {
+      throw Object.assign(new Error("duplicate key value: Key (user_id)=(0123456789abcdef01234567) already exists"), { name: "error", code: "23505" });
     });
     const { status, answer } = await internal("requestHoldState", [objectId(), "link-key-0000000003"]);
     expect(status).toBe(200);
-    expect(answer).toEqual({ ok: false, fault: { name: "MongoServerError", codeName: "DuplicateKey", code: 11000, message: "E11000 dup key: <details>" } });
+    expect(answer).toEqual({ ok: false, fault: { name: "error", message: "duplicate key value: Key (user_id)=(<id>) already exists" } });
   });
 });

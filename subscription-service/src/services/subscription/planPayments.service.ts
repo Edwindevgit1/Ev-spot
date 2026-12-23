@@ -6,16 +6,16 @@
  * the payment there. Whichever payment gets there first wins; any other is refused there and its money is returned by the
  * payment service. Asking again about a payment gets the same answer, so a caller that got none simply asks again.
  */
-import type { Types } from "mongoose";
+import type { ObjectId } from "bson";
 import type { IAppliedPayment, IOwnerSubscription } from "../../models/subscription.model";
 import type { SubscriptionRepository } from "../../repositories/subscription.repository";
 import { addMonth } from "./addMonth";
 
 /** A payment of the payment service, as far as the plan needs to know it. */
 export interface IPlanPaymentRef {
-  paymentId: Types.ObjectId;
-  ownerId: Types.ObjectId;
-  subscriptionId: Types.ObjectId;
+  paymentId: ObjectId;
+  ownerId: ObjectId;
+  subscriptionId: ObjectId;
   kind: "initial" | "renewal";
   createdAt: Date;
   /** The month it was opened for, "initial" or "renew-<expiry>". Absent on gateway orders from before orders named it. */
@@ -58,7 +58,7 @@ export class PlanPaymentsService {
 
   private async decide(ref: IPlanPaymentRef): Promise<IAppliedPayment | null> {
     const ownerId = ref.ownerId.toString();
-    const same = (p: Types.ObjectId) => p.toString() === ref.paymentId.toString();
+    const same = (p: ObjectId) => p.toString() === ref.paymentId.toString();
     for (let attempt = 0; attempt < 3; attempt++) {
       const sub = await this._repo.findById(ref.subscriptionId.toString());
       if (!sub) return null;

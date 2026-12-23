@@ -73,12 +73,12 @@ The web app asks every 5 seconds while a session is on screen.
 
 ## Settings
 
-See [.env.example](.env.example). In production `MONGODB_URI`, `JWT_ACCESS_SECRET`, `USER_SERVICE_URL`,
+See [.env.example](.env.example). In production `DATABASE_URL`, `JWT_ACCESS_SECRET`, `USER_SERVICE_URL`,
 `BOOKING_SERVICE_URL` and `INTERNAL_SERVICE_KEY` are required.
 
 ## Tests
 
 ```sh
-npm test                  # unit + integration; needs the throwaway MongoDB on 27018
+npm test                  # unit + integration; needs a throwaway PostgreSQL on 5433 (or `TEST_DATABASE_URL`)
 npm run test:production   # builds it, starts it as deployed, and calls it
 ```

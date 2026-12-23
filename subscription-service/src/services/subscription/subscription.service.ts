@@ -1,5 +1,4 @@
-import type { Types } from "mongoose";
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { ERROR_CODES } from "../../constants/errorCodes";
 import { ADMIN_MESSAGES, SUBSCRIPTION_MESSAGES as M } from "../../constants/messages";
 import { StatusCode } from "../../constants/statusCode";
@@ -29,8 +28,8 @@ export type Notify = (userId: string, title: string, body: string) => Promise<vo
 
 /** A subscription as the payment service needs it to charge for a month of it. */
 export interface IPlanSnapshot {
-  _id: Types.ObjectId;
-  ownerId: Types.ObjectId;
+  _id: ObjectId;
+  ownerId: ObjectId;
   planType: PlanModel;
   status: SubscriptionStatus;
   expiryDate?: Date;
@@ -43,11 +42,11 @@ export interface IPlanRecords {
   startDate?: Date;
   expiryDate?: Date;
   appliedPayments?: IAppliedPayment[];
-  refusedPayments?: Types.ObjectId[];
+  refusedPayments?: ObjectId[];
 }
 
 const snapshot = (s: IOwnerSubscription): IPlanSnapshot => ({
-  _id: s._id as Types.ObjectId,
+  _id: s._id as ObjectId,
   ownerId: s.ownerId,
   planType: s.planType,
   status: s.status,
@@ -55,7 +54,7 @@ const snapshot = (s: IOwnerSubscription): IPlanSnapshot => ({
   pricing: { monthlyAmountPaise: s.pricing.monthlyAmountPaise },
 });
 
-const isDuplicateKey = (e: unknown): boolean => (e as { code?: number }).code === 11000;
+const isDuplicateKey = (e: unknown): boolean => (e as { code?: string }).code === "23505";
 const conflict = (message: string, code: string = ERROR_CODES.SUBSCRIPTION_CONFLICT) => new AppError(message, StatusCode.CONFLICT, code);
 
 /** A plan can be chosen only when the admin enabled it and gave it a valid price. */
@@ -158,7 +157,7 @@ export class SubscriptionService {
     await this.endPending(ownerId, "Replaced by a new selection");
     try {
       const created = await this._repo.create({
-        ownerId: new mongoose.Types.ObjectId(ownerId),
+        ownerId: new ObjectId(ownerId),
         planType: model,
         status: "pending",
         pricing: { planVersion: plan.version, ...(model === "fixed" ? { monthlyAmountPaise: plan.monthlyAmountPaise! } : { commissionPercent: plan.commissionPercent! }) },
@@ -199,7 +198,7 @@ export class SubscriptionService {
   private async endPending(ownerId: string, reason: string): Promise<void> {
     const pending = await this._repo.findByStatus(ownerId, "pending");
     if (!pending) return;
-    await this._repo.transition(pending._id as Types.ObjectId, "pending", { status: "ended", endedAt: new Date(), endedReason: reason });
+    await this._repo.transition(pending._id as ObjectId, "pending", { status: "ended", endedAt: new Date(), endedReason: reason });
     await this._payments.abandon(String(pending._id), reason).catch((e) => Logger.warn("Could not tell the payment service a selection ended", { reason: (e as Error).message }));
   }
 
@@ -278,10 +277,10 @@ export class SubscriptionService {
   }
 
   /** The percentage an owner on the commission plan agreed to, or null when the platform takes nothing from them. */
-  async commissionTerms(ownerId: string): Promise<{ subscriptionId: Types.ObjectId; percent: number } | null> {
+  async commissionTerms(ownerId: string): Promise<{ subscriptionId: ObjectId; percent: number } | null> {
     const sub = await this._repo.findByStatus(ownerId, "active");
     const percent = sub?.planType === "commission" ? sub.pricing.commissionPercent : undefined;
-    return sub && percent !== undefined ? { subscriptionId: sub._id as Types.ObjectId, percent } : null;
+    return sub && percent !== undefined ? { subscriptionId: sub._id as ObjectId, percent } : null;
   }
 
   async describe(subscriptionId: string): Promise<ISubscriptionDTO | null> {
@@ -363,7 +362,7 @@ export class SubscriptionService {
     await this.sync();
     const owner = /^[a-f\d]{24}$/i.test(ownerId) ? await this._owners.find(ownerId) : null;
     if (!owner || owner.role !== "owner") throw new AppError(ADMIN_MESSAGES.OWNER_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
-    const [sub] = await this._repo.currentForOwners([new mongoose.Types.ObjectId(ownerId)]);
+    const [sub] = await this._repo.currentForOwners([new ObjectId(ownerId)]);
     return {
       ownerId,
       ownerStatus: owner.ownerStatus ?? null,
@@ -377,7 +376,7 @@ export class SubscriptionService {
   async owners(status?: SubscriptionStatus | "none" | "cancelled"): Promise<IAdminOwnerSubscriptionDTO[]> {
     await this.sync();
     const owners = await this._owners.list();
-    const subs = await this._repo.currentForOwners(owners.map((o) => new mongoose.Types.ObjectId(o.id)));
+    const subs = await this._repo.currentForOwners(owners.map((o) => new ObjectId(o.id)));
     const byOwner = new Map(subs.map((s) => [s.ownerId.toString(), s]));
     const rows = owners.map((o) => {
       const sub = byOwner.get(o.id);

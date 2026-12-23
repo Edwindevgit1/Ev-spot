@@ -1,5 +1,8 @@
 # Payment, charging status and stuck sessions: design (Phase 7)
 
+**Storage now.** The booking, wallet, subscription and charging services keep their data in PostgreSQL. Where this page speaks
+of MongoDB documents, updates or indexes for them, read rows, row-locked updates and unique indexes; the rules are the same.
+
 **Where it runs now.** Bookings, walk-ins, their energy payments and the sweeps for them moved to
 [booking-service](booking-service/README.md), with the same rules. Balances are kept by the
 [wallet service](wallet-service/README.md); plans by the

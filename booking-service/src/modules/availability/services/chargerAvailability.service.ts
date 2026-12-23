@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { ObjectId } from "bson";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes";
 import { AVAILABILITY_MESSAGES, CAR_MESSAGES } from "../../../shared/constants/messages";
 import { StatusCode } from "../../../shared/constants/statusCode";
@@ -16,9 +16,9 @@ export interface AvailabilitySources {
   /** Car module: the driver's own car. */
   findCar(userId: string, carId: string): Promise<{ connectorType: ConnectorType } | null>;
   /** Booking module: bookings tying up a charger now. */
-  activeBookings(stationIds: Types.ObjectId[], now: Date): Promise<{ stationId: Types.ObjectId; chargerIndex?: number; status: BookingStatus }[]>;
+  activeBookings(stationIds: ObjectId[], now: Date): Promise<{ stationId: ObjectId; chargerIndex?: number; status: BookingStatus }[]>;
   /** Walk-in module: walk-ins holding a charger. */
-  occupyingWalkIns(stationIds: Types.ObjectId[]): Promise<{ stationId: Types.ObjectId; chargerIndex?: number }[]>;
+  occupyingWalkIns(stationIds: ObjectId[]): Promise<{ stationId: ObjectId; chargerIndex?: number }[]>;
 }
 
 /**
@@ -42,7 +42,7 @@ export class ChargerAvailabilityService {
 
     const stations = await this._src.findStations(stationIds);
     const found = new Set(stations.map((s) => s._id.toString()));
-    const ids = stations.map((s) => s._id as Types.ObjectId);
+    const ids = stations.map((s) => s._id as ObjectId);
 
     const [bookings, walkIns] = await Promise.all([this._src.activeBookings(ids, now), this._src.occupyingWalkIns(ids)]);
     const holdsAt = (stationId: string): ChargerHold[] => [

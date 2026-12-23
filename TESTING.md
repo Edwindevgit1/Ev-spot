@@ -5,19 +5,25 @@ Three kinds of tests, each in its own place:
 | Kind        | What it checks                                                                                                                           | Tools                         | Where                                                           |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- |
 | Unit        | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest (pytest for the agent) | `*-service/src/**/*.unit.test.ts`, `client/src/**/*.test.ts(x)` |
-| Integration | A service over HTTP against a real, throwaway MongoDB: routes, status codes, response shapes, database changes.                          | Vitest (pytest for the agent) | `*-service/src/**/*.test.ts`                                    |
+| Integration | A service over HTTP against a real, throwaway database: routes, status codes, response shapes, database changes.                         | Vitest (pytest for the agent) | `*-service/src/**/*.test.ts`                                    |
 | End-to-end  | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews.                          | Playwright                    | `e2e/tests/*.spec.ts`                                           |
 
 ## Before you start
 
-Integration and end-to-end tests need a **separate** MongoDB for tests on `127.0.0.1:27018` (the development database is on 27017):
+Integration and end-to-end tests need **separate** database servers for tests (development uses the usual ports):
+
+- MongoDB on `127.0.0.1:27018`
+- PostgreSQL on `127.0.0.1:5433`, user `postgres`, for the wallet, subscription, charging and booking services
+  (`TEST_DATABASE_URL` names another local server)
 
 ```bash
 mongod --port 27018 --dbpath /tmp/evspot-test-db   # or any throwaway data folder
+initdb -D /tmp/evspot-test-pg -U postgres --auth=trust
+pg_ctl -D /tmp/evspot-test-pg -o "-p 5433" -l /tmp/evspot-test-pg.log start
 ```
 
-Tests drop their database. They refuse to run unless the database name ends in `_test` and the host is this machine
-(`src/test/testDatabase.ts` in each service). No production credentials or data are ever needed.
+Tests empty or drop their databases. They refuse to run unless the database name ends in `_test` and the host is this
+machine (`src/test/testDatabase.ts` or `testPostgres.ts` in each service). No production credentials or data are ever needed.
 
 ## Commands
 
@@ -110,7 +116,7 @@ fixed waits in `05` can run out. If a spec fails on a timeout, check the machine
 
 ## Payments and payouts (Phase 7)
 
-The suites under `booking-service/src/modules/payment/` run against a throwaway MongoDB: `energyPayment.test.ts` (the crash matrix,
+The suites under `booking-service/src/modules/payment/` run against throwaway databases: `energyPayment.test.ts` (the crash matrix,
 retries, concurrency, payouts and commission once), `stuckPayment.test.ts` (owner correction, admin write-off, races),
 `staleAttempt.test.ts` (an attempt that stalls past its lease and then resumes), `paymentViews.test.ts` (owner and admin reads and
 authorization) and `sessionStatus.test.ts` (the driver's payment and charging blocks). Crashes are simulated by throwing from the

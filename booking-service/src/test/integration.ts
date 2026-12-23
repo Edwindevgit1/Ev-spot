@@ -8,9 +8,11 @@
  * - Signing in belongs to the auth service, which is not running here: `signIn` makes the session cookie itself.
  * - src/test/setup.ts refuses any database that is not a local *_test one.
  */
-import mongoose, { type Types } from "mongoose";
+import type { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
+import { closePool, createSchema } from "../config/db";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "./testPostgres";
 
 export type Role = "user" | "owner" | "admin";
 export type Agent = ReturnType<typeof request.agent>;
@@ -51,8 +53,8 @@ export async function subscribeOwner(ownerId: string | Types.ObjectId): Promise<
 let counter = 0;
 
 export async function setupIntegration(dbName: string) {
-  // An explicit MONGODB_URI wins, and is still checked by setup.ts.
-  process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
+  const database = testDatabaseUrl(dbName);
+  process.env.DATABASE_URL = database;
 
   const { createApp } = await import("./app");
   const { env } = await import("./env");
@@ -62,13 +64,12 @@ export async function setupIntegration(dbName: string) {
   const app = createApp();
 
   beforeAll(async () => {
-    await mongoose.connect(env.MONGODB_URI);
-    await mongoose.connection.dropDatabase();
-    await mongoose.syncIndexes();
+    await createTestDatabase(database);
+    await createSchema();
   });
   afterAll(async () => {
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+    await closePool();
+    await dropTestDatabase(database);
   });
 
   /** A verified account saved straight to the user service's model, as if it had already signed up. */

@@ -2,7 +2,7 @@
  * Unit tests for wallet balance rules and top-up validation. The repository is a mock: the atomic "debit only if the
  * balance covers it" lives in the database query and is tested against a real database (src/test/wallet.test.ts and the booking service's tests).
  */
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { describe, expect, it, vi } from "vitest";
 import { ERROR_CODES } from "../../constants/errorCodes";
 import { WALLET_MESSAGES } from "../../constants/messages";
@@ -57,7 +57,7 @@ describe("WalletService", () => {
   it("pays from the wallet and records a debit with the balance after", async () => {
     const { service, repo } = makeWallet();
     repo.debit.mockResolvedValue({ balancePaise: 7_000 });
-    const bookingId = new mongoose.Types.ObjectId();
+    const bookingId = new ObjectId();
 
     const txId = await service.pay("u1", 3_000, bookingId);
 
@@ -72,7 +72,7 @@ describe("WalletService", () => {
     // The repository's conditional debit matched nothing: the balance was too low.
     repo.debit.mockResolvedValue(null);
 
-    const error = await service.pay("u1", 999_999, new mongoose.Types.ObjectId()).catch((e: unknown) => e);
+    const error = await service.pay("u1", 999_999, new ObjectId()).catch((e: unknown) => e);
     expect((error as AppError).code).toBe(ERROR_CODES.INSUFFICIENT_BALANCE);
     expect((error as AppError).statusCode).toBe(400);
     expect(repo.record).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe("WalletService", () => {
 
   it("records a refund to the driver and an earning to the owner as credits", async () => {
     const { service, repo } = makeWallet();
-    const bookingId = new mongoose.Types.ObjectId();
+    const bookingId = new ObjectId();
     await service.refund("driver", 3_000, bookingId);
     await service.earn("owner", 25_200, bookingId);
     expect(repo.record).toHaveBeenNthCalledWith(1, expect.objectContaining({ userId: "driver", type: "refund", direction: "credit", amountPaise: 3_000 }));

@@ -2,7 +2,7 @@
  * The wallet and the platform commission, which the wallet and payment services hold. Every call this service makes to them is safe to
  * repeat: each one is keyed (a request's idempotency key, a session's payment marker, one commission record per session).
  */
-import type { Types } from "mongoose";
+import type { ObjectId } from "bson";
 
 /** The booking fee the wallet holds for one idempotency key. */
 export interface IRequestHold {
@@ -11,7 +11,7 @@ export interface IRequestHold {
   state: "held" | "released" | "settled";
   cycle?: number;
   at?: Date;
-  bookingId?: Types.ObjectId;
+  bookingId?: ObjectId;
   owesLines?: boolean;
   lined?: boolean;
   attempts?: number;
@@ -30,11 +30,11 @@ export interface IEnergyMarker {
 }
 
 export interface IWalletHolds {
-  userId: Types.ObjectId;
+  userId: ObjectId;
   requestHolds?: IRequestHold[];
 }
 
-type Id = Types.ObjectId;
+type Id = ObjectId;
 
 export interface IWalletLedger {
   /*

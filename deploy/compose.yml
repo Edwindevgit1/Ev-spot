@@ -118,13 +118,13 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/wallet_db
+      DATABASE_URL: postgresql://evspot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/wallet_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
       LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
-      mongo:
+      postgres:
         condition: service_healthy
 
   # Owners' plans and subscriptions, in its own database, subscription_db. The station and booking services ask it which
@@ -134,7 +134,7 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/subscription_db
+      DATABASE_URL: postgresql://evspot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/subscription_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
       PAYMENT_SERVICE_URL: http://payment:4010
@@ -142,7 +142,7 @@ services:
       LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
-      mongo:
+      postgres:
         condition: service_healthy
 
   # Plan payments, commission, revenue and the admin's dashboard, in its own database, payment_db. It serves nothing until
@@ -177,7 +177,7 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/booking_db
+      DATABASE_URL: postgresql://evspot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/booking_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       STATION_SERVICE_URL: http://station:4006
       LEGACY_DATA: ${LEGACY_DATA:-}
@@ -189,7 +189,7 @@ services:
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
     depends_on:
-      mongo:
+      postgres:
         condition: service_healthy
 
   # What chargers report: energy records and live progress, in its own database, charging_db. The booking service says who
@@ -199,13 +199,13 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/charging_db
+      DATABASE_URL: postgresql://evspot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/charging_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
       BOOKING_SERVICE_URL: http://booking:4007
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
-      mongo:
+      postgres:
         condition: service_healthy
 
   # Messages between drivers and station owners about a booking or walk-in, in its own database, chat_db. The booking service
@@ -260,6 +260,27 @@ services:
       timeout: 5s
       retries: 20
 
+  # The wallet, subscription, charging and booking services' data: money and slots need transactions. One database each.
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: evspot
+      # Goes into connection addresses, so letters and digits only (openssl rand -hex 24). Read when the data volume is
+      # first made: changing it later does not change the password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    configs:
+      - source: postgres-databases
+        target: /docker-entrypoint-initdb.d/databases.sql
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the databases are being made, the server listens on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "evspot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
@@ -272,7 +293,17 @@ services:
       timeout: 5s
       retries: 12
 
+configs:
+  # Run by PostgreSQL when its data volume is empty.
+  postgres-databases:
+    content: |
+      CREATE DATABASE wallet_db;
+      CREATE DATABASE subscription_db;
+      CREATE DATABASE charging_db;
+      CREATE DATABASE booking_db;
+
 volumes:
   caddy-data:
   mongo-data:
+  postgres-data:
   ollama-data:

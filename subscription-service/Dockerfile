@@ -1,6 +1,6 @@
 # EV Spot subscription service (Next.js). Build from this folder on its own:  docker build -t evspot-subscription subscription-service
 #
-# Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, USER_SERVICE_URL,
+# Configuration comes from the environment (see .env.example). In production DATABASE_URL, JWT_ACCESS_SECRET, USER_SERVICE_URL,
 # PAYMENT_SERVICE_URL, NOTIFICATION_SERVICE_URL and INTERNAL_SERVICE_KEY are needed; see ../deploy/README.md. The build needs none of them.
 
 FROM node:24-alpine AS build
@@ -20,7 +20,7 @@ COPY --from=build /app/.next/standalone ./
 # Runs as the unprivileged user that the Node image provides.
 USER node
 EXPOSE 4011
-# Liveness only. Readiness (MongoDB) is GET /ready, for the orchestrator's readiness probe.
+# Liveness only. Readiness (PostgreSQL) is GET /ready, for the orchestrator's readiness probe.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4011)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server.js"]

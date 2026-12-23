@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { BOOKING_FEE_PAISE } from "../constants/booking.constants";
 import type { BookingRepository } from "../repositories/booking.repository";
 import type { BookingRequestRepository } from "../repositories/bookingRequest.repository";
@@ -107,9 +107,9 @@ export class HoldReconciler {
     // Take the request over, so no retry and no other reconciler acts on it while this one does.
     const gen = Math.max(record?.gen ?? 0, hold.gen) + 1;
     if (record && record.state !== "closed") {
-      if (!(await this._requests.takeOver(record._id as mongoose.Types.ObjectId, record.gen, gen, now, CLAIM_LEASE_MS))) return "skipped";
+      if (!(await this._requests.takeOver(record._id as ObjectId, record.gen, gen, now, CLAIM_LEASE_MS))) return "skipped";
     } else if (!record) {
-      const bookingId = hold.bookingId ?? new mongoose.Types.ObjectId();
+      const bookingId = hold.bookingId ?? new ObjectId();
       if (!(await this._requests.claimExpired(userId, hold.key, bookingId, gen, now, CLAIM_LEASE_MS))) return "skipped";
     }
     // From here the old worker can neither settle the fee nor give it back.

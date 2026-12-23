@@ -22,7 +22,6 @@ export interface TestWallet {
   url: string;
   /** Answers one request as the wallet service does. */
   handle(req: IncomingMessage, res: ServerResponse): void;
-  connection: { db?: unknown };
   Wallet: any;
   WalletTransaction: any;
   service: any;
@@ -36,7 +35,9 @@ export const WALLET_PATHS = /^\/(owner\/)?wallet(\/topup)?\/?(\?.*)?$/;
 /** Start it before this service's configuration is read. USER_SERVICE_URL must be set by the first request. */
 export async function startTestWallet(): Promise<TestWallet> {
   const { startWallet } = (await import(/* @vite-ignore */ HARNESS)) as { startWallet: (uri: string) => Promise<TestWallet> };
-  const wallet = await startWallet(`mongodb://127.0.0.1:27018/evspot_wallet_${randomBytes(6).toString("hex")}_test`);
+  // PostgreSQL, on the port the wallet service's tests use (TEST_DATABASE_URL says otherwise).
+  const server = process.env.TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5433";
+  const wallet = await startWallet(new URL(`/evspot_wallet_${randomBytes(6).toString("hex")}_test`, server).toString());
   process.env.WALLET_SERVICE_URL = wallet.url;
   return wallet;
 }

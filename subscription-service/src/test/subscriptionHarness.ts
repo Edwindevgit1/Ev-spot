@@ -5,24 +5,24 @@
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import mongoose from "mongoose";
+import { closePool, createSchema, pool } from "../config/db";
 import { getDependencies } from "../config/dependencies";
-import { OwnerSubscription, SubscriptionPlan } from "../models/subscription.model";
-import { READY_ID, SubscriptionMeta } from "../models/subscriptionMeta.model";
+import { READY_ID } from "../models/subscriptionMeta.model";
 import { SubscriptionRepository } from "../repositories/subscription.repository";
 import { handle } from "./app";
-import { assertTestDatabase } from "./testDatabase";
+import { OwnerSubscription, SubscriptionMeta, SubscriptionPlan } from "./subscriptionModels";
+import { createTestDatabase, dropTestDatabase } from "./testPostgres";
 
 /** The addresses the gateway sends to this service. */
 export const PUBLIC_PATHS =
   /^\/((owner\/subscription\/(plans|current|history|select|cancel|commission\/accept)|admin\/subscriptions\/(plans|owners|summary)(\/[^?]*)?)|admin\/owners\/[^/?]+\/subscription)(\?.*)?$/;
 
-export async function startSubscription(databaseUri: string) {
-  assertTestDatabase(databaseUri);
+export async function startSubscription(databaseUrl: string) {
+  await createTestDatabase(databaseUrl);
   process.env.APP_ENV ??= "test";
-  await mongoose.connect(databaseUri);
-  await mongoose.connection.dropDatabase();
-  await mongoose.syncIndexes();
+  // This service's pool reads DATABASE_URL when it is made, which is now.
+  process.env.DATABASE_URL = databaseUrl;
+  await createSchema();
   // A test platform has no older plans to bring over, so nothing is asked of the payment service.
   await SubscriptionMeta.create({ _id: READY_ID, source: "fresh", at: new Date() });
   const server: Server = createServer(handle);
@@ -30,8 +30,7 @@ export async function startSubscription(databaseUri: string) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     handle,
-    mongoose,
-    connection: mongoose.connection,
+    pool,
     SubscriptionPlan,
     OwnerSubscription,
     SubscriptionRepository,
@@ -42,8 +41,8 @@ export async function startSubscription(databaseUri: string) {
     async stop(): Promise<void> {
       server.closeAllConnections();
       server.close();
-      await mongoose.connection.dropDatabase();
-      await mongoose.disconnect();
+      await closePool();
+      await dropTestDatabase(databaseUrl);
     },
   };
 }

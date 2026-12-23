@@ -20,8 +20,10 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "bcryptjs": "^3.0.3",
     "mongodb": "^7.10.1",
+    "pg": "^8.23.1",
     "typescript": "~7.0.2"
   }
 }

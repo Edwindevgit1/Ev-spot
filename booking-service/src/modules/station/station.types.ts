@@ -2,7 +2,7 @@
  * What this service reads of a station. The station service owns stations, and says which of them can be booked (approved,
  * not blocked, the owner subscribed).
  */
-import type { Types } from "mongoose";
+import type { ObjectId } from "bson";
 
 /** The price per kWh, in paise, for a station that has not set one: ₹10. */
 export const DEFAULT_TARIFF_PAISE_PER_KWH = 1000;
@@ -19,11 +19,11 @@ export interface IStationConnector {
 }
 
 export interface IStation {
-  _id: Types.ObjectId;
+  _id: ObjectId;
   id: string;
   /** Human-friendly ID shown to drivers and owners, e.g. EVS-000001. */
   code: string;
-  ownerId: Types.ObjectId;
+  ownerId: ObjectId;
   name: string;
   address: string;
   latitude: number;

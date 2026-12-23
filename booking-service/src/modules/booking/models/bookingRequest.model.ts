@@ -1,5 +1,5 @@
-import { type Document, Schema, type Types } from "mongoose";
-import { defineModel } from "../../../shared/utils/defineModel";
+import type { ObjectId } from "bson";
+import { Collection, type IRecord } from "../../../shared/db/documents";
 
 /**
  * A booking request that carries an idempotency key, while it is being carried out. It makes one request at a time own a key
@@ -9,13 +9,13 @@ import { defineModel } from "../../../shared/utils/defineModel";
  * closed: terminal, set only by closeRequest when it is provable that no booking exists or can still be made under the key.
  *   No request with the key is ever carried out again.
  */
-export interface IBookingRequest extends Document {
-  userId: Types.ObjectId;
+export interface IBookingRequest extends IRecord {
+  userId: ObjectId;
   clientRequestId: string;
   requestHash: string;
   state: "processing" | "done" | "failed" | "closed";
   /** The id the booking is (or was) saved under. Fixed when the request is first seen. */
-  bookingId: Types.ObjectId;
+  bookingId: ObjectId;
   /**
    * The generation: it only grows, and every time a worker takes the request (the first, a takeover after the lease ran out,
    * or a restart after a refusal) it goes up by one. Every write a worker makes is conditional on its generation still being
@@ -33,22 +33,14 @@ export interface IBookingRequest extends Document {
 /** How long a finished request is remembered, from when it finished. The booking itself keeps the key for good, so replays do not depend on this. */
 export const BOOKING_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-/* Collection `booking_requests`. Owned by the booking module. */
-const bookingRequestSchema = new Schema<IBookingRequest>(
-  {
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    clientRequestId: { type: String, required: true, maxlength: 64 },
-    requestHash: { type: String, required: true, maxlength: 64 },
-    state: { type: String, enum: ["processing", "done", "failed", "closed"], required: true },
-    bookingId: { type: Schema.Types.ObjectId, required: true },
-    gen: { type: Number, required: true },
-    claims: { type: Number, min: 0 },
-    leaseUntil: { type: Date, required: true },
-    expiresAt: { type: Date },
-  },
-  { timestamps: { createdAt: true, updatedAt: false }, collection: "booking_requests" },
-);
-bookingRequestSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true });
-bookingRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-export const BookingRequest = defineModel<IBookingRequest>("BookingRequest", bookingRequestSchema);
+/* Table `booking_requests`. Owned by the booking module. A finished one is removed once it has expired (see purgeExpired). */
+export const BookingRequest = new Collection<IBookingRequest>({
+  table: "booking_requests",
+  ids: ["userId", "bookingId"],
+  dates: ["leaseUntil", "expiresAt", "createdAt"],
+  uniques: [{ name: "booking_requests_key", fields: ["userId", "clientRequestId"] }],
+  indexes: [{ name: "booking_requests_expiry", sql: "((doc ->> 'expiresAt'))" }],
+  enums: { state: ["processing", "done", "failed", "closed"] },
+  required: ["userId", "clientRequestId", "requestHash", "state", "bookingId", "gen", "leaseUntil"],
+  timestamps: "created",
+});

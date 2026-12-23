@@ -3,7 +3,7 @@
  * times. A refusal is part of the answer, with its status: the caller must tell it apart from a call
  * that failed, which it repeats.
  */
-import mongoose from "mongoose";
+import { EJSON } from "bson";
 import { NextResponse } from "next/server";
 import { ERROR_CODES } from "../constants/errorCodes";
 import { COMMON_MESSAGES } from "../constants/messages";
@@ -14,7 +14,6 @@ import { plain, type SubscriptionOperation } from "../services/internal/subscrip
 import { failureReason } from "../utils/failureReason";
 import { Logger } from "../utils/logger";
 
-const { EJSON } = mongoose.mongo.BSON;
 /** No operation takes more arguments than this. */
 const MAX_ARGS = 8;
 

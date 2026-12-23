@@ -1,4 +1,4 @@
-import type { Model } from "mongoose";
+import type { Collection } from "../../shared/db/documents";
 import { ERROR_CODES } from "../../shared/constants/errorCodes";
 import { BOOKING_MESSAGES, STUCK_PAYMENT_MESSAGES, WALKIN_MESSAGES, WALLET_MESSAGES } from "../../shared/constants/messages";
 import { StatusCode } from "../../shared/constants/statusCode";
@@ -17,7 +17,7 @@ import type { PayableSession, SessionAdapter } from "./energyPayment.service";
 /** A booking: the energy still due after the ₹30 fee (energyDuePaise); the owner earns the fee plus the energy. */
 export const bookingAdapter: SessionAdapter = {
   kind: "booking",
-  model: Booking as unknown as Model<PayableSession>,
+  model: Booking as unknown as Collection<PayableSession>,
   notFoundMessage: BOOKING_MESSAGES.NOT_FOUND,
   notAwaitingMessage: BOOKING_MESSAGES.NOT_AWAITING_PAYMENT,
   dueOf: (s) => (s as unknown as IBooking).energyDuePaise ?? 0,
@@ -62,7 +62,7 @@ export const bookingAdapter: SessionAdapter = {
 /** A walk-in: the whole energy cost (consumedPaise), with no fee; the owner earns exactly that. Its wallet lines carry no booking id. */
 export const walkInAdapter: SessionAdapter = {
   kind: "walk_in",
-  model: WalkIn as unknown as Model<PayableSession>,
+  model: WalkIn as unknown as Collection<PayableSession>,
   notFoundMessage: WALKIN_MESSAGES.NOT_FOUND,
   notAwaitingMessage: WALKIN_MESSAGES.NOT_AWAITING_PAYMENT,
   dueOf: (s) => (s as unknown as IWalkIn).consumedPaise ?? 0,

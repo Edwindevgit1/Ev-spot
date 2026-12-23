@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_DATABASE_URL } from "./databaseUrl";
 
 /** The same public value as in the other services' env, so they work together in development without any setup. */
 const DEV_INTERNAL_SERVICE_KEY = "evspot-development-internal-service-key-not-for-production";
@@ -10,7 +11,7 @@ const schema = z
     /** Not NODE_ENV: `next start` always sets that to production. Production: rate limits on, every setting required. */
     APP_ENV: z.enum(["development", "test", "production"]),
     /** This service's own database. No other service connects to it. */
-    MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/charging_db"),
+    DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
     /** Verifies the access tokens the auth service signs. The same value as there. At least 32 characters. */
     JWT_ACCESS_SECRET: z.string({ error: "JWT_ACCESS_SECRET is required" }).min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),

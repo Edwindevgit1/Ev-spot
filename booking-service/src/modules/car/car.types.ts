@@ -1,11 +1,11 @@
 /** What this service reads of a driver's car. The user service owns cars. */
-import type { Types } from "mongoose";
+import type { ObjectId } from "bson";
 import type { ConnectorType } from "../station/station.types";
 
 export interface ICar {
-  _id: Types.ObjectId;
+  _id: ObjectId;
   id: string;
-  userId: Types.ObjectId;
+  userId: ObjectId;
   nickname: string;
   registrationNumber?: string;
   batteryKwh?: number;

@@ -3,7 +3,6 @@
  * money for a plan, for the commission an owner agreed to, and for the records its reconciliation report compares; the
  * booking service whether an owner may work; the station service which owners are live (for the map).
  */
-import mongoose from "mongoose";
 import { recordOperations } from "./recordOperations";
 import type { PlanPaymentsService } from "../subscription/planPayments.service";
 import { liveOwners, ownerHasLiveSubscription } from "../subscription/ownerAccess";
@@ -27,10 +26,9 @@ export function subscriptionOperations(subscriptions: SubscriptionService, payme
   ]);
 }
 
-/** Documents (also nested in an answer) as plain objects, with their ids and times kept as they are. */
+/** Records (also nested in an answer) as plain objects, with their ids and times kept as they are. */
 export function plain(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(plain);
-  if (value instanceof mongoose.Document) return plain(value.toObject());
   if (value && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v)]));
   }

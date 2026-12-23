@@ -9,7 +9,7 @@ import { setupIntegration } from "../../test/integration";
 const { app, signedIn } = await setupIntegration("evspot_walkin_test");
 const { WalkIn } = await import("./models/walkIn.model");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
-const { Wallet } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet } = await import("../../../../wallet-service/src/test/walletModels");
 
 const nexon = { nickname: "Nexon EV", registrationNumber: "KL-07-AB-1234", batteryKwh: 40.5, connectorType: "CCS2" };
 const DEFAULT_TARIFF = 1000; // ₹10 per kWh, in paise

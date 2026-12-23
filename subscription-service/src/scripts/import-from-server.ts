@@ -1,14 +1,15 @@
 /*
- * Brings the plans and owners' subscriptions into this service's database, once.
+ * Brings the plans and owners' subscriptions from a MongoDB database into this service's PostgreSQL database, once.
  *
  *   SOURCE_MONGODB_URI=mongodb://.../<database> npm run import:server              says what it would do
  *   SOURCE_MONGODB_URI=mongodb://.../<database> npm run import:server -- --apply   does it
  *
- * The source is the database that has them now: the payment service's (payment_db) if that service has been running, where
- * they are newer; otherwise the server's (evspot). MONGODB_URI names this service's database (default subscription_db on this
- * machine). Back up both databases first. No name, contact or credential is printed.
+ * The source is the MongoDB database that has them now: this service's former one (subscription_db), the payment service's
+ * (payment_db), or the server's (evspot). DATABASE_URL names the PostgreSQL database (default subscription_db on this
+ * machine). Back up both first. No name, contact or credential is printed.
  */
-import mongoose from "mongoose";
+import { MongoClient } from "mongodb";
+import { closePool, createSchema } from "../config/db";
 import { importPlans } from "../services/migration/importPlans";
 
 const args = process.argv.slice(2);
@@ -18,12 +19,11 @@ if (!sourceUri || args.some((a) => a !== "--apply")) {
   process.exit(1);
 }
 
-const source = mongoose.createConnection(sourceUri, { autoIndex: false, autoCreate: false });
-const target = mongoose.createConnection(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/subscription_db", { autoIndex: false, autoCreate: false });
+const source = new MongoClient(sourceUri);
 try {
-  await Promise.all([source.asPromise(), target.asPromise()]);
-  if (source.name === target.name && source.host === target.host && source.port === target.port) throw new Error("The source and the target are the same database.");
-  const report = await importPlans(source, target, args.includes("--apply"));
+  await source.connect();
+  await createSchema();
+  const report = await importPlans(source.db(), args.includes("--apply"));
   for (const c of report.collections) console.log(`${c.name}: ${c.source} in the source, ${c.alreadyHere} already here, ${c.toCopy} to copy.`);
   if (report.status === "already_imported") console.log("Already imported. Nothing was changed.");
   if (report.status === "planned") console.log("Nothing was changed. Add --apply to copy.");
@@ -37,5 +37,5 @@ try {
   console.error((e as Error).message);
   process.exitCode = 1;
 } finally {
-  await Promise.all([source.close(), target.close()]);
+  await Promise.all([source.close(), closePool()]);
 }

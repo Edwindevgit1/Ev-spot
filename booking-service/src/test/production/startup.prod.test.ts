@@ -3,8 +3,10 @@
  * production build does not (the startup code and the routes are bundled apart). That stopped this service from answering
  * at all, and then turned every refusal into a 500, while all of those tests passed.
  *
- *   npm run test:production     (builds into .next; needs the test MongoDB on 27018)
+ *   npm run test:production     (builds into .next; needs the test PostgreSQL on 5433)
  */
+import pg from "pg";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "../testPostgres";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -13,12 +15,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DIR = fileURLToPath(new URL("../../..", import.meta.url));
 const NEXT = join(DIR, "node_modules/next/dist/bin/next");
-const DB = "mongodb://127.0.0.1:27018/evspot_booking_production_test";
+const DB = testDatabaseUrl("evspot_booking_production_test");
+let db: pg.Pool;
 const SECRET = "production-test-secret-production-test-secret";
 const DRIVER = "0123456789abcdef01234567";
 /** Nothing listens here: the services this one calls are away. */
@@ -62,8 +64,8 @@ beforeAll(async () => {
   });
   const usersPort = await listen(users);
 
-  await mongoose.connect(DB);
-  await mongoose.connection.dropDatabase();
+  await createTestDatabase(DB);
+  db = new pg.Pool({ connectionString: DB });
 
   const port = await freePort();
   url = `http://127.0.0.1:${port}`;
@@ -72,7 +74,7 @@ beforeAll(async () => {
     env: {
       ...base,
       APP_ENV: "production",
-      MONGODB_URI: DB,
+      DATABASE_URL: DB,
       JWT_ACCESS_SECRET: SECRET,
       STATION_SERVICE_URL: AWAY,
       WALLET_SERVICE_URL: AWAY,
@@ -109,14 +111,14 @@ afterAll(async () => {
     await gone;
   }
   users?.close();
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await db?.end();
+  await dropTestDatabase(DB);
 });
 
 describe("the built service", () => {
   it("built its unique indexes before it was ready", async () => {
-    const names = (await mongoose.connection.db!.collection("bookings").indexes()).map((i) => i.name);
-    expect(names).toContain("userId_1_clientRequestId_1");
+    const { rows } = await db.query<{ indexname: string }>("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'");
+    expect(rows.map((r) => r.indexname)).toEqual(expect.arrayContaining(["bookings_slot_key", "bookings_driver_hour_key", "bookings_request_key", "walk_ins_request_key"]));
   });
 
   it("loads every route, and asks a signed-out caller to log in", async () => {

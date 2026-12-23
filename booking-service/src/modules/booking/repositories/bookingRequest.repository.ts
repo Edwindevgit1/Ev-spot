@@ -1,15 +1,15 @@
-import mongoose, { type Types } from "mongoose";
+import { ObjectId } from "bson";
 import { BOOKING_REQUEST_RETENTION_MS, BookingRequest } from "../models/bookingRequest.model";
 
 export type ClaimResult =
   /** This worker now owns the request, as generation `gen`. `bookingId` is the id every attempt saves the booking under. */
-  | { kind: "owned"; gen: number; bookingId: Types.ObjectId }
+  | { kind: "owned"; gen: number; bookingId: ObjectId }
   /** The key was used with different details. */
   | { kind: "mismatch" }
   /** Another worker owns the request right now. */
   | { kind: "in_progress" }
   /** An earlier request finished: the booking is saved. */
-  | { kind: "done"; bookingId: Types.ObjectId }
+  | { kind: "done"; bookingId: ObjectId }
   /** The key was closed for good: nothing is ever carried out under it again. */
   | { kind: "closed" };
 
@@ -21,7 +21,7 @@ export type ClaimResult =
  *  - unprovable: a worker took the request and may be stalled past its lease (or the record predates the claim count),
  *    so it cannot be proven that it will not still create the booking. Nothing is changed.
  */
-export type CloseResult = { kind: "closed" } | { kind: "created"; bookingId: Types.ObjectId } | { kind: "in_progress" } | { kind: "unprovable" };
+export type CloseResult = { kind: "closed" } | { kind: "created"; bookingId: ObjectId } | { kind: "in_progress" } | { kind: "unprovable" };
 
 /**
  * Who is carrying out which keyed booking request. One owner at a time per driver and key, and every owner has a generation
@@ -37,7 +37,7 @@ export class BookingRequestRepository {
    *  - A request refused earlier (failed) starts again the same way, with the new details and a new booking id.
    * Of any number of workers arriving together, exactly one gets each generation.
    */
-  async claim(userId: string, clientRequestId: string, requestHash: string, newBookingId: Types.ObjectId, now: Date, leaseMs: number): Promise<ClaimResult> {
+  async claim(userId: string, clientRequestId: string, requestHash: string, newBookingId: ObjectId, now: Date, leaseMs: number): Promise<ClaimResult> {
     const leaseUntil = new Date(now.getTime() + leaseMs);
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -99,7 +99,7 @@ export class BookingRequestRepository {
           clientRequestId,
           requestHash: "closed",
           state: "closed",
-          bookingId: new mongoose.Types.ObjectId(),
+          bookingId: new ObjectId(),
           gen: now.getTime(),
           claims: 0,
           leaseUntil: now,
@@ -152,7 +152,7 @@ export class BookingRequestRepository {
    * The reconciler takes a request nobody owns, as generation `gen`: only while the record is as it was read and no lease is
    * live. A retry and another reconciler are kept out until the lease ends, and every earlier worker is stale from now on.
    */
-  async takeOver(recordId: Types.ObjectId, readGen: number, gen: number, now: Date, leaseMs: number): Promise<boolean> {
+  async takeOver(recordId: ObjectId, readGen: number, gen: number, now: Date, leaseMs: number): Promise<boolean> {
     const res = await BookingRequest.updateOne(
       { _id: recordId, gen: readGen, $or: [{ state: { $in: ["done", "failed"] } }, { state: "processing", leaseUntil: { $lte: now } }] },
       { $set: { state: "processing", gen, leaseUntil: new Date(now.getTime() + leaseMs) }, $unset: { expiresAt: "" }, $inc: { claims: 1 } },
@@ -161,7 +161,7 @@ export class BookingRequestRepository {
   }
 
   /** As takeOver, when the record of the request has expired: it is made again, already claimed. False when one appeared. */
-  async claimExpired(userId: string, clientRequestId: string, bookingId: Types.ObjectId, gen: number, now: Date, leaseMs: number): Promise<boolean> {
+  async claimExpired(userId: string, clientRequestId: string, bookingId: ObjectId, gen: number, now: Date, leaseMs: number): Promise<boolean> {
     try {
       await BookingRequest.create({
         userId,
@@ -187,7 +187,7 @@ export class BookingRequestRepository {
   }
 
   /** The request's booking id can no longer be used (it was fenced): give the current owner a new one. */
-  async renewBookingId(userId: string, clientRequestId: string, gen: number, bookingId: Types.ObjectId): Promise<boolean> {
+  async renewBookingId(userId: string, clientRequestId: string, gen: number, bookingId: ObjectId): Promise<boolean> {
     return (await BookingRequest.updateOne({ userId, clientRequestId, gen, state: "processing" }, { $set: { bookingId } })).modifiedCount === 1;
   }
 }

@@ -14,7 +14,7 @@ import type { BookingStatus } from "./models/booking.model";
 const { signedIn, createAccount } = await setupIntegration("evspot_expire_stale_test");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
-const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
 
 const HOUR = 3_600_000;

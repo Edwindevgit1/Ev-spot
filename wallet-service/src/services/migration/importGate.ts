@@ -6,7 +6,7 @@ import { ERROR_CODES } from "../../constants/errorCodes";
 import { COMMON_MESSAGES } from "../../constants/messages";
 import { StatusCode } from "../../constants/statusCode";
 import { AppError } from "../../errors/AppError";
-import { READY_ID, WalletMeta } from "../../models/walletMeta.model";
+import { WalletMetaRepository } from "../../repositories/walletMeta.repository";
 import { Logger } from "../../utils/logger";
 
 export class ImportGate {
@@ -15,17 +15,18 @@ export class ImportGate {
   constructor(
     /** LEGACY_DATA=none: the operator says there was never an older database. */
     private _noLegacyData: boolean,
+    private _meta: WalletMetaRepository = new WalletMetaRepository(),
   ) {}
 
   /** Throws 503 until the wallets are known to be here. Once they are, nothing is asked again. */
   async assertReady(): Promise<void> {
     if (this._ready) return;
-    if (!(await WalletMeta.exists({ _id: READY_ID }))) {
+    if (!(await this._meta.ready())) {
       if (!this._noLegacyData) {
         Logger.error("Older wallets are not known to be here, so no balance is served. Run: npm run import:server, or set LEGACY_DATA=none if there was never an older database");
         throw new AppError(COMMON_MESSAGES.NOT_IMPORTED, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.NOT_IMPORTED);
       }
-      await WalletMeta.updateOne({ _id: READY_ID }, { $setOnInsert: { source: "fresh", at: new Date() } }, { upsert: true });
+      await this._meta.markReady("fresh");
     }
     this._ready = true;
   }

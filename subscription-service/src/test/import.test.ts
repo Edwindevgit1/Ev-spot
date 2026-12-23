@@ -1,15 +1,16 @@
 /* Bringing the plans over: nothing is served until they are here, the copy is exact, only adds, and stops on disagreement. */
-import mongoose, { type Connection } from "mongoose";
+import { ObjectId } from "bson";
+import { type Db, MongoClient } from "mongodb";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupIntegration } from "./integration";
-import { assertTestDatabase } from "./testDatabase";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "./testPostgres";
 
 const { app, others, signedIn, internal } = await setupIntegration("evspot_subscription_gate_test");
 const { getDependencies } = await import("../config/dependencies");
-const { SubscriptionMeta } = await import("../models/subscriptionMeta.model");
-const { PLAN_DATA_MODELS } = await import("../models/subscription.model");
-const { importPlans } = await import("../services/migration/importPlans");
+const { OwnerSubscription, SubscriptionMeta, SubscriptionPlan } = await import("./subscriptionModels");
+const { closePool, createSchema, pool } = await import("../config/db");
+const { IMPORTED_TABLES, importPlans } = await import("../services/migration/importPlans");
 const { ImportGate } = await import("../services/migration/importGate");
 
 describe("waiting for the plans", () => {
@@ -25,7 +26,7 @@ describe("waiting for the plans", () => {
     const { agent } = signedIn({ role: "owner" });
     const res = await agent.get("/owner/subscription/current");
     expect([res.status, res.body.code]).toEqual([503, "NOT_IMPORTED"]);
-    expect(await internal("subscriptions.ownerHasLiveSubscription", [new mongoose.Types.ObjectId()])).toMatchObject({ status: 503, code: "NOT_IMPORTED" });
+    expect(await internal("subscriptions.ownerHasLiveSubscription", [new ObjectId()])).toMatchObject({ status: 503, code: "NOT_IMPORTED" });
     expect((await request(app).get("/health")).status).toBe(200);
   });
 
@@ -48,23 +49,10 @@ describe("waiting for the plans", () => {
 });
 
 describe("the copy", () => {
-  const uri = (name: string) => `mongodb://127.0.0.1:27018/${name}`;
-  const { ObjectId } = mongoose.Types;
-  const NAMES = PLAN_DATA_MODELS.map((m) => m.collection.name);
-  let source: Connection;
-  let target: Connection;
-
-  beforeAll(async () => {
-    for (const name of ["evspot_subscription_import_source_test", "evspot_subscription_import_target_test"]) assertTestDatabase(uri(name));
-    source = await mongoose.createConnection(uri("evspot_subscription_import_source_test")).asPromise();
-    target = await mongoose.createConnection(uri("evspot_subscription_import_target_test")).asPromise();
-  });
-  afterAll(async () => {
-    for (const c of [source, target]) {
-      await c.dropDatabase();
-      await c.close();
-    }
-  });
+  /* The source is MongoDB: what kept the plans before. */
+  const database = testDatabaseUrl("evspot_subscription_import_target_test");
+  const mongo = new MongoClient("mongodb://127.0.0.1:27018/evspot_subscription_import_source_test");
+  let source: Db;
 
   const ownerId = new ObjectId();
   const active = { _id: new ObjectId(), ownerId, planType: "fixed", status: "active", expiryDate: new Date("2027-01-02T03:04:05Z") };
@@ -72,32 +60,48 @@ describe("the copy", () => {
     subscription_plans: [{ _id: new ObjectId(), planType: "fixed", enabled: true, monthlyAmountPaise: 50_000 }],
     owner_subscriptions: [active, { _id: new ObjectId(), ownerId, planType: "commission", status: "ended" }],
   };
-  const all = async (c: Connection, name: string) => await c.db!.collection(name).find().sort({ _id: 1 }).toArray();
-  const counts = async (c: Connection) => await Promise.all(NAMES.map((n) => c.db!.collection(n).countDocuments()));
-
-  beforeEach(async () => {
+  beforeAll(async () => {
+    await mongo.connect();
+    source = mongo.db();
+  });
+  afterAll(async () => {
     await source.dropDatabase();
-    await target.dropDatabase();
-    for (const [name, docs] of Object.entries(DOCS)) await source.db!.collection(name).insertMany(docs.map((d) => ({ ...d })) as never[]);
+    await mongo.close();
+    await dropTestDatabase(database);
+  });
+  beforeEach(async () => {
+    await closePool();
+    await createTestDatabase(database);
+    process.env.DATABASE_URL = database;
+    await createSchema();
+    await source.dropDatabase();
+    for (const [name, docs] of Object.entries(DOCS)) await source.collection(name).insertMany(docs.map((d) => ({ ...d })) as never[]);
   });
 
-  it("covers every collection the service keeps", () => {
-    expect(Object.keys(DOCS).sort()).toEqual([...NAMES].sort());
+  const copied = () => Promise.all(IMPORTED_TABLES.map(async (t) => (await pool().query<{ n: number }>(`SELECT count(*) AS n FROM ${t}`)).rows[0]!.n));
+  const counts = async () => await Promise.all(IMPORTED_TABLES.map((n) => source.collection(n).countDocuments()));
+
+  it("covers every table the plans are kept in", () => {
+    expect(Object.keys(DOCS).sort()).toEqual([...IMPORTED_TABLES].sort());
   });
 
   it("says what it would do and writes nothing until asked", async () => {
-    expect(await importPlans(source, target, false)).toMatchObject({ status: "planned", conflicts: [] });
-    expect(await counts(target)).toEqual([0, 0]);
+    expect(await importPlans(source, false)).toMatchObject({ status: "planned", conflicts: [] });
+    expect(await copied()).toEqual([0, 0]);
   });
 
-  it("copies every document as it is, with the unique indexes, and does nothing the second time", async () => {
-    expect((await importPlans(source, target, true)).status).toBe("done");
-    for (const name of NAMES) expect(await all(target, name), name).toEqual(await all(source, name));
-    expect((await target.db!.collection("owner_subscriptions").indexes()).filter((i) => i.unique).length).toBeGreaterThan(1);
-    expect(await counts(source)).toEqual(NAMES.map((n) => DOCS[n]!.length));
-    await target.db!.collection("owner_subscriptions").updateOne({ _id: active._id }, { $set: { status: "ended" } });
-    expect((await importPlans(source, target, true)).status).toBe("already_imported");
-    expect((await target.db!.collection("owner_subscriptions").findOne({ _id: active._id }))!.status).toBe("ended");
+  it("copies every record as it is, and does nothing the second time", async () => {
+    expect((await importPlans(source, true)).status).toBe("done");
+    expect(await copied()).toEqual(IMPORTED_TABLES.map((n) => DOCS[n]!.length));
+    for (const d of DOCS.owner_subscriptions as Record<string, unknown>[]) {
+      const row = (await pool().query("SELECT * FROM owner_subscriptions WHERE id = $1", [String(d._id)])).rows[0];
+      expect(row).toMatchObject({ owner_id: String(d.ownerId), status: d.status });
+      if (d.expiryDate) expect(row.expiry_date).toEqual(d.expiryDate);
+    }
+    expect(await counts()).toEqual(IMPORTED_TABLES.map((n) => DOCS[n]!.length));
+    await pool().query("UPDATE owner_subscriptions SET status = 'ended' WHERE id = $1", [String(active._id)]);
+    expect((await importPlans(source, true)).status).toBe("already_imported");
+    expect((await pool().query("SELECT status FROM owner_subscriptions WHERE id = $1", [String(active._id)])).rows[0].status).toBe("ended");
   });
 
   it.each([
@@ -105,10 +109,12 @@ describe("the copy", () => {
     ["another price for the same model", "subscription_plans", { _id: new ObjectId(), planType: "fixed" }],
     ["the same subscription with another status", "owner_subscriptions", { ...active, status: "expired" }],
     ["a subscription the source does not know", "owner_subscriptions", { _id: new ObjectId(), ownerId: new ObjectId(), status: "ended" }],
-  ])("stops before writing when this database holds %s", async (_name, collection, there) => {
-    await target.db!.collection(collection).insertOne({ ...there } as never);
-    expect((await importPlans(source, target, true)).status).toBe("conflicts");
-    expect((await counts(target)).reduce((a, b) => a + b, 0)).toBe(1);
-    expect(await target.db!.collection("subscription_meta").countDocuments()).toBe(0);
+  ])("stops before writing when this database holds %s", async (_name, table, there) => {
+    const record = { planType: "fixed", pricing: { planVersion: 1 }, paymentStatus: "unpaid", ...there };
+    if (table === "subscription_plans") await SubscriptionPlan.create(record);
+    else await OwnerSubscription.create(record);
+    expect((await importPlans(source, true)).status).toBe("conflicts");
+    expect((await copied()).reduce((a, b) => a + b, 0)).toBe(1);
+    expect((await pool().query("SELECT count(*) AS n FROM subscription_meta")).rows[0].n).toBe(0);
   });
 });

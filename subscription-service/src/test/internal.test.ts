@@ -1,19 +1,19 @@
 /* What the payment service, the booking service and the server may ask: above all, that one month is given once. */
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addMonth } from "../services/subscription/addMonth";
 import { DAY, setupIntegration, objectId } from "./integration";
 
 const { internal, createAccount } = await setupIntegration("evspot_subscription_internal_test");
-const { OwnerSubscription, SubscriptionPlan } = await import("../models/subscription.model");
+const { OwnerSubscription, SubscriptionPlan } = await import("./subscriptionModels");
 
-const oid = () => new mongoose.Types.ObjectId();
+const oid = () => new ObjectId();
 const ask = async (operation: string, ...args: unknown[]) => (await internal(operation, args)).answer!;
-const plan = (ownerId: mongoose.Types.ObjectId, extra: { status: "active" | "pending"; expiryDate?: Date; startDate?: Date; paymentStatus?: "paid" }) =>
+const plan = (ownerId: ObjectId, extra: { status: "active" | "pending"; expiryDate?: Date; startDate?: Date; paymentStatus?: "paid" }) =>
   OwnerSubscription.create({ ownerId, planType: "fixed" as const, pricing: { planVersion: 1, monthlyAmountPaise: 50_000 }, paymentStatus: "unpaid" as const, ...extra });
-const commission = (ownerId: mongoose.Types.ObjectId) =>
+const commission = (ownerId: ObjectId) =>
   OwnerSubscription.create({ ownerId, planType: "commission" as const, status: "active" as const, pricing: { planVersion: 1, commissionPercent: 10 }, paymentStatus: "not_required" as const });
-const paying = (sub: { _id: mongoose.Types.ObjectId; ownerId: mongoose.Types.ObjectId }, extra: Record<string, unknown> = {}) => ({
+const paying = (sub: { _id: ObjectId; ownerId: ObjectId }, extra: Record<string, unknown> = {}) => ({
   paymentId: oid(),
   ownerId: sub.ownerId,
   subscriptionId: sub._id,
@@ -22,7 +22,7 @@ const paying = (sub: { _id: mongoose.Types.ObjectId; ownerId: mongoose.Types.Obj
   period: "initial",
   ...extra,
 });
-const read = async (id: mongoose.Types.ObjectId) => (await OwnerSubscription.findById(id))!;
+const read = async (id: ObjectId) => (await OwnerSubscription.findById(id))!;
 
 beforeEach(async () => {
   await OwnerSubscription.deleteMany({});
@@ -43,7 +43,7 @@ describe("who is live, and on what terms", () => {
     await plan(fixed, { status: "active", expiryDate: new Date(Date.now() + DAY) });
     await plan(lapsed, { status: "active", expiryDate: new Date(Date.now() - 1000) });
     await commission(free);
-    const live = (await ask("subscriptions.liveOwners")).result as { ownerId: mongoose.Types.ObjectId; expiresAt: Date | null }[];
+    const live = (await ask("subscriptions.liveOwners")).result as { ownerId: ObjectId; expiresAt: Date | null }[];
     expect(live.map((l) => String(l.ownerId)).sort()).toEqual([String(fixed), String(free)].sort());
     expect(live.find((l) => String(l.ownerId) === String(fixed))!.expiresAt).toBeInstanceOf(Date);
     for (const [id, is] of [
@@ -73,7 +73,7 @@ describe("before money is taken", () => {
     expect((await ask("subscriptions.prepareToPay", approved.id)).ok).toBe(true);
     expect((await ask("subscriptions.prepareToPay", pending.id)).error).toMatchObject({ status: 403 });
 
-    const sub = await plan(new mongoose.Types.ObjectId(approved.id), { status: "pending" });
+    const sub = await plan(new ObjectId(approved.id), { status: "pending" });
     expect((await ask("subscriptions.pendingForPayment", approved.id, sub.id)).result).toMatchObject({ planType: "fixed", pricing: { monthlyAmountPaise: 50_000 } });
     expect((await ask("subscriptions.pendingForPayment", objectId(), sub.id)).error).toMatchObject({ status: 404 });
     await SubscriptionPlan.updateOne({ planType: "fixed" }, { $set: { version: 2 } });
@@ -157,10 +157,7 @@ describe("giving a month for a payment", () => {
 describe("what the reconciliation report reads", () => {
   it("hands over subscriptions in id order, a page at a time, with only the fields it compares", async () => {
     for (const ownerId of [oid(), oid(), oid()]) await commission(ownerId);
-    const all = await OwnerSubscription.collection
-      .find({}, { projection: { _id: 1 } })
-      .sort({ _id: 1 })
-      .toArray();
+    const all = await OwnerSubscription.find().sort({ _id: 1 });
     expect(all.length).toBeGreaterThan(1);
     const first = (await ask("records.subscriptions", null, 1)).result as Record<string, unknown>[];
     const rest = (await ask("records.subscriptions", first[0]!._id, 2000)).result as Record<string, unknown>[];

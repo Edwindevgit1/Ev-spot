@@ -7,11 +7,12 @@
 import { randomBytes } from "node:crypto";
 import { afterAll } from "vitest";
 import { startPayment } from "../../../payment-service/src/test/paymentHarness";
+import { testDatabaseUrl } from "../../../wallet-service/src/test/testPostgres";
 import { startWallet } from "../../../wallet-service/src/test/walletHarness";
 import { startDirectory } from "./directory";
 
 export const coreDatabase = `mongodb://127.0.0.1:27018/evspot_core_${randomBytes(6).toString("hex")}_test`;
-export const walletDatabase = `mongodb://127.0.0.1:27018/evspot_wallet_${randomBytes(6).toString("hex")}_test`;
+export const walletDatabase = testDatabaseUrl(`evspot_wallet_${randomBytes(6).toString("hex")}_test`);
 export const paymentDatabase = `mongodb://127.0.0.1:27018/evspot_payment_${randomBytes(6).toString("hex")}_test`;
 // First: the services below read their addresses when they start.
 export const wallet = await startWallet(walletDatabase);

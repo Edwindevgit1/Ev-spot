@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes";
 import { BOOKING_MESSAGES, CAR_MESSAGES, WALKIN_MESSAGES } from "../../../shared/constants/messages";
 import { StatusCode } from "../../../shared/constants/statusCode";
@@ -59,7 +59,7 @@ export class WalkInService {
     let walkIn: IWalkIn;
     try {
       walkIn = await this._walkIns.create({
-        userId: new mongoose.Types.ObjectId(userId),
+        userId: new ObjectId(userId),
         ownerId: station.ownerId,
         stationId: station._id,
         stationName: station.name,

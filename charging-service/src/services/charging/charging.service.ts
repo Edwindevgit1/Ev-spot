@@ -78,7 +78,7 @@ export class ChargingService {
       });
     } catch (e) {
       // The same start arrived twice at once, and the other one was first.
-      if ((e as { code?: number }).code !== 11000) throw e;
+      if ((e as { code?: string }).code !== "23505") throw e;
       const first = await this._records.activeFor(charger.id);
       if (first && isSession(first, session)) return first;
       throw conflict(CHARGING_MESSAGES.REPORT_PENDING, ERROR_CODES.REPORT_PENDING);

@@ -16,7 +16,7 @@ const CHARGING_DIR = fileURLToPath(new URL("../../charging-service", import.meta
 function registerCharger(stationId: string, chargerIndex: number): string {
   const out = execFileSync("npm", ["run", "--silent", "charger", "--", "register", stationId, String(chargerIndex)], {
     cwd: CHARGING_DIR,
-    env: { ...process.env, MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_charging_e2e_test" },
+    env: { ...process.env, DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_charging_e2e_test" },
     encoding: "utf8",
   });
   const key = /evc_[A-Za-z0-9_-]+/.exec(out)?.[0];

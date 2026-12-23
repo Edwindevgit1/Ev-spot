@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, it } from "vitest";
-import mongoose from "mongoose";
+import { closePool, createSchema } from "../../config/db";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "../../test/testPostgres";
 import { subscribeOwner } from "../../test/integration";
 
 Object.assign(process.env, { NODE_ENV: "test" });
 process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
-process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_booking_test";
+const database = testDatabaseUrl("evspot_booking_test");
+process.env.DATABASE_URL = database;
 
 const { default: App } = await import("../../test/app");
-const { env } = await import("../../test/env");
 const { User } = await import("../../../../user-service/src/models/user/user.model");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
@@ -19,16 +20,15 @@ const { accessTokenFor } = await import("../../test/tokens");
 let base = "";
 let server: import("node:http").Server;
 beforeAll(async () => {
-  await mongoose.connect(env.MONGODB_URI);
-  await mongoose.connection.dropDatabase();
-  await mongoose.syncIndexes();
+  await createTestDatabase(database);
+  await createSchema();
   server = new App().app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(async () => {
   server.close();
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await closePool();
+  await dropTestDatabase(database);
 });
 
 const as =

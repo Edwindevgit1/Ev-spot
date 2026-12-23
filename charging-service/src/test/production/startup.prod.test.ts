@@ -3,7 +3,7 @@
  * production build does not (the startup code and the routes are bundled apart), and that has broken services before
  * while every other test passed.
  *
- *   npm run test:production     (builds into .next; needs the test MongoDB on 27018)
+ *   npm run test:production     (builds into .next; needs the test PostgreSQL on 5433)
  */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
@@ -12,13 +12,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "../testPostgres";
 import { hashChargerKey } from "@/services/charger/chargerKeys";
 
 const DIR = fileURLToPath(new URL("../../..", import.meta.url));
 const NEXT = join(DIR, "node_modules/next/dist/bin/next");
-const DB = "mongodb://127.0.0.1:27018/evspot_charging_production_test";
+const DB = testDatabaseUrl("evspot_charging_production_test");
+let db: pg.Pool;
 const SECRET = "production-test-secret-production-test-secret";
 const DRIVER = "0123456789abcdef01234567";
 const STATION = "0123456789abcdef01234568";
@@ -52,8 +54,8 @@ beforeAll(async () => {
   });
   const usersPort = await listen(users);
 
-  await mongoose.connect(DB);
-  await mongoose.connection.dropDatabase();
+  await createTestDatabase(DB);
+  db = new pg.Pool({ connectionString: DB });
 
   const port = await freePort();
   url = `http://127.0.0.1:${port}`;
@@ -62,7 +64,7 @@ beforeAll(async () => {
     env: {
       ...base,
       APP_ENV: "production",
-      MONGODB_URI: DB,
+      DATABASE_URL: DB,
       JWT_ACCESS_SECRET: SECRET,
       BOOKING_SERVICE_URL: AWAY,
       USER_SERVICE_URL: `http://127.0.0.1:${usersPort}`,
@@ -94,16 +96,14 @@ afterAll(async () => {
     await gone;
   }
   users?.close();
-  // Not connected when the build itself failed.
-  if (mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await db?.end();
+  await dropTestDatabase(DB);
 });
 
 describe("the built service", () => {
   it("built its unique indexes before it was ready", async () => {
-    const names = (await mongoose.connection.db!.collection("chargingrecords").indexes()).map((i) => i.name);
-    expect(names).toContain("chargerId_1");
+    const { rows } = await db.query<{ indexname: string }>("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'");
+    expect(rows.map((r) => r.indexname)).toEqual(expect.arrayContaining(["charging_records_one_active", "chargers_place_key", "chargers_key_hash_key"]));
   });
 
   it("refuses the signed-out and the unregistered, each with its own status", async () => {
@@ -119,7 +119,7 @@ describe("the built service", () => {
   });
 
   it("serves a registered charger and a signed-in driver", async () => {
-    await mongoose.connection.db!.collection("chargers").insertOne({ stationId: new mongoose.Types.ObjectId(STATION), chargerIndex: 0, keyHash: hashChargerKey(KEY), createdAt: new Date() });
+    await db.query("INSERT INTO chargers (id, station_id, charger_index, key_hash) VALUES ($1, $2, 0, $3)", [DRIVER, STATION, hashChargerKey(KEY)]);
     const start = await fetch(`${url}/charger/start`, { method: "POST", headers: { "x-evspot-charger-key": KEY, "content-type": "application/json" }, body: JSON.stringify({ meterWh: 0 }) });
     // The key is taken; the booking service is what is missing.
     expect(start.status).toBe(503);
@@ -131,6 +131,6 @@ describe("the built service", () => {
   });
 
   it("logged no model registered twice and no unhandled error", () => {
-    expect(log).not.toMatch(/OverwriteModelError|Unhandled error/);
+    expect(log).not.toMatch(/Unhandled error/);
   });
 });

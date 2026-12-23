@@ -3,7 +3,7 @@ import { parseEnv } from "@/config/env";
 
 const production = {
   APP_ENV: "production",
-  MONGODB_URI: "mongodb://db.internal:27017/charging_db",
+  DATABASE_URL: "mongodb://db.internal:27017/charging_db",
   JWT_ACCESS_SECRET: "a-secret-that-is-at-least-32-characters",
   USER_SERVICE_URL: "http://user:4004/",
   BOOKING_SERVICE_URL: "http://booking:4007",
@@ -13,7 +13,7 @@ const production = {
 describe("the charging service's settings", () => {
   it("has development defaults for everything but the token secret", () => {
     const env = parseEnv({ JWT_ACCESS_SECRET: production.JWT_ACCESS_SECRET });
-    expect(env).toMatchObject({ APP_ENV: "development", MONGODB_URI: "mongodb://127.0.0.1:27017/charging_db", BOOKING_SERVICE_URL: "http://localhost:4007", REPORT_RETRY_INTERVAL_MS: 5000 });
+    expect(env).toMatchObject({ APP_ENV: "development", DATABASE_URL: "postgresql://127.0.0.1:5432/charging_db", BOOKING_SERVICE_URL: "http://localhost:4007", REPORT_RETRY_INTERVAL_MS: 5000 });
   });
 
   it("accepts a complete production setup", () => {

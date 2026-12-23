@@ -14,7 +14,7 @@ const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { Car } = await import("../../../../user-service/src/models/car/car.model");
 const { User } = await import("../../../../user-service/src/models/user/user.model");
-const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
 
 const HOUR = 3_600_000;

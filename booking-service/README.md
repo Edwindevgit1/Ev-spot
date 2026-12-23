@@ -23,7 +23,7 @@ service (4011) must be running. Without any of them nothing can be booked or pai
 | `npm run obligations:report`         | read only: refunds, payouts, claims and held fees still owed, and if stuck |
 | `npm run import:server`              | once: bring over bookings made before this service existed (see below)     |
 
-The tests need the throwaway MongoDB on port 27018 and the packages of the user, station, wallet, payment and subscription
+The tests need a throwaway PostgreSQL on port 5433 (or `TEST_DATABASE_URL`), for this service's, the wallet's and the plans' data, the throwaway MongoDB on port 27018 for the other services', and the packages of the user, station, wallet, payment and subscription
 services (`npm ci` in each). The integration tests run the real wallet, payment and subscription services beside this one;
 cars and bookable stations are answered from the user and station services' own models and rules (`src/test/directory.ts`).
 

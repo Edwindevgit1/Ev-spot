@@ -1,7 +1,7 @@
-import { type Document, Schema, type Types } from "mongoose";
-import { CONNECTOR_TYPES, type ConnectorType } from "../../station/station.types";
-import { ENERGY_PAYMENT_INDEXES, energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types";
-import { defineModel } from "../../../shared/utils/defineModel";
+import type { ObjectId } from "bson";
+import { Collection, type IRecord } from "../../../shared/db/documents";
+import type { ConnectorType } from "../../station/station.types";
+import { ENERGY_PAYMENT_DATES, ENERGY_PAYMENT_IDS, energyPaymentIndexes, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types";
 
 /**
  * pending: waiting for the owner. confirmed: accepted. ongoing: charging now. awaiting_payment: charging is done and the
@@ -41,12 +41,12 @@ export interface IBookingIssue {
   reportedAt: Date;
 }
 
-export interface IBooking extends Document {
-  userId: Types.ObjectId;
-  stationId: Types.ObjectId;
+export interface IBooking extends IRecord {
+  userId: ObjectId;
+  stationId: ObjectId;
   /** The owner of the station, so they can be told about new requests. */
-  ownerId?: Types.ObjectId;
-  carId: Types.ObjectId;
+  ownerId?: ObjectId;
+  carId: ObjectId;
   /** Copied when booked, so the history still reads correctly if the station or car changes or is removed. */
   stationName: string;
   stationCode?: string;
@@ -142,145 +142,55 @@ export interface IBooking extends Document {
   updatedAt: Date;
 }
 
-/* Collection `bookings`. Owned by the booking module. */
-const bookingSchema = new Schema<IBooking>(
-  {
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    stationId: { type: Schema.Types.ObjectId, ref: "Station", required: true },
-    ownerId: { type: Schema.Types.ObjectId, ref: "User" },
-    carId: { type: Schema.Types.ObjectId, ref: "Car", required: true },
-    stationName: { type: String, required: true, maxlength: 80 },
-    stationCode: { type: String, maxlength: 20 },
-    carLabel: { type: String, required: true, maxlength: 120 },
-    car: {
-      type: new Schema(
-        {
-          nickname: { type: String, required: true },
-          registrationNumber: { type: String },
-          batteryKwh: { type: Number },
-          connectorType: { type: String, enum: CONNECTOR_TYPES, required: true },
-        },
-        { _id: false },
-      ),
-    },
-    chargerIndex: { type: Number, min: 0 },
-    chargerId: { type: String, maxlength: 40 },
-    chargerType: { type: String, enum: ["AC", "DC"] },
-    chargerConnector: { type: String, enum: CONNECTOR_TYPES },
-    chargerPowerKw: { type: Number },
-    startsAt: { type: Date, required: true },
-    endsAt: { type: Date, required: true },
-    socCurrent: { type: Number, min: 0, max: 100 },
-    socTarget: { type: Number, min: 0, max: 100 },
-    energyKwh: { type: Number, required: true, min: 0 },
-    tariffPaisePerKwh: { type: Number, min: 0 },
-    bookingFeePaise: { type: Number, min: 0 },
-    energyPaise: { type: Number, min: 0 },
-    amountPaise: { type: Number, required: true, min: 0 },
-    consumedKwh: { type: Number, min: 0 },
-    consumedPaise: { type: Number, min: 0 },
-    energyDuePaise: { type: Number, min: 0 },
-    energyPaymentTransactionId: { type: String },
-    refundedPaise: { type: Number, min: 0 },
-    ownerEarnedPaise: { type: Number, min: 0 },
-    cancellationRequest: {
-      reason: { type: String, maxlength: 300 },
-      requestedAt: { type: Date },
-      decision: { type: String, enum: ["approved", "rejected"] },
-      decidedAt: { type: Date },
-      decisionNote: { type: String, maxlength: 300 },
-      auto: { type: Boolean },
-    },
-    paymentStatus: { type: String, enum: PAYMENT_STATUSES, required: true },
-    paymentMethod: { type: String },
-    paymentTransactionId: { type: String },
-    refundTransactionId: { type: String },
-    status: { type: String, enum: BOOKING_STATUSES, required: true },
-    clientRequestId: { type: String, maxlength: 64 },
-    requestHash: { type: String, maxlength: 64 },
-    holdCycle: { type: Number, min: 0 },
-    ...energyPaymentSchemaFields(),
-    refundObligation: {
-      type: new Schema(
-        {
-          state: { type: String, enum: ["pending", "done"], required: true },
-          amountPaise: { type: Number, required: true, min: 1 },
-          note: { type: String, required: true },
-          attempts: { type: Number, default: 0, min: 0 },
-          nextAttemptAt: { type: Date },
-          claimToken: { type: String },
-          lastAttemptAt: { type: Date },
-          lastError: { type: String, maxlength: 200 },
-        },
-        { _id: false },
-      ),
-      required: false,
-    },
-    closureRefund: {
-      type: new Schema(
-        {
-          state: { type: String, enum: ["pending", "done"], required: true },
-          amountPaise: { type: Number, required: true, min: 1 },
-          note: { type: String, required: true },
-          attempts: { type: Number, default: 0, min: 0 },
-          nextAttemptAt: { type: Date },
-          lastAttemptAt: { type: Date },
-          lastError: { type: String, maxlength: 200 },
-        },
-        { _id: false },
-      ),
-      required: false,
-    },
-    expiryFailure: {
-      type: new Schema(
-        {
-          attempts: { type: Number, required: true, min: 0 },
-          lastAttemptAt: { type: Date },
-          nextAttemptAt: { type: Date },
-          lastError: { type: String, maxlength: 200 },
-        },
-        { _id: false },
-      ),
-      required: false,
-    },
-    holdsSlot: { type: Boolean },
-    statusNote: { type: String, maxlength: 500 },
-    confirmedAt: { type: Date },
-    startedAt: { type: Date },
-    completedAt: { type: Date },
-    writtenOffAt: { type: Date },
-    rejectedAt: { type: Date },
-    cancelledAt: { type: Date },
-    issues: {
-      type: [
-        new Schema(
-          {
-            kind: { type: String, enum: ISSUE_KINDS, required: true },
-            note: { type: String, required: true, maxlength: 500 },
-            reportedAt: { type: Date, required: true },
-          },
-          { _id: false },
-        ),
-      ],
-      default: [],
-    },
-  },
-  { timestamps: true, collection: "bookings" },
-);
-// One booking per charger slot. Cancelled and rejected bookings give their slot back (holdsSlot is cleared), so they are left out.
-bookingSchema.index({ stationId: 1, chargerIndex: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
-// One driver, one car: a driver holds at most one active booking per start time, on any charger or station.
-bookingSchema.index({ userId: 1, startsAt: 1 }, { unique: true, partialFilterExpression: { holdsSlot: true } });
-// One booking per driver and idempotency key. Bookings made without a key are left out, so they are unaffected.
-// The sweep finds refunds still owed. Only pending ones are indexed, so it stays tiny.
-bookingSchema.index({ "refundObligation.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "refundObligation.state": "pending" } });
-bookingSchema.index({ "closureRefund.nextAttemptAt": 1, _id: 1 }, { partialFilterExpression: { "closureRefund.state": "pending" } });
-bookingSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
-bookingSchema.index({ userId: 1, startsAt: -1 });
-bookingSchema.index({ stationId: 1, createdAt: -1 });
-// Finds pending bookings whose slot has begun (they are rejected and refunded).
-bookingSchema.index({ status: 1, startsAt: 1 });
-/* The sweeps' indexes (Phase 7a): attempts to resume, and payouts to apply. Partial, so a booking that has neither costs nothing. Declared here, not made by hand: Booking.syncIndexes() runs at startup and drops what the schema does not declare. */
-for (const i of ENERGY_PAYMENT_INDEXES) bookingSchema.index(i.key, { partialFilterExpression: i.partial });
+/* Table `bookings`. Owned by the booking module. */
+const HOLDS_SLOT = "doc -> 'holdsSlot' = 'true'";
 
-export const Booking = defineModel<IBooking>("Booking", bookingSchema);
+export const Booking = new Collection<IBooking>({
+  table: "bookings",
+  ids: ["userId", "stationId", "ownerId", "carId", ...ENERGY_PAYMENT_IDS],
+  dates: [
+    "startsAt",
+    "endsAt",
+    "cancellationRequest.requestedAt",
+    "cancellationRequest.decidedAt",
+    "refundObligation.nextAttemptAt",
+    "refundObligation.lastAttemptAt",
+    "closureRefund.nextAttemptAt",
+    "closureRefund.lastAttemptAt",
+    "expiryFailure.nextAttemptAt",
+    "expiryFailure.lastAttemptAt",
+    "confirmedAt",
+    "startedAt",
+    "completedAt",
+    "writtenOffAt",
+    "rejectedAt",
+    "cancelledAt",
+    "issues.reportedAt",
+    "voidedRequest.at",
+    "createdAt",
+    "updatedAt",
+    ...ENERGY_PAYMENT_DATES,
+  ],
+  uniques: [
+    // One booking per charger slot. Cancelled and rejected bookings give their slot back (holdsSlot is cleared).
+    { name: "bookings_slot_key", fields: ["stationId", "chargerIndex", "startsAt"], where: HOLDS_SLOT },
+    // One driver, one car: a driver holds at most one active booking per start time, on any charger or station.
+    { name: "bookings_driver_hour_key", fields: ["userId", "startsAt"], where: HOLDS_SLOT },
+    // One booking per driver and idempotency key. Bookings made without a key are left out.
+    { name: "bookings_request_key", fields: ["userId", "clientRequestId"], where: "jsonb_typeof(doc -> 'clientRequestId') = 'string'" },
+  ],
+  indexes: [
+    // The sweeps find refunds still owed. Only pending ones are indexed, so it stays tiny.
+    { name: "bookings_refund_due", sql: "((doc #>> '{refundObligation,nextAttemptAt}'), id) WHERE doc #> '{refundObligation,state}' = '\"pending\"'" },
+    { name: "bookings_closure_due", sql: "((doc #>> '{closureRefund,nextAttemptAt}'), id) WHERE doc #> '{closureRefund,state}' = '\"pending\"'" },
+    { name: "bookings_user", sql: "((doc ->> 'userId'), (doc ->> 'startsAt'))" },
+    { name: "bookings_station", sql: "((doc ->> 'stationId'), (doc ->> 'createdAt'))" },
+    // Finds pending bookings whose slot has begun (they are rejected and refunded).
+    { name: "bookings_status", sql: "((doc ->> 'status'), (doc ->> 'startsAt'))" },
+    ...energyPaymentIndexes("bookings"),
+  ],
+  enums: { status: BOOKING_STATUSES, paymentStatus: PAYMENT_STATUSES },
+  required: ["userId", "stationId", "carId", "stationName", "carLabel", "startsAt", "endsAt", "energyKwh", "amountPaise", "paymentStatus", "status"],
+  defaults: () => ({ issues: [] }),
+  timestamps: true,
+});

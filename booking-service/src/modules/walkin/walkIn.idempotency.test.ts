@@ -3,13 +3,14 @@
  * returns the walk-in it made instead of making another. Requests without a key behave exactly as before. Real app,
  * throwaway MongoDB.
  */
+import { pool } from "../../config/db";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_walkin_idempotency_test");
 const { WalkIn } = await import("./models/walkIn.model");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
-const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
 
 let plate = 1000;
@@ -233,8 +234,7 @@ describe("no money moves when a walk-in is requested", () => {
 
 describe("the index", () => {
   it("is unique per driver and key, and holds only walk-ins requested with a key", async () => {
-    await WalkIn.syncIndexes();
-    const idx = (await WalkIn.collection.indexes()).find((i) => i.key.userId === 1 && i.key.clientRequestId === 1);
-    expect(idx).toMatchObject({ unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
+    const { rows } = await pool().query<{ indexdef: string }>("SELECT indexdef FROM pg_indexes WHERE indexname = 'walk_ins_request_key'");
+    expect(rows[0]?.indexdef).toMatch(/^CREATE UNIQUE INDEX .*userId.*clientRequestId.* WHERE .*jsonb_typeof.*'string'/);
   });
 });

@@ -4,7 +4,8 @@
  */
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ChargingRecord } from "@/models/chargingRecord.model";
+import { pool } from "@/config/db";
+import { recordFrom } from "@/repositories/chargingRecord.rows";
 import { simulate } from "@/simulator/simulate";
 import { objectId, setupIntegration } from "./integration";
 
@@ -16,7 +17,11 @@ beforeEach(() => {
   booking.reports.length = 0;
 });
 
-const recordOf = (id: string) => ChargingRecord.findOne({ sessionId: id }).sort({ startedAt: -1 }).lean();
+const recordOf = async (id: string) => {
+  const { rows } = await pool().query("SELECT * FROM charging_records WHERE session_id = $1 ORDER BY started_at DESC LIMIT 1", [id]);
+  return rows[0] ? recordFrom(rows[0]) : null;
+};
+const recordsWhere = async (column: "station_id" | "session_id", value: string) => (await pool().query(`SELECT count(*) AS n FROM charging_records WHERE ${column} = $1`, [value])).rows[0].n as number;
 
 describe("who may report", () => {
   it("refuses a report without a registered charger's key", async () => {
@@ -33,7 +38,7 @@ describe("who may report", () => {
 
   it("stores the hash of a key, never the key", async () => {
     const charger = await register();
-    const stored = await ChargingRecord.db.collection("chargers").find().toArray();
+    const stored = (await pool().query("SELECT * FROM chargers")).rows;
     expect(JSON.stringify(stored)).not.toContain(charger.key);
   });
 
@@ -71,7 +76,7 @@ describe("a session, from start to stop", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("NO_SESSION");
-    expect(await ChargingRecord.countDocuments({ stationId: charger.stationId })).toBe(0);
+    expect(await recordsWhere("station_id", charger.stationId)).toBe(0);
   });
 
   it("says so when the booking service cannot be asked", async () => {
@@ -95,7 +100,7 @@ describe("a session, from start to stop", () => {
     expect(a.body.data.record.id).toBe(b.body.data.record.id);
     expect(again.body.data.record.id).toBe(first.body.data.record.id);
     expect(booking.reports).toHaveLength(1);
-    expect(await ChargingRecord.countDocuments({ sessionId: session.id })).toBe(1);
+    expect(await recordsWhere("session_id", session.id)).toBe(1);
   });
 
   it("never lets the energy go down: a late reading changes nothing, and one below the start is refused", async () => {

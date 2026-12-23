@@ -4,13 +4,14 @@
  * throwaway MongoDB. A crash is simulated at one write boundary: that write and every later money write fail until the
  * "restart", after which only the sweeps run. Every case then has the driver and the owner credited exactly once.
  */
+import { pool } from "../../config/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_closure_money_test");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("../booking/models/booking.model");
-const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { BookingRepository } = await import("../booking/repositories/booking.repository");
 const { payment } = await import("../../test/core.setup");
@@ -445,8 +446,7 @@ describe("the refund sweep itself", () => {
   });
 
   it("has its partial index", async () => {
-    await Booking.init();
-    const index = (await Booking.collection.indexes()).find((i) => i.key["closureRefund.nextAttemptAt"] === 1);
-    expect(index?.partialFilterExpression).toEqual({ "closureRefund.state": "pending" });
+    const { rows } = await pool().query<{ indexdef: string }>("SELECT indexdef FROM pg_indexes WHERE indexname = 'bookings_closure_due'");
+    expect(rows[0]?.indexdef).toMatch(/nextAttemptAt.* WHERE .*closureRefund.*pending/);
   });
 });

@@ -29,7 +29,7 @@ export async function startPayment(databaseUri: string) {
   await mongoose.syncIndexes();
   // A test platform has no older payments to bring over.
   await PaymentMeta.create({ _id: READY_ID, source: "fresh", at: new Date() });
-  const subscriptions = await startTestSubscriptions(databaseUri.replace(/_test(\?.*)?$/, "_plans_test$1"));
+  const subscriptions = await startTestSubscriptions(new URL(databaseUri).pathname.slice(1).replace(/_test$/, "_plans_test"));
   const handle = (req: IncomingMessage, res: ServerResponse) => (SUBSCRIPTION_PATHS.test(req.url ?? "") ? subscriptions.handle(req, res) : paymentHandle(req, res));
   const server: Server = createServer(paymentHandle);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));

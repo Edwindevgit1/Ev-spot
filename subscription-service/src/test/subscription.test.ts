@@ -5,8 +5,8 @@ import { routePaths } from "./app";
 import { DAY, objectId, setupIntegration } from "./integration";
 
 const { app, others, signedIn } = await setupIntegration("evspot_subscription_service_test");
-const { OwnerSubscription, SubscriptionPlan } = await import("../models/subscription.model");
-const { NotificationOutbox } = await import("../models/notificationOutbox.model");
+const { OwnerSubscription, SubscriptionPlan } = await import("./subscriptionModels");
+const { NotificationOutbox } = await import("./subscriptionModels");
 
 const admin = () => signedIn({ role: "admin" }).agent;
 const owner = () => signedIn({ role: "owner" });

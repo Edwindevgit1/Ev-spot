@@ -17,13 +17,13 @@ With Docker Engine and Compose 2.24 or later, from the repository root:
 ```sh
 cp deploy/.env.example deploy/.env    # then fill in the values; never commit it
 docker compose config --quiet         # check the configuration
-docker compose up -d --build --wait   # web, the services, MongoDB and Ollama
+docker compose up -d --build --wait   # web, the services, MongoDB, PostgreSQL and Ollama
 docker compose exec ollama ollama pull llama3.2:latest   # once; a few GB
 ```
 
 The web app is on `http://localhost` (set `HTTP_PORT` to move it) and the agent also on `http://127.0.0.1:4002`
-(`/health` is liveness, `/ready` also checks MongoDB, the services it calls and the model). Containers reach each other by
-service name (`mongo`, `auth`, `user`, `notification`, `station`, `booking`, `charging`, `wallet`, `payment`, `subscription`, `chat`, `agent`, `ollama`), never `localhost`.
+(`/health` is liveness, `/ready` also checks the database, the services it calls and the model). Containers reach each other by
+service name (`mongo`, `postgres`, `auth`, `user`, `notification`, `station`, `booking`, `charging`, `wallet`, `payment`, `subscription`, `chat`, `agent`, `ollama`), never `localhost`.
 
 The agent can run by itself, with its database: `docker compose up -d --build --wait agent mongo`. It is then live but not
 ready, until `auth`, `user`, `station`, `booking`, `wallet` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
@@ -95,12 +95,13 @@ the server's MongoDB (as above), **after backing up every database**:
 
 ```sh
 export TUNNEL=mongodb://127.0.0.1:<tunnel port>
+export PG=postgresql://evspot:<password>@127.0.0.1:<postgres tunnel port>
 (cd station-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/station_db npm run import:server)
 (cd user-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/user_db npm run import:server)
-(cd wallet-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/wallet_db npm run import:server)
+(cd wallet-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot DATABASE_URL=$PG/wallet_db npm run import:server)
 (cd payment-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/payment_db npm run import:server)
-(cd subscription-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/subscription_db npm run import:server)
-(cd booking-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/booking_db npm run import:server)
+(cd subscription-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot DATABASE_URL=$PG/subscription_db npm run import:server)
+(cd booking-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot DATABASE_URL=$PG/booking_db npm run import:server)
 ```
 
 Each command only says what it would do. Read it, then run it again with `-- --apply` to copy.
@@ -118,6 +119,21 @@ for it (cars, wallet, bookings) stays out of reach until it can.
 
 The money report the server used to print is now `npm run reconcile:report` in `payment-service/` (read only).
 
+## Moving from the MongoDB versions of four services
+
+The wallet, subscription, charging and booking services keep their data in PostgreSQL. An installation that ran them on
+MongoDB sets `POSTGRES_PASSWORD` in `.env`, keeps `LEGACY_DATA` empty, and after deploying copies each one's former
+database, as above (first without, then with `-- --apply`):
+
+```sh
+(cd wallet-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/wallet_db DATABASE_URL=$PG/wallet_db npm run import:server)
+(cd subscription-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/subscription_db DATABASE_URL=$PG/subscription_db npm run import:server)
+(cd booking-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/booking_db DATABASE_URL=$PG/booking_db npm run import:server)
+```
+
+`LEGACY_DATA=none` here would serve empty wallets and, in booking, give back the fees of bookings not yet copied. The
+charging service has no import: register each charger again. Its earlier energy records stay in MongoDB.
+
 ## Connecting a charger
 
 A charger (or the adapter in front of one) reports to `https://<your domain>/api/charger/start`, `/meter` and `/stop`,
@@ -126,7 +142,7 @@ from a checkout that can reach the `mongo` container (as above); see [charging-s
 
 ```sh
 cd charging-service && npm ci
-MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/charging_db npm run charger -- register <stationId> <chargerIndex>
+DATABASE_URL=postgresql://evspot:<password>@127.0.0.1:<postgres tunnel port>/charging_db npm run charger -- register <stationId> <chargerIndex>
 ```
 
 ## Rolling back
@@ -137,6 +153,7 @@ Actions → Release → Run workflow, with the full SHA of an earlier published 
 ## Limits
 
 - One host: a deployment has a few seconds of downtime.
-- MongoDB runs without a password, reachable only from the containers. For more isolation, or for backups that leave the
+- MongoDB runs without a password; it and PostgreSQL are reachable only from the containers. For more isolation, or for backups that leave the
   machine, use a managed database.
-- Backups are written to `~/evspot/backups` on the same server (the newest 10 are kept).
+- Backups are written to `~/evspot/backups` on the same server (the newest 10 of each database
+  server are kept).

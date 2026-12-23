@@ -7,8 +7,7 @@
  *
  * <chargerIndex> is the charger's place in the station's connector list, starting at 0: the number bookings use.
  */
-import mongoose from "mongoose";
-import { Charger } from "../models/charger.model";
+import { closePool, createSchema } from "../config/db";
 import { ChargerRepository } from "../repositories/charger.repository";
 import { hashChargerKey, newChargerKey } from "../services/charger/chargerKeys";
 
@@ -24,8 +23,7 @@ if (needsCharger && (!/^[a-f0-9]{24}$/.test(stationId) || !/^\d{1,2}$/.test(inde
 
 const chargers = new ChargerRepository();
 try {
-  await mongoose.connect(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/charging_db");
-  await Charger.init();
+  await createSchema();
   if (command === "register") {
     const key = newChargerKey();
     await chargers.save(stationId, Number(index), hashChargerKey(key));
@@ -39,5 +37,5 @@ try {
   console.error((e as Error).message);
   process.exitCode = 1;
 } finally {
-  await mongoose.disconnect();
+  await closePool();
 }

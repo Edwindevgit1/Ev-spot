@@ -14,7 +14,7 @@ const production = {
 
 describe("configuration", () => {
   it("has its own database and the other services' local addresses in development", () => {
-    expect(parseEnv(JWT)).toMatchObject({ MONGODB_URI: "mongodb://127.0.0.1:27017/subscription_db", PAYMENT_SERVICE_URL: "http://localhost:4010", isProd: false });
+    expect(parseEnv(JWT)).toMatchObject({ DATABASE_URL: "postgresql://127.0.0.1:5432/subscription_db", PAYMENT_SERVICE_URL: "http://localhost:4010", isProd: false });
   });
 
   it("needs every other service's address in production, and never says a value", () => {

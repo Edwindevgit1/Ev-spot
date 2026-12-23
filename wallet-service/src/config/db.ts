@@ -1,26 +1,78 @@
-import mongoose from "mongoose";
+/*
+ * This service's PostgreSQL database: one pool for the process, and the tables, made if they are not there.
+ */
+import pg from "pg";
 import { Logger } from "../utils/logger";
-import { getEnv } from "./env";
+import { databaseUrl } from "./databaseUrl";
+import { SCHEMA } from "./schema";
 
-/** One connection for the process. Mongoose is loaded once for the whole server, so every route shares it. */
+// Money is bigint paise. It stays well inside what a JavaScript number holds exactly.
+pg.types.setTypeParser(pg.types.builtins.INT8, Number);
+
+const holder = globalThis as typeof globalThis & { __evspotWalletPool?: pg.Pool };
+
+/** Made on first use and kept on globalThis: Next.js may load this file once per route. */
+export function pool(): pg.Pool {
+  if (!holder.__evspotWalletPool) {
+    const created = new pg.Pool({ connectionString: databaseUrl(), max: 20, connectionTimeoutMillis: 10_000 });
+    // An idle connection that drops must not take the process down.
+    created.on("error", (e) => Logger.error("PostgreSQL connection error", e));
+    holder.__evspotWalletPool = created;
+  }
+  return holder.__evspotWalletPool;
+}
+
+/** Runs `work` on one connection inside a transaction: all of it happens, or none. */
+export async function transaction<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Safe to run again, and from several copies starting at once (they take turns). */
+export async function createSchema(): Promise<void> {
+  await transaction(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('evspot-wallet-schema'))");
+    await client.query(SCHEMA);
+  });
+}
+
+export async function closePool(): Promise<void> {
+  const open = holder.__evspotWalletPool;
+  holder.__evspotWalletPool = undefined;
+  await open?.end();
+}
+
 export default class ConnectDB {
   public async connect(): Promise<void> {
-    if (mongoose.connection.readyState === mongoose.ConnectionStates.connected) return;
-    await mongoose.connect(getEnv().MONGODB_URI, { serverSelectionTimeoutMS: 10_000 });
-    Logger.info(`MongoDB connected (${mongoose.connection.name})`);
+    await createSchema();
+    Logger.info("PostgreSQL connected");
   }
 
   public async disconnect(): Promise<void> {
-    await mongoose.disconnect();
+    await closePool();
   }
 
   /** True when the database answers. Used by GET /ready. */
   public async ping(): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
     try {
-      const result = await mongoose.connection.db?.admin().ping({ timeoutMS: 2_000 });
-      return result?.ok === 1;
+      const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("timeout")), 2_000)));
+      await Promise.race([pool().query("SELECT 1"), late]);
+      return true;
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

@@ -1,11 +1,9 @@
 import ConnectDB from "@/config/db";
 import { getDependencies } from "@/config/dependencies";
 import { getEnv } from "@/config/env";
-import { Charger } from "@/models/charger.model";
-import { ChargingRecord } from "@/models/chargingRecord.model";
 import { Logger } from "@/utils/logger";
 
-/** Fail fast: a service with a bad environment, or without its database or unique indexes, must not take traffic. */
+/** Fail fast: a service with a bad environment, or without its database or tables, must not take traffic. */
 export async function start(): Promise<void> {
   try {
     getEnv();
@@ -15,9 +13,9 @@ export async function start(): Promise<void> {
     process.exit(1);
   }
   try {
+    // Also makes the tables and the unique indexes that keep one session on a charger at a time.
     await new ConnectDB().connect();
     // One session at a time on a charger, and one charger per key, rest on these indexes.
-    await Promise.all([Charger.init(), ChargingRecord.init()]);
   } catch (e) {
     Logger.error("Failed to start", e);
     setTimeout(() => process.exit(1), 200);

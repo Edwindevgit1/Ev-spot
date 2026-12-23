@@ -2,7 +2,7 @@
  * The test fixtures server for the end-to-end tests. Started by Playwright; not part of the app or its build.
  *
  * - Seeds known test accounts, cars, stations, wallets and a plan (seed.ts) into each service's throwaway database, on the
- *   local test MongoDB. In the app only the owning service writes its own database.
+ *   local test MongoDB or PostgreSQL. In the app only the owning service writes its own database.
  * - Runs a mail server on port 4106 that the services send their emails to. Nothing goes any further.
  * - Answers on port 4101:
  *     GET  /health
@@ -15,20 +15,44 @@ import { createServer as createHttpServer, type ServerResponse } from "node:http
 import { createServer as createTcpServer } from "node:net";
 import bcrypt from "bcryptjs";
 import { MongoClient, ObjectId, type Db } from "mongodb";
+import pg from "pg";
 import { API_URL, SEED } from "./seed.ts";
 
 const MAIL_PORT = 4106;
-const SERVICES = ["user", "auth", "notification", "station", "booking", "charging", "wallet", "payment", "subscription", "chat"] as const;
+const SERVICES = ["user", "auth", "notification", "station", "payment", "chat"] as const;
+/** These keep their data in PostgreSQL. */
+const PG_SERVICES = ["booking", "charging", "wallet", "subscription"] as const;
 /** Only ever these: local throwaway databases. */
-const databaseName = (service: (typeof SERVICES)[number]) => `evspot_${service}_e2e_test`;
+const databaseName = (service: (typeof SERVICES)[number] | (typeof PG_SERVICES)[number]) => `evspot_${service}_e2e_test`;
 
 const client = new MongoClient("mongodb://127.0.0.1:27018", { serverSelectionTimeoutMS: 5000 });
 const db = (service: (typeof SERVICES)[number]): Db => client.db(databaseName(service));
+
+const POSTGRES = "postgresql://postgres@127.0.0.1:5433";
+const pools = Object.fromEntries(PG_SERVICES.map((s) => [s, new pg.Pool({ connectionString: `${POSTGRES}/${databaseName(s)}` })])) as Record<(typeof PG_SERVICES)[number], pg.Pool>;
+
+/** Made before the services start, which make their own tables. */
+async function createPostgresDatabases(): Promise<void> {
+  const admin = new pg.Client({ connectionString: `${POSTGRES}/postgres` });
+  await admin.connect();
+  for (const service of PG_SERVICES) {
+    const { rowCount } = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [databaseName(service)]);
+    if (!rowCount) await admin.query(`CREATE DATABASE ${databaseName(service)}`);
+  }
+  await admin.end();
+}
+
+/** False until the service has started once: there is nothing to empty or seed. */
+const hasTable = async (pool: pg.Pool, table: string): Promise<boolean> => (await pool.query("SELECT to_regclass($1) AS name", [table])).rows[0].name !== null;
 
 /** Empties every service's database, keeping collections and indexes (each service builds them at startup). */
 async function empty(): Promise<void> {
   for (const service of SERVICES) {
     for (const collection of await db(service).collections()) await collection.deleteMany({});
+  }
+  for (const pool of Object.values(pools)) {
+    const { rows } = await pool.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = 'public'");
+    if (rows.length) await pool.query(`TRUNCATE ${rows.map((r) => r.tablename).join(", ")}`);
   }
 }
 
@@ -77,33 +101,29 @@ async function car(userId: ObjectId): Promise<void> {
     .insertOne({ userId, ...SEED.car, createdAt: now, updatedAt: now });
 }
 
+const newId = () => new ObjectId().toHexString();
+
 /** Money in this account's wallet, as a top-up would have left it. */
 async function wallet(userId: ObjectId, rupees: number): Promise<void> {
-  if (rupees <= 0) return;
-  const now = new Date();
+  if (rupees <= 0 || !(await hasTable(pools.wallet, "wallets"))) return;
   const amountPaise = rupees * 100;
-  await db("wallet").collection("wallets").insertOne({ userId, balancePaise: amountPaise, createdAt: now, updatedAt: now });
-  await db("wallet").collection("wallet_transactions").insertOne({ userId, type: "topup", direction: "credit", amountPaise, balanceAfterPaise: amountPaise, note: "Money added", createdAt: now });
+  await pools.wallet.query("INSERT INTO wallets (id, user_id, balance_paise) VALUES ($1, $2, $3)", [newId(), String(userId), amountPaise]);
+  await pools.wallet.query("INSERT INTO wallet_transactions (id, user_id, type, direction, amount_paise, balance_after_paise, note) VALUES ($1, $2, 'topup', 'credit', $3, $3, 'Money added')", [
+    newId(),
+    String(userId),
+    amountPaise,
+  ]);
 }
 
 /** A live fixed plan, so the owner's stations are on the map and bookable, as for a paying owner. */
 async function plan(ownerId: ObjectId): Promise<void> {
+  if (!(await hasTable(pools.subscription, "owner_subscriptions"))) return;
   const DAY = 24 * 60 * 60 * 1000;
-  const now = new Date();
-  await db("subscription")
-    .collection("owner_subscriptions")
-    .insertOne({
-      ownerId,
-      planType: "fixed",
-      status: "active",
-      pricing: { planVersion: 1, monthlyAmountPaise: 50_000 },
-      paymentStatus: "paid",
-      renewalStatus: "scheduled",
-      startDate: new Date(now.getTime() - DAY),
-      expiryDate: new Date(now.getTime() + 365 * DAY),
-      createdAt: now,
-      updatedAt: now,
-    });
+  await pools.subscription.query(
+    `INSERT INTO owner_subscriptions (id, owner_id, plan_type, status, pricing, payment_status, renewal_status, start_date, expiry_date)
+     VALUES ($1, $2, 'fixed', 'active', $3, 'paid', 'scheduled', $4, $5)`,
+    [newId(), String(ownerId), JSON.stringify({ planVersion: 1, monthlyAmountPaise: 50_000 }), new Date(Date.now() - DAY), new Date(Date.now() + 365 * DAY)],
+  );
 }
 
 async function station(data: Record<string, unknown> & { reviewedAt?: Date }): Promise<void> {
@@ -223,6 +243,7 @@ const http = createHttpServer((req, res) => {
 });
 
 await client.connect();
+await createPostgresDatabases();
 await seed();
 await new Promise<void>((resolve) => mail.listen(MAIL_PORT, "127.0.0.1", resolve));
 http.listen(Number(new URL(API_URL).port), () => console.log(`[e2e] test server on ${API_URL}`));
@@ -232,6 +253,7 @@ const shutdown = async () => {
   mail.close();
   await empty().catch(() => undefined);
   await client.close().catch(() => undefined);
+  await Promise.all(Object.values(pools).map((p) => p.end().catch(() => undefined)));
   process.exit(0);
 };
 process.on("SIGINT", shutdown);

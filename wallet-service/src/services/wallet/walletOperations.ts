@@ -3,8 +3,7 @@
  * the caller can repeat it after a lost answer. The wallet's unkeyed pay, refund, earn and top-up are deliberately not
  * offered.
  */
-import mongoose from "mongoose";
-import { type IRequestHold, type IWallet, Wallet } from "../../models/wallet.model";
+import type { IRequestHold, IWallet } from "../../models/wallet.model";
 import type { WalletRepository } from "../../repositories/wallet.repository";
 import { reportOperations } from "./reportOperations";
 import type { WalletService } from "./wallet.service";
@@ -56,14 +55,13 @@ export function walletOperations(wallet: WalletService, repository: WalletReposi
       },
     ],
     // For the operator's report of what is still owed (booking-service `npm run obligations:report`).
-    ["openHolds", async () => await Wallet.find({ requestHolds: { $elemMatch: { $or: [{ state: "held" }, { owesLines: true }] } } }, { userId: 1, requestHolds: 1 }).lean()],
+    ["openHolds", async () => await repository.openHolds()],
   ]);
 }
 
-/** Documents (also nested in an answer) as plain objects, with their ids and times kept as they are. */
+/** Records (also nested in an answer) as plain objects, with their ids and times kept as they are. */
 export function plain(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(plain);
-  if (value instanceof mongoose.Document) return plain(value.toObject());
   if (value && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v)]));
   }

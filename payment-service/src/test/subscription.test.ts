@@ -431,7 +431,7 @@ describe("subscriptions", () => {
         paymentStatus: "not_required",
         renewalStatus: "not_applicable",
       }),
-      /E11000/,
+      /one_active_per_owner/,
     );
   });
 

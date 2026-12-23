@@ -5,12 +5,11 @@
  *  - the operation broke there: an Error carrying the payment service's description of it;
  *  - no answer, or a broken one: PaymentUnavailableError. The operation may or may not have happened.
  */
-import mongoose from "mongoose";
+import { EJSON } from "bson";
 import { AppError } from "../../errors/AppError";
 import { PAYMENT_ROUTES, SERVICE_KEY_HEADER } from "../../constants/routes";
 import type { IPlanPayments } from "../../interfaces/service/clients/IPlanPayments";
 
-const { EJSON } = mongoose.mongo.BSON;
 const TIMEOUT_MS = 10_000;
 
 export class PaymentUnavailableError extends Error {

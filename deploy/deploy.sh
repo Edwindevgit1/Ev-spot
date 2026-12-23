@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the server, from the folder that holds compose.yml and .env:  ./deploy.sh <image tag>
-# Backs up the database, then replaces the containers. Compose stops an old container before it starts the new one, so two
+# Backs up the databases, then replaces the containers. Compose stops an old container before it starts the new one, so two
 # server versions never run against one database at once (see "Rolling out" in PAYMENT-DESIGN.md).
 set -euo pipefail
 
@@ -11,14 +11,21 @@ cd "$(dirname "$0")"
 docker compose pull
 
 # The first deployment has no database to back up. After that, a failed backup stops the deployment.
-if [ -n "$(docker compose ps --status running -q mongo)" ]; then
-  mkdir -p backups
-  chmod 700 backups
-  backup="backups/$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
-  docker compose exec -T mongo mongodump --archive --gzip >"$backup"
-  echo "Database backed up to $backup"
-  # Keep the newest 10.
-  ls -1t backups/*.archive.gz | tail -n +11 | xargs -r rm --
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+running() { [ -n "$(docker compose ps --status running -q "$1" 2>/dev/null)" ]; }
+# Keep the newest 10 of a kind.
+prune() { ls -1t backups/*"$1" 2>/dev/null | tail -n +11 | xargs -r rm --; }
+mkdir -p backups
+chmod 700 backups
+if running mongo; then
+  docker compose exec -T mongo mongodump --archive --gzip >"backups/$stamp.archive.gz"
+  echo "MongoDB backed up to backups/$stamp.archive.gz"
+  prune .archive.gz
+fi
+if running postgres; then
+  docker compose exec -T postgres pg_dumpall -U evspot | gzip >"backups/$stamp.sql.gz"
+  echo "PostgreSQL backed up to backups/$stamp.sql.gz"
+  prune .sql.gz
 fi
 
 docker compose up -d --wait --wait-timeout 300 --remove-orphans

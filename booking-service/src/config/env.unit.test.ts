@@ -19,7 +19,7 @@ describe("parseEnv", () => {
     const env = parseEnv({ JWT_ACCESS_SECRET: SECRET });
     expect(env).toMatchObject({
       APP_ENV: "development",
-      MONGODB_URI: "mongodb://127.0.0.1:27017/booking_db",
+      DATABASE_URL: "postgresql://127.0.0.1:5432/booking_db",
       STATION_SERVICE_URL: "http://localhost:4006",
       PAYMENT_SERVICE_URL: "http://localhost:4010",
       SUBSCRIPTION_SERVICE_URL: "http://localhost:4011",

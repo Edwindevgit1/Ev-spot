@@ -1,5 +1,7 @@
+import type { Collection, Filter, IRecord } from "@/shared/db/documents";
+import { isId } from "@/shared/db/documents";
+import { ObjectId } from "bson";
 import { randomUUID } from "node:crypto";
-import mongoose, { type Model, type QueryFilter, type Types } from "mongoose";
 import { ERROR_CODES } from "../../shared/constants/errorCodes";
 import { STUCK_PAYMENT_MESSAGES, WALLET_MESSAGES } from "../../shared/constants/messages";
 import { StatusCode } from "../../shared/constants/statusCode";
@@ -24,11 +26,10 @@ export type SessionKind = "booking" | "walk_in";
 export type Notify = (userId: string, title: string, body: string) => Promise<void>;
 
 /** The part of a booking or a walk-in the engine reads. */
-export interface PayableSession {
-  _id: Types.ObjectId;
-  userId: Types.ObjectId;
-  ownerId?: Types.ObjectId;
-  stationId: Types.ObjectId;
+export interface PayableSession extends IRecord {
+  userId: ObjectId;
+  ownerId?: ObjectId;
+  stationId: ObjectId;
   status: string;
   stationName: string;
   carLabel: string;
@@ -42,7 +43,7 @@ export interface PayableSession {
 /** What differs between the two kinds of session, and nothing else. */
 export interface SessionAdapter {
   kind: SessionKind;
-  model: Model<PayableSession>;
+  model: Collection<PayableSession>;
   notFoundMessage: string;
   notAwaitingMessage: string;
   /** What the driver owes for the energy now, in paise, or 0 when nothing is payable. */
@@ -62,7 +63,7 @@ export interface SessionAdapter {
   writeOffOf(s: PayableSession, now: Date): { set: Record<string, unknown>; payoutGrossPaise: number };
   debitNote(s: PayableSession): string;
   /** The booking a wallet line belongs to (bookings only). */
-  historyId(s: PayableSession): Types.ObjectId | undefined;
+  historyId(s: PayableSession): ObjectId | undefined;
   paidNotice(s: PayableSession, duePaise: number): { title: string; body: string };
 }
 
@@ -82,7 +83,7 @@ export interface EnergyPaymentOptions {
 }
 
 /** The queries here use dotted paths into the payment and payout sub-documents, which the typed filter does not know. */
-const filter = (f: Record<string, unknown>): QueryFilter<PayableSession> => f as unknown as QueryFilter<PayableSession>;
+const filter = (f: Filter): Filter => f;
 const conflict = (message: string) => new AppError(message, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
 const amountChanged = () => new AppError(STUCK_PAYMENT_MESSAGES.AMOUNT_CHANGED, StatusCode.CONFLICT, ERROR_CODES.AMOUNT_CHANGED);
 
@@ -104,14 +105,14 @@ export class EnergyPaymentService {
   }
 
   /** Where the next pass over unsettled markers starts, per kind of session. */
-  private readonly _markerCursor = new Map<SessionKind, Types.ObjectId>();
+  private readonly _markerCursor = new Map<SessionKind, ObjectId>();
 
   private adapter(kind: SessionKind): SessionAdapter {
     const a = this._adapters.find((x) => x.kind === kind);
     if (!a) throw new Error(`No payable session adapter for ${kind}.`);
     return a;
   }
-  private async step(step: PaymentStep, sessionId: Types.ObjectId): Promise<void> {
+  private async step(step: PaymentStep, sessionId: ObjectId): Promise<void> {
     await this._options.afterStep?.(step, sessionId.toString());
   }
 
@@ -125,7 +126,7 @@ export class EnergyPaymentService {
    */
   async pay(kind: SessionKind, userId: string, id: string, expectedAmountPaise?: number): Promise<PayableSession> {
     const a = this.adapter(kind);
-    const session = mongoose.isValidObjectId(id) ? await a.model.findOne(filter({ _id: id, userId })) : null;
+    const session = isId(id) ? await a.model.findOne(filter({ _id: id, userId })) : null;
     if (!session) throw new AppError(a.notFoundMessage, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     if (session.status !== "awaiting_payment" || a.dueOf(session) <= 0) throw conflict(a.notAwaitingMessage);
 

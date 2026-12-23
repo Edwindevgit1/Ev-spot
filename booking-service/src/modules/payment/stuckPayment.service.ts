@@ -1,4 +1,6 @@
-import mongoose, { type QueryFilter, type Types } from "mongoose";
+import type { Filter } from "@/shared/db/documents";
+import { isId } from "@/shared/db/documents";
+import { ObjectId } from "bson";
 import { ERROR_CODES } from "../../shared/constants/errorCodes";
 import { STUCK_PAYMENT_MESSAGES } from "../../shared/constants/messages";
 import { StatusCode } from "../../shared/constants/statusCode";
@@ -27,7 +29,7 @@ export const CORRECTION_MIN_REASON = 3;
 export const WRITE_OFF_MIN_REASON = 10;
 
 const conflict = (message: string, code: string = ERROR_CODES.VALIDATION) => new AppError(message, StatusCode.CONFLICT, code);
-const filter = (f: Record<string, unknown>): QueryFilter<PayableSession> => f as unknown as QueryFilter<PayableSession>;
+const filter = (f: Record<string, unknown>): Filter => f as unknown as Filter;
 const rupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
 
 export interface StuckPaymentOptions {
@@ -55,7 +57,7 @@ export class StuckPaymentService {
   }
 
   /** Why an update that matched nothing did: the session's state now, as a refusal the caller can show. */
-  private async whyNot(a: SessionAdapter, id: Types.ObjectId): Promise<AppError> {
+  private async whyNot(a: SessionAdapter, id: ObjectId): Promise<AppError> {
     const now = await a.model.findOne(filter({ _id: id }));
     if (!now || now.status !== "awaiting_payment") return conflict(STUCK_PAYMENT_MESSAGES.NOT_AWAITING_PAYMENT);
     if (now.payment?.state === "processing") return conflict(STUCK_PAYMENT_MESSAGES.IN_PROGRESS, ERROR_CODES.PAYMENT_IN_PROGRESS);
@@ -92,8 +94,8 @@ export class StuckPaymentService {
   /** The owner's station's session, or not found (also for another owner's session: nothing about it is revealed). */
   private async ownedSession(a: SessionAdapter, ownerId: string, id: string): Promise<PayableSession> {
     const stations = await this._stations.findByOwner(ownerId);
-    const stationIds = stations.map((s) => s._id as Types.ObjectId);
-    const session = stationIds.length && mongoose.isValidObjectId(id) ? await a.model.findOne(filter({ _id: id, stationId: { $in: stationIds } })) : null;
+    const stationIds = stations.map((s) => s._id as ObjectId);
+    const session = stationIds.length && isId(id) ? await a.model.findOne(filter({ _id: id, stationId: { $in: stationIds } })) : null;
     if (!session) throw new AppError(a.notFoundMessage, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     return session;
   }
@@ -137,7 +139,7 @@ export class StuckPaymentService {
     const entry: IPaymentAudit = {
       at: this.now(),
       action: "energy_corrected",
-      actorId: new mongoose.Types.ObjectId(ownerId),
+      actorId: new ObjectId(ownerId),
       actorRole: "owner",
       reason: reasonText,
       kwhBefore: a.kwhOf(session),
@@ -173,7 +175,7 @@ export class StuckPaymentService {
     const a = this.adapter(kind);
     const reasonText = reason.trim();
     if (reasonText.length < WRITE_OFF_MIN_REASON) throw new AppError(STUCK_PAYMENT_MESSAGES.REASON_SHORT_WRITE_OFF, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
-    const session = mongoose.isValidObjectId(id) ? await a.model.findOne(filter({ _id: id })) : null;
+    const session = isId(id) ? await a.model.findOne(filter({ _id: id })) : null;
     if (!session) throw new AppError(a.notFoundMessage, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     const refused = this.refusal(session, a);
     if (refused) throw refused;
@@ -184,7 +186,7 @@ export class StuckPaymentService {
     const entry: IPaymentAudit = {
       at: now,
       action: "written_off",
-      actorId: new mongoose.Types.ObjectId(adminId),
+      actorId: new ObjectId(adminId),
       actorRole: "admin",
       reason: reasonText,
       kwhBefore: a.kwhOf(session),

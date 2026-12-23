@@ -16,7 +16,7 @@ export class NotificationService implements INotificationService {
 
   async notify(userId: string, title: string, body: string): Promise<void> {
     try {
-      const notice = await NotificationOutbox.create({ userId, title, body });
+      const notice = await NotificationOutbox.create({ userId, title: title.trim(), body: body.trim() });
       await this.deliver(notice);
     } catch (err) {
       Logger.error("Could not save a notification", err);

@@ -1,5 +1,5 @@
 /*
- * Shared setup for the integration tests: the real routes, a throwaway MongoDB, and a stand-in for the user service (who an
+ * Shared setup for the integration tests: the real routes, a throwaway PostgreSQL database, and a stand-in for the user service (who an
  * account is).
  *
  *   const { app, signedIn, internal } = await setupIntegration("evspot_wallet_test");
@@ -7,13 +7,15 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
+import { EJSON, ObjectId } from "bson";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
+import { closePool, createSchema } from "../config/db";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "./testPostgres";
 import type { IAccount } from "../interfaces/service/clients/IUserServiceClient";
 
 const listen = (server: Server) => new Promise<string>((resolve) => server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
-export const objectId = () => new mongoose.Types.ObjectId().toString();
+export const objectId = () => new ObjectId().toString();
 export const KEY_HEADER = "x-evspot-service-key";
 
 export async function setupIntegration(dbName: string) {
@@ -27,7 +29,8 @@ export async function setupIntegration(dbName: string) {
   });
 
   // Must be set before the configuration is read.
-  process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
+  const database = testDatabaseUrl(dbName);
+  process.env.DATABASE_URL = database;
   process.env.PAYMENTS_SIMULATED ??= "true";
   process.env.USER_SERVICE_URL = await listen(fakeUsers);
 
@@ -38,16 +41,15 @@ export async function setupIntegration(dbName: string) {
   let url = "";
 
   beforeAll(async () => {
-    await mongoose.connect(env.MONGODB_URI);
-    await mongoose.connection.dropDatabase();
-    await mongoose.syncIndexes();
+    await createTestDatabase(database);
+    await createSchema();
     url = await listen(app);
   });
   afterAll(async () => {
     app.close();
     fakeUsers.close();
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+    await closePool();
+    await dropTestDatabase(database);
   });
 
   function signedIn(input: Partial<IAccount> = {}) {
@@ -61,7 +63,6 @@ export async function setupIntegration(dbName: string) {
 
   /** One operation, as the booking and payment services call it: Extended JSON both ways. */
   async function internal(operation: string, args: unknown[] = [], key: string = env.INTERNAL_SERVICE_KEY, body?: unknown) {
-    const { EJSON } = mongoose.mongo.BSON;
     const sent = body ?? { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) };
     const res = await request(app)
       .post(`/internal/wallet/${operation}`)

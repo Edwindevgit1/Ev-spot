@@ -9,7 +9,7 @@ import { setupIntegration, type Agent } from "../../test/integration";
 const { signedIn, createAccount, signIn } = await setupIntegration("evspot_refund_durability_test");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
-const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { bookingService } = await import("../../test/dependencies");

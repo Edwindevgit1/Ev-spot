@@ -1,4 +1,4 @@
-import mongoose, { type Document, Schema, type Types } from "mongoose";
+import { ObjectId } from "bson";
 
 /** topup, booking and refund are the driver's. earning is money an owner is paid for a booking. subscription is an owner paying a plan. */
 export const WALLET_TXN_TYPES = ["topup", "booking", "refund", "earning", "subscription"] as const;
@@ -13,8 +13,8 @@ export interface IRequestHold {
   /** When the fee of this cycle was taken; kept when a retry takes the request over. Absent on holds made before it existed. */
   at?: Date;
   /** The booking id the fee was taken for. */
-  bookingId?: Types.ObjectId;
-  /** Set in the update that gives an abandoned fee back, until its history lines are written. */
+  bookingId?: ObjectId;
+  /** Set in the change that gives an abandoned fee back, until its history lines are written. */
   owesLines?: boolean;
   /** Set on a released entry once its refund line is known to be in the history (see repairHoldHistory). */
   lined?: boolean;
@@ -26,7 +26,7 @@ export interface IRequestHold {
 
 /**
  * Proof that one energy payment's money moved: a debit from the driver, or the matching credit to the owner. It is written in the
- * same atomic update as the balance change, so it exists exactly when the money moved. The key is `energy:<sessionId>` for the
+ * same atomic change as the balance, so it exists exactly when the money moved. The key is `energy:<sessionId>` for the
  * driver's debit and `energy:<sessionId>#earn` for the owner's credit.
  */
 export interface IEnergyMarker {
@@ -42,11 +42,12 @@ export interface IEnergyMarker {
 }
 
 /** One wallet per driver. The balance is in paise (1/100 rupee). */
-export interface IWallet extends Document {
-  userId: Types.ObjectId;
+export interface IWallet {
+  _id: ObjectId;
+  userId: ObjectId;
   balancePaise: number;
   /**
-   * The state of the booking fee for each idempotency key, written in the same atomic update that moves the money, with the
+   * The state of the booking fee for each idempotency key, written in the same atomic change that moves the money, with the
    * generation of the request that wrote it. A worker whose generation is older than the one recorded here is stale and is
    * refused. held: the fee is taken and no booking is settled yet. released: it was given back. settled: the booking is
    * saved and holds it. Entries are never dropped: nothing limits how late a stale worker can arrive, and to it a missing entry is an unused key.
@@ -59,8 +60,8 @@ export interface IWallet extends Document {
   energyMarkers?: IEnergyMarker[];
   /**
    * Energy payment attempts that may no longer debit: for a key, every attempt of generation `gen` or older. Written before
-   * a payment claim is released without money having moved, in this document so that it and the debit are decided by one atomic
-   * update: an attempt that stalled and wakes up later is refused. Removed once the payment for the key is finished.
+   * a payment claim is released without money having moved, in this row so that it and the debit are decided while it is
+   * locked: an attempt that stalled and wakes up later is refused. Removed once the payment for the key is finished.
    */
   energyFences?: { key: string; gen: number }[];
   /** Counts the markers settled in this wallet. A worker notes it before it reads what is owed, and shows it when it writes. */
@@ -74,90 +75,18 @@ export interface IWallet extends Document {
   updatedAt: Date;
 }
 
-/* Collection `wallets`. Owned by this service: no other one connects to its database. */
-const walletSchema = new Schema<IWallet>(
-  {
-    userId: { type: Schema.Types.ObjectId, required: true, unique: true },
-    balancePaise: { type: Number, required: true, default: 0, min: 0 },
-    requestHolds: {
-      type: [
-        new Schema<IRequestHold>(
-          {
-            key: { type: String, required: true },
-            gen: { type: Number, required: true },
-            state: { type: String, enum: ["held", "released", "settled"], required: true },
-            cycle: { type: Number, default: 0 },
-            at: { type: Date },
-            bookingId: { type: Schema.Types.ObjectId },
-            owesLines: { type: Boolean },
-            lined: { type: Boolean },
-            attempts: { type: Number, min: 0 },
-            retryAt: { type: Date },
-            lastError: { type: String, maxlength: 200 },
-          },
-          { _id: false },
-        ),
-      ],
-      select: false,
-    },
-    energyMarkers: {
-      type: [
-        new Schema<IEnergyMarker>(
-          {
-            key: { type: String, required: true },
-            amountPaise: { type: Number, required: true, min: 1 },
-            balanceAfterPaise: { type: Number, required: true, min: 0 },
-            at: { type: Date, required: true },
-            settled: { type: Boolean },
-            settledSeq: { type: Number },
-          },
-          { _id: false },
-        ),
-      ],
-      select: false,
-    },
-    markerSeq: { type: Number, select: false },
-    markerFloor: { type: Number, select: false },
-    energyFences: {
-      type: [new Schema({ key: { type: String, required: true }, gen: { type: Number, required: true } }, { _id: false })],
-      select: false,
-    },
-  },
-  { timestamps: true, collection: "wallets" },
-);
-export const Wallet = (mongoose.models.Wallet as mongoose.Model<IWallet> | undefined) ?? mongoose.model<IWallet>("Wallet", walletSchema);
-
 /** One line of the wallet history. Amounts are positive; `direction` says which way the money went. */
-export interface IWalletTransaction extends Document {
-  userId: Types.ObjectId;
+export interface IWalletTransaction {
+  _id: ObjectId;
+  userId: ObjectId;
   type: WalletTxnType;
   direction: "credit" | "debit";
   amountPaise: number;
   balanceAfterPaise: number;
   note: string;
-  bookingId?: Types.ObjectId;
+  bookingId?: ObjectId;
   /** The booking request's idempotency key, on the lines it caused: written once, however often the request is retried. */
   requestKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }
-
-/* Collection `wallet_transactions`. */
-const transactionSchema = new Schema<IWalletTransaction>(
-  {
-    userId: { type: Schema.Types.ObjectId, required: true },
-    type: { type: String, enum: WALLET_TXN_TYPES, required: true },
-    direction: { type: String, enum: ["credit", "debit"], required: true },
-    amountPaise: { type: Number, required: true, min: 1 },
-    balanceAfterPaise: { type: Number, required: true },
-    note: { type: String, required: true, maxlength: 120 },
-    bookingId: { type: Schema.Types.ObjectId },
-    // `<clientRequestId>#<cycle>`: longer than the 64 characters a request's own key may have.
-    requestKey: { type: String, maxlength: 80 },
-  },
-  { timestamps: true, collection: "wallet_transactions" },
-);
-transactionSchema.index({ userId: 1, createdAt: -1 });
-// One debit line and one refund line per driver and booking request. Lines without a key are left out.
-transactionSchema.index({ userId: 1, type: 1, requestKey: 1 }, { unique: true, partialFilterExpression: { requestKey: { $type: "string" } } });
-export const WalletTransaction = (mongoose.models.WalletTransaction as mongoose.Model<IWalletTransaction> | undefined) ?? mongoose.model<IWalletTransaction>("WalletTransaction", transactionSchema);

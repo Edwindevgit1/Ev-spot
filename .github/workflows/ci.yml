@@ -89,7 +89,7 @@ jobs:
         run: ${{ matrix.command }}
 
   integration:
-    name: Integration tests (the services + MongoDB)
+    name: Integration tests (the services + MongoDB + PostgreSQL)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -100,6 +100,19 @@ jobs:
           - 27018:27017
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      # The wallet, subscription, charging and booking services' tests. It trusts local connections: it holds test data only,
+      # and disappears with the job.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -216,6 +229,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # The wallet, subscription, charging and booking services' tests. It trusts local connections: it holds test data only,
+      # and disappears with the job.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -253,6 +279,7 @@ jobs:
       JWT_ACCESS_SECRET: ci-only-jwt-secret-not-used-anywhere-else
       AGENT_SERVICE_KEY: ci-only-agent-key-not-used-anywhere-else
       INTERNAL_SERVICE_KEY: ci-only-internal-key-not-used-anywhere-else
+      POSTGRES_PASSWORD: cionlypostgrespassword
       SMTP_HOST: smtp.invalid
       COMPOSE: docker compose -f deploy/compose.yml -f deploy/compose.build.yml
     steps:
@@ -265,7 +292,7 @@ jobs:
         run: docker build --tag evspot-agent:ci agent-service
       # No Ollama here: the services must start and answer without a model.
       - name: Build and start
-        run: $COMPOSE up -d --build --wait --wait-timeout 180 web auth user notification station booking charging wallet payment subscription chat agent mongo
+        run: $COMPOSE up -d --build --wait --wait-timeout 180 web auth user notification station booking charging wallet payment subscription chat agent mongo postgres
       - name: Check the web app and the APIs through the proxy
         run: |
           # Nothing under /api is left without an owner: an unknown path is refused, not answered with the web app.

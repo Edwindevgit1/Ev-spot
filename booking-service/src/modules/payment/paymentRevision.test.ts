@@ -282,7 +282,7 @@ describe("payment revision: sessions from before the counter existed", () => {
   });
 });
 
-const sessions = (kind: SessionKind) => (kind === "booking" ? Booking : WalkIn) as unknown as import("mongoose").Model<{ payment?: { audit?: unknown[] } }>;
+const sessions = (kind: SessionKind) => (kind === "booking" ? Booking : WalkIn) as typeof Booking;
 describe("payment revision: concurrent amount changes", () => {
   const TRIALS = 6;
   for (const kind of KINDS) {

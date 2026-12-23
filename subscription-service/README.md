@@ -67,7 +67,7 @@ cause.
 ## Tests
 
 ```sh
-npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm test                  # unit + integration (needs a throwaway PostgreSQL on 5433 (or `TEST_DATABASE_URL`))
 npm run test:production   # builds it and starts it with production settings
 ```
 

@@ -2,11 +2,12 @@
  * The admin's views of the money (every wallet transaction on the platform, and one account's) and what the
  * reconciliation report reads. The real routes over HTTP against a throwaway MongoDB.
  */
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDependencies } from "../config/dependencies";
-import { READY_ID, WalletMeta } from "../models/walletMeta.model";
+import { READY_ID } from "../models/walletMeta.model";
+import { WalletMeta } from "./walletModels";
 import { objectId, setupIntegration } from "./integration";
 
 const { app, signedIn, internal } = await setupIntegration("evspot_wallet_admin_test");
@@ -104,9 +105,9 @@ describe("what the reconciliation report reads", () => {
     const first = await rows("records.wallets", [null, 2]);
     const rest = await rows("records.wallets", [first[1]!._id, 2]);
     expect([...first, ...rest].map((w) => String(w.userId)).sort()).toEqual([driverA.id, driverB.id, owner.id].sort());
-    expect(first[0]!._id).toBeInstanceOf(mongoose.mongo.ObjectId);
+    expect(first[0]!._id).toBeInstanceOf(ObjectId);
 
-    const mine = await rows("records.lines", [null, 10, new mongoose.Types.ObjectId(driverA.id)]);
+    const mine = await rows("records.lines", [null, 10, new ObjectId(driverA.id)]);
     expect(mine).toEqual([expect.objectContaining({ type: "topup", direction: "credit", amountPaise: 50_000, note: "Money added" })]);
     expect(mine[0]).not.toHaveProperty("balanceAfterPaise");
     expect((await internal("records.count")).answer!.result).toBe(6);

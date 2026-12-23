@@ -12,7 +12,7 @@ const { Station } = await import("../../../../station-service/src/models/station
 const { Booking } = await import("./models/booking.model");
 const { BookingRequest } = await import("./models/bookingRequest.model");
 const { BookingRepository } = await import("./repositories/booking.repository");
-const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 
 const HOUR = 3_600_000;

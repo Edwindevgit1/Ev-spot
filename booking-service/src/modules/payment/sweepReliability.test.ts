@@ -10,7 +10,7 @@ import type { SweepFailure } from "../../shared/utils/sweepFailure";
 
 await setupIntegration("evspot_sweep_reliability_test");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
-const { Wallet } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { payment } = await import("../../test/core.setup");
@@ -145,12 +145,12 @@ describe("a payout that keeps failing", () => {
     });
     const failures: SweepFailure[] = [];
     expect(await engine().sweep((f) => failures.push(f))).toMatchObject({ payouts: 1, failed: 1 });
-    expect((await WalkIn.collection.findOne({ _id: good.id }))!.payout.state).toBe("done");
+    expect((await WalkIn.collection.findOne({ _id: good.id }))!.payout!.state).toBe("done");
     expect((await WalkIn.collection.findOne({ _id: bad.id }))!.payout).toMatchObject({ state: "pending", attempts: 1, lastError: "Error: this wallet cannot be written" });
     expect(failures).toMatchObject([{ obligation: "owner_payout", attempts: 1 }]);
     vi.restoreAllMocks();
     await engine(PAYOUT_RETRY_MAX_MS).sweep();
-    const paid = (await WalkIn.collection.findOne({ _id: bad.id }))!.payout;
+    const paid = (await WalkIn.collection.findOne({ _id: bad.id }))!.payout!;
     expect(paid.state).toBe("done");
     expect(paid.lastError).toBeUndefined();
   });
@@ -167,7 +167,7 @@ describe("a payout that keeps failing", () => {
     const sweeper = engine();
     await sweeper.sweep();
     await sweeper.sweep();
-    expect((await WalkIn.collection.findOne({ _id: last }))!.payout.settleMarkers).toBeUndefined();
+    expect((await WalkIn.collection.findOne({ _id: last }))!.payout!.settleMarkers).toBeUndefined();
   });
 });
 

@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { BSON } from "bson";
 import type { IHttpRequest } from "@/interfaces/common/IHttpRequest";
 import type { ReportingOperation } from "@/modules/reporting/reporting.operations";
 import { ERROR_CODES } from "@/shared/constants/errorCodes";
@@ -6,7 +6,7 @@ import { COMMON_MESSAGES } from "@/shared/constants/messages";
 import { StatusCode } from "@/shared/constants/statusCode";
 import { AppError } from "@/shared/errors/AppError";
 
-const { EJSON } = mongoose.mongo.BSON;
+const { EJSON } = BSON;
 
 const invalid = () => new AppError(COMMON_MESSAGES.VALIDATION_FAILED, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
 

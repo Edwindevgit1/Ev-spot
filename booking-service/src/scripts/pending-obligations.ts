@@ -8,7 +8,8 @@
  *
  * Exit code 2 when something is stuck (for a scheduled check to alert on), 0 otherwise, 1 when the report could not be made.
  */
-import mongoose from "mongoose";
+import { closePool } from "../config/db";
+import { databaseUrl } from "../config/databaseUrl";
 import { listPendingObligations } from "../modules/payment/pendingObligations";
 
 const args = process.argv.slice(2);
@@ -19,7 +20,6 @@ if (!Number.isFinite(after) || after < 0) {
 }
 
 try {
-  await mongoose.connect(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/booking_db", { autoIndex: false, autoCreate: false });
   const all = await listPendingObligations(new Date(), after * 60_000);
   const items = args.includes("--stuck-only") ? all.filter((i) => i.stuck) : all;
   if (args.includes("--json")) console.log(JSON.stringify(items));
@@ -30,12 +30,12 @@ try {
           `${i.lastAttemptAt ? ` last=${i.lastAttemptAt.toISOString()}` : ""}${i.lastError ? `  ${i.lastError}` : ""}`,
       );
     }
-    console.log(`${all.length} open, ${all.filter((i) => i.stuck).length} stuck (database: ${mongoose.connection.name}).`);
+    console.log(`${all.length} open, ${all.filter((i) => i.stuck).length} stuck (database: ${new URL(databaseUrl()).pathname.slice(1)}).`);
   }
   process.exitCode = all.some((i) => i.stuck) ? 2 : 0;
 } catch (e) {
   console.error(`The report could not be made: ${e instanceof Error ? e.name : "unknown error"}.`);
   process.exitCode = 1;
 } finally {
-  await mongoose.disconnect();
+  await closePool();
 }

@@ -1,11 +1,10 @@
 import ConnectDB from "@/config/db";
 import { getDependencies } from "@/config/dependencies";
 import { getEnv } from "@/config/env";
-import { Booking } from "@/modules/booking/models/booking.model";
-import { BookingRequest } from "@/modules/booking/models/bookingRequest.model";
-import { ensureEnergyPaymentIndexes } from "@/modules/payment/energyPayment.indexes";
-import { ensureWalkInIndexes } from "@/modules/walkin/models/walkIn.model";
+import { purgeExpired } from "@/services/housekeeping";
 import { Logger } from "@/shared/utils/logger";
+
+const PURGE_INTERVAL_MS = 60_000;
 
 /** Fail fast: a service with a bad environment, or without its database or unique indexes, must not take traffic. */
 export async function start(): Promise<void> {
@@ -17,19 +16,13 @@ export async function start(): Promise<void> {
     process.exit(1);
   }
   try {
+    // Also makes the tables and indexes: one booking per charger slot, one hour per driver, one record per request key.
     await new ConnectDB().connect();
-    // One booking per charger slot, one hour per driver, one record per request key: all rest on these indexes.
-    await Booking.syncIndexes();
-    await BookingRequest.init();
-    await ensureWalkInIndexes();
   } catch (e) {
     Logger.error("Failed to start", e);
     setTimeout(() => process.exit(1), 200);
     throw e;
   }
-  // The sweeps' indexes for energy payments. A gap only makes a sweep slower, so it is logged, never fatal.
-  await ensureEnergyPaymentIndexes()
-    .then((missing) => missing.length > 0 && Logger.warn("Energy payment indexes are missing", { missing }))
-    .catch((e) => Logger.warn("Could not build the energy payment indexes", e));
   for (const job of getDependencies().jobs()) job.start();
+  setInterval(() => void purgeExpired().catch((e) => Logger.warn("Could not remove expired records", e)), PURGE_INTERVAL_MS).unref();
 }

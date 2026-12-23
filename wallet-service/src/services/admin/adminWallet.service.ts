@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { ERROR_CODES } from "../../constants/errorCodes";
 import { ADMIN_MESSAGES } from "../../constants/messages";
 import { StatusCode } from "../../constants/statusCode";
@@ -24,13 +24,13 @@ export interface LedgerQuery {
 }
 
 /** A cursor is the time and id of the last row on a page, so the next page starts just after it. */
-const encodeCursor = (at: Date, id: mongoose.Types.ObjectId): string => Buffer.from(`${at.toISOString()}|${id.toString()}`).toString("base64url");
+const encodeCursor = (at: Date, id: ObjectId): string => Buffer.from(`${at.toISOString()}|${id.toString()}`).toString("base64url");
 
-const decodeCursor = (cursor: string): { at: Date; id: mongoose.Types.ObjectId } => {
+const decodeCursor = (cursor: string): { at: Date; id: ObjectId } => {
   const [iso, id] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
   const at = iso ? new Date(iso) : null;
-  if (!at || Number.isNaN(at.getTime()) || !id || !mongoose.isValidObjectId(id)) throw new AppError(ADMIN_MESSAGES.LEDGER_CURSOR_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
-  return { at, id: new mongoose.Types.ObjectId(id) };
+  if (!at || Number.isNaN(at.getTime()) || !id || !ObjectId.isValid(id)) throw new AppError(ADMIN_MESSAGES.LEDGER_CURSOR_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+  return { at, id: new ObjectId(id) };
 };
 
 /** Read-only views of the money, for the admin. Names and roles come from the user service. */
@@ -73,7 +73,7 @@ export class AdminWalletService {
   /** One account's balance, totals and latest transactions. */
   async transactions(userId: string) {
     // 404 for an account that does not exist, rather than an empty wallet.
-    if (!mongoose.isValidObjectId(userId) || !(await this._users.account(userId))) {
+    if (!ObjectId.isValid(userId) || !(await this._users.account(userId))) {
       throw new AppError(ADMIN_MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     }
     const [balancePaise, byType, transactions] = await Promise.all([this._wallet.balanceOf(userId), this._wallet.totalsByType(userId), this._wallet.listTransactions(userId, 200)]);

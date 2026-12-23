@@ -3,6 +3,8 @@
  * booking. Over HTTP against a throwaway MongoDB. Every race is staged: a worker is held at one step until the others have
  * finished, so each interleaving happens every time.
  */
+import { ObjectId } from "bson";
+import { purgeExpired } from "../../services/housekeeping";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupIntegration } from "../../test/integration";
 
@@ -13,7 +15,7 @@ const { BookingRequest } = await import("./models/bookingRequest.model");
 const { BookingRepository } = await import("./repositories/booking.repository");
 const { BookingRequestRepository } = await import("./repositories/bookingRequest.repository");
 const { HoldReconciler, HOLD_ABANDONED_AFTER_MS } = await import("./jobs/holdReconciler");
-const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 
@@ -327,20 +329,8 @@ describe("the other refusal and the other interleavings", () => {
 });
 
 const DAY = 24 * HOUR;
-/**
- * What MongoDB's TTL monitor would have removed by `at`, by the TTL indexes these collections really have. Applied at once,
- * so no test waits for the monitor or for time to pass.
- */
-async function expireAsOf(at: number): Promise<void> {
-  await Promise.all([Booking.init(), BookingRequest.init()]);
-  for (const model of [Booking, BookingRequest]) {
-    for (const index of await model.collection.indexes()) {
-      if (index.expireAfterSeconds === undefined) continue;
-      const field = Object.keys(index.key)[0]!;
-      await model.collection.deleteMany({ ...(index.partialFilterExpression ?? {}), [field]: { $lt: new Date(at - index.expireAfterSeconds * 1000) } });
-    }
-  }
-}
+/** What the service's own housekeeping would have removed by `at`. Run at once, so no test waits for time to pass. */
+const expireAsOf = (at: number): Promise<void> => purgeExpired(new Date(at));
 /** A wallet whose old keys an earlier server dropped: the strongest case, with nothing left there either. */
 const forgetHolds = (d: D) => Wallet.updateOne({ userId: d.id }, { $set: { requestHolds: [] } });
 const AGES = [
@@ -441,10 +431,10 @@ describe("retention", () => {
     expect(await BookingRequest.find().lean()).toEqual([]);
   });
 
-  it("starting the server removes an expiry that an earlier build put on fences", async () => {
-    await Booking.init();
-    await Booking.collection.createIndex({ "voidedRequest.at": 1 }, { expireAfterSeconds: 60 }).catch(() => undefined);
-    await Booking.syncIndexes();
-    expect((await Booking.collection.indexes()).filter((i) => i.expireAfterSeconds !== undefined)).toEqual([]);
+  it("never removes a fence, however old it is", async () => {
+    const id = new ObjectId();
+    await Booking.insertOne({ _id: id, voidedRequest: { at: new Date(0) } });
+    await purgeExpired(new Date(Date.now() + 3650 * DAY));
+    expect(await Booking.countDocuments({ _id: id })).toBe(1);
   });
 });

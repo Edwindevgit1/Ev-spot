@@ -52,7 +52,8 @@ export async function appWorld(database: string) {
   const mongoose = (await import("mongoose")).default;
   const { Station } = await import("../../../../station-service/src/models/station/station.model");
   const { Booking } = await import("../../modules/booking/models/booking.model");
-  const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+  const { WalkIn } = await import("../../modules/walkin/models/walkIn.model");
+  const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
   const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, CommissionTransaction } = (await import("../core.setup")).payment.models;
   let counter = 0;
   const admin = { agent: undefined as unknown as Agent };
@@ -161,6 +162,7 @@ export async function appWorld(database: string) {
     models: {
       Station,
       Booking,
+      WalkIn,
       Wallet,
       WalletTransaction,
       SubscriptionPlan,

@@ -3,8 +3,8 @@ import { getEnv } from "../config/env";
 
 export const env = {
   NODE_ENV: "test",
-  get MONGODB_URI() {
-    return process.env.MONGODB_URI!;
+  get DATABASE_URL() {
+    return process.env.DATABASE_URL!;
   },
   get JWT_ACCESS_SECRET() {
     return process.env.JWT_ACCESS_SECRET!;

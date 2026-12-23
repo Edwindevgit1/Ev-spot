@@ -3,7 +3,7 @@
  * production build does not (the startup code and the routes are bundled apart), and that has broken services before
  * while every other test passed.
  *
- *   npm run test:production     (builds into .next; needs the test MongoDB on 27018)
+ *   npm run test:production     (builds into .next; needs the test PostgreSQL on 5433)
  */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
@@ -12,12 +12,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
-import mongoose from "mongoose";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "../testPostgres";
 
 const DIR = fileURLToPath(new URL("../../..", import.meta.url));
 const NEXT = join(DIR, "node_modules/next/dist/bin/next");
-const DB = "mongodb://127.0.0.1:27018/evspot_wallet_production_test";
+const DB = testDatabaseUrl("evspot_wallet_production_test");
+let db: pg.Pool;
 const SECRET = "production-test-secret-production-test-secret";
 const SERVICE_KEY = "production-test-internal-key-000000";
 const DRIVER = "0123456789abcdef01234567";
@@ -50,14 +52,14 @@ beforeAll(async () => {
   });
   const othersUrl = `http://127.0.0.1:${await listen(others)}`;
 
-  await mongoose.connect(DB);
-  await mongoose.connection.dropDatabase();
+  await createTestDatabase(DB);
+  db = new pg.Pool({ connectionString: DB });
 
   const port = await freePort();
   url = `http://127.0.0.1:${port}`;
   service = spawn(process.execPath, [NEXT, "start", "--port", String(port)], {
     cwd: DIR,
-    env: { ...base, APP_ENV: "production", MONGODB_URI: DB, JWT_ACCESS_SECRET: SECRET, USER_SERVICE_URL: othersUrl, INTERNAL_SERVICE_KEY: SERVICE_KEY, LOG_LEVEL: "warn" },
+    env: { ...base, APP_ENV: "production", DATABASE_URL: DB, JWT_ACCESS_SECRET: SECRET, USER_SERVICE_URL: othersUrl, INTERNAL_SERVICE_KEY: SERVICE_KEY, LOG_LEVEL: "warn" },
   });
   service.stdout!.on("data", (d: Buffer) => (log += d.toString()));
   service.stderr!.on("data", (d: Buffer) => (log += d.toString()));
@@ -83,10 +85,8 @@ afterAll(async () => {
     await gone;
   }
   others?.close();
-  // Not connected when the build itself failed.
-  if (mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await db?.end();
+  await dropTestDatabase(DB);
 });
 
 const signedIn = () => ({ cookie: `ev_${DRIVER}_access=${jwt.sign({ role: "user" }, SECRET, { subject: DRIVER, algorithm: "HS256", expiresIn: "5m" })}`, "x-session-role": DRIVER });
@@ -99,10 +99,9 @@ const operation = (name: string, args: unknown[], key = SERVICE_KEY) =>
   });
 
 describe("the built service", () => {
-  it("built its unique indexes before it was ready", async () => {
-    const db = mongoose.connection.db!;
-    expect((await db.collection("wallets").indexes()).filter((i) => i.unique).map((i) => i.name)).toContain("userId_1");
-    expect((await db.collection("wallet_transactions").indexes()).filter((i) => i.unique).map((i) => i.name)).toContain("userId_1_type_1_requestKey_1");
+  it("made its tables and unique indexes before it was ready", async () => {
+    const { rows } = await db.query<{ indexname: string }>("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'");
+    expect(rows.map((r) => r.indexname)).toEqual(expect.arrayContaining(["wallets_user_id_key", "wallet_transactions_request_key"]));
   });
 
   it("refuses the signed-out, and a call without the service key", async () => {
@@ -124,7 +123,7 @@ describe("the built service", () => {
   });
 
   it("then serves a wallet and the other services' operations, with refusals as answers", async () => {
-    await mongoose.connection.db!.collection<{ _id: string }>("wallet_meta").insertOne({ _id: "wallets-ready" });
+    await db.query("INSERT INTO wallet_meta (id, source, at) VALUES ('wallets-ready', 'fresh', now())");
     const res = await fetch(`${url}/wallet`, { headers: signedIn() });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ success: true, data: { balancePaise: 0, topUpEnabled: false } });
@@ -140,6 +139,6 @@ describe("the built service", () => {
   });
 
   it("logged no model registered twice and no unhandled error", () => {
-    expect(log).not.toMatch(/OverwriteModelError|Unhandled error/);
+    expect(log).not.toMatch(/Unhandled error/);
   });
 });

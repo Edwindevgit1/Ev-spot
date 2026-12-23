@@ -7,7 +7,7 @@ import { AUTH_MESSAGES, COMMON_MESSAGES } from "../../constants/messages";
 import { StatusCode } from "../../constants/statusCode";
 import { AppError } from "../../errors/AppError";
 import type { IPlanPayments } from "../../interfaces/service/clients/IPlanPayments";
-import { READY_ID, SubscriptionMeta } from "../../models/subscriptionMeta.model";
+import { SubscriptionMetaRepository } from "../../repositories/subscriptionMeta.repository";
 import { Logger } from "../../utils/logger";
 
 export class ImportGate {
@@ -17,12 +17,13 @@ export class ImportGate {
     /** LEGACY_DATA=none: the operator says there was never an older database. */
     private _noLegacyData: boolean,
     private _payments: Pick<IPlanPayments, "legacyPlanCount">,
+    private _meta: SubscriptionMetaRepository = new SubscriptionMetaRepository(),
   ) {}
 
   /** Throws 503 until the records are known to be here. Once they are, nothing is asked again. */
   async assertReady(): Promise<void> {
     if (this._ready) return;
-    if (!(await SubscriptionMeta.exists({ _id: READY_ID }))) {
+    if (!(await this._meta.ready())) {
       // The payment service says how many plans it still holds itself, from when it had them.
       const inPayments = this._noLegacyData ? await this.ask(() => this._payments.legacyPlanCount()) : 0;
       if (!this._noLegacyData || inPayments > 0) {
@@ -31,7 +32,7 @@ export class ImportGate {
         });
         throw new AppError(COMMON_MESSAGES.NOT_IMPORTED, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.NOT_IMPORTED);
       }
-      await SubscriptionMeta.updateOne({ _id: READY_ID }, { $setOnInsert: { source: "fresh", at: new Date() } }, { upsert: true });
+      await this._meta.markReady("fresh");
     }
     this._ready = true;
   }

@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import type { ObjectId } from "bson";
 import { ERROR_CODES } from "../../constants/errorCodes";
 import { WALLET_MESSAGES } from "../../constants/messages";
 import { StatusCode } from "../../constants/statusCode";
@@ -54,7 +54,7 @@ export class WalletService {
   }
 
   /** Takes money for a booking. Refuses, and takes nothing, when the balance is short. */
-  async pay(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId | undefined, note: string = WALLET_MESSAGES.BOOKING_PAID_NOTE): Promise<string> {
+  async pay(userId: string, amountPaise: number, bookingId: ObjectId | undefined, note: string = WALLET_MESSAGES.BOOKING_PAID_NOTE): Promise<string> {
     const wallet = await this._wallet.debit(userId, amountPaise);
     if (!wallet) throw new AppError(WALLET_MESSAGES.INSUFFICIENT, StatusCode.BAD_REQUEST, ERROR_CODES.INSUFFICIENT_BALANCE);
     return await this._wallet.record({ userId, type: "booking", direction: "debit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
@@ -69,7 +69,7 @@ export class WalletService {
   async payForRequest(
     userId: string,
     amountPaise: number,
-    bookingId: mongoose.Types.ObjectId,
+    bookingId: ObjectId,
     key: string,
     gen: number,
   ): Promise<{ status: "paid"; transactionId: string; cycle: number } | { status: "settled" | "fenced" }> {
@@ -94,7 +94,7 @@ export class WalletService {
   }
 
   /** Gives the fee for this key back, at most once, and only for the generation that holds it. False (nothing changed) when this worker is not the holder. */
-  async refundForRequest(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId, key: string, gen: number): Promise<boolean> {
+  async refundForRequest(userId: string, amountPaise: number, bookingId: ObjectId, key: string, gen: number): Promise<boolean> {
     const wallet = await this._wallet.releaseForRequest(userId, amountPaise, key, gen);
     if (!wallet) return false;
     const cycle = (await this._wallet.holdEntry(userId, key))?.cycle ?? 0;
@@ -119,7 +119,7 @@ export class WalletService {
   async refundBookingFee(
     userId: string,
     amountPaise: number,
-    bookingId: mongoose.Types.ObjectId,
+    bookingId: ObjectId,
     key: string,
     cycle: number,
     note: string,
@@ -165,7 +165,7 @@ export class WalletService {
   }
 
   /** The debit line of a fee, written if a crash left it out: a no-op when it is there. */
-  async recordFeeTaken(userId: string, amountPaise: number, key: string, cycle: number, bookingId?: mongoose.Types.ObjectId): Promise<void> {
+  async recordFeeTaken(userId: string, amountPaise: number, key: string, cycle: number, bookingId?: ObjectId): Promise<void> {
     await this._wallet.recordOnce({
       userId,
       type: "booking",
@@ -188,7 +188,7 @@ export class WalletService {
   }
 
   /** The history of an abandoned fee that was given back: its debit line if missing, and its refund line. */
-  async writeAbandonedLines(userId: string, amountPaise: number, key: string, cycle: number, bookingId?: mongoose.Types.ObjectId): Promise<void> {
+  async writeAbandonedLines(userId: string, amountPaise: number, key: string, cycle: number, bookingId?: ObjectId): Promise<void> {
     await this.recordFeeTaken(userId, amountPaise, key, cycle, bookingId);
     await this._wallet.recordOnce({
       userId,
@@ -297,7 +297,7 @@ export class WalletService {
   }
 
   /** Writes the driver's history line for an energy payment, once. Returns its id, also when the line was already there. */
-  async recordEnergyDebit(userId: string, marker: IEnergyMarker, key: string, note: string, bookingId?: mongoose.Types.ObjectId): Promise<string> {
+  async recordEnergyDebit(userId: string, marker: IEnergyMarker, key: string, note: string, bookingId?: ObjectId): Promise<string> {
     return await this._wallet.recordOnce({
       userId,
       type: "booking",
@@ -322,7 +322,7 @@ export class WalletService {
   }
 
   /** Writes the owner's history line for a payout, once. Returns its id, also when the line was already there. */
-  async recordEnergyCredit(ownerId: string, marker: IEnergyMarker, key: string, note: string, bookingId?: mongoose.Types.ObjectId): Promise<string> {
+  async recordEnergyCredit(ownerId: string, marker: IEnergyMarker, key: string, note: string, bookingId?: ObjectId): Promise<string> {
     return await this._wallet.recordOnce({
       userId: ownerId,
       type: "earning",
@@ -340,7 +340,7 @@ export class WalletService {
    * marker are one atomic wallet update, and the history line is written once from the marker, so a crash between them is
    * finished by the next call. Settle the marker (settleEnergyMarker) only after the caller has durably recorded it as done.
    */
-  async refundOnce(userId: string, amountPaise: number, key: string, bookingId: mongoose.Types.ObjectId | undefined, note: string, seen?: number): Promise<string | null> {
+  async refundOnce(userId: string, amountPaise: number, key: string, bookingId: ObjectId | undefined, note: string, seen?: number): Promise<string | null> {
     const credit = await this._wallet.creditEnergyOnce(userId, amountPaise, key, new Date(), seen);
     // Too old to be trusted: what it read as owed has since been settled. Nothing moved and there is nothing to write.
     if (credit.status === "stale") return null;
@@ -394,13 +394,13 @@ export class WalletService {
   }
 
   /** Gives money back for a booking that was cancelled or could not be saved, or for a plan payment that could not be completed. */
-  async refund(userId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId | undefined, note: string = WALLET_MESSAGES.BOOKING_REFUND_NOTE): Promise<string> {
+  async refund(userId: string, amountPaise: number, bookingId: ObjectId | undefined, note: string = WALLET_MESSAGES.BOOKING_REFUND_NOTE): Promise<string> {
     const wallet = await this._wallet.credit(userId, amountPaise);
     return await this._wallet.record({ userId, type: "refund", direction: "credit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
   }
 
   /** Pays a station owner for a booking: the booking fee, and the energy that was used. */
-  async earn(ownerId: string, amountPaise: number, bookingId: mongoose.Types.ObjectId | undefined, note: string = WALLET_MESSAGES.EARNING_NOTE): Promise<string> {
+  async earn(ownerId: string, amountPaise: number, bookingId: ObjectId | undefined, note: string = WALLET_MESSAGES.EARNING_NOTE): Promise<string> {
     const wallet = await this._wallet.credit(ownerId, amountPaise);
     return await this._wallet.record({ userId: ownerId, type: "earning", direction: "credit", amountPaise, balanceAfterPaise: wallet.balancePaise, note, bookingId });
   }

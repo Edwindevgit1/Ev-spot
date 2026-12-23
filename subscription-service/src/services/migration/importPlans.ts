@@ -1,22 +1,82 @@
 /*
- * Brings the plans and owners' subscriptions into this service's database, document for document, ids included, from the
- * database that has them now: the payment service's if it has been running (they are newer there), otherwise the server's.
- * It only adds: it never changes or removes anything on either side, and it stops before writing anything if a document here
- * disagrees with the source's. Run it with the new services deployed (which no longer write them there).
+ * Brings the plans and owners' subscriptions into this service's PostgreSQL database, ids included, from the MongoDB
+ * database that has them: this service's former one, the payment service's, or the server's. It only adds: it never changes
+ * or removes anything on either side, and it stops before writing anything if a record here disagrees with the source's. It
+ * writes in one transaction.
  */
-import mongoose, { type Connection } from "mongoose";
-import { PLAN_DATA_MODELS } from "../../models/subscription.model";
+import type { Db, Document } from "mongodb";
+import type pg from "pg";
+import { transaction } from "../../config/db";
 import { READY_ID } from "../../models/subscriptionMeta.model";
 
-const { EJSON } = mongoose.mongo.BSON;
-const BATCH = 500;
-type Doc = Record<string, unknown> & { _id: unknown };
+type Row = Record<string, unknown> & { id: string };
 
-/** What the unique indexes compare, besides the id: the same as in models/subscription.model.ts. */
-const UNIQUE: Record<string, (d: Doc) => string[]> = {
-  subscription_plans: (d) => [`plan ${d.planType}`],
-  owner_subscriptions: (d) => (d.status === "active" || d.status === "pending" ? [`${d.status} ${d.ownerId}`] : []),
-};
+const text = (v: unknown): string | null => (v === undefined || v === null ? null : String(v));
+const date = (v: unknown): Date | null => (v ? new Date(v as Date) : null);
+const created = (d: Document): Date => d.createdAt ?? d._id.getTimestamp();
+
+const planRow = (d: Document): Row => ({
+  id: String(d._id),
+  plan_type: d.planType,
+  enabled: d.enabled ?? false,
+  monthly_amount_paise: d.monthlyAmountPaise ?? null,
+  commission_percent: d.commissionPercent ?? null,
+  version: d.version ?? 1,
+  updated_by: text(d.updatedBy),
+  created_at: created(d),
+  updated_at: d.updatedAt ?? created(d),
+});
+
+const applied = (list: Document[] | undefined) =>
+  list ? JSON.stringify(list.map((a) => ({ paymentId: String(a.paymentId), periodStart: date(a.periodStart), periodEnd: date(a.periodEnd), ...(a.at ? { at: date(a.at) } : {}) }))) : null;
+
+const subscriptionRow = (d: Document): Row => ({
+  id: String(d._id),
+  owner_id: String(d.ownerId),
+  plan_type: d.planType,
+  status: d.status ?? "pending",
+  pricing: JSON.stringify(d.pricing ?? {}),
+  payment_status: d.paymentStatus ?? "not_required",
+  renewal_status: d.renewalStatus ?? "not_applicable",
+  start_date: date(d.startDate),
+  expiry_date: date(d.expiryDate),
+  agreement_accepted_at: date(d.agreementAcceptedAt),
+  agreement_version: d.agreementVersion ?? null,
+  cancelled_at: date(d.cancelledAt),
+  applied_payments: applied(d.appliedPayments),
+  refused_payments: d.refusedPayments ? JSON.stringify(d.refusedPayments.map(String)) : null,
+  ended_at: date(d.endedAt),
+  ended_reason: d.endedReason ?? null,
+  ended_for_payment: text(d.endedForPayment),
+  created_at: created(d),
+  updated_at: d.updatedAt ?? created(d),
+});
+
+const TABLES = [
+  { table: "subscription_plans", row: planRow, jsonColumns: [] as string[], unique: (r: Row) => [`plan ${String(r.plan_type)}`] },
+  {
+    table: "owner_subscriptions",
+    row: subscriptionRow,
+    jsonColumns: ["pricing", "applied_payments", "refused_payments"],
+    unique: (r: Row) => (r.status === "active" || r.status === "pending" ? [`${r.status} ${String(r.owner_id)}`] : []),
+  },
+];
+export const IMPORTED_TABLES = TABLES.map((t) => t.table);
+
+/** Key order and date objects aside, the same values. */
+const canonical = (v: unknown): unknown =>
+  v instanceof Date
+    ? v.toISOString()
+    : Array.isArray(v)
+      ? v.map(canonical)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v)
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([k, x]) => [k, canonical(x)]),
+          )
+        : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 export interface CollectionReport {
   name: string;
@@ -30,51 +90,50 @@ export interface ImportReport {
   conflicts: string[];
 }
 
-const same = (a: unknown, b: unknown) => EJSON.stringify(a as object, { relaxed: false }) === EJSON.stringify(b as object, { relaxed: false });
-const read = async (db: Connection, name: string) => (await db.db!.collection(name).find().toArray()) as unknown as Doc[];
-
-export async function importPlans(source: Connection, target: Connection, apply: boolean): Promise<ImportReport> {
+async function run(source: Db, client: pg.PoolClient, apply: boolean): Promise<ImportReport> {
   const report: ImportReport = { status: "planned", collections: [], conflicts: [] };
-  const meta = target.db!.collection<{ _id: string; source: string; at: Date }>("subscription_meta");
   // Once plans are live here they move on, so the source's are no longer the ones to copy.
-  if ((await meta.findOne({ _id: READY_ID }))?.source === "import") return { ...report, status: "already_imported" };
+  if ((await client.query("SELECT source FROM subscription_meta WHERE id = $1", [READY_ID])).rows[0]?.source === "import") return { ...report, status: "already_imported" };
 
-  const missing = new Map<string, Doc[]>();
-  for (const { collection } of PLAN_DATA_MODELS) {
-    const { name } = collection;
-    const [theirs, ours] = [await read(source, name), await read(target, name)];
-    const byId = new Map(ours.map((d) => [String(d._id), d]));
-    const taken = new Set(ours.flatMap(UNIQUE[name]!));
-    const row: CollectionReport = { name, source: theirs.length, alreadyHere: 0, toCopy: 0 };
-    const copy: Doc[] = [];
+  const missing: Row[][] = [];
+  for (const spec of TABLES) {
+    const theirs = (await source.collection(spec.table).find().toArray()).map(spec.row);
+    const ours = (await client.query<Row>(`SELECT * FROM ${spec.table}`)).rows;
+    const byId = new Map(ours.map((r) => [r.id, r]));
+    const taken = new Set(ours.flatMap(spec.unique));
+    const row: CollectionReport = { name: spec.table, source: theirs.length, alreadyHere: 0, toCopy: 0 };
+    const copy: Row[] = [];
     for (const doc of theirs) {
-      const here = byId.get(String(doc._id));
-      if (here && same(here, doc)) row.alreadyHere += 1;
-      else if (here || UNIQUE[name]!(doc).some((k) => taken.has(k))) report.conflicts.push(`${name} ${String(doc._id)}: this database holds a different one`);
+      const here = byId.get(doc.id);
+      const parsed = { ...doc, ...Object.fromEntries(spec.jsonColumns.map((c) => [c, doc[c] === null ? null : JSON.parse(doc[c] as string)])) };
+      if (here && same(here, parsed)) row.alreadyHere += 1;
+      else if (here || spec.unique(doc).some((k) => taken.has(k))) report.conflicts.push(`${spec.table} ${doc.id}: this database holds a different one`);
       else copy.push(doc);
     }
     row.toCopy = copy.length;
-    missing.set(name, copy);
+    missing.push(copy);
     report.collections.push(row);
     // Something made here that the source does not know would be a second history once both are one.
-    const known = new Set(theirs.map((d) => String(d._id)));
-    for (const d of ours) if (!known.has(String(d._id))) report.conflicts.push(`${name} ${String(d._id)}: only in this database`);
+    const known = new Set(theirs.map((d) => d.id));
+    for (const d of ours) if (!known.has(d.id)) report.conflicts.push(`${spec.table} ${d.id}: only in this database`);
   }
   if (report.conflicts.length) return { ...report, status: "conflicts" };
   if (!apply) return report;
 
-  for (const model of PLAN_DATA_MODELS) {
-    const { name } = model.collection;
-    // The unique indexes first, so that a duplicate stops the copy instead of arriving here.
-    await target.model(model.modelName, model.schema).createIndexes();
-    const docs = missing.get(name)!;
-    for (let i = 0; i < docs.length; i += BATCH) await target.db!.collection(name).insertMany(docs.slice(i, i + BATCH) as never[]);
+  for (const [i, spec] of TABLES.entries()) {
+    for (const doc of missing[i]!) {
+      const columns = Object.keys(doc);
+      // A duplicate among the source's own records is refused by the unique indexes, and nothing is copied.
+      await client.query(`INSERT INTO ${spec.table} (${columns.join(", ")}) VALUES (${columns.map((_, n) => `$${n + 1}`).join(", ")})`, Object.values(doc));
+    }
   }
   // Checked before anyone is served from here.
   for (const row of report.collections) {
-    const here = await read(target, row.name);
-    if (here.length !== row.source) throw new Error(`What is here does not add up to what the source holds (${row.name}). Nothing is served from here until it does.`);
+    const here = (await client.query<{ n: number }>(`SELECT count(*) AS n FROM ${row.name}`)).rows[0]!.n;
+    if (here !== row.source) throw new Error(`What is here does not add up to what the source holds (${row.name}). Nothing was copied.`);
   }
-  await meta.updateOne({ _id: READY_ID }, { $set: { source: "import", at: new Date() } }, { upsert: true });
+  await client.query("INSERT INTO subscription_meta (id, source, at) VALUES ($1, 'import', now()) ON CONFLICT (id) DO UPDATE SET source = 'import', at = now()", [READY_ID]);
   return { ...report, status: "done" };
 }
+
+export const importPlans = (source: Db, apply: boolean): Promise<ImportReport> => transaction((client) => run(source, client, apply));

@@ -5,16 +5,18 @@
  *   const { app, signedIn, payments, internal } = await setupIntegration("evspot_plan_test");
  */
 import { createServer } from "node:http";
-import mongoose from "mongoose";
+import { EJSON, ObjectId } from "bson";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
+import { closePool, createSchema } from "../config/db";
 import type { IAccount } from "../interfaces/service/clients/IUserServiceClient";
 import { fakeUsers, listen } from "./fakeUsers";
+import { createTestDatabase, dropTestDatabase, testDatabaseUrl } from "./testPostgres";
 import { accessTokenFor } from "./tokens";
 
 export type Role = "user" | "owner" | "admin";
 export type Agent = ReturnType<typeof request.agent>;
-export const objectId = () => new mongoose.Types.ObjectId().toString();
+export const objectId = () => new ObjectId().toString();
 export const KEY_HEADER = "x-evspot-service-key";
 export const DAY = 24 * 60 * 60 * 1000;
 
@@ -45,7 +47,7 @@ function fakeOthers() {
       req.on("data", (d: Buffer) => (body += d.toString()));
       req.on("end", () => {
         if (down()) return void res.writeHead(503).end();
-        const sent = body ? (mongoose.mongo.BSON.EJSON.parse(body) as { count: number; args: Record<string, unknown> }) : { count: 0, args: {} };
+        const sent = body ? (EJSON.parse(body) as { count: number; args: Record<string, unknown> }) : { count: 0, args: {} };
         const result = answer(
           req.url ?? "",
           Array.from({ length: sent.count }, (_, i) => sent.args[String(i)]),
@@ -80,7 +82,8 @@ export async function setupIntegration(dbName: string) {
   const others = fakeOthers();
 
   // Must be set before the configuration is read.
-  process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
+  const database = testDatabaseUrl(dbName);
+  process.env.DATABASE_URL = database;
   process.env.USER_SERVICE_URL = await listen(users);
   process.env.PAYMENT_SERVICE_URL = await listen(others.payments);
   // These tests start on an empty database, as a new installation does.
@@ -92,16 +95,15 @@ export async function setupIntegration(dbName: string) {
   const app = createServer(handle);
 
   beforeAll(async () => {
-    await mongoose.connect(env.MONGODB_URI);
-    await mongoose.connection.dropDatabase();
-    await mongoose.syncIndexes();
+    await createTestDatabase(database);
+    await createSchema();
   });
   afterAll(async () => {
     app.close();
     users.close();
     others.payments.close();
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+    await closePool();
+    await dropTestDatabase(database);
   });
 
   function createAccount(input: AccountInput = {}): IAccount {
@@ -133,7 +135,6 @@ export async function setupIntegration(dbName: string) {
 
   /** One operation, as the payment, booking and station services call it: Extended JSON both ways. */
   async function internal(operation: string, args: unknown[] = [], key: string = env.INTERNAL_SERVICE_KEY) {
-    const { EJSON } = mongoose.mongo.BSON;
     const sent = { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) };
     const res = await request(app)
       .post(`/internal/subscription/${operation}`)

@@ -1,12 +1,14 @@
 /*
  * One-off: copies the bookings and walk-ins made before the booking service existed from the server's database into this
  * service's. Without them their drivers and owners cannot see or finish them. Says what it would do; `--apply` does it.
- * Start this service once first, so the unique indexes exist.
+ * The source may be the old server's database or the MongoDB database this service used before. The target is PostgreSQL
+ * (DATABASE_URL).
  *
  *   SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/evspot npm run import:server
  *   SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/evspot npm run import:server -- --apply
  */
-import mongoose from "mongoose";
+import { MongoClient } from "mongodb";
+import { closePool, createSchema } from "../config/db";
 import { importFromServer } from "../services/migration/importFromServer";
 
 const unknown = process.argv.slice(2).find((a) => a !== "--apply");
@@ -21,13 +23,12 @@ if (!sourceUri) {
   process.exit(1);
 }
 
-const source = mongoose.createConnection();
-const target = mongoose.createConnection();
+const source = new MongoClient(sourceUri);
 try {
-  await source.openUri(sourceUri, { autoIndex: false, autoCreate: false });
-  await target.openUri(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/booking_db", { autoIndex: false });
-  console.log(`From ${source.name} to ${target.name}${apply ? "" : " (nothing is written without --apply)"}.`);
-  for (const r of await importFromServer(source.db!, target.db!, { apply })) {
+  await source.connect();
+  await createSchema();
+  console.log(`From ${source.db().databaseName} to PostgreSQL${apply ? "" : " (nothing is written without --apply)"}.`);
+  for (const r of await importFromServer(source.db(), { apply })) {
     console.log(`${r.collection.padEnd(18)} missing=${r.missing} inserted=${r.inserted} refused=${r.refused.length}${r.refused.length ? ` (${r.refused.join(", ")})` : ""}`);
     if (r.refused.length) process.exitCode = 2;
   }
@@ -36,5 +37,5 @@ try {
   process.exitCode = 1;
 } finally {
   await source.close();
-  await target.close();
+  await closePool();
 }

@@ -11,7 +11,8 @@
  *  - no answer, or a broken one: CoreUnavailableError. The operation may or may not have happened, so anything held is
  *    kept and the request or the sweep repeats it, which is safe (every operation is keyed).
  */
-import mongoose from "mongoose";
+import { isId } from "@/shared/db/documents";
+import { ObjectId, BSON } from "bson";
 import type { ERROR_CODES } from "@/shared/constants/errorCodes";
 import { PAYMENT_ROUTES, SERVICE_KEY_HEADER, STATION_ROUTES, SUBSCRIPTION_ROUTES, WALLET_ROUTES } from "@/shared/constants/routes";
 import { AppError } from "@/shared/errors/AppError";
@@ -20,7 +21,7 @@ import type { ICarSource, IStationSource } from "@/interfaces/core/sources";
 import type { IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
 import type { IStation } from "@/modules/station/station.types";
 
-const { EJSON } = mongoose.mongo.BSON;
+const { EJSON } = BSON;
 const TIMEOUT_MS = 10_000;
 
 export class CoreUnavailableError extends Error {
@@ -144,7 +145,7 @@ export class CoreClient {
 
   readonly cars: ICarSource = {
     findOwned: async (userId, carId) => {
-      if (!mongoose.isValidObjectId(userId) || !mongoose.isValidObjectId(carId)) return null;
+      if (!isId(userId) || !isId(carId)) return null;
       let car;
       try {
         car = await this._users.car(userId, carId);
@@ -153,7 +154,7 @@ export class CoreClient {
         throw new CoreUnavailableError((e as Error).message, "user service");
       }
       if (!car) return null;
-      return { ...car, id: car.id, _id: new mongoose.Types.ObjectId(car.id), userId: new mongoose.Types.ObjectId(userId) };
+      return { ...car, id: car.id, _id: new ObjectId(car.id), userId: new ObjectId(userId) };
     },
   };
 

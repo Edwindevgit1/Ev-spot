@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import type { ObjectId } from "bson";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes";
 import { BOOKING_MESSAGES, SUBSCRIPTION_MESSAGES, WALKIN_MESSAGES } from "../../../shared/constants/messages";
 import { StatusCode } from "../../../shared/constants/statusCode";
@@ -39,7 +39,7 @@ export class OwnerWalkInService {
   /** One walk-in at one of the owner's stations, with that station. */
   private async load(ownerId: string, id: string): Promise<{ walkIn: IWalkIn; station: IStation }> {
     const stations = await this._stations.findByOwner(ownerId);
-    const ids = stations.map((s) => s._id as Types.ObjectId);
+    const ids = stations.map((s) => s._id as ObjectId);
     const walkIn = ids.length ? await this._walkIns.findForStations(id, ids) : null;
     if (!walkIn) throw new AppError(WALKIN_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     const station = stations.find((s) => s._id.equals(walkIn.stationId))!;
@@ -53,7 +53,7 @@ export class OwnerWalkInService {
 
   async list(ownerId: string): Promise<OwnerWalkInList> {
     const stations = await this._stations.findByOwner(ownerId);
-    const walkIns = await this._walkIns.listForStations(stations.map((s) => s._id as Types.ObjectId));
+    const walkIns = await this._walkIns.listForStations(stations.map((s) => s._id as ObjectId));
     return { walkIns, stations };
   }
 

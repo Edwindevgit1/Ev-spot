@@ -3,6 +3,7 @@
  * are replaced with mocks, so each test checks one rule and what the service asked its collaborators to do.
  * The full workflow against a real database is in booking.test.ts.
  */
+import { ObjectId } from "bson";
 import mongoose from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOKING_MESSAGES } from "../../shared/constants/messages";
@@ -248,7 +249,7 @@ describe("BookingService.book: slot rules and paying the booking fee", () => {
 
     const booking = await service.book("64b7f0c2a1b2c3d4e5f6a7b8", "s1", "c1", TEN_AM_IST, soc);
 
-    expect(wallet.pay).toHaveBeenCalledWith("64b7f0c2a1b2c3d4e5f6a7b8", BOOKING_FEE_PAISE, expect.any(mongoose.Types.ObjectId));
+    expect(wallet.pay).toHaveBeenCalledWith("64b7f0c2a1b2c3d4e5f6a7b8", BOOKING_FEE_PAISE, expect.any(ObjectId));
     expect(booking).toMatchObject({
       status: "pending",
       holdsSlot: true,
@@ -295,7 +296,7 @@ describe("BookingService.book: slot rules and paying the booking fee", () => {
 
     const error = await expectAppError(service.book("64b7f0c2a1b2c3d4e5f6a7b8", "s1", "c1", TEN_AM_IST, soc), 409, BOOKING_MESSAGES.SLOT_TAKEN);
     expect(error.code).toBe(ERROR_CODES.SLOT_TAKEN);
-    expect(wallet.refund).toHaveBeenCalledWith("64b7f0c2a1b2c3d4e5f6a7b8", BOOKING_FEE_PAISE, expect.any(mongoose.Types.ObjectId));
+    expect(wallet.refund).toHaveBeenCalledWith("64b7f0c2a1b2c3d4e5f6a7b8", BOOKING_FEE_PAISE, expect.any(ObjectId));
   });
 
   it("gives the fee back and rethrows when saving fails for any other reason", async () => {

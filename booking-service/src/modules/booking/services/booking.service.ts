@@ -1,6 +1,7 @@
 import { customerIdOf } from "../mappers/ownerBooking.mapper";
 import { createHash, randomUUID } from "node:crypto";
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
+import { isId } from "@/shared/db/documents";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes";
 import { BOOKING_MESSAGES, CAR_MESSAGES, STUCK_PAYMENT_MESSAGES, WALLET_MESSAGES } from "../../../shared/constants/messages";
 import { StatusCode } from "../../../shared/constants/statusCode";
@@ -300,7 +301,7 @@ export class BookingService {
   }
 
   /** Where the next sweep batch starts. Lost on restart, which only means the sweep starts from the beginning again. */
-  private _sweepAfter: mongoose.Types.ObjectId | null = null;
+  private _sweepAfter: ObjectId | null = null;
 
   /**
    * The durable cleanup of orphans: live keyed bookings whose wallet entry says the fee was given back. Takes one bounded
@@ -319,7 +320,7 @@ export class BookingService {
     let refundFailed = 0;
     // Each is claimed (its retry time pushed out by the lease) before it is tried, so workers never share one, and a failure
     // defers only that refund with a growing delay: the sweep always moves on to the next one that is due.
-    const tried: mongoose.Types.ObjectId[] = [];
+    const tried: ObjectId[] = [];
     for (let n = 0; n < batchSize; n++) {
       const now = new Date();
       const owed = await this._bookings.claimPendingRefund(now, retry.leaseMs, tried);
@@ -336,7 +337,7 @@ export class BookingService {
       }
     }
     // Then the refunds no wallet entry tracks (see IBooking.closureRefund), the same way.
-    const tried2: mongoose.Types.ObjectId[] = [];
+    const tried2: ObjectId[] = [];
     for (let n = 0; this._energy && n < batchSize; n++) {
       const now = new Date();
       const owed = await this._bookings.claimClosureRefund(now, retry.leaseMs, tried2);
@@ -369,7 +370,7 @@ export class BookingService {
   }
 
   /** Cancels a booking that has no fee behind it. Retried, because leaving it live is the one outcome that costs money. */
-  private async voidUnfundedBooking(bookingId: mongoose.Types.ObjectId | string): Promise<void> {
+  private async voidUnfundedBooking(bookingId: ObjectId | string): Promise<void> {
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -397,7 +398,7 @@ export class BookingService {
 
     // Without the request repository (unit tests only; the app always has one) the older, not crash-safe, steps run.
     const p = await this.prepare(userId, stationId, carId, startsAt, soc, chargerIndex);
-    const bookingId = new mongoose.Types.ObjectId();
+    const bookingId = new ObjectId();
     // Money first, so the wallet can never go negative. If the booking cannot be saved, the money goes back.
     const paymentTransactionId = await this._wallet.pay(userId, BOOKING_FEE_PAISE, bookingId);
     let booking: IBooking;
@@ -442,7 +443,7 @@ export class BookingService {
     const saved = await this.earlierBooking(userId, key, requestHash);
     if (saved) return { booking: saved, replayed: true };
 
-    const claim = await requests.claim(userId, key, requestHash, new mongoose.Types.ObjectId(), new Date(), REQUEST_LEASE_MS);
+    const claim = await requests.claim(userId, key, requestHash, new ObjectId(), new Date(), REQUEST_LEASE_MS);
     if (claim.kind === "closed") throw new AppError(BOOKING_MESSAGES.REQUEST_CLOSED, StatusCode.CONFLICT, ERROR_CODES.REQUEST_CLOSED);
     if (claim.kind === "mismatch") throw new AppError(BOOKING_MESSAGES.IDEMPOTENCY_KEY_REUSED, StatusCode.CONFLICT, ERROR_CODES.IDEMPOTENCY_KEY_REUSED);
     if (claim.kind === "in_progress") {
@@ -501,7 +502,7 @@ export class BookingService {
    * can be stored there. "booked": a booking got there first, so the fee is its, and stays. "refunded": this call returned
    * it. "nothing": nothing was held by this generation or an older one.
    */
-  private async giveBackFee(userId: string, bookingId: mongoose.Types.ObjectId, key: string, gen: number): Promise<"booked" | "refunded" | "nothing"> {
+  private async giveBackFee(userId: string, bookingId: ObjectId, key: string, gen: number): Promise<"booked" | "refunded" | "nothing"> {
     if ((await this._bookings.fenceId(bookingId, new Date())) === "booking") return "booked";
     return (await this._wallet.refundForRequest(userId, BOOKING_FEE_PAISE, bookingId, key, gen)) ? "refunded" : "nothing";
   }
@@ -515,7 +516,7 @@ export class BookingService {
     key: string,
     stamp: boolean,
     requestHash: string,
-    claimed: { id: mongoose.Types.ObjectId },
+    claimed: { id: ObjectId },
     gen: number,
     stationId: string,
     carId: string,
@@ -556,7 +557,7 @@ export class BookingService {
         let state = await this._bookings.stateOfId(claimed.id);
         if (state === "fenced" && isDuplicateKey(e, "_id")) {
           // The id was fenced: a save failed, or the request was refused. Only the current owner may carry on, under a new one.
-          const next = new mongoose.Types.ObjectId();
+          const next = new ObjectId();
           if (!renewed && (await this._requests!.renewBookingId(userId, key, gen, next))) {
             claimed.id = next;
             renewed = true;
@@ -619,7 +620,7 @@ export class BookingService {
 
   private bookingRow(
     userId: string,
-    bookingId: mongoose.Types.ObjectId,
+    bookingId: ObjectId,
     p: Awaited<ReturnType<BookingService["prepare"]>>,
     startsAt: Date,
     soc: SocRange,
@@ -629,7 +630,7 @@ export class BookingService {
     const { station, car, index, connector } = p;
     return {
       _id: bookingId,
-      userId: new mongoose.Types.ObjectId(userId),
+      userId: new ObjectId(userId),
       stationId: station._id,
       ownerId: station.ownerId,
       carId: car._id,
@@ -1080,7 +1081,7 @@ export class BookingService {
 
   /** Start times (ISO) already booked on one charger between two moments. */
   async takenStarts(stationId: string, chargerIndex: number, from: Date, to: Date): Promise<string[]> {
-    if (!mongoose.isValidObjectId(stationId) || !(from < to) || to.getTime() - from.getTime() > 2 * 24 * HOUR_MS) {
+    if (!isId(stationId) || !(from < to) || to.getTime() - from.getTime() > 2 * 24 * HOUR_MS) {
       throw new AppError(BOOKING_MESSAGES.RANGE_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
     }
     await this.expireStale();

@@ -1,4 +1,4 @@
-import { Schema, type Types } from "mongoose";
+import type { ObjectId } from "bson";
 
 /*
  * What a booking or a walk-in records about the driver's payment for the energy and the owner's payout (Phase 7a). Both
@@ -13,7 +13,7 @@ export type EnergyPaymentState = "due" | "processing" | "paid" | "written_off";
 export interface IPaymentAudit {
   at: Date;
   action: "energy_corrected" | "written_off";
-  actorId: Types.ObjectId;
+  actorId: ObjectId;
   actorRole: "owner" | "admin";
   reason: string;
   kwhBefore?: number;
@@ -61,7 +61,7 @@ export interface IEnergyPayout {
   /** What the owner is credited, decided once (after the commission record, if any, exists) and never decided again. */
   netPaise?: number;
   /** The commission record for this session, when the owner is on the commission plan. */
-  commissionRecordId?: Types.ObjectId;
+  commissionRecordId?: ObjectId;
   attempts?: number;
   /** Set in the update that makes the payout `done`; cleared once the wallet markers are settled. While set, the sweep settles them. */
   settleMarkers?: boolean;
@@ -72,70 +72,21 @@ export interface IEnergyPayout {
   lastError?: string;
 }
 
-/** The two sub-documents' fields for a Mongoose schema. Declared once so both collections stay identical. */
-export const energyPaymentSchemaFields = () => ({
-  payment: {
-    type: new Schema(
-      {
-        // Not required: a session can hold audit entries before any attempt has made a payment state.
-        state: { type: String, enum: ["due", "processing", "paid", "written_off"] },
-        corrections: { type: Number, min: 0, max: 3 },
-        revision: { type: Number, min: 0 },
-        audit: {
-          type: [
-            new Schema(
-              {
-                at: { type: Date, required: true },
-                action: { type: String, enum: ["energy_corrected", "written_off"], required: true },
-                actorId: { type: Schema.Types.ObjectId, required: true },
-                actorRole: { type: String, enum: ["owner", "admin"], required: true },
-                reason: { type: String, required: true, maxlength: 300 },
-                kwhBefore: { type: Number },
-                kwhAfter: { type: Number },
-                paiseBefore: { type: Number, required: true },
-                paiseAfter: { type: Number, required: true },
-                revisionAfter: { type: Number, min: 0 },
-              },
-              { _id: false },
-            ),
-          ],
-          default: undefined,
-        },
-        key: { type: String, maxlength: 64 },
-        claimToken: { type: String, maxlength: 64 },
-        gen: { type: Number, min: 0 },
-        claimedAt: { type: Date },
-        amountPaise: { type: Number, min: 0 },
-        recoveryAttempts: { type: Number, min: 0 },
-        nextRecoveryAt: { type: Date },
-        recoverySince: { type: Date },
-        lastRecoveryAt: { type: Date },
-        lastError: { type: String, maxlength: 200 },
-      },
-      { _id: false },
-    ),
-  },
-  payout: {
-    type: new Schema(
-      {
-        state: { type: String, enum: ["pending", "done"], required: true },
-        grossPaise: { type: Number, required: true, min: 0 },
-        netPaise: { type: Number, min: 0 },
-        commissionRecordId: { type: Schema.Types.ObjectId },
-        attempts: { type: Number, min: 0 },
-        settleMarkers: { type: Boolean },
-        nextAttemptAt: { type: Date },
-        lastAttemptAt: { type: Date },
-        lastError: { type: String, maxlength: 200 },
-      },
-      { _id: false },
-    ),
-  },
-});
+/** Where dates and ids are in the two sub-documents. Both tables carry the same ones. */
+export const ENERGY_PAYMENT_DATES = [
+  "payment.audit.at",
+  "payment.claimedAt",
+  "payment.nextRecoveryAt",
+  "payment.recoverySince",
+  "payment.lastRecoveryAt",
+  "payout.nextAttemptAt",
+  "payout.lastAttemptAt",
+];
+export const ENERGY_PAYMENT_IDS = ["payment.audit.actorId", "payout.commissionRecordId"];
 
-/** The two partial indexes the sweep relies on, for a collection. Additive; declared in each schema. */
-export const ENERGY_PAYMENT_INDEXES = [
-  { key: { "payment.state": 1, "payment.claimedAt": 1 } as Record<string, 1>, partial: { "payment.state": "processing" } },
-  { key: { "payout.nextAttemptAt": 1, _id: 1 } as Record<string, 1>, partial: { "payout.state": "pending" } },
-  { key: { "payout.settleMarkers": 1, _id: 1 } as Record<string, 1>, partial: { "payout.settleMarkers": true } },
-] as const;
+/** The partial indexes the sweep relies on, for a table. */
+export const energyPaymentIndexes = (table: string) => [
+  { name: `${table}_payment_processing`, sql: `((doc #>> '{payment,claimedAt}')) WHERE doc #> '{payment,state}' = '"processing"'` },
+  { name: `${table}_payout_due`, sql: `((doc #>> '{payout,nextAttemptAt}'), id) WHERE doc #> '{payout,state}' = '"pending"'` },
+  { name: `${table}_payout_markers`, sql: `(id) WHERE doc #> '{payout,settleMarkers}' = 'true'` },
+];

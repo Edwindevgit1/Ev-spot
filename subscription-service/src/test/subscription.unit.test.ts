@@ -1,11 +1,11 @@
 /* Rules that need no database: the month, and who may pay for one. */
-import mongoose from "mongoose";
+import { ObjectId } from "bson";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SUBSCRIPTION_MESSAGES as M } from "../constants/messages";
 import { addMonth } from "../services/subscription/addMonth";
 import { SubscriptionService } from "../services/subscription/subscription.service";
 
-const id = () => new mongoose.Types.ObjectId();
+const id = () => new ObjectId();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe("addMonth: subscription expiry", () => {
@@ -42,7 +42,7 @@ describe("SubscriptionService: who may pay for a month", () => {
   }
   const activeFixed = (expiresInDays: number) => ({
     _id: id(),
-    ownerId: new mongoose.Types.ObjectId(ownerId),
+    ownerId: new ObjectId(ownerId),
     planType: "fixed",
     status: "active",
     expiryDate: new Date(NOW.getTime() + expiresInDays * DAY_MS),

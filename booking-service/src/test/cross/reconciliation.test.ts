@@ -3,6 +3,7 @@
  * Then: each kind of damage, seeded on top of it (several by breaking the app part-way, the way it really happens), is
  * reported with the right records and amounts. And the report writes nothing and reveals nothing personal.
  */
+import { pool as bookingPool } from "../../config/db";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -364,7 +365,7 @@ describe("lines and records that nothing explains", () => {
 
 describe("the report itself", () => {
   /** The databases it reads, each through its owner: this service's, the wallet's, the payment and the subscription service's. */
-  const databases = () => [mongoose.connection.db!, wallet.connection.db!, payment.connection.db!, payment.subscriptions.connection.db!] as NonNullable<typeof mongoose.connection.db>[];
+  const databases = () => [payment.connection.db!] as NonNullable<typeof mongoose.connection.db>[];
   type Db = ReturnType<typeof databases>[number];
   const snapshot = async (db: Db) => {
     const names = (await db.listCollections().toArray())
@@ -374,13 +375,28 @@ describe("the report itself", () => {
     return JSON.stringify(await Promise.all(names.map(async (n) => [n, await db.collection(n).find().sort({ _id: 1 }).toArray(), await db.collection(n).indexes()])));
   };
 
+  /** The bookings, the wallet and the plans are PostgreSQL: a row written again, even unchanged, gets a new xmin. */
+  const rowSnapshot = async () => {
+    const read = async (pool: { query: (sql: string) => Promise<{ rows: unknown[] }> }, tables: string[]) =>
+      Promise.all(
+        [...tables.map((t) => `SELECT xmin::text, * FROM ${t} ORDER BY id`), "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1"].map(async (sql) => (await pool.query(sql)).rows),
+      );
+    return JSON.stringify([
+      await read(bookingPool(), ["bookings", "booking_requests", "walk_in_sessions"]),
+      await read(wallet.pool(), ["wallets", "wallet_transactions"]),
+      await read(payment.subscriptions.pool(), ["subscription_plans", "owner_subscriptions"]),
+    ]);
+  };
+
   it("only reads: every record and index is as it was, and no database saw a write", async () => {
+    const rowsBefore = await rowSnapshot();
     const before = await Promise.all(databases().map(snapshot));
     for (const db of databases()) await db.command({ profile: 2 });
     const since = new Date();
     const report = await run();
     for (const db of databases()) await db.command({ profile: 0 });
     expect(report.totals.confirmed).toBeGreaterThan(10); // over plenty of damage
+    expect(await rowSnapshot()).toBe(rowsBefore);
     for (const [i, db] of databases().entries()) {
       const operations = await db
         .collection("system.profile")

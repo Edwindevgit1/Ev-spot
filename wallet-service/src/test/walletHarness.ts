@@ -5,22 +5,22 @@
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import mongoose from "mongoose";
+import { closePool, createSchema, pool } from "../config/db";
 import { getDependencies } from "../config/dependencies";
-import { Wallet, WalletTransaction } from "../models/wallet.model";
-import { READY_ID, WalletMeta } from "../models/walletMeta.model";
 import { handle } from "./app";
-import { assertTestDatabase } from "./testDatabase";
+import { createTestDatabase, dropTestDatabase } from "./testPostgres";
+import { Wallet, WalletMeta, WalletTransaction } from "./walletModels";
+import { READY_ID } from "../models/walletMeta.model";
 
 /** The addresses the gateway sends to this service. */
 export const PUBLIC_PATHS = /^\/((owner\/)?wallet(\/topup)?|admin\/payments\/ledger|admin\/users\/[^/?]+\/transactions)\/?(\?.*)?$/;
 
-export async function startWallet(databaseUri: string) {
-  assertTestDatabase(databaseUri);
+export async function startWallet(databaseUrl: string) {
+  await createTestDatabase(databaseUrl);
   process.env.APP_ENV ??= "test";
-  await mongoose.connect(databaseUri);
-  await mongoose.connection.dropDatabase();
-  await mongoose.syncIndexes();
+  // This service reads DATABASE_URL; nothing else run in the same process does.
+  process.env.DATABASE_URL = databaseUrl;
+  await createSchema();
   // A test platform has no older wallets to bring over.
   await WalletMeta.create({ _id: READY_ID, source: "fresh", at: new Date() });
   const server: Server = createServer(handle);
@@ -28,8 +28,7 @@ export async function startWallet(databaseUri: string) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     handle,
-    mongoose,
-    connection: mongoose.connection,
+    pool,
     Wallet,
     WalletTransaction,
     /** The running service's own objects, for tests that call them directly. */
@@ -42,8 +41,8 @@ export async function startWallet(databaseUri: string) {
     async stop(): Promise<void> {
       server.closeAllConnections();
       server.close();
-      await mongoose.connection.dropDatabase();
-      await mongoose.disconnect();
+      await closePool();
+      await dropTestDatabase(databaseUrl);
     },
   };
 }

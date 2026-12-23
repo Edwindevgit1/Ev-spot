@@ -2,10 +2,12 @@
  * Brings the bookings, booking requests and walk-ins made before this service existed over from the server's database.
  * It only ever inserts records this service does not have, so it can be run again. Nothing in the source is written.
  */
-import type mongoose from "mongoose";
-
-type Db = mongoose.mongo.Db;
-type Row = mongoose.mongo.BSON.Document;
+import type { Db, Document } from "mongodb";
+import { BookingMeta, READY_ID } from "@/models/bookingMeta.model";
+import { Booking } from "@/modules/booking/models/booking.model";
+import { BookingRequest } from "@/modules/booking/models/bookingRequest.model";
+import { WalkIn } from "@/modules/walkin/models/walkIn.model";
+import type { Collection, IRecord } from "@/shared/db/documents";
 
 export interface ImportedCollection {
   collection: string;
@@ -16,19 +18,24 @@ export interface ImportedCollection {
   refused: string[];
 }
 
-const COLLECTIONS = ["bookings", "booking_requests", "walk_in_sessions"] as const;
+const COLLECTIONS: [string, Collection<IRecord>][] = [
+  ["bookings", Booking as unknown as Collection<IRecord>],
+  ["booking_requests", BookingRequest as unknown as Collection<IRecord>],
+  ["walk_in_sessions", WalkIn as unknown as Collection<IRecord>],
+];
 
-export async function importFromServer(source: Db, target: Db, options: { apply: boolean }): Promise<ImportedCollection[]> {
+/** `source` is a MongoDB database: the old server's, or the one this service used before. It writes this service's PostgreSQL. */
+export async function importFromServer(source: Db, options: { apply: boolean }): Promise<ImportedCollection[]> {
   const report: ImportedCollection[] = [];
-  for (const name of COLLECTIONS) {
+  for (const [name, target] of COLLECTIONS) {
     const result: ImportedCollection = { collection: name, missing: 0, inserted: 0, refused: [] };
     // A record with a mirrorVersion is the server's old copy of one this service made: not something to bring over.
-    for await (const row of source.collection<Row>(name).find({ mirrorVersion: { $exists: false } })) {
-      if (await target.collection<Row>(name).findOne({ _id: row._id }, { projection: { _id: 1 } })) continue;
+    for await (const row of source.collection<Document>(name).find({ mirrorVersion: { $exists: false } })) {
+      if (await target.exists({ _id: row._id })) continue;
       result.missing++;
       if (!options.apply) continue;
       try {
-        await target.collection<Row>(name).insertOne({ ...row });
+        await target.insertOne(row);
         result.inserted++;
       } catch (e) {
         if ((e as { code?: number }).code !== 11000) throw e;
@@ -39,7 +46,7 @@ export async function importFromServer(source: Db, target: Db, options: { apply:
   }
   // Every older booking is here now, so held booking fees may be swept (see ImportGate). A refused one is not, so not yet.
   if (options.apply && report.every((r) => r.refused.length === 0)) {
-    await target.collection<Row>("booking_meta").updateOne({ _id: "ready" as never }, { $setOnInsert: { source: "import", at: new Date() } }, { upsert: true });
+    await BookingMeta.updateOne({ _id: READY_ID }, { $setOnInsert: { source: "import", at: new Date() } }, { upsert: true });
   }
   return report;
 }

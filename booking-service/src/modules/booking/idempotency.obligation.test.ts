@@ -10,7 +10,7 @@ import { setupIntegration, type Agent } from "../../test/integration";
 const { signedIn, createAccount, signIn } = await setupIntegration("evspot_refund_obligation_test");
 const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
-const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
+const { WalletTransaction } = await import("../../../../wallet-service/src/test/walletModels");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { BookingRepository } = await import("./repositories/booking.repository");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");

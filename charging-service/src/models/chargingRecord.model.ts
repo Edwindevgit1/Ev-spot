@@ -1,4 +1,4 @@
-import mongoose, { Schema, type Types } from "mongoose";
+import type { ObjectId } from "bson";
 
 export const SESSION_KINDS = ["booking", "walk_in"] as const;
 export type SessionKind = (typeof SESSION_KINDS)[number];
@@ -24,14 +24,14 @@ export interface IReading {
 
 /** What one charger measured during one booking or walk-in session: the energy record. */
 export interface IChargingRecord {
-  _id: Types.ObjectId;
-  chargerId: Types.ObjectId;
-  stationId: Types.ObjectId;
+  _id: ObjectId;
+  chargerId: ObjectId;
+  stationId: ObjectId;
   chargerIndex: number;
   kind: SessionKind;
-  sessionId: Types.ObjectId;
-  userId: Types.ObjectId;
-  ownerId: Types.ObjectId;
+  sessionId: ObjectId;
+  userId: ObjectId;
+  ownerId: ObjectId;
   stationName: string;
   chargerLabel: string;
   batteryKwh?: number;
@@ -58,48 +58,3 @@ export interface IChargingRecord {
     reason?: string;
   };
 }
-
-const readingSchema = new Schema<IReading>({ at: { type: Date, required: true }, meterWh: { type: Number, required: true }, powerKw: Number, socPercent: Number }, { _id: false });
-
-const recordSchema = new Schema<IChargingRecord>(
-  {
-    chargerId: { type: Schema.Types.ObjectId, required: true },
-    stationId: { type: Schema.Types.ObjectId, required: true },
-    chargerIndex: { type: Number, required: true },
-    kind: { type: String, enum: SESSION_KINDS, required: true },
-    sessionId: { type: Schema.Types.ObjectId, required: true },
-    userId: { type: Schema.Types.ObjectId, required: true },
-    ownerId: { type: Schema.Types.ObjectId, required: true },
-    stationName: { type: String, required: true },
-    chargerLabel: { type: String, required: true },
-    batteryKwh: Number,
-    expectedKwh: Number,
-    status: { type: String, enum: ["charging", "stopped"], required: true },
-    meterStartWh: { type: Number, required: true, min: 0 },
-    lastMeterWh: { type: Number, required: true, min: 0 },
-    meterStopWh: Number,
-    powerKw: Number,
-    socPercent: Number,
-    readings: { type: [readingSchema], default: [] },
-    startedAt: { type: Date, required: true },
-    lastReadingAt: { type: Date, required: true },
-    stoppedAt: Date,
-    consumedKwh: Number,
-    report: {
-      state: { type: String, enum: REPORT_STATES, required: true },
-      attempts: { type: Number, required: true, default: 0 },
-      nextAttemptAt: Date,
-      bookedKwh: Number,
-      reason: String,
-    },
-  },
-  { timestamps: true },
-);
-// One session at a time on a charger, whatever two requests do at once.
-recordSchema.index({ chargerId: 1 }, { unique: true, partialFilterExpression: { status: "charging" } });
-recordSchema.index({ chargerId: 1, startedAt: -1 });
-recordSchema.index({ kind: 1, sessionId: 1, startedAt: -1 });
-recordSchema.index({ ownerId: 1, startedAt: -1 });
-recordSchema.index({ "report.state": 1, "report.nextAttemptAt": 1 });
-
-export const ChargingRecord = (mongoose.models.ChargingRecord as mongoose.Model<IChargingRecord> | undefined) ?? mongoose.model<IChargingRecord>("ChargingRecord", recordSchema);

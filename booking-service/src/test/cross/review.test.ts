@@ -9,7 +9,7 @@ import { appWorld, FEE, PRICE, DAY } from "./testWorld";
 
 const world = await appWorld("evspot_reconciliation_review_test");
 const { mongoose, models, owner, driver, bookedId, charged, paidBooking, walkInSession } = world;
-const { Booking, WalletTransaction, Wallet, SubscriptionPayment, OwnerSubscription, RevenueEntry, CommissionTransaction } = models;
+const { Booking, WalkIn, WalletTransaction, Wallet, SubscriptionPayment, OwnerSubscription, RevenueEntry, CommissionTransaction } = models;
 const { reconcile, commandEnv, PAYMENT_DIR } = await import("./testWorld");
 const { paymentDatabase } = await import("../core.setup");
 type Report = import("../../../../payment-service/src/services/reconciliation/report").ReconciliationReport;
@@ -302,7 +302,7 @@ describe("owner credits from the first walk-in code, which name no session", () 
       createdAt: when,
     });
     await Wallet.collection.updateOne({ userId: oid(d.id) }, { $inc: { balancePaise: -AMOUNT } });
-    await mongoose.connection.db!.collection("walk_in_sessions").insertOne({
+    await WalkIn.collection.insertOne({
       _id: id,
       userId: oid(d.id),
       ownerId: oid(ownerId),

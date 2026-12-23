@@ -1,4 +1,3 @@
-import type { QueryFilter } from "mongoose";
 import type { PayableSession, SessionAdapter } from "./energyPayment.service";
 import { type IAttentionItemDTO, type IAttentionListDTO, toAttentionItem } from "./ownerPaymentView";
 
@@ -26,7 +25,7 @@ export class PaymentAttentionService {
     const rows: { a: SessionAdapter; s: PayableSession }[] = [];
     for (const a of this._adapters) {
       const found = await a.model
-        .find({ status: "awaiting_payment" } as unknown as QueryFilter<PayableSession>)
+        .find({ status: "awaiting_payment" })
         .sort({ updatedAt: 1 })
         .limit(ATTENTION_LIMIT + 1);
       if (found.length > ATTENTION_LIMIT) truncated = true;

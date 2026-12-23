@@ -6,7 +6,7 @@ import "./support/testDay";
  * development servers or the development databases:
  *
  *   Seed     http://localhost:4101  support/testServer.ts: seeds known test accounts, cars and stations into the services'
- *                                   throwaway databases on the local test MongoDB (port 27018). Also a mail server on 4106
+ *                                   throwaway databases on the local test MongoDB (port 27018) and PostgreSQL (port 5433). Also a mail server on 4106
  *                                   that keeps the emailed codes for the tests.
  *   Auth     http://localhost:4105  the real auth service (auth-service/), built for production, on evspot_auth_e2e_test.
  *   User     http://localhost:4107  the real user service (user-service/) on evspot_user_e2e_test: accounts and cars.
@@ -32,7 +32,7 @@ import "./support/testDay";
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
  *   Web      http://localhost:5273  the real client (Vite), with each /api path proxied to the service that owns it.
  *
- * Run: `npm test` here (needs the test MongoDB on 27018, like the services' integration tests).
+ * Run: `npm test` here (needs the test MongoDB on 27018 and PostgreSQL on 5433, like the services' integration tests).
  */
 const API_URL = "http://localhost:4101";
 const AUTH_URL = "http://localhost:4105";
@@ -176,7 +176,7 @@ export default defineConfig({
       stdout: "pipe",
       env: {
         APP_ENV: "test",
-        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_booking_e2e_test",
+        DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_booking_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         STATION_SERVICE_URL: STATION_URL,
         LEGACY_DATA: "none",
@@ -224,7 +224,7 @@ export default defineConfig({
       stdout: "pipe",
       env: {
         APP_ENV: "test",
-        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_charging_e2e_test",
+        DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_charging_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         USER_SERVICE_URL: USER_URL,
         BOOKING_SERVICE_URL: BOOKING_URL,
@@ -244,7 +244,7 @@ export default defineConfig({
       stdout: "pipe",
       env: {
         APP_ENV: "test",
-        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_wallet_e2e_test",
+        DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_wallet_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         USER_SERVICE_URL: USER_URL,
         // There is no older database to import from.
@@ -291,7 +291,7 @@ export default defineConfig({
       stdout: "pipe",
       env: {
         APP_ENV: "test",
-        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_subscription_e2e_test",
+        DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_subscription_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         USER_SERVICE_URL: USER_URL,
         PAYMENT_SERVICE_URL: PAYMENT_URL,
