@@ -47,7 +47,13 @@ describe("the built gateway", () => {
   it("serves, logs JSON, and stops cleanly on SIGTERM", async () => {
     const service = await stub((_req, res) => res.end('{"success":true}'));
     const port = await freePort();
-    const { child, exit, output } = start({ PORT: String(port), JWT_ACCESS_SECRET: SECRET, ...Object.fromEntries(SERVICE_NAMES.map((n) => [serviceUrlVariable(n), service])) });
+    // With a Redis that is not there: nothing of this waits for it.
+    const { child, exit, output } = start({
+      PORT: String(port),
+      JWT_ACCESS_SECRET: SECRET,
+      REDIS_URL: "redis://127.0.0.1:1",
+      ...Object.fromEntries(SERVICE_NAMES.map((n) => [serviceUrlVariable(n), service])),
+    });
     await expect
       .poll(
         async () =>

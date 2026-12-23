@@ -71,7 +71,7 @@ export interface RunningGateway {
 }
 
 /** A gateway in front of eleven stand-in services that repeat what they were asked, or in front of those given in `env`. */
-export async function gateway(env: Record<string, string> = {}, overrides: Pick<AppDependencies, "limiter"> = {}): Promise<RunningGateway> {
+export async function gateway(env: Record<string, string> = {}, overrides: Partial<Pick<AppDependencies, "limiter">> = {}): Promise<RunningGateway> {
   const urls: Record<string, string> = {};
   for (const name of SERVICE_NAMES) urls[serviceUrlVariable(name)] = env[serviceUrlVariable(name)] ?? (await stub(echo(name)));
   const logs: RunningGateway["logs"] = [];

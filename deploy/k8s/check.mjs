@@ -16,7 +16,7 @@ const errors = [];
 const get = (kind, name) => docs.find((d) => d.kind === kind && d.metadata.name === name);
 const problem = (ok, message) => ok || errors.push(message);
 
-const DATABASES = ["mongo", "postgres", "ollama"];
+const DATABASES = ["mongo", "postgres", "redis", "ollama"];
 /** Beside the mesh, not in it. */
 const OBSERVERS = ["prometheus", "jaeger"];
 const host = (name) => `${name}.evspot.svc.cluster.local`;
@@ -37,8 +37,10 @@ problem(SERVICES.length === 11, `expected 11 services, found ${SERVICES.length}`
 problem(JSON.stringify(get("AuthorizationPolicy", "deny-by-default")?.spec) === "{}", "the default is not to deny");
 problem(refusal?.spec.action === "DENY" && !refusal.spec.selector, "/internal is not refused to what faces the outside");
 // On a connection that is not HTTP, Istio leaves the addresses out of a refusal, and all of it is refused.
-for (const p of refusal?.spec.rules.flatMap((r) => r.from.flatMap((f) => f.source.principals)) ?? [])
-  problem(!SERVICES.includes(p.split("/").at(-1)), `internal-is-internal would cut ${p.split("/").at(-1)} off from its database`);
+// So it names the ports where HTTP is spoken: every one of them, and no other.
+const http = CALLERS.map((name) => String(get("Service", name).spec.ports[0].port)).sort();
+for (const { operation } of refusal?.spec.rules.flatMap((r) => r.to) ?? [])
+  problem(JSON.stringify([...(operation.ports ?? [])].sort()) === JSON.stringify(http), `internal-is-internal is for the ports ${operation.ports}, and HTTP is spoken on ${http}`);
 problem(get("PeerAuthentication", "default")?.spec.mtls.mode === "STRICT", "mutual TLS is not STRICT");
 problem(INTERNAL_ROUTES.length > 10, "found too few /internal routes");
 
@@ -95,8 +97,9 @@ for (const d of docs.filter((x) => ["Deployment", "StatefulSet"].includes(x.kind
 for (const [db, variable] of [
   ["mongo", "MONGODB_URI"],
   ["postgres", "DATABASE_URL"],
+  ["redis", "REDIS_URL"],
 ]) {
-  const uses = SERVICES.filter((n) => env(n)[variable]).sort();
+  const uses = CALLERS.filter((n) => env(n)[variable]).sort();
   const may = get("AuthorizationPolicy", db)
     .spec.rules[0].from[0].source.principals.map((p) => p.split("/").at(-1))
     .sort();

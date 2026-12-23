@@ -94,7 +94,7 @@ jobs:
         run: ${{ matrix.command }}
 
   integration:
-    name: Integration tests (the services + MongoDB + PostgreSQL)
+    name: Integration tests (the services + MongoDB + PostgreSQL + Redis)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -121,6 +121,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # The gateway's shared rate limits.
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6390:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -129,6 +139,8 @@ jobs:
       # The booking service's and the payment service's tests use other services' code beside their own, so all are installed.
       - name: Run integration tests (api-gateway)
         working-directory: api-gateway
+        env:
+          REDIS_TEST_URL: redis://127.0.0.1:6390
         run: npm run test:integration
       - name: Start the built gateway (api-gateway)
         working-directory: api-gateway
@@ -303,7 +315,7 @@ jobs:
         run: docker build --tag evspot-agent:ci agent-service
       # No Ollama here: the services must start and answer without a model.
       - name: Build and start
-        run: $COMPOSE up -d --build --wait --wait-timeout 180 edge gateway web auth user notification station booking charging wallet payment subscription chat agent mongo postgres
+        run: $COMPOSE up -d --build --wait --wait-timeout 180 edge gateway web auth user notification station booking charging wallet payment subscription chat agent mongo postgres redis
       - name: Check the web app and the APIs through the edge and the gateway
         run: |
           # Nothing under /api is left without an owner: an unknown path is refused, not answered with the web app.
@@ -345,6 +357,9 @@ jobs:
           reaches admin /api/admin/dashboard /api/admin/payments/ledger /api/admin/payments/attention /api/admin/stations /api/admin/users /api/admin/owners "/api/admin/users/$id" "/api/admin/users/$id/cars" "/api/admin/users/$id/bookings" "/api/admin/users/$id/transactions" "/api/admin/owners/$id" "/api/admin/owners/$id/subscription" /api/admin/subscriptions/plans /api/admin/subscriptions/revenue
           # Its log says which service each of them went to, and one request id joins the two.
           $COMPOSE logs --no-log-prefix gateway | grep '"path":"/api/owner/wallet"' | grep -q '"upstream":"wallet"'
+          # Its rate limits are counted in Redis.
+          $COMPOSE logs --no-log-prefix gateway | grep -q 'Rate limits are shared through Redis'
+          $COMPOSE exec -T redis redis-cli --scan --pattern 'evspot:gateway:rate:*' | grep -q .
           curl -sI -H 'x-request-id: ci-check-12345678' http://localhost/api/auth/me | grep -qi 'x-request-id: ci-check-12345678'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/auth/../internal/sessions/revoke --path-as-is)" != 200
           curl -fsS http://localhost/api/agent/health
@@ -441,7 +456,7 @@ jobs:
           kubectl -n evspot get events --sort-by=.lastTimestamp | tail -40
           istioctl proxy-status || true
           istioctl analyze -n evspot || true
-          for app in api-gateway web auth user notification station booking charging wallet payment subscription chat agent; do
+          for app in api-gateway web auth user notification station booking charging wallet payment subscription chat agent redis; do
             echo "::group::$app"; kubectl -n evspot logs "deploy/$app" --all-containers --prefix --tail 60 || true; echo "::endgroup::"
           done
           for app in mongo postgres; do echo "::group::$app"; kubectl -n evspot logs "statefulset/$app" --all-containers --prefix --tail 30 || true; echo "::endgroup::"; done

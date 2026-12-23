@@ -1,4 +1,4 @@
-# The API gateway: the only way from outside to the services. It holds no state but its rate limits, which each copy counts for itself.
+# The API gateway: the only way from outside to the services. It holds no state: its copies count the rate limits together, in Redis.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -70,6 +70,8 @@ spec:
               value: "http://chat:4012"
             - name: AGENT_SERVICE_URL
               value: "http://agent:4002"
+            - name: REDIS_URL
+              value: "redis://redis:6379"
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2

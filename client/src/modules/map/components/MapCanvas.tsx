@@ -63,6 +63,11 @@ export function MapCanvas(props: Props) {
     latest.current = { ...props };
   });
   const styleTheme = useRef<ResolvedTheme>(theme);
+  /**
+   * False from the moment a new style is set until it has loaded. MapLibre throws for changes to the style made in between, and
+   * styleVersion does not tell: an effect can run for the last style when the next one has already been set.
+   */
+  const styleReady = useRef(false);
 
   // Create the map once.
   useEffect(() => {
@@ -87,6 +92,7 @@ export function MapCanvas(props: Props) {
     if (container.clientWidth < 640) map.once("idle", () => container.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
 
     map.on("style.load", () => {
+      styleReady.current = true;
       installOverlays(map, PALETTES[styleTheme.current].overlay);
       setStyleVersion((v) => v + 1);
     });
@@ -118,6 +124,7 @@ export function MapCanvas(props: Props) {
       latest.current.onMapReady(null);
       map.remove();
       mapRef.current = null;
+      styleReady.current = false;
       setStyleVersion(0);
     };
   }, [supported]);
@@ -132,6 +139,7 @@ export function MapCanvas(props: Props) {
         if (cancelled) return;
         setError(null);
         styleTheme.current = theme;
+        styleReady.current = false;
         map.setStyle(style, { diff: false });
       })
       .catch(() => !cancelled && setError("The map could not load. Check your connection and try again."));
@@ -145,7 +153,8 @@ export function MapCanvas(props: Props) {
   const terrainTween = useRef(0);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleVersion === 0) return;
+    // Not lost: this runs again when the style has loaded.
+    if (!map || !styleReady.current) return;
     const changed = prevMode.current !== mode;
     prevMode.current = mode;
     const is3d = mode === "3d";
@@ -163,6 +172,7 @@ export function MapCanvas(props: Props) {
       }
       const start = performance.now();
       const step = (now: number) => {
+        if (!styleReady.current) return;
         const t = Math.min(1, (now - start) / MODE_TRANSITION_MS);
         setTerrain(from + (to - from) * easeInOut(t));
         if (t < 1) terrainTween.current = requestAnimationFrame(step);

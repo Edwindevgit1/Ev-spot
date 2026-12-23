@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addressKey } from "../utils/clientAddress.ts";
-import { RateLimiter } from "./rateLimit.ts";
+import { RateLimiter, SharedRateLimiter } from "./rateLimit.ts";
 
 describe("the rate limiter", () => {
   it("counts each address and each group apart, and starts again after a minute", () => {
@@ -13,6 +13,20 @@ describe("the rate limiter", () => {
     expect(limiter.hit("signIn", "1.1.1.1")).toBeNull();
     now += 45_000;
     expect(limiter.hit("general", "1.1.1.1")).toBeNull();
+  });
+
+  it("asks the shared count by group and address, and counts by itself while there is no answer", async () => {
+    const asked: unknown[] = [];
+    let answer: number | null = 0;
+    const count = (...call: unknown[]) => (asked.push(call), Promise.resolve(answer));
+    const limiter = new SharedRateLimiter({ general: 1, signIn: 7, charger: 5 }, { count, close: () => undefined });
+    expect(await limiter.hit("signIn", "2001:db8:1:2a01::1")).toBeNull();
+    expect(asked).toEqual([["evspot:gateway:rate:signIn:2001:db8:1:2a00::/56", 7, 60_000]]);
+    answer = 1_200;
+    expect(await limiter.hit("general", "1.1.1.1")).toEqual({ limit: 1, seconds: 2 });
+    answer = null;
+    expect(await limiter.hit("general", "1.1.1.1")).toBeNull();
+    expect(await limiter.hit("general", "1.1.1.1")).toMatchObject({ limit: 1 });
   });
 
   it("counts one IPv6 network as one client", () => {

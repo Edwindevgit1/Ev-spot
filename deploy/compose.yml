@@ -55,7 +55,11 @@ services:
       SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       CHAT_SERVICE_URL: http://chat:4012
       AGENT_SERVICE_URL: http://agent:4002
+      REDIS_URL: redis://redis:6379
     depends_on:
+      # Not waited for: the gateway counts for itself until it answers.
+      redis:
+        condition: service_started
       auth:
         condition: service_healthy
       user:
@@ -319,6 +323,18 @@ services:
     healthcheck:
       # Over TCP: while the databases are being made, the server listens on its socket only.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "evspot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # How often each client asked, counted here so that several gateways would share one limit. Nothing is kept, and nothing that
+  # matters belongs here: without it the gateway goes on by itself.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 20

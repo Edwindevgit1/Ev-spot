@@ -4,7 +4,7 @@ import type { Env } from "./config/env.ts";
 import { authenticate, authorize } from "./middlewares/access.ts";
 import { cors } from "./middlewares/cors.ts";
 import { errorHandler, noSuchAddress } from "./middlewares/errors.ts";
-import { rateLimit, RateLimiter } from "./middlewares/rateLimit.ts";
+import { type Limiter, rateLimit } from "./middlewares/rateLimit.ts";
 import { requestContext } from "./middlewares/requestContext.ts";
 import { requestLog } from "./middlewares/requestLog.ts";
 import { findRoute } from "./middlewares/route.ts";
@@ -19,14 +19,12 @@ export interface AppDependencies {
   logger: Logger;
   proxy: Proxy;
   lifecycle: Lifecycle;
-  /** Null: no limits, so ordinary tests can repeat requests freely. */
-  limiter?: RateLimiter | null;
+  /** Null: no limits. */
+  limiter: Limiter | null;
 }
 
-export const createLimiter = (env: Env): RateLimiter => new RateLimiter({ general: env.RATE_LIMIT_PER_MINUTE, signIn: env.RATE_LIMIT_SIGN_IN_PER_MINUTE, charger: env.RATE_LIMIT_CHARGER_PER_MINUTE });
-
 /** The order is the policy: who is this from, where is it going, how often, who are they, may they; then the service. */
-export function createApp({ env, logger, proxy, lifecycle, limiter = env.isTest ? null : createLimiter(env) }: AppDependencies): Express {
+export function createApp({ env, logger, proxy, lifecycle, limiter }: AppDependencies): Express {
   const app = express();
   app.disable("x-powered-by");
   app.disable("etag");

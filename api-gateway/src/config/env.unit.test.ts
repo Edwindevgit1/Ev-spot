@@ -34,6 +34,14 @@ describe("the environment", () => {
     expect(() => parseEnv({ ...production, CORS_ORIGINS: origin })).toThrow(/CORS_ORIGINS/);
   });
 
+  it("takes a Redis address or none, and never repeats a wrong one", () => {
+    expect(parseEnv({ ...production, REDIS_URL: "" }).REDIS_URL).toBeUndefined();
+    expect(parseEnv({ ...production, REDIS_URL: "rediss://user:pass@cache:6380" }).REDIS_URL).toBe("rediss://user:pass@cache:6380");
+    const bad = () => parseEnv({ ...production, REDIS_URL: "http://user:hush-hush@cache" });
+    expect(bad).toThrow(/REDIS_URL is not a Redis address/);
+    expect(bad).not.toThrow(/hush-hush/);
+  });
+
   it.each(["ftp://x", "http://user:pass@x", "http://x?y=1", "nonsense"])("refuses %s as a service address", (url) => {
     expect(() => parseEnv({ ...production, AUTH_SERVICE_URL: url })).toThrow(/AUTH_SERVICE_URL/);
   });

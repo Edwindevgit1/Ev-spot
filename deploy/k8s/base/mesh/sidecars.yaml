@@ -241,6 +241,7 @@ spec:
         - "./subscription.evspot.svc.cluster.local"
         - "./chat.evspot.svc.cluster.local"
         - "./agent.evspot.svc.cluster.local"
+        - "./redis.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -277,6 +278,18 @@ metadata:
 spec:
   workloadSelector:
     labels: { app: postgres }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  egress:
+    - hosts:
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: redis
+spec:
+  workloadSelector:
+    labels: { app: redis }
   outboundTrafficPolicy: { mode: REGISTRY_ONLY }
   egress:
     - hosts:

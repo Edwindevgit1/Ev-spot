@@ -9,8 +9,8 @@ spec: {}
 ---
 # Refusals are looked at first, so this holds whatever is allowed below: what faces the outside never gets to an address that is
 # for the services among themselves.
-# Not for anything that uses a database: a database speaks no HTTP, so there a refusal by address refuses every connection.
-# (The assistant does. Its rules below name each address it may ask for, and /internal is not among them.)
+# The ports are part of it: Redis speaks no HTTP, and there a refusal by address alone would refuse every connection of the gateway.
+# (The assistant is not in it. Its rules below name each address it may ask for, and /internal is not among them.)
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -25,7 +25,9 @@ spec:
               - "cluster.local/ns/evspot/sa/api-gateway"
               - "cluster.local/ns/evspot/sa/web"
       to:
-        - operation: { paths: ["/internal", "/internal/*"] }
+        - operation:
+            paths: ["/internal", "/internal/*"]
+            ports: ["3000", "4000", "4002", "4003", "4004", "4005", "4006", "4007", "4008", "4009", "4010", "4011", "4012"]
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -410,3 +412,19 @@ spec:
               - "cluster.local/ns/evspot/sa/agent"
       to:
         - operation: { ports: ["11434"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: redis
+spec:
+  selector:
+    matchLabels: { app: redis }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/api-gateway"
+      to:
+        - operation: { ports: ["6379"] }

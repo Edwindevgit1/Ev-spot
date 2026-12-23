@@ -359,6 +359,8 @@ test("7. reload and switch conversations while the request is being sent, and ty
   await doubles.holdNextWalkInAnswer(20_000);
   await requestCard(page).getByRole("button", { name: "Approve" }).click();
   await expect(view(page)).toHaveAttribute("data-view", "processing");
+  // The card says so before the request has left the browser, and a reload would then take it back. So: once EV Spot has it.
+  await expect.poll(() => doubles.walkInsPosted(), { timeout: 15_000 }).toBe(posted + 1);
 
   await page.reload();
   await openAssistant(page);

@@ -108,5 +108,8 @@ export const AGENT_CALLS = (() => {
   return [...new Map(calls.map((c) => [JSON.stringify(c), c])).values()];
 })();
 
-/** Which database each service is given. */
-export const DATABASE_OF = Object.fromEntries(SERVICES.map((s) => [s, s === "agent" || /MONGODB_URI/.test(read(`${s}-service/src/config/env.ts`)) ? "mongo" : "postgres"]));
+/** Which database each service is given, and the gateway its Redis. */
+export const DATABASE_OF = Object.fromEntries([
+  ["api-gateway", "redis"],
+  ...SERVICES.map((s) => [s, s === "agent" || /MONGODB_URI/.test(read(`${s}-service/src/config/env.ts`)) ? "mongo" : "postgres"]),
+]);

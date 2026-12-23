@@ -23,6 +23,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@redis/client": "^6.4.0",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "pino": "^10.4.0",

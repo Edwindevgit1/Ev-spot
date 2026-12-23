@@ -2,6 +2,8 @@ import { createServer, type Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AppDependencies, createApp } from "./app.ts";
 import type { Env } from "./config/env.ts";
+import { redisCounts } from "./config/redis.ts";
+import { type Limiter, RateLimiter, SharedRateLimiter } from "./middlewares/rateLimit.ts";
 import { LiveStreams } from "./proxy/liveStreams.ts";
 import { Proxy } from "./proxy/proxy.ts";
 import type { Logger } from "./utils/logger.ts";
@@ -39,12 +41,18 @@ function trackConnections(server: Server) {
   };
 }
 
-/** Starts the gateway and resolves once it listens. */
-export async function startGateway(env: Env, logger: Logger, overrides: Pick<AppDependencies, "limiter"> = {}): Promise<Gateway> {
+/** Shared by all gateways when there is a Redis (REDIS_URL), otherwise this one's own. */
+export function createLimiter(env: Env, logger: Logger): Limiter {
+  const limits = { general: env.RATE_LIMIT_PER_MINUTE, signIn: env.RATE_LIMIT_SIGN_IN_PER_MINUTE, charger: env.RATE_LIMIT_CHARGER_PER_MINUTE };
+  return env.REDIS_URL ? new SharedRateLimiter(limits, redisCounts(env.REDIS_URL, logger)) : new RateLimiter(limits);
+}
+
+/** Starts the gateway and resolves once it listens. Without limits in ordinary tests, so they can repeat requests freely. */
+export async function startGateway(env: Env, logger: Logger, { limiter = env.isTest ? null : createLimiter(env, logger) }: Partial<Pick<AppDependencies, "limiter">> = {}): Promise<Gateway> {
   const streams = new LiveStreams();
   const proxy = new Proxy({ maxBodyBytes: env.MAX_BODY_BYTES, streamIdleTimeoutMs: env.STREAM_IDLE_TIMEOUT_MS }, streams);
   const lifecycle = { stopping: false };
-  const server = createServer(createApp({ env, logger, proxy, lifecycle, ...overrides }));
+  const server = createServer(createApp({ env, logger, proxy, lifecycle, limiter }));
   const connections = trackConnections(server);
   // Longer than a proxy in front keeps its idle connections, so it never sends a request into one that is being closed.
   server.keepAliveTimeout = 65_000;
@@ -60,17 +68,21 @@ export async function startGateway(env: Env, logger: Logger, overrides: Pick<App
   });
 
   let stopped: Promise<boolean> | undefined;
+  const close = () => {
+    proxy.close();
+    limiter?.close?.();
+  };
   const stop = () =>
     (stopped ??= new Promise<boolean>((resolve) => {
       lifecycle.stopping = true;
       const force = setTimeout(() => {
         server.closeAllConnections();
-        proxy.close();
+        close();
         resolve(false);
       }, env.SHUTDOWN_TIMEOUT_MS);
       server.close(() => {
         clearTimeout(force);
-        proxy.close();
+        close();
         resolve(true);
       });
       connections.endIdle();

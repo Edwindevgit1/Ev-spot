@@ -223,7 +223,7 @@ async function identity() {
       missing.map((p) => p.metadata.name),
     );
     const apps = new Set(pods.map((p) => p.metadata.labels.app));
-    for (const name of [...CALLERS, "mongo", "postgres"]) must(apps.has(name), `no pod of ${name}`);
+    for (const name of [...CALLERS, "mongo", "postgres", "redis"]) must(apps.has(name), `no pod of ${name}`);
     return `${pods.length} pods, ${apps.size - 1} workloads`;
   });
 
@@ -232,14 +232,14 @@ async function identity() {
   const web = [...CALLERS];
   await check("without a certificate nothing answers, by name or by the pod's own address", async () => {
     const calls = web.flatMap((to) => [`${address(to)}/health`, `http://${ipOf(to)}:${PORTS[to]}/health`].map((url) => ({ url, timeoutMs: 5_000 })));
-    const databases = ["mongo", "postgres"].flatMap((db) => [`${db}.${NS}.svc.cluster.local`, ipOf(db)].map((host) => ({ database: db, host, port: PORTS[db] })));
+    const databases = ["mongo", "postgres", "redis"].flatMap((db) => [`${db}.${NS}.svc.cluster.local`, ipOf(db)].map((host) => ({ database: db, host, port: PORTS[db] })));
     // The same pod does reach what is not in the mesh, so it is the mesh that refuses it and not the network.
     const control = { url: `http://${ipOf("jaeger")}:16686/` };
     const answers = await callFrom("outsider", [...calls, ...databases, control], { namespace: OUTSIDE });
     must(answers.at(-1).status === 200, "the control call failed", answers.at(-1));
     calls.forEach((c, i) => must(answers[i].status === 0, `${c.url} answered`, brief(answers[i])));
     databases.forEach((c, i) => must(answers[calls.length + i].status === "refused", `${c.database} at ${c.host}`, answers[calls.length + i]));
-    return `${calls.length + databases.length} plain connections cut off: ${web.length} workloads and 2 databases`;
+    return `${calls.length + databases.length} plain connections cut off: ${web.length} workloads and 3 databases`;
   });
   await check("a service of the same name in another namespace is somebody else", async () => {
     const wanted = INTERNAL_CALLS.filter((c) => c.from === "booking");
@@ -345,7 +345,7 @@ async function authorization() {
     const wrong = [];
     await Promise.all(
       CALLERS.map(async (from) => {
-        const kinds = ["mongo", "postgres"];
+        const kinds = ["mongo", "postgres", "redis"];
         const answers = await callFrom(
           probe(from),
           kinds.map((database) => ({ database, host: `${database}.${NS}.svc.cluster.local`, port: PORTS[database] })),
@@ -358,7 +358,20 @@ async function authorization() {
       }),
     );
     must(wrong.length === 0, "wrong", wrong);
-    return `${CALLERS.length * 2} pairs`;
+    return `${CALLERS.length * 3} pairs`;
+  });
+  await check("every copy of the gateway counts its clients in Redis", async () => {
+    const pods = (await getJson("-n", NS, "pods", "-l", "app=api-gateway")).items.map((p) => p.metadata.name);
+    must(pods.length > 1, "only one copy runs", pods);
+    await until("the shared count", 30, async () => {
+      // Whichever copy these go to. Not to sign-in, whose few calls a minute the checks below need.
+      await Promise.all(Array.from({ length: 10 }, () => browse("/api/user/profile")));
+      const logs = await Promise.all(pods.map((pod) => kubectl(["-n", NS, "logs", pod, "-c", "app"])));
+      return logs.every((text) => text.includes("Rate limits are shared through Redis"));
+    });
+    const keys = await kubectl(["-n", NS, "exec", "deploy/redis", "-c", "redis", "--", "redis-cli", "--scan", "--pattern", "evspot:gateway:rate:*"]);
+    must(keys.trim(), "Redis has no counts");
+    return `${pods.length} copies`;
   });
 
   begin("The real services, from inside their own containers");
@@ -638,15 +651,21 @@ async function failures() {
         });
         await check("a flood is turned away at the caller: past 200 connections and 200 waiting, 503 at once", async () => {
           await standIn("wallet", "silent");
-          const answers = await callFrom(
-            probe("payment"),
-            Array.from({ length: 600 }, () => ({ ...operation("wallet", "/internal/wallet/payForRequest"), together: true })),
-          );
+          const reached = async () => (await standIn("wallet"))["POST /internal/wallet/payForRequest"] ?? 0;
+          const [answers, atOnce] = await Promise.all([
+            callFrom(
+              probe("payment"),
+              Array.from({ length: 600 }, () => ({ ...operation("wallet", "/internal/wallet/payForRequest"), together: true })),
+            ),
+            // Before the first call times out, after 12 s: from then on the waiting ones take the places that come free.
+            sleep(7_000).then(reached),
+          ]);
           const quick = answers.filter((a) => a.status === 503 && a.ms < 6_000).length;
-          const { "POST /internal/wallet/payForRequest": arrived = 0 } = await standIn("wallet");
-          must(quick >= 100, "too few were turned away", { quick, arrived });
-          must(arrived <= 300, "too many got through", { quick, arrived });
-          return `of 600 at once, ${quick} turned away, ${arrived} reached the wallet`;
+          const seen = { quick, atOnce, inAll: await reached() };
+          must(quick >= 100, "too few were turned away", seen);
+          must(atOnce > 0 && atOnce <= 200, "the wallet did not have at most 200 at once", seen);
+          must(seen.inAll <= 600 - quick, "one that was turned away arrived all the same", seen);
+          return `of 600 at once, ${quick} turned away; ${atOnce} reached the wallet at once, ${seen.inAll} in all`;
         });
       });
     }),
@@ -737,7 +756,22 @@ async function observing() {
   });
   await check("Prometheus has every workload's calls, all of them over mutual TLS", async () => {
     let policies = [];
-    await until("the metrics", 60, async () => (await metric('count by (destination_workload) (istio_requests_total{reporter="destination"})')).length >= CALLERS.length);
+    // A call to each one now: a pod that was replaced above, and that nobody has called since, has nothing to count.
+    const calls = await callFrom(
+      probe("api-gateway"),
+      SERVICES.map((name) => ({ method: "GET", url: `${address(name)}/health` })),
+    );
+    must(
+      calls.every((c) => c.status === 200),
+      "a service did not answer",
+      calls.map((c, i) => `${SERVICES[i]} ${c.status}`),
+    );
+    let missing = CALLERS;
+    await until("the metrics", 60, async () => {
+      const counted = (await metric('count by (destination_workload) (istio_requests_total{reporter="destination"})')).map((r) => r.metric.destination_workload);
+      missing = CALLERS.filter((name) => !counted.includes(name));
+      return missing.length === 0;
+    }).catch((e) => must(false, e.message, missing));
     for (const name of ["istio_requests_total", "istio_tcp_connections_opened_total"]) {
       const found = await metric(`sum by (connection_security_policy) (${name}{reporter="destination"})`);
       must(found.length > 0, `no ${name}`);

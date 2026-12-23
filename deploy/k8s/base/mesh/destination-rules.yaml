@@ -356,6 +356,17 @@ spec:
 apiVersion: networking.istio.io/v1
 kind: DestinationRule
 metadata:
+  name: redis
+spec:
+  host: redis.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp: { maxConnections: 1000, connectTimeout: 2s }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
   name: ollama
 spec:
   host: ollama.evspot.svc.cluster.local

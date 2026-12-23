@@ -15,6 +15,9 @@ const serviceUrl = z
   }, "must be only a scheme, host and port")
   .transform((v) => (URL.canParse(v) ? new URL(v).origin : v));
 
+/** Its address can hold a password: like every value here, it is never repeated in an error. */
+const redisUrl = z.preprocess(blankIsUnset, z.url({ protocol: /^rediss?$/, error: "is not a Redis address (redis:// or rediss://)" }).optional());
+
 const origins = z
   .string()
   .default("")
@@ -36,6 +39,7 @@ const schema = z.object({
   RATE_LIMIT_PER_MINUTE: wholeNumber(600, 1, 1_000_000),
   RATE_LIMIT_SIGN_IN_PER_MINUTE: wholeNumber(60, 1, 1_000_000),
   RATE_LIMIT_CHARGER_PER_MINUTE: wholeNumber(1200, 1, 1_000_000),
+  REDIS_URL: redisUrl,
   MAX_BODY_BYTES: wholeNumber(10 * 1024 * 1024, 1, 1024 ** 3),
   UPSTREAM_TIMEOUT_MS: wholeNumber(30_000, 1, 600_000),
   AGENT_TIMEOUT_MS: wholeNumber(130_000, 1, 600_000),
