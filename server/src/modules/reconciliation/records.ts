@@ -1,7 +1,7 @@
 /*
  * The records the reconciliation report reads, and what a finding is. Wallets and their history are in the wallet service's
- * database, plans and their payments in the payment service's (see useWalletDatabase, usePaymentDatabase); the rest is in
- * this server's. Everything is read with the raw driver (`find` only):
+ * database, plans in the subscription service's, their payments in the payment service's (see useWalletDatabase,
+ * useSubscriptionDatabase, usePaymentDatabase); the rest is in this server's. Everything is read with the raw driver (`find` only):
  * no schema defaults are applied, nothing is cast or saved, and no index or collection can be created. Rows are made small as
  * they arrive (ids as shared strings, only the fields compared), because the whole database is compared in memory.
  */
@@ -105,12 +105,22 @@ const walletCollection = (name: "wallets" | "wallet_transactions") => {
   return walletDatabase.collection(name);
 };
 
+let subscriptionDatabase: Db | undefined;
+/** Where the subscription service keeps its collections. Read only, like the wallet database. */
+export const useSubscriptionDatabase = (db: Db): void => {
+  subscriptionDatabase = db;
+};
+const subscriptionCollection = (name: "owner_subscriptions") => {
+  if (!subscriptionDatabase) throw new Error("The report was not given the subscription database");
+  return subscriptionDatabase.collection(name);
+};
+
 let paymentDatabase: Db | undefined;
 /** Where the payment service keeps its collections. Read only, like the wallet database. */
 export const usePaymentDatabase = (db: Db): void => {
   paymentDatabase = db;
 };
-const paymentCollection = (name: "commission_transactions" | "owner_subscriptions" | "subscription_payments" | "gateway_capture_reviews" | "revenue_entries") => {
+const paymentCollection = (name: "commission_transactions" | "subscription_payments" | "gateway_capture_reviews" | "revenue_entries") => {
   if (!paymentDatabase) throw new Error("The report was not given the payment database");
   return paymentDatabase.collection(name);
 };
@@ -200,7 +210,7 @@ export const readCommissions = () =>
     createdAt: 1,
   });
 export const readSubscriptions = () =>
-  all<Row>(paymentCollection("owner_subscriptions"), { ownerId: 1, planType: 1, status: 1, pricing: 1, startDate: 1, expiryDate: 1, endedAt: 1, agreementAcceptedAt: 1, updatedAt: 1 });
+  all<Row>(subscriptionCollection("owner_subscriptions"), { ownerId: 1, planType: 1, status: 1, pricing: 1, startDate: 1, expiryDate: 1, endedAt: 1, agreementAcceptedAt: 1, updatedAt: 1 });
 export const readPayments = () =>
   all<Row>(paymentCollection("subscription_payments"), {
     ownerId: 1,

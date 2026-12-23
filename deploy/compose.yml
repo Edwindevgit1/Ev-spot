@@ -30,6 +30,8 @@ services:
         condition: service_healthy
       payment:
         condition: service_healthy
+      subscription:
+        condition: service_healthy
 
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
@@ -46,6 +48,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification:4005
       WALLET_SERVICE_URL: http://wallet:4009
       PAYMENT_SERVICE_URL: http://payment:4010
+      SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
@@ -137,9 +140,27 @@ services:
       mongo:
         condition: service_healthy
 
-  # Owners' plans and their payments, commission and revenue, in its own database, payment_db. The server and the booking
-  # service ask it which owners have a live plan. It serves nothing while the server still holds plans from before it
+  # Owners' plans and subscriptions, in its own database, subscription_db. The server and the booking service ask it which
+  # owners have a live plan. It serves nothing while the server or the payment service still holds plans from before it
   # existed (see README.md).
+  subscription:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-subscription:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/subscription_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      USER_SERVICE_URL: http://user:4004
+      PAYMENT_SERVICE_URL: http://payment:4010
+      NOTIFICATION_SERVICE_URL: http://notification:4005
+      SERVER_URL: http://server:4001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Plan payments, commission and revenue, in its own database, payment_db. It serves nothing while the server still holds
+  # payments from before it existed (see README.md).
   payment:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-payment:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -153,6 +174,7 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
       WALLET_SERVICE_URL: http://wallet:4009
+      SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       NOTIFICATION_SERVICE_URL: http://notification:4005
       SERVER_URL: http://server:4001
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
@@ -161,7 +183,7 @@ services:
         condition: service_healthy
 
   # Bookings, walk-ins and their energy payments, in its own database, booking_db. Money is the wallet service's and
-  # commission the payment service's; cars and stations are asked of the server, which also keeps a copy of every booking.
+  # commission the payment service's and plans the subscription service's; cars and stations are asked of the server, which also keeps a copy of every booking.
   booking:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-booking:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -172,6 +194,7 @@ services:
       SERVER_URL: http://server:4001
       WALLET_SERVICE_URL: http://wallet:4009
       PAYMENT_SERVICE_URL: http://payment:4010
+      SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       USER_SERVICE_URL: http://user:4004
       NOTIFICATION_SERVICE_URL: http://notification:4005
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}

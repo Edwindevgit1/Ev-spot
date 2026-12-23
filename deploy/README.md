@@ -2,11 +2,11 @@
 
 ## The pipeline
 
-| Workflow      | When                          | What it does                                                                                                                                                                        |
-| ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                                                                                                  |
-| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-user`, `-notification`, `-station`, `-booking`, `-charging`, `-wallet`, `-payment`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
-| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                                                                                              |
+| Workflow      | When                          | What it does                                                                                                                                                                                         |
+| ------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                                                                                                                   |
+| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-user`, `-notification`, `-station`, `-booking`, `-charging`, `-wallet`, `-payment`, `-subscription`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
+| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                                                                                                               |
 
 Publishing needs no setup. Deployment stays off until you complete the steps below.
 
@@ -23,7 +23,7 @@ docker compose exec ollama ollama pull llama3.2:latest   # once; a few GB
 
 The web app is on `http://localhost` (set `HTTP_PORT` to move it) and the agent also on `http://127.0.0.1:4002`
 (`/health` is liveness, `/ready` also checks MongoDB, the EV Spot server and the model). Containers reach each other by
-service name (`mongo`, `server`, `auth`, `user`, `notification`, `station`, `booking`, `charging`, `wallet`, `payment`, `agent`, `ollama`), never `localhost`.
+service name (`mongo`, `server`, `auth`, `user`, `notification`, `station`, `booking`, `charging`, `wallet`, `payment`, `subscription`, `agent`, `ollama`), never `localhost`.
 
 The agent can run by itself, with its database: `docker compose up -d --build --wait agent mongo`. It is then live but not
 ready, until `server`, `auth`, `user` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
@@ -107,10 +107,9 @@ balances: everything paid, refunded or earned since the copy would be missing fr
 
 ## Moving to the payment service
 
-Once, when a deployment that already has owners' plans first gets the payment service. Plans, their payments, revenue and
-commission stay in the server's database until they are copied, and **until then nobody can book**: the payment service
-answers "unavailable" (503), so the server cannot tell which owners have a live plan, and their stations are neither shown
-nor bookable. Plan to do this straight after the deployment (and after the wallets, if those move too). From a checkout that
+Once, when a deployment that already has owners' plans first gets the payment service. Plan payments, revenue and commission
+stay in the server's database until they are copied, and **until then** the payment service answers "unavailable" (503): no
+plan can be paid for and no commission recorded. The plans themselves are the subscription service's (see below). Plan to do this straight after the deployment (and after the wallets, if those move too). From a checkout that
 can reach the server's MongoDB (as above):
 
 ```sh
@@ -123,6 +122,26 @@ npm run import:server -- --apply   # does it
 Back up the database first. The server's collections are left as they were, but nothing writes them any more. Rolling back
 to a version without the payment service is not tested, and that version would miss every plan bought and all commission
 taken since the copy. If `PAYMENT_GATEWAY_SECRET` was set in `server.env`, move it to `payment.env`.
+
+## Moving to the subscription service
+
+Once, when a deployment that already has owners' plans first gets the subscription service. Until the plans are copied into
+`subscription_db`, **nobody can book**: the service answers "unavailable" (503), so the server cannot tell which owners have a
+live plan. Plan to do this straight after the deployment (after the payment service's import, if both are new).
+
+Copy from the database that has the plans now: `payment_db` if the payment service has been running, otherwise the server's
+`evspot`. From a checkout that can reach MongoDB (as above):
+
+```sh
+cd subscription-service && npm ci
+export SOURCE_MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/payment_db MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/subscription_db
+npm run import:server              # says what it would do
+npm run import:server -- --apply   # does it
+```
+
+Back up the databases first. The source's collections are left as they were, but nothing writes them any more. Rolling back
+to a version without the subscription service is not tested, and that version would miss every plan chosen, bought or
+cancelled since the copy.
 
 ## Connecting a charger
 

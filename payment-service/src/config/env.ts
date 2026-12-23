@@ -24,9 +24,11 @@ const schema = z
     USER_SERVICE_URL: url,
     /** The wallet service: plans are paid from the owner's wallet. Required in production. */
     WALLET_SERVICE_URL: url,
+    /** The subscription service: the plans that are paid for. Required in production. */
+    SUBSCRIPTION_SERVICE_URL: url,
     /** The notification service, which stores and shows notices. Required in production. */
     NOTIFICATION_SERVICE_URL: url,
-    /** The EV Spot server, asked once whether it still holds plans and payments that have not been brought over. Required in production. */
+    /** The EV Spot server, asked once whether it still holds plan payments that have not been brought over. Required in production. */
     SERVER_URL: url,
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
@@ -49,7 +51,7 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["PAYMENT_GATEWAY_SECRET"], message: "PAYMENT_GATEWAY_SECRET is the public development secret, which is only allowed while payments are simulated" });
     if (e.APP_ENV !== "production") return;
     if (e.PAYMENTS_SIMULATED === "true") ctx.addIssue({ code: "custom", path: ["PAYMENTS_SIMULATED"], message: "PAYMENTS_SIMULATED cannot be true in production" });
-    for (const key of ["USER_SERVICE_URL", "WALLET_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"] as const) {
+    for (const key of ["USER_SERVICE_URL", "SUBSCRIPTION_SERVICE_URL", "WALLET_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"] as const) {
       if (!e[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
     }
     if (e.INTERNAL_SERVICE_KEY === DEV_INTERNAL_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["INTERNAL_SERVICE_KEY"], message: "INTERNAL_SERVICE_KEY is the public development key" });
@@ -66,6 +68,7 @@ export function parseEnv(source: Record<string, string | undefined>) {
     ...e,
     USER_SERVICE_URL: (e.USER_SERVICE_URL ?? "http://localhost:4004").replace(/\/$/, ""),
     WALLET_SERVICE_URL: (e.WALLET_SERVICE_URL ?? "http://localhost:4009").replace(/\/$/, ""),
+    SUBSCRIPTION_SERVICE_URL: (e.SUBSCRIPTION_SERVICE_URL ?? "http://localhost:4011").replace(/\/$/, ""),
     NOTIFICATION_SERVICE_URL: (e.NOTIFICATION_SERVICE_URL ?? "http://localhost:4005").replace(/\/$/, ""),
     SERVER_URL: (e.SERVER_URL ?? "http://localhost:4001").replace(/\/$/, ""),
     INTERNAL_SERVICE_KEY: e.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,

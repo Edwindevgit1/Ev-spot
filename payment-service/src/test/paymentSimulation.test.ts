@@ -5,14 +5,15 @@
 import { createHmac } from "node:crypto";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setupIntegration, type Agent } from "./integration";
+import { setupIntegration, type Agent, planData } from "./integration";
 
 process.env.PAYMENT_GATEWAY_SECRET = "simulation-test-secret-123456";
 
 const { app, signedIn, createAccount, signIn } = await setupIntegration("evspot_payment_simulation_test", { wallet: true });
 const { default: request } = await import("supertest");
-const { SubscriptionPlan, SubscriptionPayment, RevenueEntry, OwnerSubscription } = await import("../models/subscription.model");
-const { SubscriptionRepository } = await import("../repositories/subscription.repository");
+const { SubscriptionPayment, RevenueEntry } = await import("../models/payment.model");
+const { SubscriptionPlan, OwnerSubscription } = planData();
+const { PaymentRepository } = await import("../repositories/payment.repository");
 
 const PRICE = 50_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -205,7 +206,7 @@ describe("when something fails between payment and revenue line", () => {
 
   it("a wallet revenue write that fails leaves the payment unfinished, and a retry finishes it without a second charge", async () => {
     const o = await selected(600);
-    vi.spyOn(SubscriptionRepository.prototype, "creditRevenue").mockRejectedValueOnce(new Error("write failed"));
+    vi.spyOn(PaymentRepository.prototype, "creditRevenue").mockRejectedValueOnce(new Error("write failed"));
     const pay = () => o.agent.post("/owner/subscription/fixed/pay/wallet").send({ subscriptionId: o.subscriptionId });
     expect((await pay()).status).toBe(500);
     expect((await stored(o.account.id)).payments.map((p) => p.status)).toEqual(["created"]);
@@ -225,7 +226,7 @@ describe("when something fails between payment and revenue line", () => {
   it("a gateway payment whose activation fails is not marked paid, and the next call finishes it", async () => {
     const o = await selected();
     const p = await gatewayPayment(o);
-    vi.spyOn(SubscriptionRepository.prototype, "applyPayment").mockRejectedValueOnce(new Error("write failed"));
+    vi.spyOn(planData().SubscriptionRepository.prototype, "applyPayment").mockRejectedValueOnce(new Error("write failed"));
     const complete = () => o.agent.post(`/owner/subscription/payments/${p.id}/test`).send({ outcome: "success" });
     expect((await complete()).status).toBe(500);
     expect((await stored(o.account.id)).payments.map((x) => x.status)).toEqual(["created"]);

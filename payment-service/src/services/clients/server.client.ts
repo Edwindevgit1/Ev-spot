@@ -13,7 +13,7 @@ export class ServerClient {
     private _serviceKey: string,
   ) {}
 
-  /** How many plan and payment records the server still holds from before this service existed. Throws when it cannot say. */
+  /** How many plan payment records the server still holds from before this service existed. Throws when it cannot say. */
   async legacyPaymentCount(): Promise<number> {
     let answer: { ok?: boolean; result?: unknown };
     try {
@@ -27,7 +27,7 @@ export class ServerClient {
       answer = (await res.json()) as typeof answer;
       if (!answer.ok || !Number.isInteger(Number(answer.result))) throw new Error("unexpected answer");
     } catch (e) {
-      Logger.warn("Could not ask the server about older plans", { reason: (e as Error).message });
+      Logger.warn("Could not ask the server about older payments", { reason: (e as Error).message });
       throw new AppError(AUTH_MESSAGES.UPSTREAM_UNAVAILABLE, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.UPSTREAM_UNAVAILABLE);
     }
     return Number(answer.result);

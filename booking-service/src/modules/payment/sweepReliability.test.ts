@@ -13,8 +13,7 @@ const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { Wallet } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
 const { EnergyPaymentService } = await import("./energyPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
 const { SWEEP_BATCH, PAYOUT_RETRY_BASE_MS, PAYOUT_RETRY_MAX_MS } = await import("./energyPayment.constants");
@@ -29,15 +28,9 @@ const { BookingRepository } = await import("../booking/repositories/booking.repo
 
 const MINUTE = 60_000;
 const engine = (later = 0) =>
-  new EnergyPaymentService(
-    [bookingAdapter, walkInAdapter],
-    new WalletService(new WalletRepository(), true),
-    new CommissionService(new SubscriptionRepository()),
-    vi.fn().mockResolvedValue(undefined),
-    {
-      now: () => new Date(Date.now() + later),
-    },
-  );
+  new EnergyPaymentService([bookingAdapter, walkInAdapter], new WalletService(new WalletRepository(), true), payment.commissionService(), vi.fn().mockResolvedValue(undefined), {
+    now: () => new Date(Date.now() + later),
+  });
 
 /** A walk-in whose payment attempt died holding the claim, `ago` ms ago. No money moved. */
 async function deadClaim(ago: number): Promise<{ id: mongoose.Types.ObjectId; userId: string; token: string }> {

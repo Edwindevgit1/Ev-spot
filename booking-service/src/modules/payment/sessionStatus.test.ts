@@ -11,8 +11,7 @@ const { signedIn } = await setupIntegration("evspot_session_status_test");
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
 const { EnergyPaymentService } = await import("./energyPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
 const { toChargingInfo, toPaymentInfo } = await import("./sessionStatus.mapper");
@@ -28,17 +27,11 @@ const KINDS: SessionKind[] = ["booking", "walk_in"];
 
 class Crash extends Error {}
 function crashingEngine(crashAfter: PaymentStep) {
-  return new EnergyPaymentService(
-    [bookingAdapter, walkInAdapter],
-    new WalletService(new WalletRepository(), true),
-    new CommissionService(new SubscriptionRepository()),
-    vi.fn().mockResolvedValue(undefined),
-    {
-      afterStep: (step) => {
-        if (step === crashAfter) throw new Crash(step);
-      },
+  return new EnergyPaymentService([bookingAdapter, walkInAdapter], new WalletService(new WalletRepository(), true), payment.commissionService(), vi.fn().mockResolvedValue(undefined), {
+    afterStep: (step) => {
+      if (step === crashAfter) throw new Crash(step);
     },
-  );
+  });
 }
 
 let counter = 0;

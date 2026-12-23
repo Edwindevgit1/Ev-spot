@@ -34,9 +34,10 @@ See [../TESTING.md](../TESTING.md) for unit, integration, coverage and end-to-en
 Automated deployment with Docker and GitHub Actions is described in [../deploy/README.md](../deploy/README.md).
 
 Balances and their history are kept by the [wallet service](../wallet-service/README.md), which this server asks
-(`WALLET_SERVICE_URL`). Owners' plans, their payments and the commission are kept by the
-[payment service](../payment-service/README.md) (`PAYMENT_SERVICE_URL`), which says which owners have a live plan: only their
-stations are shown. While it is down the map uses its last answer for up to ten minutes; whether a station can be booked is
+(`WALLET_SERVICE_URL`). Plan payments and the commission are kept by the
+[payment service](../payment-service/README.md) (`PAYMENT_SERVICE_URL`). Owners' plans are kept by the
+[subscription service](../subscription-service/README.md) (`SUBSCRIPTION_SERVICE_URL`), which says which owners have a live plan:
+only their stations are shown. While it is down the map uses its last answer for up to ten minutes; whether a station can be booked is
 always asked anew, and answers 503.
 
 1. **Environment.** `NODE_ENV=production`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `CLIENT_URL` (the exact web origin),
@@ -51,12 +52,14 @@ always asked anew, and answers 503.
 5. **Start** with `npm start`. The indexes are built at start-up; see below. If it exits, read the message before going on.
 6. **Reconcile**: `node dist/scripts/reconcile.js --require-read-only` with a read-only database user
    ([how](../PAYMENT-DESIGN.md#running-it-against-production)). `WALLET_MONGODB_URI` names the wallet service's database and
-   `PAYMENT_MONGODB_URI` the payment service's.
+   `PAYMENT_MONGODB_URI` the payment service's and `SUBSCRIPTION_MONGODB_URI` the
+   subscription service's.
 
 ### Indexes
 
 The server creates what is missing and drops nothing, except on `bookings`, whose indexes it makes match the schema. The
-unique indexes that guard plan money are the payment service's ([list](../payment-service/README.md#required-indexes)).
+unique indexes that guard plan money are the payment service's ([list](../payment-service/README.md#required-indexes)) and
+the subscription service's ([list](../subscription-service/README.md#required-indexes)).
 
 `bookings`, `walk_in_sessions` and `ev_stations` are read-only copies of other services' records and have no unique indexes
 here. **Moving an existing deployment to the booking service:** stop the old server, start the new server and the booking

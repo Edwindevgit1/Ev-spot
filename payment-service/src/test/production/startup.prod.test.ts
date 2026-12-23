@@ -75,6 +75,7 @@ beforeAll(async () => {
       SERVER_URL: othersUrl,
       USER_SERVICE_URL: othersUrl,
       WALLET_SERVICE_URL: othersUrl,
+      SUBSCRIPTION_SERVICE_URL: othersUrl,
       NOTIFICATION_SERVICE_URL: othersUrl,
       INTERNAL_SERVICE_KEY: SERVICE_KEY,
       PAYMENT_GATEWAY_SECRET: GATEWAY_SECRET,
@@ -124,36 +125,35 @@ describe("the built service", () => {
   it("built its unique indexes before it was ready", async () => {
     const db = mongoose.connection.db!;
     const unique = async (name: string) => (await db.collection(name).indexes()).filter((i) => i.unique).map((i) => i.name);
-    expect((await unique("owner_subscriptions")).sort()).toEqual(["one_active_per_owner", "one_pending_per_owner"]);
     expect(await unique("revenue_entries")).toEqual(["paymentId_1"]);
     expect(await unique("commission_transactions")).toEqual(["bookingId_1"]);
   });
 
   it("refuses the signed-out, and a call without the service key", async () => {
     for (const [method, path] of [
-      ["GET", "/owner/subscription/current"],
+      ["GET", "/owner/subscription/commissions"],
       ["POST", "/owner/subscription/fixed/pay/wallet"],
-      ["GET", "/admin/subscriptions/plans"],
-      ["GET", `/admin/owners/${OWNER}/subscription`],
-      ["POST", "/internal/payment/subscriptions.liveOwners"],
+      ["GET", "/admin/subscriptions/revenue"],
+      ["GET", "/admin/subscriptions/payments"],
+      ["POST", "/internal/payment/figures.totals"],
     ] as const) {
       expect((await fetch(url + path, { method })).status, `${method} ${path}`).toBe(401);
     }
   });
 
-  it("serves nothing while the server still holds older plans", async () => {
-    const res = await fetch(`${url}/owner/subscription/current`, { headers: signedIn() });
+  it("serves nothing while the server still holds older payments", async () => {
+    const res = await fetch(`${url}/owner/subscription/commissions`, { headers: signedIn() });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: "NOT_IMPORTED" });
   });
 
-  it("then serves an owner's plan and the other services' operations", async () => {
+  it("then serves an owner's money pages and the other services' operations", async () => {
     olderRecords = 0;
-    const res = await fetch(`${url}/owner/subscription/current`, { headers: signedIn() });
+    const res = await fetch(`${url}/owner/subscription/commissions`, { headers: signedIn() });
     expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true, data: { commissions: [] } });
     // No pretend payments in production.
-    expect(await res.json()).toMatchObject({ success: true, data: { active: null, testPaymentsEnabled: false } });
-    expect(await (await operation("subscriptions.ownerHasLiveSubscription", [OWNER])).json()).toEqual({ ok: true, result: false });
+    expect(await (await operation("payments.view", [OWNER])).json()).toMatchObject({ ok: true, result: { openPayment: null, testPaymentsEnabled: false } });
     expect((await operation("select", [])).status).toBe(404);
   });
 

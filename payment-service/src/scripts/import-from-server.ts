@@ -1,5 +1,5 @@
 /*
- * Brings the plans, subscriptions, plan payments, revenue and commissions the server holds into this service's database, once.
+ * Brings the plan payments, revenue and commissions the server holds into this service's database, once.
  *
  *   SOURCE_MONGODB_URI=mongodb://.../evspot npm run import:server              says what it would do
  *   SOURCE_MONGODB_URI=mongodb://.../evspot npm run import:server -- --apply   does it
@@ -29,7 +29,7 @@ try {
   }
   if (report.status === "already_imported") console.log("Already imported. Nothing was changed.");
   if (report.status === "planned") console.log("Nothing was changed. Add --apply to copy.");
-  if (report.status === "done") console.log("Copied and checked. The payment service now serves these plans.");
+  if (report.status === "done") console.log("Copied and checked. The payment service now serves these records.");
   if (report.status === "conflicts") {
     for (const c of report.conflicts.slice(0, 20)) console.error(c);
     console.error(`${report.conflicts.length} disagreement(s). Nothing was changed.`);

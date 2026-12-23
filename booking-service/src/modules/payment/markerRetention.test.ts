@@ -12,8 +12,7 @@ const { Station } = await import("../../../../server/src/modules/station/models/
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
 const { EnergyPaymentService } = await import("./energyPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
 const { StuckPaymentService } = await import("./stuckPayment.service");
@@ -35,7 +34,7 @@ const PAST_RETENTION = MARKER_RETENTION_MS + 24 * 60 * 60 * 1000;
 
 const notify = vi.fn().mockResolvedValue(undefined);
 function engine(options: { later?: number; afterStep?: (step: PaymentStep) => Promise<void> } = {}) {
-  return new EnergyPaymentService([bookingAdapter, walkInAdapter], new WalletService(new WalletRepository(), true), new CommissionService(new SubscriptionRepository()), notify, {
+  return new EnergyPaymentService([bookingAdapter, walkInAdapter], new WalletService(new WalletRepository(), true), payment.commissionService(), notify, {
     ...(options.later ? { now: () => new Date(Date.now() + options.later!) } : {}),
     ...(options.afterStep ? { afterStep: options.afterStep } : {}),
   });

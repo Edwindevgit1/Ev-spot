@@ -21,9 +21,8 @@ const { Wallet, WalletTransaction } = await import("../../../../wallet-service/s
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
-const { OwnerSubscription, CommissionTransaction } = await import("../../../../payment-service/src/models/subscription.model");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
+const { OwnerSubscription, CommissionTransaction } = payment.models;
 const { EnergyPaymentService, PAYOUT_STEPS } = await import("./energyPayment.service");
 const { StuckPaymentService } = await import("./stuckPayment.service");
 const { revisionFilter } = await import("./paymentRevision");
@@ -47,7 +46,7 @@ class Crash extends Error {}
 const walletService = () => new WalletService(new WalletRepository(), true);
 function makeEngine(options: { crashAfter?: PaymentStep; later?: number } = {}) {
   const notify = vi.fn().mockResolvedValue(undefined);
-  const engine = new EnergyPaymentService([bookingAdapter, walkInAdapter], walletService(), new CommissionService(new SubscriptionRepository()), notify, {
+  const engine = new EnergyPaymentService([bookingAdapter, walkInAdapter], walletService(), payment.commissionService(), notify, {
     ...(options.crashAfter
       ? {
           afterStep: (step: PaymentStep) => {

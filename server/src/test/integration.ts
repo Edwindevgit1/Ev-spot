@@ -8,7 +8,7 @@
  * - The database is dropped before the file's tests and again after them, so no test data is left behind.
  * - Signing in belongs to the auth service (auth-service/), which is not running here: `signIn` makes the session cookie itself.
  * - src/test/setup.ts refuses any database that is not a local *_test one.
- * - The payment service always runs beside the app (see payment.ts): an owner's stations are shown only with a live plan there.
+ * - The payment and subscription services always run beside the app (see payment.ts): an owner's stations are shown only with a live plan there.
  * - With `wallet`, the wallet service runs beside the app (see wallet.ts), and its addresses go to it, as at the gateway.
  */
 import type { Application } from "express";
@@ -35,7 +35,7 @@ export interface AccountInput {
   subscribed?: boolean;
 }
 
-/** Gives an owner a live fixed plan in the payment service: their paid month is still running. */
+/** Gives an owner a live fixed plan in the subscription service: their paid month is still running. */
 async function subscribeOwner(payment: TestPayment, ownerId: string): Promise<void> {
   const DAY = 24 * 60 * 60 * 1000;
   await payment.models.OwnerSubscription.create({

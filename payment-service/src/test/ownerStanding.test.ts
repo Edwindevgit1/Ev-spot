@@ -3,10 +3,10 @@
  * the owner can operate now. The plan and access come from the real records.
  */
 import { describe, expect, it } from "vitest";
-import { setupIntegration } from "./integration";
+import { setupIntegration, planData } from "./integration";
 
 const { signedIn, createAccount, signIn } = await setupIntegration("evspot_owner_standing_test");
-const { SubscriptionPlan } = await import("../models/subscription.model");
+const { SubscriptionPlan } = planData();
 
 async function adminAgent() {
   return await signIn(await createAccount({ role: "admin" }));

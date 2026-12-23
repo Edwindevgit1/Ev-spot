@@ -24,6 +24,7 @@ process.env.LOG_LEVEL ??= "warn";
 process.env.NOTIFICATION_SERVICE_URL = process.env.E2E_NOTIFICATION_URL ?? "http://localhost:4108";
 process.env.WALLET_SERVICE_URL = process.env.E2E_WALLET_URL ?? "http://localhost:4112";
 process.env.PAYMENT_SERVICE_URL = process.env.E2E_PAYMENT_URL ?? "http://localhost:4113";
+process.env.SUBSCRIPTION_SERVICE_URL = process.env.E2E_SUBSCRIPTION_URL ?? "http://localhost:4114";
 // The development key, on every service, whatever server/.env says.
 process.env.INTERNAL_SERVICE_KEY = "";
 
@@ -66,6 +67,7 @@ const accounts = new E2EAccounts(
   process.env.E2E_CHARGING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_charging_e2e_test",
   process.env.E2E_WALLET_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_wallet_e2e_test",
   process.env.E2E_PAYMENT_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_payment_e2e_test",
+  process.env.E2E_SUBSCRIPTION_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_subscription_e2e_test",
   env.BCRYPT_SALT_ROUNDS,
 );
 

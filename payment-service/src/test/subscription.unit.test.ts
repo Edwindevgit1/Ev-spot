@@ -5,36 +5,13 @@
 import { createHmac } from "node:crypto";
 import mongoose from "mongoose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SUBSCRIPTION_MESSAGES as M } from "../constants/messages";
 import { AppError } from "../errors/AppError";
-import { CommissionService, commissionFor } from "../services/subscription/commission.service";
-import { SignedPaymentGateway } from "../services/subscription/paymentGateway";
-import { addMonth, SubscriptionService } from "../services/subscription/subscription.service";
+import { CommissionService, commissionFor } from "../services/payment/commission.service";
+import { SignedPaymentGateway } from "../services/payment/paymentGateway";
+import { PlanPaymentService } from "../services/payment/planPayment.service";
 
 const id = () => new mongoose.Types.ObjectId();
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-describe("addMonth: subscription expiry", () => {
-  it("clamps to the last day of February in a leap year", () => {
-    expect(addMonth(new Date("2028-01-31T00:00:00Z")).toISOString()).toBe("2028-02-29T00:00:00.000Z");
-    expect(addMonth(new Date("2028-01-29T00:00:00Z")).toISOString()).toBe("2028-02-29T00:00:00.000Z");
-  });
-
-  it("clamps the 31st to the 30th in a 30-day month", () => {
-    expect(addMonth(new Date("2026-03-31T08:00:00Z")).toISOString()).toBe("2026-04-30T08:00:00.000Z");
-  });
-
-  it("keeps the time of day, and does not change the date it was given", () => {
-    const start = new Date("2026-06-15T13:45:30.123Z");
-    expect(addMonth(start).toISOString()).toBe("2026-07-15T13:45:30.123Z");
-    expect(start.toISOString()).toBe("2026-06-15T13:45:30.123Z");
-  });
-
-  it("does not drift: a month after a clamped date stays on that day", () => {
-    const feb = addMonth(new Date("2026-01-31T00:00:00Z"));
-    expect(addMonth(feb).toISOString()).toBe("2026-03-28T00:00:00.000Z");
-  });
-});
 
 describe("commissionFor: edge cases", () => {
   it("is zero at 0% and the whole amount at 100%", () => {
@@ -107,48 +84,55 @@ describe("SignedPaymentGateway: payment signatures", () => {
 describe("CommissionService: the platform's share of a charging payment", () => {
   function make() {
     const repo = {
-      findByStatus: vi.fn(),
       createCommission: vi.fn(async (data: Record<string, unknown>): Promise<object | null> => ({ _id: id(), ...data })),
       findCommissionByBooking: vi.fn(),
       updateCommission: vi.fn(),
     };
-    return { repo, service: new CommissionService(repo as never) };
+    const plans = { commissionTerms: vi.fn() };
+    return { repo, plans, service: new CommissionService(repo as never, plans) };
   }
   const booking = () => ({ _id: id(), ownerId: id(), stationId: id(), userId: id() });
 
-  it("takes nothing from an owner on the fixed plan, or with no plan", async () => {
-    const { service, repo } = make();
-    repo.findByStatus.mockResolvedValue({ _id: id(), planType: "fixed", pricing: { monthlyAmountPaise: 49_900 } });
-    expect(await service.split(booking(), 25_200)).toEqual({ netPaise: 25_200, record: null, alreadyProcessed: false });
-
-    repo.findByStatus.mockResolvedValue(null);
+  it("takes nothing from an owner the subscription service names no percentage for", async () => {
+    const { service, repo, plans } = make();
+    plans.commissionTerms.mockResolvedValue(null);
     expect(await service.split(booking(), 25_200)).toEqual({ netPaise: 25_200, record: null, alreadyProcessed: false });
     expect(repo.createCommission).not.toHaveBeenCalled();
   });
 
   it("records the commission at the owner's accepted percentage and returns the net", async () => {
-    const { service, repo } = make();
-    repo.findByStatus.mockResolvedValue({ _id: id(), planType: "commission", pricing: { commissionPercent: 10 } });
+    const { service, repo, plans } = make();
+    const subscriptionId = id();
+    plans.commissionTerms.mockResolvedValue({ subscriptionId, percent: 10 });
 
     const split = await service.split(booking(), 25_200);
 
     expect(split.netPaise).toBe(22_680);
-    expect(repo.createCommission).toHaveBeenCalledWith(expect.objectContaining({ grossPaise: 25_200, commissionPercent: 10, commissionPaise: 2_520, ownerNetPaise: 22_680, status: "accrued" }));
+    expect(repo.createCommission).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriptionId, grossPaise: 25_200, commissionPercent: 10, commissionPaise: 2_520, ownerNetPaise: 22_680, status: "accrued" }),
+    );
+  });
+
+  it("decides nothing while the subscription service cannot be asked", async () => {
+    const { service, repo, plans } = make();
+    plans.commissionTerms.mockRejectedValue(new Error("no answer"));
+    await expect(service.split(booking(), 25_200)).rejects.toThrow("no answer");
+    expect(repo.createCommission).not.toHaveBeenCalled();
   });
 
   it("reports a booking that was already processed, so the owner is not credited twice", async () => {
-    const { service, repo } = make();
-    repo.findByStatus.mockResolvedValue({ _id: id(), planType: "commission", pricing: { commissionPercent: 10 } });
+    const { service, repo, plans } = make();
+    plans.commissionTerms.mockResolvedValue({ subscriptionId: id(), percent: 10 });
     repo.createCommission.mockResolvedValue(null); // the unique index refused a second record
 
     expect(await service.split(booking(), 25_200)).toEqual({ netPaise: 0, record: null, alreadyProcessed: true });
   });
 
-  it("skips the database for a zero amount or a booking with no owner", async () => {
-    const { service, repo } = make();
+  it("asks nothing for a zero amount or a booking with no owner", async () => {
+    const { service, plans } = make();
     expect((await service.split(booking(), 0)).netPaise).toBe(0);
     expect((await service.split({ ...booking(), ownerId: undefined }, 500)).netPaise).toBe(500);
-    expect(repo.findByStatus).not.toHaveBeenCalled();
+    expect(plans.commissionTerms).not.toHaveBeenCalled();
   });
 
   it("shrinks the commission in proportion to a partial refund, and reverses it on a full refund", async () => {
@@ -186,29 +170,26 @@ describe("CommissionService: the platform's share of a charging payment", () => 
   });
 });
 
-describe("SubscriptionService: renewal window and payment checks", () => {
+describe("PlanPaymentService: renewal and payment checks", () => {
   const NOW = new Date("2026-12-10T00:00:00.000Z");
   const ownerId = id().toString();
 
   function make(options: { gatewaySecret?: string; testPayments?: boolean; wallet?: object } = {}) {
     const repo = {
-      expireLapsedFixed: vi.fn(),
-      markRenewalDue: vi.fn(),
-      findByStatus: vi.fn(),
       openPaymentFor: vi.fn().mockResolvedValue(null),
-      findById: vi.fn(),
       createPayment: vi.fn(async (data: Record<string, unknown>) => ({ _id: id(), createdAt: NOW, ...data })),
       findPayment: vi.fn(),
       findPaymentByOrder: vi.fn(),
       settlePayment: vi.fn(),
+      paidSince: vi.fn().mockResolvedValue(false),
       capturePayment: vi.fn(),
       claimGatewayPayment: vi.fn(),
       noteCapture: vi.fn(),
     };
     const gateway = new SignedPaymentGateway("gatewaySecret" in options ? options.gatewaySecret : "a-test-secret-that-is-long");
-    const findOwner = vi.fn().mockResolvedValue({ role: "owner", ownerStatus: "approved", blocked: false });
-    const service = new SubscriptionService(repo as never, gateway, vi.fn(), { find: findOwner } as never, options.testPayments ?? true, options.wallet as never);
-    return { service, repo, gateway, findOwner };
+    const plans = { prepareToPay: vi.fn(), renewable: vi.fn(), stillDue: vi.fn(), applyPayment: vi.fn(), describe: vi.fn().mockResolvedValue(null) };
+    const service = new PlanPaymentService(repo as never, gateway, vi.fn(), { find: vi.fn() } as never, plans as never, options.testPayments ?? true, options.wallet as never);
+    return { service, repo, gateway, plans };
   }
   const activeFixed = (expiresInDays: number) => ({
     _id: id(),
@@ -224,35 +205,29 @@ describe("SubscriptionService: renewal window and payment checks", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("expires lapsed plans and flags those due within 7 days before deciding", async () => {
-    const { service, repo } = make();
-    repo.findByStatus.mockResolvedValue(activeFixed(3));
+  it("opens a renewal for the month the subscription service says is next, at the owner's agreed price", async () => {
+    const { service, repo, plans } = make();
+    const active = activeFixed(7);
+    plans.renewable.mockResolvedValue(active);
     await service.renew(ownerId);
-    expect(repo.expireLapsedFixed).toHaveBeenCalledWith(NOW);
-    expect(repo.markRenewalDue).toHaveBeenCalledWith(NOW, new Date(NOW.getTime() + 7 * DAY_MS));
+    expect(repo.createPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "renewal", amountPaise: 49_900, status: "created", subscriptionId: active._id, period: `renew-${active.expiryDate.getTime()}` }),
+    );
   });
 
-  it("opens renewal in the last 7 days, at the owner's agreed price", async () => {
-    const { service, repo } = make();
-    repo.findByStatus.mockResolvedValue(activeFixed(7));
-    await service.renew(ownerId);
-    expect(repo.createPayment).toHaveBeenCalledWith(expect.objectContaining({ kind: "renewal", amountPaise: 49_900, status: "created" }));
-  });
-
-  it("refuses to renew too early, or without an active fixed plan", async () => {
-    const { service, repo } = make();
-    repo.findByStatus.mockResolvedValue(activeFixed(8));
-    await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 409, message: M.RENEW_TOO_EARLY });
-
-    repo.findByStatus.mockResolvedValue(null);
-    await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 409, message: M.RENEW_NOT_ACTIVE });
+  it("opens nothing when the plan may not be renewed, or the owner may not have one", async () => {
+    const { service, repo, plans } = make();
+    plans.renewable.mockRejectedValue(new AppError("Too early.", 409));
+    await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 409 });
+    plans.prepareToPay.mockRejectedValue(new AppError("Not eligible.", 403));
+    await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 403 });
     expect(repo.createPayment).not.toHaveBeenCalled();
   });
 
   it("marks what it opens as simulated only while payments are simulated", async () => {
     for (const simulated of [true, false]) {
-      const { service, repo } = make({ testPayments: simulated });
-      repo.findByStatus.mockResolvedValue(activeFixed(3));
+      const { service, repo, plans } = make({ testPayments: simulated });
+      plans.renewable.mockResolvedValue(activeFixed(3));
       await service.renew(ownerId);
       expect((repo.createPayment.mock.calls[0]![0] as { mode?: string }).mode).toBe(simulated ? "simulated" : undefined);
     }
@@ -272,7 +247,6 @@ describe("SubscriptionService: renewal window and payment checks", () => {
       createdAt: NOW,
     };
     repo.findPayment.mockResolvedValue(payment);
-    repo.findById.mockResolvedValue(null);
     // The capture is saved; what follows finds the record already finished.
     repo.findPaymentByOrder.mockResolvedValue(payment);
     repo.claimGatewayPayment.mockResolvedValue(true);
@@ -289,17 +263,9 @@ describe("SubscriptionService: renewal window and payment checks", () => {
   });
 
   it("refuses payments when no gateway secret is configured", async () => {
-    const { service, repo } = make({ gatewaySecret: undefined });
-    repo.findByStatus.mockResolvedValue(activeFixed(3));
+    const { service, plans } = make({ gatewaySecret: undefined });
+    plans.renewable.mockResolvedValue(activeFixed(3));
     await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 503 });
-  });
-
-  it("refuses an owner who is not approved, or is blocked", async () => {
-    const { service, findOwner } = make();
-    findOwner.mockResolvedValue({ role: "owner", ownerStatus: "pending" });
-    await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 403 });
-    findOwner.mockResolvedValue({ role: "owner", ownerStatus: "approved", blocked: true });
-    await expect(service.renew(ownerId)).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("settles nothing when a checkout signature is wrong", async () => {

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "EV Spot payment service: station owners' plans and subscriptions, plan payments and the gateway webhook, platform commission and revenue. A Next.js app that serves only an API.",
+  "description": "EV Spot payment service: station owners' plan payments and the gateway webhook, platform commission and revenue. A Next.js app that serves only an API.",
   "engines": {
     "node": ">=20.19"
   },

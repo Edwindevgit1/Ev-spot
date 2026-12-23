@@ -40,9 +40,16 @@
 			uri strip_prefix /api
 			reverse_proxy wallet:4009
 		}
-		# Owners' plans: the payment service. An owner's own subscription, the admin's plans and revenue, and the payment gateway's
+		# Owners' plans: the subscription service. An owner's own plan, and the admin's plans, owners and summary. The same list
+		# as SUBSCRIPTION_SERVICE_PATHS in vite.config.ts.
+		@subscription path_regexp ^/api/(owner/subscription/(plans|current|history|select|cancel|commission/accept)|admin/subscriptions/(plans|owners|summary)(/.*)?|admin/owners/[^/]+/subscription)$
+		handle @subscription {
+			uri strip_prefix /api
+			reverse_proxy subscription:4011
+		}
+		# Plan payments: the payment service. Paying, commissions, the admin's payments and revenue, and the payment gateway's
 		# reports. The same list as PAYMENT_SERVICE_PATHS in vite.config.ts.
-		@payment path_regexp ^/api/((owner/subscription|admin/subscriptions|webhooks)(/.*)?|admin/owners/[^/]+/subscription)$
+		@payment path_regexp ^/api/(owner/subscription/(fixed|payments|commissions)(/.*)?|admin/subscriptions/(payments|revenue|commissions)|webhooks(/.*)?)$
 		handle @payment {
 			uri strip_prefix /api
 			reverse_proxy payment:4010

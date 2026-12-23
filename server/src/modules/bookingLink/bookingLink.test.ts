@@ -66,7 +66,13 @@ describe("core operations", () => {
     expect((await call("payment.legacyCount")).answer!.result).toBe(0);
     await mongoose.connection.db!.collection("owner_subscriptions").insertOne({ status: "active" });
     await mongoose.connection.db!.collection("revenue_entries").insertMany([{ amountPaise: 1 }, { amountPaise: 2 }]);
-    expect((await call("payment.legacyCount")).answer!.result).toBe(3);
+    expect((await call("payment.legacyCount")).answer!.result).toBe(2);
+  });
+
+  it("say how many plans are still here from before the subscription service", async () => {
+    expect((await call("subscription.legacyCount")).answer!.result).toBe(1);
+    await mongoose.connection.db!.collection("subscription_plans").insertOne({ planType: "fixed" });
+    expect((await call("subscription.legacyCount")).answer!.result).toBe(2);
   });
 
   it("offer a station only while its owner has a live plan, and give no answer when that cannot be known", async () => {
@@ -90,7 +96,7 @@ describe("core operations", () => {
     expect((await call("stations.findApprovedById", without)).answer!.result).toBeNull();
 
     const real = globalThis.fetch;
-    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (String(input).startsWith(payment.url) ? Promise.reject(new TypeError("fetch failed")) : real(input, init)));
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (String(input).startsWith(payment.subscriptions.url) ? Promise.reject(new TypeError("fetch failed")) : real(input, init)));
     expect((await call("stations.findApprovedById", live)).status).toBe(503);
     vi.restoreAllMocks();
   });

@@ -9,6 +9,7 @@ const load = (vars: Record<string, string>) => {
 const production = {
   NODE_ENV: "production",
   USER_SERVICE_URL: "http://user:4004",
+  SUBSCRIPTION_SERVICE_URL: "http://subscription:4011",
   WALLET_SERVICE_URL: "http://wallet:4009",
   NOTIFICATION_SERVICE_URL: "http://notification:4005",
   SERVER_URL: "http://server:4001",
@@ -37,7 +38,7 @@ describe("payment simulation configuration", () => {
   });
 
   it("needs every other service's address in production, and never says a value", () => {
-    for (const key of ["USER_SERVICE_URL", "WALLET_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"]) {
+    for (const key of ["USER_SERVICE_URL", "SUBSCRIPTION_SERVICE_URL", "WALLET_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"]) {
       expect(() => load({ ...production, [key]: "" }), key).toThrow(`${key} is required in production`);
     }
   });

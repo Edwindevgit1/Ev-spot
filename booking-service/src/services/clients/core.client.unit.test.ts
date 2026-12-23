@@ -8,7 +8,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { CoreClient, CoreUnavailableError } from "./core.client";
 
 const { EJSON, ObjectId } = mongoose.mongo.BSON;
-const core = new CoreClient("http://server.test", "key", "http://wallet.test", "http://payment.test");
+const core = new CoreClient("http://server.test", "key", "http://wallet.test", "http://payment.test", "http://subscription.test");
 const answers = (body: unknown, status = 200) =>
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(typeof body === "string" ? body : EJSON.stringify(body as object, { relaxed: true }), { status }));
 const failure = () =>
@@ -25,7 +25,7 @@ describe("CoreClient", () => {
       ["wallet.pay", "http://wallet.test/internal/wallet/pay"],
       ["wallet.dueHolds", "http://server.test/internal/core/wallet.dueHolds"],
       ["commission.split", "http://payment.test/internal/payment/commission.split"],
-      ["subscriptions.ownerHasLiveSubscription", "http://payment.test/internal/payment/subscriptions.ownerHasLiveSubscription"],
+      ["subscriptions.ownerHasLiveSubscription", "http://subscription.test/internal/subscription/subscriptions.ownerHasLiveSubscription"],
       ["stations.findByOwner", "http://server.test/internal/core/stations.findByOwner"],
     ]) {
       const fetched = answers({ ok: true, result: null });

@@ -1,7 +1,7 @@
 /*
- * Runs before every integration test file: the real EV Spot server, wallet service and payment service, each over
+ * Runs before every integration test file: the real EV Spot server, wallet, payment and subscription services, each over
  * its own throwaway database, and a stand-in for the user service that answers from the server's (which is where these tests make
- * their accounts). This service is pointed at them all, so wallet, commission, car and station calls go over HTTP to the
+ * their accounts). This service is pointed at them all, so wallet, commission, plan, car and station calls go over HTTP to the
  * real code, as they do in production.
  */
 import { createServer } from "node:http";
@@ -20,11 +20,13 @@ export const wallet = await startWallet(walletDatabase);
 process.env.WALLET_SERVICE_URL = wallet.url;
 export const payment = await startPayment(paymentDatabase);
 process.env.PAYMENT_SERVICE_URL = payment.url;
+process.env.SUBSCRIPTION_SERVICE_URL = payment.subscriptions.url;
 export const core = await startCore(coreDatabase);
 // The server's money report reads wallets and plan money where they are.
-const { usePaymentDatabase, useWalletDatabase } = await import("../../../server/src/modules/reconciliation/records.js");
+const { usePaymentDatabase, useSubscriptionDatabase, useWalletDatabase } = await import("../../../server/src/modules/reconciliation/records.js");
 useWalletDatabase(wallet.connection.db as never);
 usePaymentDatabase(payment.connection.db as never);
+useSubscriptionDatabase(payment.subscriptions.connection.db as never);
 
 const account = (u: any) => ({
   id: u._id.toString(),

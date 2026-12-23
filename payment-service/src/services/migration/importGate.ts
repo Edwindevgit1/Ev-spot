@@ -1,5 +1,5 @@
 /*
- * Plans and their payments used to live in the server's database. Until they are here, this service must not serve them: a
+ * Plan payments used to live in the server's database. Until they are here, this service must not serve them: a
  * paying owner would look like one with no plan, and could be charged for the month again.
  */
 import { ERROR_CODES } from "../../constants/errorCodes";
@@ -26,7 +26,7 @@ export class ImportGate {
     if (!(await PaymentMeta.exists({ _id: READY_ID }))) {
       const older = await this._server.legacyPaymentCount();
       if (older > 0) {
-        Logger.error("The server's plans and payments have not been brought over, so none are served. Run: npm run import:server", { records: older });
+        Logger.error("The server's plan payments have not been brought over, so none are served. Run: npm run import:server", { records: older });
         throw new AppError(COMMON_MESSAGES.NOT_IMPORTED, StatusCode.SERVICE_UNAVAILABLE, ERROR_CODES.NOT_IMPORTED);
       }
       await PaymentMeta.updateOne({ _id: READY_ID }, { $setOnInsert: { source: "fresh", at: new Date() } }, { upsert: true });

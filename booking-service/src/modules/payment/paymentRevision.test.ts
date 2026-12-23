@@ -17,8 +17,7 @@ const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
 const { EnergyPaymentService, PAYOUT_STEPS } = await import("./energyPayment.service");
 const { StuckPaymentService } = await import("./stuckPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
@@ -37,22 +36,16 @@ const LATER = PAYMENT_LEASE_MS + 60_000;
 class Crash extends Error {}
 
 function makeEngine(o: { crashAfter?: PaymentStep; later?: number } = {}) {
-  return new EnergyPaymentService(
-    [bookingAdapter, walkInAdapter],
-    new WalletService(new WalletRepository(), true),
-    new CommissionService(new SubscriptionRepository()),
-    vi.fn().mockResolvedValue(undefined),
-    {
-      ...(o.crashAfter
-        ? {
-            afterStep: (step: PaymentStep) => {
-              if (step === o.crashAfter) throw new Crash(step);
-            },
-          }
-        : {}),
-      ...(o.later ? { now: () => new Date(Date.now() + o.later!) } : {}),
-    },
-  );
+  return new EnergyPaymentService([bookingAdapter, walkInAdapter], new WalletService(new WalletRepository(), true), payment.commissionService(), vi.fn().mockResolvedValue(undefined), {
+    ...(o.crashAfter
+      ? {
+          afterStep: (step: PaymentStep) => {
+            if (step === o.crashAfter) throw new Crash(step);
+          },
+        }
+      : {}),
+    ...(o.later ? { now: () => new Date(Date.now() + o.later!) } : {}),
+  });
 }
 function makeStuck(o: { crashAfter?: "correction_written" | "write_off_written"; engine?: InstanceType<typeof EnergyPaymentService> } = {}) {
   return new StuckPaymentService([bookingAdapter, walkInAdapter], core.stationRepository as unknown as IStationSource, o.engine ?? makeEngine(), vi.fn().mockResolvedValue(undefined), {

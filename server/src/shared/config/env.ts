@@ -36,8 +36,10 @@ const schema = z
     NOTIFICATION_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
     /** The wallet service (wallet-service/), which holds every balance. Required in production. */
     WALLET_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
-    /** The payment service (payment-service/): which owners have a live plan, and plan and commission figures. Required in production. */
+    /** The payment service (payment-service/): plan revenue and commission figures. Required in production. */
     PAYMENT_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+    /** The subscription service (subscription-service/): which owners have a live plan. Required in production. */
+    SUBSCRIPTION_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
     /** How often notices that did not reach the notification service are sent again. 0 turns it off. */
     NOTIFICATION_RELAY_INTERVAL_MS: z.coerce.number().int().min(0).default(5_000),
     /** Proves that a call between EV Spot services comes from one of them. The same value on every service. At least 32 characters. */
@@ -54,6 +56,10 @@ const schema = z
   .refine((e) => e.NODE_ENV !== "production" || !!e.PAYMENT_SERVICE_URL, {
     message: "PAYMENT_SERVICE_URL is required in production",
     path: ["PAYMENT_SERVICE_URL"],
+  })
+  .refine((e) => e.NODE_ENV !== "production" || !!e.SUBSCRIPTION_SERVICE_URL, {
+    message: "SUBSCRIPTION_SERVICE_URL is required in production",
+    path: ["SUBSCRIPTION_SERVICE_URL"],
   })
   .refine((e) => parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV === "production") !== null, {
     message: "TRUST_PROXY must be a hop count (0-5) or a comma-separated list of IP addresses, CIDR ranges, loopback, linklocal or uniquelocal",
@@ -77,6 +83,7 @@ export const env = {
   NOTIFICATION_SERVICE_URL: (parsed.data.NOTIFICATION_SERVICE_URL ?? "http://localhost:4005").replace(/\/$/, ""),
   WALLET_SERVICE_URL: (parsed.data.WALLET_SERVICE_URL ?? "http://localhost:4009").replace(/\/$/, ""),
   PAYMENT_SERVICE_URL: (parsed.data.PAYMENT_SERVICE_URL ?? "http://localhost:4010").replace(/\/$/, ""),
+  SUBSCRIPTION_SERVICE_URL: (parsed.data.SUBSCRIPTION_SERVICE_URL ?? "http://localhost:4011").replace(/\/$/, ""),
   internalServiceKey: parsed.data.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
   isProd: parsed.data.NODE_ENV === "production",
   isTest: parsed.data.NODE_ENV === "test",

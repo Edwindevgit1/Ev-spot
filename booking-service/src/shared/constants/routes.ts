@@ -14,8 +14,13 @@ export const WALLET_ROUTES = {
 } as const;
 
 export const PAYMENT_ROUTES = {
-  /** One commission or owner plan operation: see CoreClient. */
+  /** One commission operation: see CoreClient. */
   OPERATION: (operation: string) => `/internal/payment/${operation}`,
+} as const;
+
+export const SUBSCRIPTION_ROUTES = {
+  /** One owner plan operation: see CoreClient. */
+  OPERATION: (operation: string) => `/internal/subscription/${operation}`,
 } as const;
 
 export const SERVER_ROUTES = {

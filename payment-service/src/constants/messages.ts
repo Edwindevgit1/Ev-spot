@@ -7,27 +7,8 @@ export const AUTH_MESSAGES = {
 } as const;
 
 export const SUBSCRIPTION_MESSAGES = {
-  PLANS_FETCHED: "Subscription plans fetched.",
-  PLAN_UPDATED: "Plan saved.",
-  PLAN_ENABLED: "Plan enabled. Owners can now choose it.",
-  PLAN_DISABLED: "Plan disabled. No new owners can choose it.",
-  PLAN_NEEDS_PRICE: "Set a price for this plan before enabling it.",
-  PLAN_UNAVAILABLE: "This plan is not available right now.",
-  REQUIRED: "This is restricted until you have an active subscription. Choose a plan to receive bookings, start charging sessions and receive payouts.",
-  AMOUNT_INVALID: "Monthly amount must be more than ₹0 and at most ₹10,00,000, with up to 2 decimals.",
-  PERCENT_INVALID: "Commission must be more than 0% and at most 100%, with up to 2 decimals.",
-  FIELD_MISMATCH: "That field does not belong to this plan.",
-  NOTHING_TO_UPDATE: "Send a price or an enabled flag.",
-  OWNER_NOT_ELIGIBLE: "Only approved station owners can choose a plan.",
-  SELECTED: "Plan selected. Complete the next step to activate it.",
-  ALREADY_ACTIVE: "You are already on this plan.",
-  SWITCH_BLOCKED: "Your monthly plan is paid up. Cancel it first to choose the commission plan. It ends at once and the rest of the month is not refunded.",
   NOT_FOUND: "Subscription not found.",
   NOT_PENDING: "This selection is no longer waiting to be activated. Choose a plan again.",
-  PRICE_CHANGED: "The price of this plan changed after you chose it. Choose the plan again to see the new price.",
-  WRONG_MODEL: "This action does not apply to this plan.",
-  AGREEMENT_REQUIRED: "Accept the commission terms to continue.",
-  COMMISSION_ACTIVATED: "Commission plan activated.",
   PAYMENTS_NOT_CONFIGURED: "Subscription payments are not set up yet.",
   PAYMENT_ORDER_CREATED: "Payment started.",
   PAYMENT_NOT_FOUND: "Payment not found.",
@@ -42,39 +23,20 @@ export const SUBSCRIPTION_MESSAGES = {
   PAYMENT_REFUND_DUE: "This payment could not be used for your plan. It is recorded for a refund.",
   GATEWAY_REFUND_NOTE: "Card payment not used for your plan. Money returned to your wallet.",
   NOT_GATEWAY_PAYMENT: "This payment was made from the wallet and cannot be settled through the gateway.",
-  RENEW_NOT_ACTIVE: "You have no active fixed plan to renew.",
-  RENEW_TOO_EARLY: "You can renew during the last 7 days of your paid month.",
-  RENEW_CANCELLED: "This plan is cancelled, so it will not renew. You can choose a plan once it ends.",
-  CANCELLED: "Plan cancelled.",
   PAID_FROM_WALLET: "Paid from your wallet. Your plan is active.",
   REVENUE_FETCHED: "Subscription revenue fetched.",
   WALLET_NOTE_INITIAL: "Subscription: monthly plan",
   WALLET_NOTE_RENEWAL: "Subscription: monthly plan renewal",
   WALLET_REFUND_NOTE: "Subscription payment not completed. Money returned to your wallet.",
-  NOTHING_TO_CANCEL: "You have no plan or selection to cancel.",
-  ALREADY_CANCELLED: "This plan is already cancelled. It runs until its paid month ends.",
-  CANCELLED_WAIT: "Your plan is cancelled. It runs until its paid month ends, and you can choose it again after that.",
-  NOTIFY_CANCELLED_TITLE: "Subscription cancelled",
-  NOTIFY_CANCELLED_BODY_COMMISSION: "Your commission plan has been cancelled. Your stations are hidden from drivers until you choose a plan.",
-  NOTIFY_CANCELLED_BODY_FIXED: "Your monthly plan has been cancelled and ended at once. The rest of the paid month is not refunded. You can choose a plan again.",
-  CURRENT_FETCHED: "Subscription fetched.",
-  HISTORY_FETCHED: "Subscription history fetched.",
   COMMISSIONS_FETCHED: "Commission history fetched.",
-  OWNERS_FETCHED: "Owner subscriptions fetched.",
-  SUMMARY_FETCHED: "Subscription summary fetched.",
   PAYMENTS_FETCHED: "Subscription payments fetched.",
   NOTIFY_ACTIVE_TITLE: "Subscription active",
-  NOTIFY_ENDED_TITLE: "Subscription changed",
   WEBHOOK_BAD: "Webhook not accepted.",
 } as const;
 
 /** The wallet service's own words for its refusal, kept equal to them: a payment given up for it is recognised by this. */
 export const WALLET_MESSAGES = {
   INSUFFICIENT: "Not enough money in your wallet. Add money and try again.",
-} as const;
-
-export const ADMIN_MESSAGES = {
-  OWNER_NOT_FOUND: "Station owner not found.",
 } as const;
 
 export const COMMON_MESSAGES = {

@@ -47,6 +47,6 @@ changes are saved and sent to it when it is back.
 ## What is not here
 
 - **Driver reads** (map search, availability, favorites, chargers for my car) are still the server's: they depend on the
-  owner's subscription, which the server asks the payment service about, and on bookings, which it keeps a copy of.
+  owner's subscription, which the server asks the subscription service about, and on bookings, which it keeps a copy of.
 - **Stations saved before this service existed** stay only in the server's copy. They are not moved here, so their owner
   cannot edit them.

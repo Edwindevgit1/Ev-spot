@@ -1,5 +1,5 @@
-import type { PaymentMode } from "../constants/subscription.constants";
-import { CommissionTransaction, RevenueEntry } from "../models/subscription.model";
+import type { PaymentMode } from "../constants/payment.constants";
+import { CommissionTransaction, RevenueEntry } from "../models/payment.model";
 
 /** A total for one mode; null is money from before the mode was stored. */
 export interface IModeTotal {

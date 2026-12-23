@@ -28,6 +28,11 @@ export const errorMiddleware = (error: unknown): NextResponse => {
     Logger.warn("The wallet service did not answer", { reason: (error as Error).message });
     return ResponseHelper.error(StatusCode.SERVICE_UNAVAILABLE, AUTH_MESSAGES.UPSTREAM_UNAVAILABLE, ERROR_CODES.UPSTREAM_UNAVAILABLE);
   }
+  // Nothing is decided without it: a payment stays open, and is finished once it answers.
+  if ((error as Error | null)?.name === "SubscriptionUnavailableError") {
+    Logger.warn("The subscription service did not answer", { reason: (error as Error).message });
+    return ResponseHelper.error(StatusCode.SERVICE_UNAVAILABLE, AUTH_MESSAGES.UPSTREAM_UNAVAILABLE, ERROR_CODES.UPSTREAM_UNAVAILABLE);
+  }
   // Unexpected: log the detail, tell the client nothing about the internals.
   Logger.error("Unhandled error", error);
   return ResponseHelper.error(StatusCode.INTERNAL_SERVER_ERROR, COMMON_MESSAGES.INTERNAL, ERROR_CODES.INTERNAL);

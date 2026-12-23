@@ -1,15 +1,18 @@
 /* Commission is marked like the money it came from, and admin reporting never counts pretend or unmarked commission as real. */
 import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
-import { setupIntegration } from "./integration";
+import { setupIntegration, planData } from "./integration";
 
 const { signedIn } = await setupIntegration("evspot_commission_mode_test");
-const { CommissionService } = await import("../services/subscription/commission.service");
-const { SubscriptionRepository } = await import("../repositories/subscription.repository");
-const { OwnerSubscription } = await import("../models/subscription.model");
+const { CommissionService } = await import("../services/payment/commission.service");
+const { getDependencies } = await import("../config/dependencies");
+/** The subscription service, as this one calls it. */
+const plans = () => getDependencies().plans;
+const { PaymentRepository } = await import("../repositories/payment.repository");
+const { OwnerSubscription } = planData();
 
 const oid = () => new mongoose.Types.ObjectId();
-const repo = new SubscriptionRepository();
+const repo = new PaymentRepository();
 
 async function session(service: InstanceType<typeof CommissionService>, grossPaise: number) {
   const ownerId = oid();
@@ -26,8 +29,8 @@ async function session(service: InstanceType<typeof CommissionService>, grossPai
 
 describe("commission by mode", () => {
   it("is totalled apart for admins: only live counts as earned", async () => {
-    expect((await session(new CommissionService(repo, true), 10_000)).record!.mode).toBe("simulated");
-    expect((await session(new CommissionService(repo, false), 20_000)).record!.mode).toBeUndefined();
+    expect((await session(new CommissionService(repo, plans(), true), 10_000)).record!.mode).toBe("simulated");
+    expect((await session(new CommissionService(repo, plans(), false), 20_000)).record!.mode).toBeUndefined();
 
     const { agent } = await signedIn({ role: "admin" });
     const summary = (await agent.get("/admin/subscriptions/summary")).body.data;

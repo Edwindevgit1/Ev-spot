@@ -58,6 +58,8 @@ jobs:
             context: wallet-service
           - image: payment
             context: payment-service
+          - image: subscription
+            context: subscription-service
           - image: agent
             context: agent-service
           - image: web

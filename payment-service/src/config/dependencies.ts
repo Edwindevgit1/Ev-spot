@@ -4,15 +4,16 @@
  */
 import { HealthController } from "../controllers/health.controller";
 import { InternalPaymentController } from "../controllers/internalPayment.controller";
-import { SubscriptionController } from "../controllers/subscription.controller";
+import { PlanPaymentController } from "../controllers/planPayment.controller";
 import { AuthMiddleware } from "../middlewares/auth.middleware";
 import { InternalServiceMiddleware } from "../middlewares/internalService.middleware";
 import { RateLimitMiddleware } from "../middlewares/rateLimit.middleware";
 import { PaymentFiguresRepository } from "../repositories/paymentFigures.repository";
-import { SubscriptionRepository } from "../repositories/subscription.repository";
+import { PaymentRepository } from "../repositories/payment.repository";
 import { TokenService } from "../services/auth/token.service";
 import { OwnerDirectory } from "../services/clients/ownerDirectory";
 import { ServerClient } from "../services/clients/server.client";
+import { SubscriptionClient } from "../services/clients/subscription.client";
 import { UserServiceClient } from "../services/clients/userService.client";
 import { WalletClient } from "../services/clients/wallet.client";
 import { paymentOperations } from "../services/internal/paymentOperations";
@@ -20,10 +21,10 @@ import { ImportGate } from "../services/migration/importGate";
 import { NotificationRelay } from "../services/notification/notificationRelay";
 import { NotificationService } from "../services/notification/notification.service";
 import { NotificationServiceClient } from "../services/notification/notificationService.client";
-import { CommissionService } from "../services/subscription/commission.service";
-import { SignedPaymentGateway } from "../services/subscription/paymentGateway";
-import { SubscriptionService } from "../services/subscription/subscription.service";
-import { WalletPlanReconciler } from "../services/subscription/walletPlanReconciler";
+import { CommissionService } from "../services/payment/commission.service";
+import { SignedPaymentGateway } from "../services/payment/paymentGateway";
+import { PlanPaymentService } from "../services/payment/planPayment.service";
+import { WalletPlanReconciler } from "../services/payment/walletPlanReconciler";
 import { Logger } from "../utils/logger";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
@@ -31,23 +32,26 @@ import { type Env, getEnv } from "./env";
 function build(env: Env) {
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const wallet = new WalletClient(env.WALLET_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
+  const plans = new SubscriptionClient(env.SUBSCRIPTION_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const importGate = new ImportGate(new ServerClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY));
   const notifications = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
 
-  const repository = new SubscriptionRepository();
+  const repository = new PaymentRepository();
   // Only while payments are simulated is there a built-in secret to sign test payments with. See env.ts.
   const gateway = new SignedPaymentGateway(env.paymentSecret);
-  const commissionService = new CommissionService(repository, env.paymentsSimulated);
-  const subscriptionService = new SubscriptionService(repository, gateway, (id, title, body) => notifications.notify(id, title, body), new OwnerDirectory(users), env.paymentsSimulated, wallet);
-  const walletPlanPayments = subscriptionService.walletPayments!;
+  const commissionService = new CommissionService(repository, plans, env.paymentsSimulated);
+  const paymentService = new PlanPaymentService(repository, gateway, (id, title, body) => notifications.notify(id, title, body), new OwnerDirectory(users), plans, env.paymentsSimulated, wallet);
+  const walletPlanPayments = paymentService.walletPayments!;
 
   return {
     wallet,
     walletPlanPayments,
     importGate,
     notifications,
-    subscriptionController: new SubscriptionController(subscriptionService),
-    internalPaymentController: new InternalPaymentController(paymentOperations(commissionService, new PaymentFiguresRepository())),
+    plans,
+    paymentService,
+    paymentController: new PlanPaymentController(paymentService),
+    internalPaymentController: new InternalPaymentController(paymentOperations(commissionService, new PaymentFiguresRepository(), repository, paymentService)),
     healthController: new HealthController(new ConnectDB()),
     authMiddleware: new AuthMiddleware(new TokenService(env.JWT_ACCESS_SECRET), users),
     internalServiceMiddleware: new InternalServiceMiddleware(env.INTERNAL_SERVICE_KEY),

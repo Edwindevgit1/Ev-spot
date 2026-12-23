@@ -17,9 +17,8 @@ const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { OwnerSubscription, CommissionTransaction } = await import("../../../../payment-service/src/models/subscription.model");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
+const { OwnerSubscription, CommissionTransaction } = payment.models;
 const { EnergyPaymentService, PAYMENT_STEPS, PAYOUT_STEPS } = await import("./energyPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
 const { PAYMENT_LEASE_MS, PAYOUT_RETRY_BASE_MS, energyKey } = await import("./energyPayment.constants");
@@ -45,7 +44,7 @@ const walletService = () => new WalletService(new WalletRepository(), true);
 /** An engine for the test. `afterStep` and `now` are its test seams; the money code is the real one. */
 function makeEngine(options: { crashAfter?: PaymentStep; later?: number } = {}) {
   const notify = vi.fn().mockResolvedValue(undefined);
-  const engine = new EnergyPaymentService([bookingAdapter, walkInAdapter], walletService(), new CommissionService(new SubscriptionRepository()), notify, {
+  const engine = new EnergyPaymentService([bookingAdapter, walkInAdapter], walletService(), payment.commissionService(), notify, {
     ...(options.crashAfter
       ? {
           afterStep: (step: PaymentStep) =>
@@ -633,7 +632,7 @@ describe("the wallet: energy markers", () => {
 /* ====================================================================== commission: resuming from the record */
 
 describe("commission: a retry is decided from the record, not from 'already processed'", () => {
-  const service = new CommissionService(new SubscriptionRepository());
+  const service = payment.commissionService();
   const session = async (percent?: number) => {
     const { account: owner } = await signedIn({ role: "owner" });
     if (percent) await putOnCommission(owner.id, percent);

@@ -5,7 +5,7 @@ import { setupIntegration } from "./integration";
 
 await setupIntegration("evspot_money_indexes_test");
 const { ensureMoneyIndexes } = await import("../config/moneyIndexes");
-const { RevenueEntry, GatewayPaymentClaim, OwnerSubscription } = await import("../models/subscription.model");
+const { RevenueEntry, GatewayPaymentClaim } = await import("../models/payment.model");
 
 describe("money indexes", () => {
   it("are built when missing, and the check can be repeated", async () => {
@@ -15,7 +15,6 @@ describe("money indexes", () => {
     const unique = async (m: { collection: { indexes(): Promise<{ unique?: boolean; name?: string }[]> } }) => (await m.collection.indexes()).filter((i) => i.unique).map((i) => i.name);
     expect(await unique(GatewayPaymentClaim)).toEqual(["providerPaymentId_1"]);
     expect(await unique(RevenueEntry)).toEqual(["paymentId_1"]);
-    expect((await unique(OwnerSubscription)).sort()).toEqual(["one_active_per_owner", "one_pending_per_owner"]);
   });
 
   it("fail when one exists without being unique", async () => {

@@ -3,10 +3,10 @@
  * the platform's revenue, once per payment. A cancelled plan is not counted as active by the admin.
  */
 import { describe, expect, it } from "vitest";
-import { setupIntegration, type Agent } from "./integration";
+import { setupIntegration, type Agent, planData } from "./integration";
 
 const { signedIn, createAccount, signIn } = await setupIntegration("evspot_wallet_plan_test", { wallet: true });
-const { SubscriptionPlan, OwnerSubscription } = await import("../models/subscription.model");
+const { SubscriptionPlan, OwnerSubscription } = planData();
 
 const DAY = 24 * 60 * 60 * 1000;
 const PLAN_PAISE = 50_000; // ₹500 a month

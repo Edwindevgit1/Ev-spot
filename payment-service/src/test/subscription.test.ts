@@ -2,17 +2,21 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import mongoose from "mongoose";
 import { beforeAll, describe, it } from "vitest";
-import { type AccountInput, setupIntegration } from "./integration";
+import { type AccountInput, setupIntegration, planData } from "./integration";
 import { accessTokenFor } from "./tokens";
 
 process.env.PAYMENT_GATEWAY_SECRET = "test-gateway-secret-123456";
 
 // The wallet service runs beside the app: paying or capturing for a plan asks it.
 const { url, accounts, createAccount } = await setupIntegration("evspot_subscription_test", { wallet: true });
-const { OwnerSubscription, SubscriptionPayment, CommissionTransaction } = await import("../models/subscription.model");
-const { commissionFor, CommissionService } = await import("../services/subscription/commission.service");
-const { SubscriptionRepository } = await import("../repositories/subscription.repository");
-const { addMonth } = await import("../services/subscription/subscription.service");
+const { SubscriptionPayment, CommissionTransaction } = await import("../models/payment.model");
+const { OwnerSubscription } = planData();
+const { commissionFor, CommissionService } = await import("../services/payment/commission.service");
+const { PaymentRepository } = await import("../repositories/payment.repository");
+const { getDependencies } = await import("../config/dependencies");
+/** The subscription service, as this one calls it. */
+const plans = () => getDependencies().plans;
+const { addMonth } = await import("../../../subscription-service/src/services/subscription/addMonth");
 
 let base = "";
 beforeAll(() => {
@@ -244,7 +248,7 @@ describe("subscriptions", () => {
   });
 
   it("fixed owners pay no commission on charging payments", async () => {
-    const svc = new CommissionService(new SubscriptionRepository());
+    const svc = new CommissionService(new PaymentRepository(), plans());
     const bookingId = new mongoose.Types.ObjectId();
     const r = await svc.split({ _id: bookingId, ownerId: owner._id, stationId: new mongoose.Types.ObjectId(), userId: driver._id }, 50000);
     assert.equal(r.netPaise, 50000);
@@ -339,7 +343,7 @@ describe("subscriptions", () => {
   });
 
   it("commission: charging payments are split, recorded once, and the owner is credited only the net", async () => {
-    const svcSplit = new CommissionService(new SubscriptionRepository());
+    const svcSplit = new CommissionService(new PaymentRepository(), plans());
     const bookingId = new mongoose.Types.ObjectId();
     const b = { _id: bookingId, ownerId: owner._id, stationId: station._id, userId: driver._id };
     const first = await svcSplit.split(b, 50000);
@@ -376,7 +380,7 @@ describe("subscriptions", () => {
 
   it("a session the booking service pays out shows in the owner's and admin's commission histories", async () => {
     // What the booking service asks for when a driver pays for 20 kWh at ₹10 and the ₹30 fee (see bookingLink).
-    const service = new CommissionService(new SubscriptionRepository());
+    const service = new CommissionService(new PaymentRepository(), plans());
     const id = new mongoose.Types.ObjectId().toString();
     const session = { _id: new mongoose.Types.ObjectId(id), ownerId: owner._id, stationId: station._id, userId: driver._id };
     const decision = await service.decideFor(session, 23000);
@@ -411,7 +415,7 @@ describe("subscriptions", () => {
     assert.ok(history.payments.some((p: any) => p.status === "paid"));
 
     // while on fixed again: no commission is taken
-    const svc = new CommissionService(new SubscriptionRepository());
+    const svc = new CommissionService(new PaymentRepository(), plans());
     const r = await svc.split({ _id: new mongoose.Types.ObjectId(), ownerId: owner._id, stationId: new mongoose.Types.ObjectId(), userId: driver._id }, 10000);
     assert.equal(r.record, null);
     assert.equal(r.netPaise, 10000);

@@ -1,22 +1,30 @@
 /*
  * What the other services may ask of this one: a fixed list, nothing else. The booking service asks what the platform keeps
- * of a session and whether an owner may work; the server which owners are live (for the map) and the dashboard's figures.
+ * of a session; the server the dashboard's figures; the subscription service what an owner's plan pages show of money, and
+ * tells it when a selection is over.
  */
 import mongoose from "mongoose";
 import type { PaymentFiguresRepository } from "../../repositories/paymentFigures.repository";
-import type { CommissionService } from "../subscription/commission.service";
-import { liveOwners, ownerHasLiveSubscription } from "../subscription/ownerAccess";
+import type { PaymentRepository } from "../../repositories/payment.repository";
+import type { CommissionService } from "../payment/commission.service";
+import type { PlanPaymentService } from "../payment/planPayment.service";
 
 export type PaymentOperation = (...args: any[]) => Promise<unknown>;
 
-export function paymentOperations(commission: CommissionService, figures: PaymentFiguresRepository): ReadonlyMap<string, PaymentOperation> {
+/** The collections that moved to the subscription service. Until they are copied there, their count says so. */
+const MOVED = ["subscription_plans", "owner_subscriptions"];
+
+export function paymentOperations(commission: CommissionService, figures: PaymentFiguresRepository, repo: PaymentRepository, payments: PlanPaymentService): ReadonlyMap<string, PaymentOperation> {
   return new Map<string, PaymentOperation>([
     ["commission.split", (session, grossPaise) => commission.split(session, grossPaise)],
     ["commission.decideFor", (session, grossPaise) => commission.decideFor(session, grossPaise)],
     ["commission.findFor", (sessionId) => commission.findFor(sessionId)],
     ["commission.markCredited", (recordId, walletTransactionId) => commission.markCredited(recordId, walletTransactionId)],
-    ["subscriptions.ownerHasLiveSubscription", (ownerId) => ownerHasLiveSubscription(ownerId)],
-    ["subscriptions.liveOwners", () => liveOwners()],
+    ["payments.view", (subscriptionId) => payments.view(subscriptionId ? String(subscriptionId) : null)],
+    ["payments.list", (ownerId) => payments.listFor(String(ownerId))],
+    ["payments.abandon", (subscriptionId, reason) => payments.abandon(String(subscriptionId), String(reason))],
+    ["figures.totals", async () => ({ revenue: await repo.revenueTotals(), commission: await repo.commissionTotalsByMode() })],
+    ["plans.legacyCount", async () => (await Promise.all(MOVED.map((name) => mongoose.connection.db!.collection(name).countDocuments()))).reduce((a, b) => a + b, 0)],
     ["figures.revenueByMode", () => figures.revenueByMode()],
     ["figures.commissionByMode", () => figures.commissionByMode()],
     ["figures.dailyRevenue", (since) => figures.dailyRevenue(since)],

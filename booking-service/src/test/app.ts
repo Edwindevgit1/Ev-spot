@@ -1,6 +1,6 @@
 /*
  * The services behind one address, as the gateway puts them: the addresses of this service go to its Next.js route files,
- * the wallets to the wallet service, plans to the payment service, and every other one to the EV Spot server's app. The middlewares, controllers, services and databases are the real
+ * the wallets to the wallet service, plans and their payments to the subscription and payment services, and every other one to the EV Spot server's app. The middlewares, controllers, services and databases are the real
  * ones.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";

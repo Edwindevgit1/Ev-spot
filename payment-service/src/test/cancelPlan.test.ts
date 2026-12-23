@@ -3,10 +3,10 @@
  * plan carries no fee; a fixed plan is not refunded, so the rest of its paid month is lost.
  */
 import { describe, expect, it } from "vitest";
-import { setupIntegration } from "./integration";
+import { setupIntegration, planData } from "./integration";
 
 const { signedIn } = await setupIntegration("evspot_cancel_plan_test");
-const { SubscriptionPlan, OwnerSubscription } = await import("../models/subscription.model");
+const { SubscriptionPlan, OwnerSubscription } = planData();
 
 describe("cancelling a plan and choosing another", () => {
   it("offers both plans to choose from", async () => {

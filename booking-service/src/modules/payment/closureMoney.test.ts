@@ -13,9 +13,8 @@ const { Booking } = await import("../booking/models/booking.model");
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { BookingRepository } = await import("../booking/repositories/booking.repository");
-const { OwnerSubscription, CommissionTransaction } = await import("../../../../payment-service/src/models/subscription.model");
-const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
-const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
+const { payment } = await import("../../test/core.setup");
+const { OwnerSubscription, CommissionTransaction } = payment.models;
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { bookingService, energyPayments } = await import("../../test/dependencies");
 const { EnergyPaymentService, PAYOUT_STEPS } = await import("./energyPayment.service");
@@ -64,13 +63,10 @@ function dieAt(window: Window): { restart: () => void } {
 afterEach(() => vi.restoreAllMocks());
 
 const engine = (later = LATER, afterStep?: (step: string) => void) =>
-  new EnergyPaymentService(
-    [bookingAdapter, walkInAdapter],
-    new WalletService(new WalletRepository(), true),
-    new CommissionService(new SubscriptionRepository()),
-    vi.fn().mockResolvedValue(undefined),
-    { now: () => new Date(Date.now() + later), ...(afterStep ? { afterStep } : {}) },
-  );
+  new EnergyPaymentService([bookingAdapter, walkInAdapter], new WalletService(new WalletRepository(), true), payment.commissionService(), vi.fn().mockResolvedValue(undefined), {
+    now: () => new Date(Date.now() + later),
+    ...(afterStep ? { afterStep } : {}),
+  });
 
 /** What the two timers do after a restart. Run twice: a second pass must change nothing. */
 async function sweeps(): Promise<void> {

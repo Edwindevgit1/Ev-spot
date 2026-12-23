@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 import { createHmac, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import { createServer } from "node:net";
+import { createServer as createHttpServer, request } from "node:http";
 import { assertTestDatabase } from "./testDatabase";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 import type { IAccount } from "../interfaces/service/clients/IUserServiceClient";
 import { fakeUsers, listen } from "./fakeUsers";
+import { startTestSubscriptions, SUBSCRIPTION_PATHS } from "./subscriptionService";
 import { startTestWallet } from "./wallet";
 import type { WalletLine } from "./wallet";
 
@@ -23,13 +25,27 @@ export const GATEWAY_SECRET = "crash-test-gateway-secret";
 process.env.JWT_ACCESS_SECRET = SECRET;
 
 export const { PaymentMeta, READY_ID } = await import("../models/paymentMeta.model");
-export const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, GatewayCaptureReview } = await import("../models/subscription.model");
+export const { SubscriptionPayment, RevenueEntry, GatewayCaptureReview } = await import("../models/payment.model");
 /** Who the owners are, for this service: the user service. */
 export const accounts = new Map<string, IAccount>();
 export const users = fakeUsers(accounts);
 process.env.USER_SERVICE_URL = await listen(users);
-// The wallet service stays up while the server is killed, as it would.
+// The wallet and subscription services stay up while the server is killed, as they would.
 export const wallet = await startTestWallet();
+/** Where the server is now: it has another port after every restart, and the subscription service is given one address. */
+let serverBase = "http://127.0.0.1:1";
+const relay = createHttpServer((req, res) => {
+  const out = request(serverBase + req.url, { method: req.method, headers: req.headers }, (answer) => {
+    res.writeHead(answer.statusCode!, answer.headers);
+    answer.pipe(res);
+  });
+  // The server died under the call, or is not there: the caller gets no answer.
+  out.on("error", () => res.destroy());
+  req.pipe(out);
+});
+process.env.PAYMENT_SERVICE_URL = await listen(relay);
+export const subscriptions = await startTestSubscriptions();
+export const { SubscriptionPlan, OwnerSubscription } = subscriptions;
 export const { Wallet, WalletTransaction } = wallet;
 export const { accessTokenFor } = await import("./tokens");
 
@@ -66,6 +82,7 @@ export async function freePort(): Promise<number> {
 
 export async function startServer(options: { crashAt?: string; sweepMs?: number } = {}): Promise<Server> {
   const port = await freePort();
+  serverBase = `http://127.0.0.1:${port}`;
   // Node itself, not the tsx command: that runs the server in a second process, which would hide the signal and outlive a kill.
   const child = spawn(process.execPath, ["--import", "tsx", "src/test/crashServer.ts"], {
     cwd: SERVER_DIR,
@@ -80,11 +97,12 @@ export async function startServer(options: { crashAt?: string; sweepMs?: number 
       PAYMENT_GATEWAY_SECRET: GATEWAY_SECRET,
       SWEEP_INTERVAL_MS: String(options.sweepMs ?? 0),
       WALLET_SERVICE_URL: wallet.url,
+      SUBSCRIPTION_SERVICE_URL: subscriptions.url,
       USER_SERVICE_URL: process.env.USER_SERVICE_URL,
       NOTIFICATION_SERVICE_URL: "http://127.0.0.1:1",
       LOG_LEVEL: "info",
-      // "refundCredited" is inside the wallet service, so it is made from here (see dieInTheWallet).
-      ...(options.crashAt && options.crashAt !== "refundCredited" ? { CRASH_AT: options.crashAt } : {}),
+      // "refundCredited" and "previousEnded" are writes of the other services, so they are made from here.
+      ...(options.crashAt && !(options.crashAt in ELSEWHERE) ? { CRASH_AT: options.crashAt } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -92,7 +110,8 @@ export async function startServer(options: { crashAt?: string; sweepMs?: number 
   let output = "";
   child.stdout!.on("data", (d: Buffer) => (output += d.toString()));
   child.stderr!.on("data", (d: Buffer) => (output += d.toString()));
-  if (options.crashAt === "refundCredited") dieInTheWallet(child, () => (output += `\nCRASH refundCredited\n`));
+  const elsewhere = options.crashAt ? ELSEWHERE[options.crashAt] : undefined;
+  elsewhere?.(child, () => (output += `\nCRASH ${options.crashAt}\n`));
   const dead = new Promise<NodeJS.Signals | null>((r) => child.once("exit", (_c, signal) => (running.delete(child), r(signal))));
   const deadline = Date.now() + 20_000;
   while (!output.includes("listening on")) {
@@ -119,6 +138,25 @@ export function dieInTheWallet(child: ChildProcess, note: () => void): void {
   // Never left behind for another server, even when this one stopped before reaching the point.
   child.once("exit", () => spy.mockRestore());
 }
+/**
+ * The one crash point inside the subscription service: the old plan ended to make way, the new one not yet active. Both stop
+ * there: the server is killed, and the subscription service's operation fails instead of going on.
+ */
+export function dieInSubscriptions(child: ChildProcess, note: () => void): void {
+  const repository = subscriptions.SubscriptionRepository.prototype as { transition: (...args: unknown[]) => Promise<unknown> };
+  const original = repository.transition;
+  const spy = vi.spyOn(repository, "transition").mockImplementation(async function (this: unknown, ...args: unknown[]) {
+    const result = await original.apply(this, args);
+    const set = args[2] as { status?: string; endedReason?: string };
+    if (set.status !== "ended" || !set.endedReason?.startsWith("Switched")) return result;
+    spy.mockRestore();
+    note();
+    child.kill("SIGKILL");
+    throw new Error("the subscription service stopped here");
+  });
+  child.once("exit", () => spy.mockRestore());
+}
+const ELSEWHERE: Record<string, (child: ChildProcess, note: () => void) => void> = { refundCredited: dieInTheWallet, previousEnded: dieInSubscriptions };
 export const stop = async (s: Server) => {
   s.child.kill("SIGKILL");
   await s.dead;
@@ -145,6 +183,8 @@ afterAll(async () => {
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   await wallet.stop();
+  await subscriptions.stop();
+  relay.close();
   users.close();
 });
 
@@ -157,7 +197,8 @@ export interface Owner {
 /** For a failure message: what the last request was told. */
 export let lastAnswer = "";
 export const call = async (s: Server, o: { id: string }, path: string, body: unknown = {}) =>
-  await fetch(s.base + path, {
+  // As the gateway routes: a plan address to the subscription service.
+  await fetch((SUBSCRIPTION_PATHS.test(path) ? subscriptions.url : s.base) + path, {
     method: "POST",
     headers: { "content-type": "application/json", cookie: `ev_${o.id}_access=${accessTokenFor(o.id, "owner")}`, "x-session-role": o.id },
     body: JSON.stringify(body),

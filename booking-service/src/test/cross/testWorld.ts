@@ -29,7 +29,7 @@ export async function appWorld(database: string) {
   const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
   const { Booking } = await import("../../modules/booking/models/booking.model");
   const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
-  const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, CommissionTransaction } = await import("../../../../payment-service/src/models/subscription.model");
+  const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, CommissionTransaction } = (await import("../core.setup")).payment.models;
   let counter = 0;
   const admin = { agent: undefined as unknown as Agent };
 

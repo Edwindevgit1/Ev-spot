@@ -1,11 +1,15 @@
 /* Revenue recovery: a line only for a paid payment the plan's records show it took, once, however often it is run. */
 import mongoose from "mongoose";
 import { beforeEach, describe, expect, it } from "vitest";
-import { setupIntegration } from "./integration";
+import { setupIntegration, planData } from "./integration";
 
 await setupIntegration("evspot_revenue_recovery_test");
-const { SubscriptionPayment, OwnerSubscription, RevenueEntry } = await import("../models/subscription.model");
-const { recoverRevenue } = await import("../services/subscription/revenueRecovery");
+const { SubscriptionPayment, RevenueEntry } = await import("../models/payment.model");
+const { OwnerSubscription } = planData();
+const recovery = await import("../services/payment/revenueRecovery");
+const { getDependencies } = await import("../config/dependencies");
+/** As the script runs it: the plans are asked of the subscription service. */
+const recoverRevenue = (options: { apply: boolean }) => recovery.recoverRevenue({ ...options, plans: getDependencies().plans });
 
 const PRICE = 40_000;
 const at = (iso: string) => new Date(`${iso}T06:00:00.123Z`);

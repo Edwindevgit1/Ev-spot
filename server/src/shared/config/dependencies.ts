@@ -32,8 +32,9 @@ import { CarService } from "../../modules/car/services/car.service.js";
 import { FavoriteController } from "../../modules/favorite/controllers/favorite.controller.js";
 import { FavoriteRepository } from "../../modules/favorite/repositories/favorite.repository.js";
 import { FavoriteService } from "../../modules/favorite/services/favorite.service.js";
-import { OwnerAccess } from "../../modules/paymentLink/ownerAccess.js";
 import { PaymentClient } from "../../modules/paymentLink/payment.client.js";
+import { OwnerAccess } from "../../modules/subscriptionLink/ownerAccess.js";
+import { SubscriptionClient } from "../../modules/subscriptionLink/subscription.client.js";
 import { WalletClient } from "../../modules/walletLink/wallet.client.js";
 
 const userRepository = new UserRepository();
@@ -49,10 +50,12 @@ export const accountEventsController = new AccountEventsController(new AccountSy
 export const mapController = new MapController(routingService);
 /** The wallet service (wallet-service/) holds every balance; this server only asks it. */
 export const walletService = new WalletClient(env.WALLET_SERVICE_URL, env.internalServiceKey);
-/** The payment service (payment-service/) holds plans, their payments and the platform's commission; this server only asks it. */
+/** The payment service (payment-service/) holds plan payments and the platform's commission; this server only asks it. */
 const paymentService = new PaymentClient(env.PAYMENT_SERVICE_URL, env.internalServiceKey);
+/** The subscription service (subscription-service/) holds plans and who has one; this server only asks it. */
+const subscriptionService = new SubscriptionClient(env.SUBSCRIPTION_SERVICE_URL, env.internalServiceKey);
 /** This server's copy of stations, less the ones whose owner has no live plan. */
-export const stationRepository = new StationRepository(new OwnerAccess(paymentService));
+export const stationRepository = new StationRepository(new OwnerAccess(subscriptionService));
 export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), walletService));
 export const adminDashboardController = new AdminDashboardController(new AdminDashboardService(new AdminDashboardRepository(paymentService)));
 export const carController = new CarController(new CarService(new CarRepository(), (type) => stationRepository.findApprovedWithConnector(type)));

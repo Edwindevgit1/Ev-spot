@@ -3,8 +3,8 @@
  * agree. Read only: it writes nothing, repairs nothing, refunds nothing and builds no index or collection. Record ids and
  * amounts only; no names, contacts, notes, keys, payment references or credentials.
  *
- * It reads three databases: the server's (MONGODB_URI), the wallet service's (WALLET_MONGODB_URI) and the payment service's
- * (PAYMENT_MONGODB_URI).
+ * It reads four databases: the server's (MONGODB_URI), the wallet service's (WALLET_MONGODB_URI), the subscription
+ * service's (SUBSCRIPTION_MONGODB_URI) and the payment service's (PAYMENT_MONGODB_URI).
  *
  * For a production run give it database users that can only read, and --require-read-only, which refuses to start unless the
  * databases confirm that. It reads whole collections: prefer a secondary (readPreference=secondaryPreferred) or a quiet hour.
@@ -17,7 +17,7 @@
  */
 import "dotenv/config";
 import mongoose from "mongoose";
-import { countRecords, usePaymentDatabase, useWalletDatabase } from "../modules/reconciliation/records.js";
+import { countRecords, usePaymentDatabase, useSubscriptionDatabase, useWalletDatabase } from "../modules/reconciliation/records.js";
 import { reconcile } from "../modules/reconciliation/report.js";
 import { databaseAccess, defaultMaxRecords } from "../modules/reconciliation/safety.js";
 
@@ -39,6 +39,7 @@ const maxRecords = numberOf("max-records") ?? defaultMaxRecords();
 class Refusal extends Error {}
 let wallets: mongoose.Connection | undefined;
 let payments: mongoose.Connection | undefined;
+let subscriptions: mongoose.Connection | undefined;
 
 const rupees = (paise: number): string => `₹${(paise / 100).toFixed(2)}`;
 
@@ -48,7 +49,9 @@ try {
   useWalletDatabase(wallets.db!);
   payments = await mongoose.createConnection(process.env.PAYMENT_MONGODB_URI ?? "mongodb://127.0.0.1:27017/payment_db", { autoIndex: false, autoCreate: false }).asPromise();
   usePaymentDatabase(payments.db!);
-  const each = [await databaseAccess(), await databaseAccess(wallets), await databaseAccess(payments)];
+  subscriptions = await mongoose.createConnection(process.env.SUBSCRIPTION_MONGODB_URI ?? "mongodb://127.0.0.1:27017/subscription_db", { autoIndex: false, autoCreate: false }).asPromise();
+  useSubscriptionDatabase(subscriptions.db!);
+  const each = [await databaseAccess(), await databaseAccess(wallets), await databaseAccess(payments), await databaseAccess(subscriptions)];
   const access = { authenticated: each.every((a) => a.authenticated), writeActions: [...new Set(each.flatMap((a) => a.writeActions))].sort() };
   const readOnly = access.authenticated && access.writeActions.length === 0;
   const why = access.authenticated ? `this database user can also write (${access.writeActions.join(", ")})` : "the database asked for no user, so it enforces no permissions";
@@ -89,7 +92,7 @@ try {
     const c = report.scanned;
     console.log(
       `${report.totals.confirmed} confirmed, ${report.totals.ambiguous} ambiguous. Read ${c.wallets} wallets, ${c.walletLines} lines, ${c.bookings} bookings, ${c.walkIns} walk-ins, ` +
-        `${c.subscriptions} subscriptions, ${c.subscriptionPayments} plan payments (databases: ${mongoose.connection.name}, ${wallets.name}, ${payments.name}).`,
+        `${c.subscriptions} subscriptions, ${c.subscriptionPayments} plan payments (databases: ${mongoose.connection.name}, ${wallets.name}, ${payments.name}, ${subscriptions.name}).`,
     );
   }
   process.exitCode = report.totals.confirmed > 0 ? 2 : 0;
@@ -98,5 +101,5 @@ try {
   console.error(e instanceof Refusal ? e.message : `The report could not be made: ${e instanceof Error ? e.name : "unknown error"}.`);
   process.exitCode = 1;
 } finally {
-  await Promise.all([mongoose.disconnect(), wallets?.close(), payments?.close()]);
+  await Promise.all([mongoose.disconnect(), wallets?.close(), payments?.close(), subscriptions?.close()]);
 }

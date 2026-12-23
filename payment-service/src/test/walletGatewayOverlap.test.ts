@@ -6,20 +6,23 @@ import { createHmac } from "node:crypto";
 import mongoose from "mongoose";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
-import { setupIntegration } from "./integration";
+import { setupIntegration, planData } from "./integration";
 import type { WalletLine } from "./wallet";
 
-const { app, env, signedIn, wallet } = await setupIntegration("evspot_wallet_gateway_test", { wallet: true });
-const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry } = await import("../models/subscription.model");
+const { app, env, signedIn, wallet, subscriptions } = await setupIntegration("evspot_wallet_gateway_test", { wallet: true });
+const { SubscriptionPayment, RevenueEntry } = await import("../models/payment.model");
+const { SubscriptionPlan, OwnerSubscription } = planData();
 const { Wallet, WalletTransaction } = wallet;
-const { SubscriptionRepository } = await import("../repositories/subscription.repository");
-const { WalletPlanPayments } = await import("../services/subscription/walletPlanPayments");
+const { PaymentRepository } = await import("../repositories/payment.repository");
+const { WalletPlanPayments } = await import("../services/payment/walletPlanPayments");
 const { getDependencies } = await import("../config/dependencies");
+/** The subscription service, as this one calls it. */
+const plans = () => getDependencies().plans;
 const { wallet: walletService, walletPlanPayments } = getDependencies();
-const reconcile = await (await import("./report")).reportOver(wallet);
-const { GatewayCaptureReview } = await import("../models/subscription.model");
-const { SubscriptionService } = await import("../services/subscription/subscription.service");
-const { SignedPaymentGateway } = await import("../services/subscription/paymentGateway");
+const reconcile = await (await import("./report")).reportOver(wallet, subscriptions);
+const { GatewayCaptureReview } = await import("../models/payment.model");
+const { PlanPaymentService } = await import("../services/payment/planPayment.service");
+const { SignedPaymentGateway } = await import("../services/payment/paymentGateway");
 
 const PRICE = 50_000;
 const START = 200_000;
@@ -64,15 +67,16 @@ async function result(o: Owner) {
 /** A wallet payment stopped after its debit, to be finished later. */
 async function walletStoppedAfterDebit(o: Owner, kind: "initial" | "renewal") {
   const service = new WalletPlanPayments(
-    new SubscriptionRepository(),
+    new PaymentRepository(),
     walletService,
+    plans(),
     async () => undefined,
     async (s) => {
       if (s === "debited") throw new Error("stop");
     },
   );
   await expect(service.pay(await sub(o), kind, { mode: "simulated" })).rejects.toThrow("stop");
-  return async () => await new WalletPlanPayments(new SubscriptionRepository(), walletService, async () => undefined).recover(new Date(Date.now() + 10 * 60_000));
+  return async () => await new WalletPlanPayments(new PaymentRepository(), walletService, plans(), async () => undefined).recover(new Date(Date.now() + 10 * 60_000));
 }
 
 describe("the gateway completes first: the wallet payment is returned", () => {
@@ -100,7 +104,7 @@ describe("the gateway completes first: the wallet payment is returned", () => {
   it("a wallet renewal that had not taken money yet takes none", async () => {
     const o = await dueForRenewal();
     const id = await gatewayRenewal(o);
-    const service = new WalletPlanPayments(new SubscriptionRepository(), walletService, async () => undefined);
+    const service = new WalletPlanPayments(new PaymentRepository(), walletService, plans(), async () => undefined);
     const stale = await sub(o);
     await gatewayComplete(o, id).expect(200);
     await expect(service.pay(stale, "renewal", { mode: "simulated" })).rejects.toMatchObject({ code: "SUBSCRIPTION_CONFLICT" });
@@ -373,14 +377,26 @@ describe("a worker that wakes up late on the gateway side", () => {
     let release!: () => void;
     const atWrite = new Promise<void>((r) => (reached = r));
     const gate = new Promise<void>((r) => (release = r));
-    const repo = new SubscriptionRepository();
-    const original = (repo[method] as (...args: unknown[]) => Promise<unknown>).bind(repo);
-    (repo as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+    const held = async () => {
       reached();
       await gate;
-      return await original(...args);
     };
-    return { service: new WalletPlanPayments(repo, walletService, async () => undefined), atWrite, release };
+    const repo = new PaymentRepository();
+    const client = Object.create(plans()) as ReturnType<typeof plans>;
+    if (method === "applyPayment") {
+      // The plan's own write is made in the subscription service: held before this worker asks for it.
+      client.applyPayment = async (ref) => {
+        await held();
+        return await plans().applyPayment(ref);
+      };
+    } else {
+      const original = (repo[method] as (...args: unknown[]) => Promise<unknown>).bind(repo);
+      (repo as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+        await held();
+        return await original(...args);
+      };
+    }
+    return { service: new WalletPlanPayments(repo, walletService, client, async () => undefined), atWrite, release };
   }
 
   it.each(["applyPayment", "creditRevenue", "settlePayment"] as const)("held before %s while another finished, it adds nothing", async (method) => {
@@ -479,7 +495,7 @@ describe("captures that match nothing are kept", () => {
   });
 
   it("success is not reported when the capture could not be saved", async () => {
-    const spy = vi.spyOn(SubscriptionRepository.prototype, "noteCapture").mockRejectedValueOnce(new Error("write failed"));
+    const spy = vi.spyOn(PaymentRepository.prototype, "noteCapture").mockRejectedValueOnce(new Error("write failed"));
     const event = { event: "payment.captured", orderId: "order_retry", paymentId: "pay_retry", amount: 7, currency: "INR" };
     expect((await post(event)).status).toBe(500);
     spy.mockRestore();
@@ -524,15 +540,16 @@ describe("the checkout call has no amount, so it applies nothing", () => {
 describe("the mode is the order's, not the configuration's", () => {
   /** The same application with simulation switched off, as after a configuration change. */
   const unsimulated = () =>
-    new SubscriptionService(
-      new SubscriptionRepository(),
+    new PlanPaymentService(
+      new PaymentRepository(),
       new SignedPaymentGateway(env.paymentSecret),
       async () => undefined,
       { find: async () => null, list: async () => [], names: async () => new Map() },
+      plans(),
       false,
       walletService,
     );
-  const reportTo = async (service: InstanceType<typeof SubscriptionService>, id: string) => {
+  const reportTo = async (service: InstanceType<typeof PlanPaymentService>, id: string) => {
     const event = { event: "payment.captured", orderId: (await orderOf(id)).providerOrderId, paymentId: `pay_${id}`, amount: PRICE, currency: "INR" };
     const raw = JSON.stringify(event);
     await service.handleWebhook(raw, createHmac("sha256", env.paymentSecret!).update(raw).digest("hex"), event);

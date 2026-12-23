@@ -31,7 +31,7 @@ interface Answer {
 
 export abstract class OperationClient {
   constructor(
-    private _service: "wallet" | "payment",
+    private _service: "wallet" | "payment" | "subscription",
     private _baseUrl: string,
     private _serviceKey: string,
     private _timeoutMs = 10_000,

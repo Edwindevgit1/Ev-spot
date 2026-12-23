@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { Station, type ConnectorType, type IStation } from "../models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
-import type { IOwnerAccess } from "../../paymentLink/ownerAccess.js";
+import type { IOwnerAccess } from "../../subscriptionLink/ownerAccess.js";
 import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {

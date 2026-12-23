@@ -21,5 +21,7 @@ services:
     build: ../wallet-service
   payment:
     build: ../payment-service
+  subscription:
+    build: ../subscription-service
   agent:
     build: ../agent-service

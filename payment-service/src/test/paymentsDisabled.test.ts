@@ -2,7 +2,7 @@
 import { createHmac } from "node:crypto";
 import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
-import { setupIntegration } from "./integration";
+import { setupIntegration, planData } from "./integration";
 
 // Before the configuration is read.
 process.env.PAYMENTS_SIMULATED = "false";
@@ -10,7 +10,8 @@ delete process.env.PAYMENT_GATEWAY_SECRET;
 
 const { app, env, signedIn, createAccount, signIn, wallet } = await setupIntegration("evspot_payments_off_test", { wallet: true });
 const { default: request } = await import("supertest");
-const { SubscriptionPlan, SubscriptionPayment, RevenueEntry, OwnerSubscription } = await import("../models/subscription.model");
+const { SubscriptionPayment, RevenueEntry } = await import("../models/payment.model");
+const { SubscriptionPlan, OwnerSubscription } = planData();
 const { Wallet } = wallet;
 
 const PRICE = 50_000;

@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 
-/** The one note that says this database holds the platform's plans and plan payments: brought over, or there were none to bring. */
+/** The one note that says this database holds the platform's plan payments: brought over, or there were none to bring. */
 export const READY_ID = "payments-ready";
 
 export interface IPaymentMeta {

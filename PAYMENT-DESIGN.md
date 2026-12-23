@@ -2,8 +2,9 @@
 
 **Where it runs now.** Bookings, walk-ins, their energy payments and the sweeps for them moved to
 [booking-service](booking-service/README.md), with the same rules. Balances are kept by the
-[wallet service](wallet-service/README.md); commission, plans and their payments by the
-[payment service](payment-service/README.md); the money report stays in `server/` and reads all three databases. The services
+[wallet service](wallet-service/README.md); plans by the
+[subscription service](subscription-service/README.md); commission and plan payments by the
+[payment service](payment-service/README.md); the money report stays in `server/` and reads all four databases. The services
 reach each other over HTTP, every money step carrying its key. Below, a sweep for
 bookings or walk-ins that is said to run on `ORPHAN_SWEEP_INTERVAL_MS` runs on the booking service's `SWEEP_INTERVAL_MS`,
 and the sweep for plan payments on the payment service's.
@@ -524,7 +525,7 @@ moves its request to a new id.
 
 **Invariant:** for one subscription and month (`initial`, or the expiry a renewal adds to) at most one payment from either method
 is applied, and every successful capture is applied, returned or (real money) recorded as owed, and stays on record.
-(`WalletPlanPayments`, in `payment-service/`)
+(`WalletPlanPayments`, in `payment-service/`; the month is decided by `PlanPaymentsService`, in `subscription-service/`)
 
 The subscription decides: one update activates or extends it only while the month is still due, and notes the payment there
 (`appliedPayments`). A payment that comes second is noted as refused (`refusedPayments`) and its money goes back.
@@ -643,6 +644,7 @@ one reading is reported as `payout_match_ambiguous`.
        { role: "read", db: "evspot" },
        { role: "read", db: "wallet_db" },
        { role: "read", db: "payment_db" },
+       { role: "read", db: "subscription_db" },
      ],
    });
    ```
@@ -652,7 +654,8 @@ one reading is reported as `payout_match_ambiguous`.
 
 2. Pass that user's URI in the environment (it takes precedence over `server/.env`) with `--require-read-only`, as
    `MONGODB_URI` for the server's database, `WALLET_MONGODB_URI` for the wallet service's (`wallet_db`) and
-   `PAYMENT_MONGODB_URI` for the payment service's (`payment_db`). The script
+   `PAYMENT_MONGODB_URI` for the payment service's (`payment_db`) and `SUBSCRIPTION_MONGODB_URI` for the subscription
+   service's (`subscription_db`). The script
    asks the database what the user may do and does not start if it can write, or if the database has no authentication.
 3. It reads whole collections, twice when it finds something. Add `readPreference=secondaryPreferred` to the URI on a replica
    set, or choose a quiet hour.

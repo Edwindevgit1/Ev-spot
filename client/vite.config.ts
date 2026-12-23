@@ -38,13 +38,21 @@ export const CHARGING_SERVICE_PATHS = "^/api/(charger|charging|owner/charging)(/
 const WALLET = process.env.EVSPOT_WALLET_URL ?? "http://localhost:4009";
 /** The addresses the wallet service answers: a driver's and an owner's own wallet. The same list as in Caddyfile. */
 export const WALLET_SERVICE_PATHS = "^/api/(wallet|owner/wallet)(/[^?]*)?(\\?.*)?$";
-// Where owners' plans are served: the payment service (../payment-service), on 4010 by default.
+// Where owners' plans are served: the subscription service (../subscription-service), on 4011 by default.
+const SUBSCRIPTION = process.env.EVSPOT_SUBSCRIPTION_URL ?? "http://localhost:4011";
+/**
+ * The addresses the subscription service answers: an owner's own plan, and the admin's plans, owners, summary and one
+ * owner's subscription. The same list as in Caddyfile.
+ */
+export const SUBSCRIPTION_SERVICE_PATHS =
+  "^/api/(owner/subscription/(plans|current|history|select|cancel|commission/accept)|admin/subscriptions/(plans|owners|summary)(/[^?]*)?|admin/owners/[^/?]+/subscription)(\\?.*)?$";
+// Where plan payments are served: the payment service (../payment-service), on 4010 by default.
 const PAYMENT = process.env.EVSPOT_PAYMENT_URL ?? "http://localhost:4010";
 /**
- * The addresses the payment service answers: an owner's own subscription, the admin's plans, revenue and one owner's
- * subscription, and the payment gateway's reports. The same list as in Caddyfile.
+ * The addresses the payment service answers: paying for a plan, an owner's commissions, the admin's payments and revenue, and
+ * the payment gateway's reports. The same list as in Caddyfile.
  */
-export const PAYMENT_SERVICE_PATHS = "^/api/((owner/subscription|admin/subscriptions|webhooks)(/[^?]*)?|admin/owners/[^/?]+/subscription)(\\?.*)?$";
+export const PAYMENT_SERVICE_PATHS = "^/api/(owner/subscription/(fixed|payments|commissions)(/[^?]*)?|admin/subscriptions/(payments|revenue|commissions)|webhooks(/[^?]*)?)(\\?.*)?$";
 // Where /api/user/notifications is proxied: the notification service (../notification-service), on 4005 by default.
 const NOTIFICATION = process.env.EVSPOT_NOTIFICATION_URL ?? "http://localhost:4005";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
@@ -68,7 +76,9 @@ export default defineConfig({
       [CHARGING_SERVICE_PATHS]: { target: CHARGING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Wallets: the wallet service.
       [WALLET_SERVICE_PATHS]: { target: WALLET, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
-      // Owners' plans: the payment service. Before /api/admin.
+      // Owners' plans: the subscription service. Before /api/admin.
+      [SUBSCRIPTION_SERVICE_PATHS]: { target: SUBSCRIPTION, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      // Plan payments: the payment service. Also before /api/admin.
       [PAYMENT_SERVICE_PATHS]: { target: PAYMENT, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },

@@ -1,11 +1,12 @@
 /*
- * Shared setup for the integration tests: the real routes, a throwaway MongoDB, and stand-ins for the user service (who an
- * account is) and the server (whether it still holds older plans).
+ * Shared setup for the integration tests: the real routes of this service and, beside it, of the subscription service, over
+ * throwaway databases, and stand-ins for the user service (who an account is) and the server (whether it still holds older
+ * payments).
  *
  *   const { app, signedIn, server, internal } = await setupIntegration("evspot_plan_test");
  *   const { app, wallet } = await setupIntegration("evspot_plan_test", { wallet: true });
  *
- * With `wallet`, the wallet service runs beside this one, and its addresses go to it, as at the gateway.
+ * A plan address goes to the subscription service, as at the gateway. With `wallet`, the wallet service runs too.
  */
 import { createServer } from "node:http";
 import mongoose from "mongoose";
@@ -13,6 +14,7 @@ import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
 import type { IAccount } from "../interfaces/service/clients/IUserServiceClient";
 import { fakeUsers, listen } from "./fakeUsers";
+import { startTestSubscriptions, SUBSCRIPTION_PATHS, type TestSubscriptions } from "./subscriptionService";
 import { accessTokenFor } from "./tokens";
 import { startTestWallet, type TestWallet, WALLET_PATHS } from "./wallet";
 
@@ -22,10 +24,15 @@ export const objectId = () => new mongoose.Types.ObjectId().toString();
 export const KEY_HEADER = "x-evspot-service-key";
 const DAY = 24 * 60 * 60 * 1000;
 
+/** The subscription service of this test file, once setupIntegration has started it. */
+let subscriptions: TestSubscriptions | undefined;
+
+/** The subscription service's plans and subscriptions, for a test to set up and read. Call after setupIntegration. */
+export const planData = (): Pick<TestSubscriptions, "SubscriptionPlan" | "OwnerSubscription" | "SubscriptionRepository"> => subscriptions!;
+
 /** Gives an owner a live fixed plan: their paid month is still running. */
 export async function subscribeOwner(ownerId: string): Promise<void> {
-  const { OwnerSubscription } = await import("../models/subscription.model");
-  await OwnerSubscription.create({
+  await subscriptions!.OwnerSubscription.create({
     ownerId,
     planType: "fixed",
     status: "active",
@@ -61,11 +68,18 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
   process.env.SERVER_URL = await listen(fakeServer);
   process.env.WALLET_SERVICE_URL = "http://127.0.0.1:1";
   const wallet = options.wallet ? await startTestWallet() : undefined;
+  const plans = (subscriptions = await startTestSubscriptions());
 
   const { handle } = await import("./app");
   const { getEnv } = await import("../config/env");
   const env = getEnv();
-  const app = createServer((req, res) => (wallet && WALLET_PATHS.test(req.url ?? "") ? wallet.handle(req, res) : handle(req, res)));
+  const app = createServer((req, res) => {
+    const to = wallet && WALLET_PATHS.test(req.url ?? "") ? wallet.handle : SUBSCRIPTION_PATHS.test(req.url ?? "") ? plans.handle : handle;
+    to(req, res);
+  });
+  const paymentApp = createServer(handle);
+  // The subscription service asks this one; its settings are read at its first request.
+  process.env.PAYMENT_SERVICE_URL = await listen(paymentApp);
   let url = "";
 
   beforeAll(async () => {
@@ -76,11 +90,13 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
   });
   afterAll(async () => {
     app.close();
+    paymentApp.close();
     users.close();
     fakeServer.close();
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
     await wallet?.stop();
+    await plans.stop();
   });
 
   async function createAccount({ subscribed, ...input }: AccountInput = {}): Promise<IAccount> {
@@ -127,5 +143,5 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
     return { status: res.status, code: res.body?.code as string | undefined, answer };
   }
 
-  return { app, env, url: () => url, accounts, server, createAccount, signIn, signedIn, internal, wallet: wallet as TestWallet };
+  return { app, env, url: () => url, accounts, server, createAccount, signIn, signedIn, internal, subscriptions: plans, wallet: wallet as TestWallet };
 }

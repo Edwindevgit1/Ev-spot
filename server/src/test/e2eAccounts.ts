@@ -25,6 +25,7 @@ export class E2EAccounts {
   private _charging!: Connection;
   private _wallet!: Connection;
   private _payment!: Connection;
+  private _subscription!: Connection;
 
   constructor(
     private _userUri: string,
@@ -35,9 +36,10 @@ export class E2EAccounts {
     private _chargingUri: string,
     private _walletUri: string,
     private _paymentUri: string,
+    private _subscriptionUri: string,
     private _saltRounds: number,
   ) {
-    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri, _paymentUri]) assertTestDatabase(uri);
+    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri, _paymentUri, _subscriptionUri]) assertTestDatabase(uri);
   }
 
   async connect(): Promise<void> {
@@ -49,6 +51,7 @@ export class E2EAccounts {
     this._charging = await mongoose.createConnection(this._chargingUri).asPromise();
     this._wallet = await mongoose.createConnection(this._walletUri).asPromise();
     this._payment = await mongoose.createConnection(this._paymentUri).asPromise();
+    this._subscription = await mongoose.createConnection(this._subscriptionUri).asPromise();
   }
 
   async close(): Promise<void> {
@@ -61,12 +64,13 @@ export class E2EAccounts {
       this._charging.close(),
       this._wallet.close(),
       this._payment.close(),
+      this._subscription.close(),
     ]);
   }
 
   /** Empties the other services' databases (and the notification service's notices), keeping their collections and indexes (each service built them at startup). */
   async reset(): Promise<void> {
-    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet, this._payment])
+    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet, this._payment, this._subscription])
       for (const c of await db.db!.collections()) await c.deleteMany({});
   }
 
@@ -78,11 +82,11 @@ export class E2EAccounts {
     await this._wallet.collection("wallet_transactions").insertOne({ userId, type: "topup", direction: "credit", amountPaise, balanceAfterPaise: amountPaise, note: "Money added", createdAt: now });
   }
 
-  /** A live fixed plan in the payment service, so the owner's stations are on the map and bookable, as for a paying owner. */
+  /** A live fixed plan in the subscription service, so the owner's stations are on the map and bookable, as for a paying owner. */
   async createPlan(ownerId: mongoose.Types.ObjectId): Promise<void> {
     const DAY = 24 * 60 * 60 * 1000;
     const now = new Date();
-    await this._payment.collection("owner_subscriptions").insertOne({
+    await this._subscription.collection("owner_subscriptions").insertOne({
       ownerId,
       planType: "fixed",
       status: "active",

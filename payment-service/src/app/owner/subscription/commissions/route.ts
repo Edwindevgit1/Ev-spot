@@ -2,4 +2,4 @@ import { route } from "../../../../utils/routeHandler";
 
 export const dynamic = "force-dynamic";
 
-export const GET = route((d) => d.subscriptionController.commissions, { auth: "owner", plans: true });
+export const GET = route((d) => d.paymentController.commissions, { auth: "owner", plans: true });

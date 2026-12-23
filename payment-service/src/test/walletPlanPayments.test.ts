@@ -4,19 +4,22 @@
  * catches it to undo anything, so the database is left as a stopped process would leave it.
  */
 import mongoose from "mongoose";
-import { describe, expect, it } from "vitest";
-import { setupIntegration } from "./integration";
+import { describe, expect, it, vi } from "vitest";
+import { setupIntegration, planData } from "./integration";
 import type { WalletLine } from "./wallet";
-import type { PaymentStep } from "../services/subscription/walletPlanPayments";
+import type { PaymentStep } from "../services/payment/walletPlanPayments";
 
-const { signedIn, wallet } = await setupIntegration("evspot_wallet_plan_payment_test", { wallet: true });
-const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry } = await import("../models/subscription.model");
+const { signedIn, wallet, subscriptions } = await setupIntegration("evspot_wallet_plan_payment_test", { wallet: true });
+const { SubscriptionPayment, RevenueEntry } = await import("../models/payment.model");
+const { SubscriptionPlan, OwnerSubscription } = planData();
 const { Wallet, WalletTransaction } = wallet;
-const { SubscriptionRepository } = await import("../repositories/subscription.repository");
-const { WalletPlanPayments } = await import("../services/subscription/walletPlanPayments");
+const { PaymentRepository } = await import("../repositories/payment.repository");
+const { WalletPlanPayments } = await import("../services/payment/walletPlanPayments");
 const { getDependencies } = await import("../config/dependencies");
+/** The subscription service, as this one calls it. */
+const plans = () => getDependencies().plans;
 const { wallet: walletService, walletPlanPayments } = getDependencies();
-const reconcile = await (await import("./report")).reportOver(wallet);
+const reconcile = await (await import("./report")).reportOver(wallet, subscriptions);
 
 const PRICE = 50_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -64,7 +67,7 @@ const chargedOnce = { balance: START - PRICE, debits: 1, refunds: 0, payments: [
 const renewedOnce = { balance: START - 2 * PRICE, debits: 2, refunds: 0, payments: ["paid", "paid"], revenue: 2, applied: 2 };
 
 /** A worker of its own, as another process or the process after a restart would be. */
-const worker = (step?: (s: PaymentStep) => Promise<void>) => new WalletPlanPayments(new SubscriptionRepository(), walletService, async () => undefined, step);
+const worker = (step?: (s: PaymentStep) => Promise<void>) => new WalletPlanPayments(new PaymentRepository(), walletService, plans(), async () => undefined, step);
 const crashingAt = (at: PaymentStep) =>
   worker(async (s) => {
     if (s === at) throw new Error(`crash at ${at}`);
@@ -145,7 +148,7 @@ describe("one charge per plan month", () => {
     await Wallet.updateOne({ userId: o.id }, { balancePaise: PRICE - 1 });
     const wallet = Object.create(walletService) as typeof walletService;
     wallet.balanceOf = async () => PRICE;
-    await expect(start(new WalletPlanPayments(new SubscriptionRepository(), wallet, async () => undefined), o)).rejects.toMatchObject({ code: "INSUFFICIENT_BALANCE" });
+    await expect(start(new WalletPlanPayments(new PaymentRepository(), wallet, plans(), async () => undefined), o)).rejects.toMatchObject({ code: "INSUFFICIENT_BALANCE" });
     await o.agent.post("/owner/wallet/topup").send({ amountRupees: 10 }).expect(200);
     await pay(o).expect(201);
     expect(await money(o)).toMatchObject({ balance: 999, debits: 1, payments: ["failed", "paid"], applied: 1 });
@@ -217,11 +220,11 @@ describe("a plan that can no longer take the payment", () => {
     const o = await owner();
     await expect(start(crashingAt("history"), o)).rejects.toThrow("crash");
     await OwnerSubscription.updateOne({ _id: o.subscriptionId }, { status: "ended" });
-    const repo = new SubscriptionRepository();
+    const repo = new PaymentRepository();
     repo.settlePayment = async () => {
       throw new Error("crash");
     };
-    await new WalletPlanPayments(repo, walletService, async () => undefined).recover(later());
+    await new WalletPlanPayments(repo, walletService, plans(), async () => undefined).recover(later());
     expect((await money(o)).payments).toEqual(["created"]);
     await worker().recover(later());
     expect(await money(o)).toEqual({ balance: START, debits: 1, refunds: 1, payments: ["failed"], revenue: 0, applied: 0 });
@@ -294,7 +297,7 @@ describe("a worker that wakes up late", () => {
       await walletService.debitPlanOnce(...args);
       return { status: "insufficient" };
     };
-    const service = new WalletPlanPayments(new SubscriptionRepository(), wallet, async () => undefined);
+    const service = new WalletPlanPayments(new PaymentRepository(), wallet, plans(), async () => undefined);
     expect((await start(service, o)).status).toBe("paid");
     expect(await money(o)).toEqual(chargedOnce);
   });
@@ -362,7 +365,7 @@ function heldAtDebit() {
     await gate;
     return await walletService.debitPlanOnce(...args);
   };
-  return { service: new WalletPlanPayments(new SubscriptionRepository(), wallet, async () => undefined), atWrite, release };
+  return { service: new WalletPlanPayments(new PaymentRepository(), wallet, plans(), async () => undefined), atWrite, release };
 }
 
 /** A worker held just before one of its writes to the database, after it has decided to make it. */
@@ -371,14 +374,34 @@ function heldBefore(method: "applyPayment" | "creditRevenue" | "settlePayment" |
   let release!: () => void;
   const atWrite = new Promise<void>((r) => (reached = r));
   const gate = new Promise<void>((r) => (release = r));
-  const repo = new SubscriptionRepository();
-  const original = (repo[method] as (...args: unknown[]) => Promise<unknown>).bind(repo);
-  (repo as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+  const held = async () => {
     reached();
     await gate;
-    return await original(...args);
   };
-  return { service: new WalletPlanPayments(repo, walletService, async () => undefined), atWrite, release };
+  const repo = new PaymentRepository();
+  const client = Object.create(plans()) as ReturnType<typeof plans>;
+  if (method === "applyPayment") {
+    // The plan's own write is made in the subscription service: held before this worker asks for it.
+    client.applyPayment = async (ref) => {
+      await held();
+      return await plans().applyPayment(ref);
+    };
+  } else if (method === "refusePayment") {
+    // Written by the subscription service, so it is held there.
+    const proto = planData().SubscriptionRepository.prototype;
+    const write = proto.refusePayment as (...args: unknown[]) => Promise<boolean>;
+    vi.spyOn(proto, "refusePayment").mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+      await held();
+      return await write.apply(this, args);
+    });
+  } else {
+    const original = (repo[method] as (...args: unknown[]) => Promise<unknown>).bind(repo);
+    (repo as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
+      await held();
+      return await original(...args);
+    };
+  }
+  return { service: new WalletPlanPayments(repo, walletService, client, async () => undefined), atWrite, release };
 }
 
 describe("a newer worker takes over while an older one is between a decision and its write", () => {
@@ -475,7 +498,7 @@ describe("the sweep's queue", () => {
       },
       debitBlocked: async (userId: string, key: string, gen: number) => (blocked.has(userId) ? false : await walletService.debitBlocked(userId, key, gen)),
     });
-    const sweep = new WalletPlanPayments(new SubscriptionRepository(), wallet, async () => undefined);
+    const sweep = new WalletPlanPayments(new PaymentRepository(), wallet, plans(), async () => undefined);
     const stuck = () => SubscriptionPayment.find({ ownerId: { $in: stuckOwners } }).lean();
 
     const first = await sweep.recover(later());

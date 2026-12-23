@@ -13,32 +13,33 @@ import { assertTestDatabase } from "./testDatabase";
 
 assertTestDatabase(process.env.MONGODB_URI ?? "");
 
-const { SubscriptionRepository } = await import("../repositories/subscription.repository");
+const { PaymentRepository } = await import("../repositories/payment.repository");
+const { SubscriptionClient } = await import("../services/clients/subscription.client");
 const { WalletClient } = await import("../services/clients/wallet.client");
 
 type Method = (...args: never[]) => Promise<unknown>;
 /** Each point: the method that makes the write, and which of its calls is meant. */
 const points: Record<string, [object, string, ((args: unknown[], result: unknown) => boolean)?]> = {
-  record: [SubscriptionRepository.prototype, "createPayment"],
+  record: [PaymentRepository.prototype, "createPayment"],
   // Gateway captures. "beforeCapture" dies with nothing saved; see `before` below.
-  beforeCapture: [SubscriptionRepository.prototype, "capturePayment"],
-  captured: [SubscriptionRepository.prototype, "capturePayment"],
-  claimed: [SubscriptionRepository.prototype, "claimGatewayPayment"],
-  beforeReview: [SubscriptionRepository.prototype, "noteCapture"],
-  reviewed: [SubscriptionRepository.prototype, "noteCapture"],
-  extraNoted: [SubscriptionRepository.prototype, "addExtraCapture"],
-  extraReturned: [SubscriptionRepository.prototype, "markExtraReturned"],
+  beforeCapture: [PaymentRepository.prototype, "capturePayment"],
+  captured: [PaymentRepository.prototype, "capturePayment"],
+  claimed: [PaymentRepository.prototype, "claimGatewayPayment"],
+  beforeReview: [PaymentRepository.prototype, "noteCapture"],
+  reviewed: [PaymentRepository.prototype, "noteCapture"],
+  extraNoted: [PaymentRepository.prototype, "addExtraCapture"],
+  extraReturned: [PaymentRepository.prototype, "markExtraReturned"],
   debit: [WalletClient.prototype, "debitPlanOnce"],
   history: [WalletClient.prototype, "recordPlanDebit"],
-  previousEnded: [SubscriptionRepository.prototype, "transition", (a) => (a[2] as { status?: string }).status === "ended" && !!(a[2] as { endedReason?: string }).endedReason?.startsWith("Switched")],
-  applied: [SubscriptionRepository.prototype, "applyPayment", (_a, r) => r === true],
-  revenue: [SubscriptionRepository.prototype, "creditRevenue"],
-  paid: [SubscriptionRepository.prototype, "settlePayment", (a) => (a[1] as { status?: string }).status === "paid"],
+  // The plan is the subscription service's: the process dies on hearing its answer.
+  applied: [SubscriptionClient.prototype, "applyPayment", (_a, r) => r !== null],
+  revenue: [PaymentRepository.prototype, "creditRevenue"],
+  paid: [PaymentRepository.prototype, "settlePayment", (a) => (a[1] as { status?: string }).status === "paid"],
   settled: [WalletClient.prototype, "settleEnergyMarker"],
   fenced: [WalletClient.prototype, "fenceEnergyDebit", (_a, r) => r === true],
-  refused: [SubscriptionRepository.prototype, "refusePayment", (_a, r) => r === true],
+  refused: [SubscriptionClient.prototype, "applyPayment", (_a, r) => r === null],
   refundLine: [WalletClient.prototype, "refundOnce"],
-  failed: [SubscriptionRepository.prototype, "settlePayment", (a) => (a[1] as { status?: string }).status === "failed"],
+  failed: [PaymentRepository.prototype, "settlePayment", (a) => (a[1] as { status?: string }).status === "failed"],
 };
 
 const at = process.env.CRASH_AT;

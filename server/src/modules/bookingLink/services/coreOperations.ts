@@ -1,6 +1,6 @@
 /*
  * What the booking service (booking-service/) may ask of this server: a driver's car, and which stations can be booked.
- * The wallet and payment services ask what is still here from before them. A fixed list, nothing else.
+ * The wallet, payment and subscription services ask what is still here from before them. A fixed list, nothing else.
  */
 import mongoose from "mongoose";
 import { Booking } from "../../booking/models/booking.model.js";
@@ -15,8 +15,10 @@ export interface CoreDependencies {
   stations: StationRepository;
 }
 
-/** What the payment service brings over: see its importFromServer. */
-const PLAN_COLLECTIONS = ["subscription_plans", "owner_subscriptions", "subscription_payments", "revenue_entries", "commission_transactions", "gateway_capture_reviews", "gateway_payment_claims"];
+/** What the payment service and the subscription service bring over: see their importFromServer and importPlans. */
+const PAYMENT_COLLECTIONS = ["subscription_payments", "revenue_entries", "commission_transactions", "gateway_capture_reviews", "gateway_payment_claims"];
+const SUBSCRIPTION_COLLECTIONS = ["subscription_plans", "owner_subscriptions"];
+const countOf = async (names: string[]) => (await Promise.all(names.map((name) => mongoose.connection.db!.collection(name).countDocuments()))).reduce((a, b) => a + b, 0);
 
 export type CoreOperation = (...args: any[]) => Promise<unknown>;
 
@@ -45,8 +47,9 @@ export function coreOperations({ wallet, cars, stations }: CoreDependencies): Re
     ["wallet.dueHolds", async (cutoff: Date, now: Date) => await withoutOlderBookings(await wallet.dueHolds(cutoff, now))],
     // Asked by the wallet service before it serves anything: balances still here have to be brought over first.
     ["wallet.legacyCount", async () => await mongoose.connection.db!.collection("wallets").countDocuments()],
-    // The same question from the payment service, about plans and their payments.
-    ["payment.legacyCount", async () => (await Promise.all(PLAN_COLLECTIONS.map((name) => mongoose.connection.db!.collection(name).countDocuments()))).reduce((a, b) => a + b, 0)],
+    // The same question from the payment service, about plan payments, and from the subscription service, about plans.
+    ["payment.legacyCount", () => countOf(PAYMENT_COLLECTIONS)],
+    ["subscription.legacyCount", () => countOf(SUBSCRIPTION_COLLECTIONS)],
     ["cars.findOwned", (userId, carId) => cars.findOwned(userId, carId)],
     ["stations.findApprovedById", (stationId) => stations.findApprovedById(stationId)],
     ["stations.findApprovedByIds", (ids) => stations.findApprovedByIds(ids)],

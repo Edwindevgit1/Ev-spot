@@ -1,21 +1,19 @@
 /*
- * Brings the plans, subscriptions, plan payments, revenue and commissions from the server's database into this service's,
+ * Brings the plan payments, revenue and commissions from the server's database into this service's,
  * document for document, ids included. It only adds: it never changes or removes anything on either side, and it stops
  * before writing anything if a document here disagrees with the server's. Run it with the new server deployed (which no
  * longer writes them).
  */
 import mongoose, { type Connection } from "mongoose";
 import { READY_ID } from "../../models/paymentMeta.model";
-import { PAYMENT_MODELS } from "../../models/subscription.model";
+import { PAYMENT_MODELS } from "../../models/payment.model";
 
 const { EJSON } = mongoose.mongo.BSON;
 const BATCH = 500;
 type Doc = Record<string, unknown> & { _id: unknown };
 
-/** What the unique indexes compare, besides the id: the same as in models/subscription.model.ts. */
+/** What the unique indexes compare, besides the id: the same as in models/payment.model.ts. */
 const UNIQUE: Record<string, (d: Doc) => string[]> = {
-  subscription_plans: (d) => [`plan ${d.planType}`],
-  owner_subscriptions: (d) => (d.status === "active" || d.status === "pending" ? [`${d.status} ${d.ownerId}`] : []),
   subscription_payments: (d) => [`order ${d.providerOrderId}`, ...(d.providerPaymentId ? [`payment ${d.providerPaymentId}`] : [])],
   revenue_entries: (d) => [`payment ${d.paymentId}`],
   commission_transactions: (d) => [`session ${d.bookingId}`],

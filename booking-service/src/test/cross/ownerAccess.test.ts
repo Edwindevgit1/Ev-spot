@@ -8,7 +8,7 @@ import { setupIntegration, subscribeOwner, type Agent } from "../integration";
 
 const { signedIn } = await setupIntegration("evspot_owner_access_test");
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { OwnerSubscription } = await import("../../../../payment-service/src/models/subscription.model");
+const { OwnerSubscription } = (await import("../core.setup")).payment.models;
 
 const SOC = { socCurrent: 20, socTarget: 80 };
 const BOX = "bbox=75,8,77,11";
