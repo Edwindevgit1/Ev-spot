@@ -10,8 +10,34 @@ patches:
       - op: replace
         path: /spec/servers
         value: [{ port: { number: 80, name: http, protocol: HTTP }, hosts: ["*"] }]
+  # The model server, and what the mesh knows about it.
   - patch: |
       apiVersion: apps/v1
       kind: StatefulSet
+      metadata: { name: ollama, namespace: evspot }
+      $patch: delete
+  - patch: |
+      apiVersion: v1
+      kind: Service
+      metadata: { name: ollama, namespace: evspot }
+      $patch: delete
+  - patch: |
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata: { name: ollama, namespace: evspot }
+      $patch: delete
+  - patch: |
+      apiVersion: networking.istio.io/v1
+      kind: Sidecar
+      metadata: { name: ollama, namespace: evspot }
+      $patch: delete
+  - patch: |
+      apiVersion: networking.istio.io/v1
+      kind: DestinationRule
+      metadata: { name: ollama, namespace: evspot }
+      $patch: delete
+  - patch: |
+      apiVersion: security.istio.io/v1
+      kind: AuthorizationPolicy
       metadata: { name: ollama, namespace: evspot }
       $patch: delete

@@ -25,13 +25,17 @@ kubectl apply -f base/namespace.yaml
 # Pods read it when they start: after a change, restart them (kubectl -n evspot rollout restart deployment).
 kubectl -n evspot create secret generic evspot-secrets --from-env-file=secrets.env --dry-run=client -o yaml | kubectl apply -f -
 
-manifests="$(mktemp)"
-trap 'rm -f "$manifests"' EXIT
+work="$(mktemp -d)"
+trap 'rm -rf "${work:?}"' EXIT
+# The name matters: istioctl passes over a file that does not end in .yaml, and then finds nothing wrong with it.
+manifests="$work/evspot.yaml"
 # The files name every image as :latest. A release is one exact tag for all of them.
 kubectl kustomize "$FOLDER" | sed -E "s#ghcr\.io/edwindevgit1/ev-spot-([a-z-]+):latest#$PREFIX-\1:$TAG#" >"$manifests"
 { echo "---"; sed -E "s#(randomSamplingPercentage:) .*#\1 $TRACE_PERCENT#" telemetry.yaml; } >>"$manifests"
 # The mesh's own check of the policies and routes, before anything changes. An error stops the deployment.
 istioctl analyze --failure-threshold Error -n evspot "$manifests"
+# And the cluster's own: every object is tried without being kept, so a mistake in one does not leave half a deployment behind.
+kubectl apply --dry-run=server -f "$manifests" >/dev/null
 kubectl apply -f "$manifests"
 
 for kind in statefulset deployment; do

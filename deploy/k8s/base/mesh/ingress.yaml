@@ -30,7 +30,6 @@ spec:
       headers:
         request:
           remove: [x-envoy-retry-on, x-envoy-retry-grpc-on, x-envoy-max-retries, x-envoy-retriable-status-codes, x-envoy-upstream-rq-timeout-ms, x-envoy-upstream-rq-per-try-timeout-ms]
-      timeout: 0s
       retries: { attempts: 0 }
     - name: web
       route: [{ destination: { host: web.evspot.svc.cluster.local, port: { number: 3000 } } }]
