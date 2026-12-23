@@ -9,11 +9,11 @@ import { setupIntegration, type Agent } from "../../test/integration";
 import type { BookingStatus } from "../booking/models/booking.model";
 
 const { app, signedIn, createAccount } = await setupIntegration("evspot_availability_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
-const { Car } = await import("../../../../server/src/modules/car/models/car.model.js");
-const { User } = await import("../../../../server/src/modules/auth/models/user/user.model.js");
+const { Car } = await import("../../../../user-service/src/models/car/car.model");
+const { User } = await import("../../../../user-service/src/models/user/user.model");
 const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
 

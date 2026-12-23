@@ -2,11 +2,11 @@
 
 ## The pipeline
 
-| Workflow      | When                          | What it does                                                                                                                                                                                                  |
-| ------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                                                                                                                            |
-| `release.yml` | after CI passes on `main`     | publishes `-server`, `-auth`, `-user`, `-notification`, `-station`, `-booking`, `-charging`, `-wallet`, `-payment`, `-subscription`, `-chat`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
-| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                                                                                                                        |
+| Workflow      | When                          | What it does                                                                                                                                                                                       |
+| ------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`      | every push and pull request   | lint, format, typecheck, unit, integration, coverage, end-to-end, image smoke test                                                                                                                 |
+| `release.yml` | after CI passes on `main`     | publishes `-auth`, `-user`, `-notification`, `-station`, `-booking`, `-charging`, `-wallet`, `-payment`, `-subscription`, `-chat`, `-agent` and `-web` images to `ghcr.io`, tagged with the commit |
+| `release.yml` | same run, if deployment is on | backs up the database and deploys that commit over SSH                                                                                                                                             |
 
 Publishing needs no setup. Deployment stays off until you complete the steps below.
 
@@ -17,16 +17,16 @@ With Docker Engine and Compose 2.24 or later, from the repository root:
 ```sh
 cp deploy/.env.example deploy/.env    # then fill in the values; never commit it
 docker compose config --quiet         # check the configuration
-docker compose up -d --build --wait   # web, server, the services, MongoDB and Ollama
+docker compose up -d --build --wait   # web, the services, MongoDB and Ollama
 docker compose exec ollama ollama pull llama3.2:latest   # once; a few GB
 ```
 
 The web app is on `http://localhost` (set `HTTP_PORT` to move it) and the agent also on `http://127.0.0.1:4002`
-(`/health` is liveness, `/ready` also checks MongoDB, the EV Spot server and the model). Containers reach each other by
-service name (`mongo`, `server`, `auth`, `user`, `notification`, `station`, `booking`, `charging`, `wallet`, `payment`, `subscription`, `chat`, `agent`, `ollama`), never `localhost`.
+(`/health` is liveness, `/ready` also checks MongoDB, the services it calls and the model). Containers reach each other by
+service name (`mongo`, `auth`, `user`, `notification`, `station`, `booking`, `charging`, `wallet`, `payment`, `subscription`, `chat`, `agent`, `ollama`), never `localhost`.
 
 The agent can run by itself, with its database: `docker compose up -d --build --wait agent mongo`. It is then live but not
-ready, until `server`, `auth`, `user` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
+ready, until `auth`, `user`, `station`, `booking`, `wallet` and `ollama` are up too (or `OLLAMA_URL` names a model server elsewhere). Compose still needs the
 required values in `deploy/.env`.
 
 Stop with `docker compose down`. The database, the model and Caddy's certificates stay in named volumes;
@@ -39,6 +39,8 @@ Stop with `docker compose down`. The database, the model and Caddy's certificate
 2. **A deploy key.** `ssh-keygen -t ed25519 -f evspot_deploy -N ""`, and append `evspot_deploy.pub` to that user's
    `~/.ssh/authorized_keys`.
 3. **Settings on the server.** Create `~/evspot/.env` from [.env.example](.env.example), then `chmod 600 ~/evspot/.env`.
+   On a new installation set `LEGACY_DATA=none`: without it the wallet, payment and subscription services wait for an import
+   and answer "unavailable" (503).
 4. **In GitHub**, Settings → Environments → `production`, add the secrets:
 
    | Secret               | Value                                                              |
@@ -70,78 +72,51 @@ unset ADMIN_PASSWORD
 `INTERNAL_SERVICE_KEY` and `JWT_ACCESS_SECRET` must be the production values. Then make them a super admin with
 `npm run superadmin:grant -- you@example.com` in `user-service/` (with `MONGODB_URI` pointing at `user_db`).
 
-## Moving to the booking service
+## Moving off the EV Spot server
 
-Once, when a deployment that already has bookings first gets the booking service: the deployment starts it and the new
-server together, and earlier bookings stay in the server's database until they are copied. Until then their drivers and
-owners cannot see them; the booking fees held for them are not touched. From a checkout that can reach the server's
-MongoDB (as above):
+Earlier releases had one server (database `evspot`) beside the services. It is gone: every page and API is
+now a service's own, and each service has its own database. A new installation has nothing to do here.
 
-```sh
-cd booking-service && npm ci
-export SOURCE_MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/evspot MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/booking_db
-npm run import:server              # says what it would do
-npm run import:server -- --apply   # does it
-```
+A deployment that ran the old server still holds data in `evspot` that has to be copied once. Nothing in `evspot` is
+changed or deleted by copying, and each command can be run again. Until then:
 
-Back up the database first. Rolling back to a version without the booking service is not tested: that server would treat
-the copies of newer bookings as its own records.
+| Service      | What is still in `evspot`                        | Until it is copied                                                                |
+| ------------ | ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| station      | favorites (and stations, if never copied)        | drivers do not see their favorites                                                |
+| user         | cars, and account notices not yet delivered      | drivers do not see their cars                                                     |
+| wallet       | wallets and their history, if never copied       | nothing that touches money works (503)                                            |
+| payment      | plan payments, revenue, commission, if not moved | no plan can be paid for and no commission recorded (503)                          |
+| subscription | owners' plans, if not moved                      | nobody can book (503)                                                             |
+| booking      | bookings and walk-ins, if never copied           | their drivers and owners cannot see them; the fees held for them are not returned |
 
-## Moving to the wallet service
-
-Once, when a deployment that already has wallets first gets the wallet service. Balances and their history stay in the
-server's database until they are copied, and **until then nothing that touches money works**: the wallet pages, booking
-and paying, refunds and plan purchases answer "unavailable" (503). Plan to do this straight after the deployment. From a
-checkout that can reach the server's MongoDB (as above):
+Deploy with `LEGACY_DATA` empty in `.env`, then run the imports straight away, in the order of the table. A service that
+was already copied by an earlier release says so and changes nothing. From a checkout of this repository that can reach
+the server's MongoDB (as above), **after backing up every database**:
 
 ```sh
-cd wallet-service && npm ci
-export SOURCE_MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/evspot MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/wallet_db
-npm run import:server              # says what it would do
-npm run import:server -- --apply   # does it
+export TUNNEL=mongodb://127.0.0.1:<tunnel port>
+(cd station-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/station_db npm run import:server)
+(cd user-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/user_db npm run import:server)
+(cd wallet-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/wallet_db npm run import:server)
+(cd payment-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/payment_db npm run import:server)
+(cd subscription-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/subscription_db npm run import:server)
+(cd booking-service && npm ci && SOURCE_MONGODB_URI=$TUNNEL/evspot MONGODB_URI=$TUNNEL/booking_db npm run import:server)
 ```
 
-Back up the database first. The server's `wallets` and `wallet_transactions` are left as they were, but nothing writes
-them any more. Rolling back to a version without the wallet service is not tested, and that version would use the old
-balances: everything paid, refunded or earned since the copy would be missing from them.
+Each command only says what it would do. Read it, then run it again with `-- --apply` to copy.
 
-## Moving to the payment service
+**None of these commands copies accounts or passwords.** Those have been `user_db` and `auth_db` since the user and auth
+services were split out. An account that exists only in `evspot`, from before that, cannot sign in, and what is copied
+for it (cars, wallet, bookings) stays out of reach until it can.
 
-Once, when a deployment that already has owners' plans first gets the payment service. Plan payments, revenue and commission
-stay in the server's database until they are copied, and **until then** the payment service answers "unavailable" (503): no
-plan can be paid for and no commission recorded. The plans themselves are the subscription service's (see below). Plan to do this straight after the deployment (and after the wallets, if those move too). From a checkout that
-can reach the server's MongoDB (as above):
+- **Subscription:** if the payment service has been running with its own plans, the source is `$TUNNEL/payment_db`, where
+  they are newer, not `evspot`.
+- **User:** sending the notices needs `NOTIFICATION_SERVICE_URL` and the production `INTERNAL_SERVICE_KEY`.
+- `PAYMENT_GATEWAY_SECRET` set in `server.env` moves to `payment.env`; `OSRM_URL` and `OSRM_WALKING_URL` move to
+  `station.env`. `CLIENT_URL` is no longer read.
+- Rolling back to a release with the server is not tested: that server would not see anything written since the copy.
 
-```sh
-cd payment-service && npm ci
-export SOURCE_MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/evspot MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/payment_db
-npm run import:server              # says what it would do
-npm run import:server -- --apply   # does it
-```
-
-Back up the database first. The server's collections are left as they were, but nothing writes them any more. Rolling back
-to a version without the payment service is not tested, and that version would miss every plan bought and all commission
-taken since the copy. If `PAYMENT_GATEWAY_SECRET` was set in `server.env`, move it to `payment.env`.
-
-## Moving to the subscription service
-
-Once, when a deployment that already has owners' plans first gets the subscription service. Until the plans are copied into
-`subscription_db`, **nobody can book**: the service answers "unavailable" (503), so the server cannot tell which owners have a
-live plan. Plan to do this straight after the deployment (after the payment service's import, if both are new).
-
-Copy from the database that has the plans now: `payment_db` if the payment service has been running, otherwise the server's
-`evspot`. From a checkout that can reach MongoDB (as above):
-
-```sh
-cd subscription-service && npm ci
-export SOURCE_MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/payment_db MONGODB_URI=mongodb://127.0.0.1:<tunnel port>/subscription_db
-npm run import:server              # says what it would do
-npm run import:server -- --apply   # does it
-```
-
-Back up the databases first. The source's collections are left as they were, but nothing writes them any more. Rolling back
-to a version without the subscription service is not tested, and that version would miss every plan chosen, bought or
-cancelled since the copy.
+The money report the server used to print is now `npm run reconcile:report` in `payment-service/` (read only).
 
 ## Connecting a charger
 

@@ -8,7 +8,7 @@ import type { IHttpRequest } from "../interfaces/common/IHttpRequest";
 
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
 
-/** Calls between EV Spot services (the booking service and the server). The browser never holds this key. */
+/** Calls between EV Spot services (such as the booking service). The browser never holds this key. */
 export class InternalServiceMiddleware {
   private readonly _expected: Buffer;
 

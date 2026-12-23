@@ -10,7 +10,7 @@ import { setupIntegration, type Agent } from "../../test/integration";
 
 const { app, signedIn } = await setupIntegration("evspot_payment_views_test");
 const mongoose = (await import("mongoose")).default;
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
@@ -94,8 +94,7 @@ type Raw = {
   payment?: { state?: string; revision?: number; corrections?: number; audit?: Array<{ action: string; paiseBefore: number; paiseAfter: number; revisionAfter?: number }> };
 };
 // Without the mark for the server's copy: MirrorSync clears it when it has sent the record, which is not a change to it.
-const raw = async (w: World) =>
-  (await (w.kind === "booking" ? Booking : WalkIn).collection.findOne({ _id: new mongoose.Types.ObjectId(w.id) }, { projection: { mirrorPending: 0 } })) as unknown as Raw;
+const raw = async (w: World) => (await (w.kind === "booking" ? Booking : WalkIn).collection.findOne({ _id: new mongoose.Types.ObjectId(w.id) })) as unknown as Raw;
 const storedRevision = async (w: World) => revisionOf((await raw(w)).payment);
 const dueNow = async (w: World) => {
   const r = await raw(w);

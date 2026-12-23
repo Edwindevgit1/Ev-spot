@@ -6,15 +6,17 @@ import { AppError } from "@/errors/AppError";
 import type { IUserRepository } from "@/interfaces/repository/IUserRepository";
 import type { IAccountService } from "@/interfaces/service/user/IAccountService";
 import type { IUser } from "@/models/user/user.model";
-import type { AccountSync } from "@/services/sync/accountSync";
+import type { AccountNotices } from "@/services/notice/accountNotices";
 
 /** The most accounts one bulk lookup answers. Callers with more ask in batches. */
 export const MAX_LOOKUP = 100;
+/** How many of the newest accounts the dashboard is told of. */
+const RECENT_LIMIT = 5;
 
 export class AccountService implements IAccountService {
   constructor(
     private _users: IUserRepository,
-    private _sync: AccountSync,
+    private _notices: AccountNotices,
   ) {}
 
   async create(data: ICreateAccountRequestDTO): Promise<{ user: IUser; created: boolean }> {
@@ -26,8 +28,8 @@ export class AccountService implements IAccountService {
       ...(data.role === "owner" ? { ownerStatus: "pending" as const } : {}),
       emailVerified: true,
     });
-    // The server welcomes a new account when its copy arrives.
-    if (result.created) await this._sync.deliver(result.user);
+    // Welcomes them.
+    if (result.created) await this._notices.deliver(result.user);
     return result;
   }
 
@@ -40,6 +42,10 @@ export class AccountService implements IAccountService {
 
   async listOwners(): Promise<IUser[]> {
     return await this._users.listOwners();
+  }
+
+  async overview(since: Date): Promise<{ drivers: number; owners: number; newDrivers: number; recent: IUser[] }> {
+    return await this._users.overview(since, RECENT_LIMIT);
   }
 
   async get(userId: string): Promise<IUser> {

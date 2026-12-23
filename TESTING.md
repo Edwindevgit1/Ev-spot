@@ -2,11 +2,11 @@
 
 Three kinds of tests, each in its own place:
 
-| Kind        | What it checks                                                                                                                           | Tools                                                   | Where                                                        |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
-| Unit        | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest                                                  | `server/src/**/*.unit.test.ts`, `client/src/**/*.test.ts(x)` |
-| Integration | The real Express app over HTTP against a real, throwaway MongoDB: routes, status codes, response shapes, database changes.               | Vitest + Supertest (newer files), `fetch` (older files) | `server/src/modules/<module>/*.test.ts`                      |
-| End-to-end  | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews.                          | Playwright                                              | `e2e/tests/*.spec.ts`                                        |
+| Kind        | What it checks                                                                                                                           | Tools                         | Where                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- |
+| Unit        | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest (pytest for the agent) | `*-service/src/**/*.unit.test.ts`, `client/src/**/*.test.ts(x)` |
+| Integration | A service over HTTP against a real, throwaway MongoDB: routes, status codes, response shapes, database changes.                          | Vitest (pytest for the agent) | `*-service/src/**/*.test.ts`                                    |
+| End-to-end  | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews.                          | Playwright                    | `e2e/tests/*.spec.ts`                                           |
 
 ## Before you start
 
@@ -17,41 +17,38 @@ mongod --port 27018 --dbpath /tmp/evspot-test-db   # or any throwaway data folde
 ```
 
 Tests drop their database. They refuse to run unless the database name ends in `_test` and the host is this machine
-(`server/src/test/testDatabase.ts`). No production credentials or data are ever needed.
+(`src/test/testDatabase.ts` in each service). No production credentials or data are ever needed.
 
 ## Commands
 
 ```bash
-# Server (cd server)
-npm test                  # unit + integration
-npm run test:unit         # unit only, no database needed
-npm run test:integration  # integration only
-npm run test:coverage     # both, report in server/coverage/index.html
-npm run test:watch        # re-run on save
-
 # Client (cd client)
 npm test                  # unit and component tests, no server needed
 npm run test:coverage     # report in client/coverage/index.html
 
-# Auth, user, notification and station services (cd into that service's folder)
+# Auth, user and notification services (cd into that service's folder)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 
-# Booking service (cd booking-service; run `npm ci` in ../server, ../wallet-service, ../payment-service and ../subscription-service first: its tests run them beside it)
+# Station service (cd station-service)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
+
+# Booking service (cd booking-service; run `npm ci` in ../user-service, ../station-service, ../wallet-service, ../payment-service and ../subscription-service first: its tests use them)
+npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm run test:production   # builds it and starts it with production settings
 
 # Charging service (cd charging-service)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 
-# Wallet service (cd wallet-service; the server's tests run it beside them, so `npm ci` here before those)
+# Wallet service (cd wallet-service; the booking and payment tests run it beside them, so `npm ci` here before those)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 
-# Payment service (cd payment-service; run `npm ci` in ../server, ../wallet-service and ../subscription-service first. The server's tests run it beside them)
+# Payment service (cd payment-service; run `npm ci` in ../wallet-service and ../subscription-service first. The booking tests run it beside them)
 npm test                  # unit + integration (needs the test MongoDB on 27018); some tests kill a real server process
 npm run test:production   # builds it and starts it with production settings
 
-# Subscription service (cd subscription-service; the server's, booking and payment tests run it beside them, so `npm ci` here before those)
+# Subscription service (cd subscription-service; the booking and payment tests run it beside them, so `npm ci` here before those)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 
@@ -87,7 +84,7 @@ The end-to-end specs, in the order they run (one worker, one shared seeded datab
 | `12-agent-multi-charger`          | a station with two chargers that fit the car and one that does not: choosing each, a "C2" that isn't listed, an answer given a message later, and a booking request for the second charger                                                                                                                                                                                                                                                                                                              | **the real agent service**, with a scripted model                        |
 | `16-charger-progress`             | a walk-in measured by a charger: live progress for the driver and the owner, and the measured energy becoming the bill                                                                                                                                                                                                                                                                                                                                                                                  | not used                                                                 |
 
-**Walk-in tests (`08`).** Real: the client, the EV Spot API and its database, and the unchanged agent service. Test doubles
+**Walk-in tests (`08`).** Real: the client, the services and their databases, and the unchanged agent service. Test doubles
 (`agent-service/src/test/e2e_doubles.py`, controlled from `e2e/support/agentDoubles.ts`): the scripted model (it only picks the
 station search; this is **not** a real-model evaluation), one walk-in answer lost or delayed on its way back to the agent
 (`/__doubles/walk-in-fault`), a count of walk-in requests that reached EV Spot (`/__doubles/walk-ins-posted`), and "time passing":
@@ -102,7 +99,7 @@ pages and the chat card is checked to stay "sent" (it is a record of what the dr
 
 **No real language model runs in the end-to-end tests.** In `06` and `08` the agent service is the real one, unchanged; only its two
 outside systems are test doubles (`agent-service/src/test/e2e_doubles.py`): a model that speaks the Ollama API and answers from a
-script each test sets, and a transparent proxy to the test API that can lose or delay one booking answer (a lost response
+script each test sets, and a transparent proxy to the test services that can lose or delay one booking answer (a lost response
 after the booking was made). The real-model evaluation is separate (`npm run test:llm` in `agent-service`, needs Ollama).
 
 Set `EVSPOT_SHOTS=<folder>` to save screenshots of each layout in `05`. To see the agent's logs during a run:
@@ -122,28 +119,27 @@ server processes.
 
 ## How the end-to-end tests stay safe
 
-- Playwright starts its **own** servers, so your development servers (4001, 4002, 5173) are not used and can keep running:
+- Playwright starts its **own** servers, so your development servers (4002 to 4012, 5173) are not used and can keep running:
 
-  | Port       | Server                                                                                                                                                                                                              | Database                       |
-  | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-  | 4101       | the real EV Spot app (`server/src/test/e2eServer.ts`)                                                                                                                                                               | `evspot_e2e_test`              |
-  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)                                                                                                                                             | `evspot_agent_e2e_test`        |
-  | 4105       | the real auth service (`auth-service/`, a production build, `APP_ENV=test`)                                                                                                                                         | `evspot_auth_e2e_test`         |
-  | 4107       | the real user service (`user-service/`, a production build)                                                                                                                                                         | `evspot_user_e2e_test`         |
-  | 4108       | the real notification service (`notification-service/`, a production build)                                                                                                                                         | `evspot_notification_e2e_test` |
-  | 4109       | the real station service (`station-service/`, a production build)                                                                                                                                                   | `evspot_station_e2e_test`      |
-  | 4110       | the real booking service (`booking-service/`, a production build)                                                                                                                                                   | `evspot_booking_e2e_test`      |
-  | 4111       | the real charging service (`charging-service/`, a production build)                                                                                                                                                 | `evspot_charging_e2e_test`     |
-  | 4112       | the real wallet service (`wallet-service/`, a production build)                                                                                                                                                     | `evspot_wallet_e2e_test`       |
-  | 4113       | the real payment service (`payment-service/`, a production build)                                                                                                                                                   | `evspot_payment_e2e_test`      |
-  | 4114       | the real subscription service (`subscription-service/`, a production build)                                                                                                                                         | `evspot_subscription_e2e_test` |
-  | 4115       | the real chat service (`chat-service/`, a production build)                                                                                                                                                         | `evspot_chat_e2e_test`         |
-  | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                                                                                                                                          | none                           |
-  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                                                                                                                          | none                           |
-  | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107, notifications to 4108, stations to 4109, bookings to 4110, wallets to 4112, plans to 4114, plan payments to 4113 and `/api/agent` to 4102 | none                           |
+  | Port       | Server                                                                                                                    | Database                       |
+  | ---------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+  | 4101, 4106 | the seed and mail server (`e2e/support/testServer.ts`): fills the databases below with test data, keeps the emailed codes | the services' test databases   |
+  | 4102       | the real agent service (`agent-service/src/server.py`, `NODE_ENV=test`)                                                   | `evspot_agent_e2e_test`        |
+  | 4105       | the real auth service (`auth-service/`, a production build, `APP_ENV=test`)                                               | `evspot_auth_e2e_test`         |
+  | 4107       | the real user service (`user-service/`, a production build)                                                               | `evspot_user_e2e_test`         |
+  | 4108       | the real notification service (`notification-service/`, a production build)                                               | `evspot_notification_e2e_test` |
+  | 4109       | the real station service (`station-service/`, a production build)                                                         | `evspot_station_e2e_test`      |
+  | 4110       | the real booking service (`booking-service/`, a production build)                                                         | `evspot_booking_e2e_test`      |
+  | 4111       | the real charging service (`charging-service/`, a production build)                                                       | `evspot_charging_e2e_test`     |
+  | 4112       | the real wallet service (`wallet-service/`, a production build)                                                           | `evspot_wallet_e2e_test`       |
+  | 4113       | the real payment service (`payment-service/`, a production build)                                                         | `evspot_payment_e2e_test`      |
+  | 4114       | the real subscription service (`subscription-service/`, a production build)                                               | `evspot_subscription_e2e_test` |
+  | 4115       | the real chat service (`chat-service/`, a production build)                                                               | `evspot_chat_e2e_test`         |
+  | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                                | none                           |
+  | 5273       | the client (Vite), each `/api` path sent to the service that owns it, as in production                                    | none                           |
 
-- The test API seeds known accounts (`e2e/support/seed.ts`: an admin, an owner, three drivers, one of them with an empty
-  wallet) and resets them at the start of every run; the agent's test database is emptied at the same time.
+- The test server seeds known accounts (`e2e/support/seed.ts`: an admin, an owner, three drivers, one of them with an empty
+  wallet) into the services' databases and resets them at the start of every run; the agent's test database is emptied at the same time.
 - Emails stay in memory; the tests read the 6-digit codes from a test-only route that exists only in the test server.
 - Wallet top-ups and subscription payments use the app's own test mode (`PAYMENTS_SIMULATED=true`, set for the wallet and payment services by the test setup and `e2e/playwright.config.ts`). No real payment is made.
 - Every request to the internet is blocked or answered locally (`isolateFromInternet` in `e2e/support/fixtures.ts`):
@@ -152,7 +148,8 @@ server processes.
 ## Writing a new test
 
 - A rule with no database (a price, a date, a validation): a `*.unit.test.ts` next to the code. Mock the repository.
-- An endpoint: an integration test with `setupIntegration("evspot_<name>_test")` from `server/src/test/integration.ts`.
+- An endpoint: an integration test beside the service's own, using its `src/test/` harness (each service has one that starts
+  the app, signs accounts in and stands in for the services it calls).
   It gives you the app, `createAccount`, `signIn` (a Supertest agent that keeps cookies) and `lastEmailTo`.
 - New business logic: write the failing test first (red), make it pass with the least code (green), then tidy up (refactor).
 - A user journey across pages: a Playwright spec. Find elements the way a person does: by role and visible name.
@@ -161,21 +158,21 @@ server processes.
 
 Run from the repository root (`npm install` there once; it also turns on the Git hook):
 
-| Command                                                                  | What it does                                                        |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `npm run lint` / `npm run lint:fix`                                      | ESLint over client, server and e2e. `lint:fix` repairs what it can. |
-| `npm run format:check` / `npm run format`                                | Prettier: check formatting, or rewrite files to match.              |
-| `npm run typecheck`                                                      | `tsc` for client, server and e2e, no output files.                  |
-| `npm run check`                                                          | All three of the above: what CI's first job runs.                   |
-| `npm test`, `test:unit`, `test:integration`, `test:coverage`, `test:e2e` | The test suites from the sections above.                            |
+| Command                                                                  | What it does                                                              |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `npm run lint` / `npm run lint:fix`                                      | ESLint over client, the services and e2e. `lint:fix` repairs what it can. |
+| `npm run format:check` / `npm run format`                                | Prettier: check formatting, or rewrite files to match.                    |
+| `npm run typecheck`                                                      | `tsc` (mypy for the agent) for every package, no output files.            |
+| `npm run check`                                                          | All three of the above: what CI's first job runs.                         |
+| `npm test`, `test:unit`, `test:integration`, `test:coverage`, `test:e2e` | The test suites from the sections above.                                  |
 
-The same `lint`, `lint:fix`, `format`, `format:check` and `typecheck` scripts also exist inside `client/`, `server/` and `e2e/`.
+The same `lint`, `lint:fix`, `format`, `format:check` and `typecheck` scripts also exist inside `client/`, each service folder and `e2e/`.
 
 **Before every commit** Husky runs lint-staged on the files you staged: ESLint (fixing what it can), then Prettier. A commit with
 a remaining lint error is refused. The browser tests are never part of the hook. To skip it in an emergency: `git commit --no-verify`
 (CI will still catch the problem).
 
-**On every push and pull request** `.github/workflows/ci.yml` runs: lint + format + typecheck, unit tests (server, the services and client),
+**On every push and pull request** `.github/workflows/ci.yml` runs: lint + format + typecheck, unit tests (the services and client),
 integration tests (against a throwaway MongoDB container), coverage reports (uploaded as an artifact), and, once those pass, the
 Playwright end-to-end tests. It also builds the Docker images and smoke tests them. No real secrets are used. Publishing and
 deployment happen in `release.yml`, described in [deploy/README.md](deploy/README.md).

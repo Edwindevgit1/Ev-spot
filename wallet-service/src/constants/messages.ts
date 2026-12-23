@@ -23,6 +23,14 @@ export const WALLET_MESSAGES = {
   EARNING_NOTE: "Booking earnings",
 } as const;
 
+export const ADMIN_MESSAGES = {
+  ACTIVITY_FETCHED: "Activity fetched.",
+  LEDGER_FETCHED: "Payments fetched.",
+  LEDGER_FILTER_INVALID: "Choose a valid payment type, direction and page size.",
+  LEDGER_CURSOR_INVALID: "That page of payments is no longer valid. Start again from the first page.",
+  USER_NOT_FOUND: "User not found.",
+} as const;
+
 export const COMMON_MESSAGES = {
   VALIDATION_FAILED: "Please check the highlighted fields.",
   BAD_JSON: "Request body is not valid JSON.",

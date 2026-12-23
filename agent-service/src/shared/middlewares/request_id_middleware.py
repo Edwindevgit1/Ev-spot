@@ -1,4 +1,4 @@
-"""Gives every request an id, returned in X-Request-Id and sent on to the EV Spot server, so one turn can be traced."""
+"""Gives every request an id, returned in X-Request-Id and sent on to the EV Spot API, so one turn can be traced."""
 
 import uuid
 

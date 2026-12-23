@@ -3,6 +3,8 @@ import { z } from "zod";
 /** The same public value as in the other services' env, so they work together in development without any setup. */
 const DEV_INTERNAL_SERVICE_KEY = "evspot-development-internal-service-key-not-for-production";
 
+const DEV_AGENT_SERVICE_KEY = "evspot-development-agent-service-key-not-for-production";
+
 const url = z.preprocess((v) => (v === "" ? undefined : v), z.url().optional());
 
 const schema = z
@@ -16,21 +18,30 @@ const schema = z
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     /** The user service: who the signed-in account is, and the owners' contact details. Required in production. */
     USER_SERVICE_URL: url,
-    /** The EV Spot server, which keeps a copy of every station. Required in production. */
-    SERVER_URL: url,
+    /** The subscription service: which owners have a live plan, so whose stations are shown. Required in production. */
+    SUBSCRIPTION_SERVICE_URL: url,
+    /** The notification service, which tells owners about reviews and blocks. Required in production. */
+    NOTIFICATION_SERVICE_URL: url,
+    /** OSRM routing server for driving directions. The public demo is for light use only; host your own in production. */
+    OSRM_URL: z.url().default("https://router.project-osrm.org"),
+    /** OSRM server with the foot (walking) profile. Unset: OSRM_URL, which must then serve foot too. The public demo serves driving only. */
+    OSRM_WALKING_URL: url,
+    /** Shared with the agent service, so its calls are rate-limited per driver. Grants no permission. At least 32 characters. */
+    AGENT_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "AGENT_SERVICE_KEY must be at least 32 characters").optional()),
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
-    /** How often station changes that the server has not taken yet are sent again. 0 turns it off. */
+    /** How often notices the notification service has not taken yet are sent again. 0 turns it off. */
     SYNC_INTERVAL_MS: z.coerce.number().int().min(0).default(5_000),
     /** How many reverse proxies stand in front. The client address is the one the outermost of them added. */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).default(1),
   })
   .superRefine((e, ctx) => {
     if (e.APP_ENV !== "production") return;
-    for (const key of ["USER_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"] as const) {
+    for (const key of ["USER_SERVICE_URL", "SUBSCRIPTION_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
       if (!e[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
     }
     if (e.INTERNAL_SERVICE_KEY === DEV_INTERNAL_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["INTERNAL_SERVICE_KEY"], message: "INTERNAL_SERVICE_KEY is the public development key" });
+    if (e.AGENT_SERVICE_KEY === DEV_AGENT_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["AGENT_SERVICE_KEY"], message: "AGENT_SERVICE_KEY is the public development key" });
   });
 
 export type Env = ReturnType<typeof parseEnv>;
@@ -43,7 +54,10 @@ export function parseEnv(source: Record<string, string | undefined>) {
   return {
     ...e,
     USER_SERVICE_URL: (e.USER_SERVICE_URL ?? "http://localhost:4004").replace(/\/$/, ""),
-    SERVER_URL: (e.SERVER_URL ?? "http://localhost:4001").replace(/\/$/, ""),
+    SUBSCRIPTION_SERVICE_URL: (e.SUBSCRIPTION_SERVICE_URL ?? "http://localhost:4011").replace(/\/$/, ""),
+    NOTIFICATION_SERVICE_URL: (e.NOTIFICATION_SERVICE_URL ?? "http://localhost:4005").replace(/\/$/, ""),
+    OSRM_WALKING_URL: e.OSRM_WALKING_URL ?? e.OSRM_URL,
+    AGENT_SERVICE_KEY: e.AGENT_SERVICE_KEY ?? (e.APP_ENV === "production" ? undefined : DEV_AGENT_SERVICE_KEY),
     INTERNAL_SERVICE_KEY: e.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
     isProd: e.APP_ENV === "production",
     isTest: e.APP_ENV === "test",

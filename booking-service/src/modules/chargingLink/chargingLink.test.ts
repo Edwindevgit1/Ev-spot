@@ -10,7 +10,7 @@ import { setupIntegration } from "../../test/integration";
 const { app, signedIn } = await setupIntegration("evspot_booking_charging_link_test");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 
 const SERVICE = { "x-evspot-service-key": getEnv().INTERNAL_SERVICE_KEY };
 const sessionOn = (stationId: string, chargerIndex: number) => request(app).get(`/internal/charging/session?stationId=${stationId}&chargerIndex=${chargerIndex}`).set(SERVICE);

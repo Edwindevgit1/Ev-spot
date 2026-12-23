@@ -20,7 +20,8 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest",
-    "superadmin:grant": "tsx --env-file-if-exists=.env scripts/grant-super-admin.ts"
+    "superadmin:grant": "tsx --env-file-if-exists=.env scripts/grant-super-admin.ts",
+    "import:server": "tsx --env-file-if-exists=.env src/scripts/import-from-server.ts"
   },
   "dependencies": {
     "jsonwebtoken": "^9.0.3",

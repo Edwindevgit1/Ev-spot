@@ -50,7 +50,7 @@ class ToolRegistry:
             return self._to_failure(tool.name, e, ctx.request_id)
 
     def _to_failure(self, tool: str, e: Exception, request_id: str | None) -> dict[str, Any]:
-        """The EV Spot server's refusals keep its own code and message, which are written for drivers."""
+        """The EV Spot API's refusals keep its own code and message, which are written for drivers."""
         if isinstance(e, EvSpotApiError):
             if e.status == 401:
                 return fail("SESSION_EXPIRED", "Your session has expired. Please sign in again.")

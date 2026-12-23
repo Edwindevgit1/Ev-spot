@@ -14,7 +14,7 @@ def database_probe(db: Any) -> Probe:
 
 
 def evspot_probe(client: Any) -> Probe:
-    """The EV Spot server answers GET /health."""
+    """The EV Spot API answers GET /health."""
 
     async def probe(timeout_ms: int) -> None:
         await client.health(timeout_ms)

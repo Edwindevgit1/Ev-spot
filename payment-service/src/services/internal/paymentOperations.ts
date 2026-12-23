@@ -1,10 +1,8 @@
 /*
  * What the other services may ask of this one: a fixed list, nothing else. The booking service asks what the platform keeps
- * of a session; the server the dashboard's figures; the subscription service what an owner's plan pages show of money, and
- * tells it when a selection is over.
+ * of a session; the subscription service what an owner's plan pages show of money, and tells it when a selection is over.
  */
 import mongoose from "mongoose";
-import type { PaymentFiguresRepository } from "../../repositories/paymentFigures.repository";
 import type { PaymentRepository } from "../../repositories/payment.repository";
 import type { CommissionService } from "../payment/commission.service";
 import type { PlanPaymentService } from "../payment/planPayment.service";
@@ -14,7 +12,7 @@ export type PaymentOperation = (...args: any[]) => Promise<unknown>;
 /** The collections that moved to the subscription service. Until they are copied there, their count says so. */
 const MOVED = ["subscription_plans", "owner_subscriptions"];
 
-export function paymentOperations(commission: CommissionService, figures: PaymentFiguresRepository, repo: PaymentRepository, payments: PlanPaymentService): ReadonlyMap<string, PaymentOperation> {
+export function paymentOperations(commission: CommissionService, repo: PaymentRepository, payments: PlanPaymentService): ReadonlyMap<string, PaymentOperation> {
   return new Map<string, PaymentOperation>([
     ["commission.split", (session, grossPaise) => commission.split(session, grossPaise)],
     ["commission.decideFor", (session, grossPaise) => commission.decideFor(session, grossPaise)],
@@ -25,12 +23,6 @@ export function paymentOperations(commission: CommissionService, figures: Paymen
     ["payments.abandon", (subscriptionId, reason) => payments.abandon(String(subscriptionId), String(reason))],
     ["figures.totals", async () => ({ revenue: await repo.revenueTotals(), commission: await repo.commissionTotalsByMode() })],
     ["plans.legacyCount", async () => (await Promise.all(MOVED.map((name) => mongoose.connection.db!.collection(name).countDocuments()))).reduce((a, b) => a + b, 0)],
-    ["figures.revenueByMode", () => figures.revenueByMode()],
-    ["figures.commissionByMode", () => figures.commissionByMode()],
-    ["figures.dailyRevenue", (since) => figures.dailyRevenue(since)],
-    ["figures.dailyCommission", (since) => figures.dailyCommission(since)],
-    ["figures.recentRevenue", (limit) => figures.recentRevenue(limit)],
-    ["figures.recentCommissions", (limit) => figures.recentCommissions(limit)],
   ]);
 }
 

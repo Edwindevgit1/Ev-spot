@@ -1,4 +1,4 @@
-"""Building ranking candidates and driving routes from the EV Spot server's answers."""
+"""Building ranking candidates and driving routes from the EV Spot API's answers."""
 
 import asyncio
 import math

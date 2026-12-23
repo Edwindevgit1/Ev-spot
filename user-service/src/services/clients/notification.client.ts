@@ -1,0 +1,29 @@
+import { NOTIFICATION_ROUTES, SERVICE_KEY_HEADER } from "@/constants/routes";
+import type { INotice, INotificationServiceClient } from "@/interfaces/service/clients/INotificationServiceClient";
+import { Logger } from "@/utils/logger";
+
+const TIMEOUT_MS = 3_000;
+
+/** Calls the notification service with the internal service key. */
+export class NotificationClient implements INotificationServiceClient {
+  constructor(
+    private _baseUrl: string,
+    private _serviceKey: string,
+  ) {}
+
+  async deliver(notice: INotice): Promise<boolean> {
+    try {
+      const res = await fetch(this._baseUrl + NOTIFICATION_ROUTES.NOTIFICATIONS, {
+        method: "POST",
+        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        body: JSON.stringify({ ...notice, createdAt: notice.createdAt.toISOString() }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) Logger.warn("The notification service did not take a notice; it is sent again later", { key: notice.key, status: res.status });
+      return res.ok;
+    } catch (e) {
+      Logger.warn("Could not reach the notification service; the notice is sent again later", { key: notice.key, reason: (e as Error).name });
+      return false;
+    }
+  }
+}

@@ -21,12 +21,12 @@ stations can be booked only with a live plan, and that is asked here.
 
 ## Bringing the plans over
 
-A deployment with older plans gets `503 NOT_IMPORTED` from every call until they are copied, so that no paying owner is taken
-for one without a plan. A new installation needs nothing. The service asks the payment service and the server, so both must be
-running on their new versions.
+Every call answers `503 NOT_IMPORTED` until older plans are known to be here, so that no paying owner is taken for one without a
+plan. A new installation has nothing to bring over: set `LEGACY_DATA=none`. The service then still asks the payment service,
+once, whether it holds plans itself from when it had them.
 
 Copy from the database that has the plans now: `payment_db` if the payment service has been running (they are newer there),
-otherwise the server's `evspot`. Back up both databases first, then:
+otherwise the old server's `evspot`. Back up both databases first, then:
 
 ```sh
 SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/payment_db npm run import:server              # says what it would do
@@ -51,8 +51,8 @@ A browser signs in with the same cookies as everywhere else.
 | GET        | `/health`, `/ready`                                     | anyone | alive; alive and the database answers |
 
 `POST /internal/subscription/:operation` is for the other services only (header `x-evspot-service-key`). The operations are the
-fixed list in `src/services/internal/subscriptionOperations.ts`: who is live, for the server and the booking service; what may
-be paid for, and giving the month, for the payment service.
+fixed list in `src/services/internal/subscriptionOperations.ts`: who is live, for the station and booking services; what may
+be paid for, giving the month, and the records of the reconciliation report, for the payment service.
 
 ## Required indexes
 
@@ -71,5 +71,5 @@ npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 ```
 
-The booking service's, the server's and the payment service's tests run this service beside theirs, so it imports with relative
+The booking and payment services' tests run this service beside theirs, so it imports with relative
 paths only.

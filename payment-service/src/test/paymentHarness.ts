@@ -1,5 +1,5 @@
 /*
- * This service and the subscription service beside it, for the booking service's and the server's tests: their real routes
+ * This service and the subscription service beside it, for the booking service's tests: their real routes
  * over their own throwaway databases, so those tests run the services as they run in production. Tests only. The caller sets
  * USER_SERVICE_URL (who an account is) and WALLET_SERVICE_URL before the first request.
  */
@@ -19,7 +19,7 @@ import { SUBSCRIPTION_PATHS, startTestSubscriptions } from "./subscriptionServic
 import { assertTestDatabase } from "./testDatabase";
 
 /** The addresses the gateway sends to these two services. */
-export const PUBLIC_PATHS = /^\/((owner\/subscription|admin\/subscriptions|webhooks)(\/[^?]*)?|admin\/owners\/[^/?]+\/subscription)(\?.*)?$/;
+export const PUBLIC_PATHS = /^\/((owner\/subscription|admin\/subscriptions|webhooks)(\/[^?]*)?|admin\/dashboard|admin\/owners\/[^/?]+\/subscription)(\?.*)?$/;
 
 export async function startPayment(databaseUri: string) {
   assertTestDatabase(databaseUri);
@@ -27,7 +27,7 @@ export async function startPayment(databaseUri: string) {
   await mongoose.connect(databaseUri);
   await mongoose.connection.dropDatabase();
   await mongoose.syncIndexes();
-  // A test platform has no older payments to bring over, so nothing is asked of the server.
+  // A test platform has no older payments to bring over.
   await PaymentMeta.create({ _id: READY_ID, source: "fresh", at: new Date() });
   const subscriptions = await startTestSubscriptions(databaseUri.replace(/_test(\?.*)?$/, "_plans_test$1"));
   const handle = (req: IncomingMessage, res: ServerResponse) => (SUBSCRIPTION_PATHS.test(req.url ?? "") ? subscriptions.handle(req, res) : paymentHandle(req, res));

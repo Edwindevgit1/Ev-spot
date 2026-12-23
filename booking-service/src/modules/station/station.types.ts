@@ -1,6 +1,6 @@
 /*
- * What this service reads of a station. The station service owns stations; the EV Spot server says which of them can be
- * booked (approved, not blocked, the owner subscribed), so this service asks the server.
+ * What this service reads of a station. The station service owns stations, and says which of them can be booked (approved,
+ * not blocked, the owner subscribed).
  */
 import type { Types } from "mongoose";
 

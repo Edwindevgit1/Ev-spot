@@ -9,7 +9,6 @@ const production = {
   USER_SERVICE_URL: "http://user:4004",
   PAYMENT_SERVICE_URL: "http://payment:4010",
   NOTIFICATION_SERVICE_URL: "http://notification:4005",
-  SERVER_URL: "http://server:4001",
   INTERNAL_SERVICE_KEY: "k".repeat(40),
 };
 
@@ -20,7 +19,7 @@ describe("configuration", () => {
 
   it("needs every other service's address in production, and never says a value", () => {
     expect(parseEnv(production)).toMatchObject({ isProd: true, PAYMENT_SERVICE_URL: "http://payment:4010" });
-    for (const key of ["USER_SERVICE_URL", "PAYMENT_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"]) {
+    for (const key of ["USER_SERVICE_URL", "PAYMENT_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "INTERNAL_SERVICE_KEY"]) {
       expect(() => parseEnv({ ...production, [key]: "" }), key).toThrow(`${key} is required in production`);
     }
   });

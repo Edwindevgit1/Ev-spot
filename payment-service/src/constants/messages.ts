@@ -39,6 +39,10 @@ export const WALLET_MESSAGES = {
   INSUFFICIENT: "Not enough money in your wallet. Add money and try again.",
 } as const;
 
+export const ADMIN_MESSAGES = {
+  DASHBOARD_FETCHED: "Dashboard fetched.",
+} as const;
+
 export const COMMON_MESSAGES = {
   VALIDATION_FAILED: "Please check the highlighted fields.",
   BAD_JSON: "Request body is not valid JSON.",

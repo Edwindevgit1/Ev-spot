@@ -7,8 +7,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn, createAccount } = await setupIntegration("evspot_slots_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { Car } = await import("../../../../server/src/modules/car/models/car.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
+const { Car } = await import("../../../../user-service/src/models/car/car.model");
 const { Booking } = await import("./models/booking.model");
 const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");

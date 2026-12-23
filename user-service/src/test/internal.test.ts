@@ -1,6 +1,6 @@
 /*
- * Integration tests for what the other services ask of this one (creating and reading accounts), and for the outbox that
- * keeps the server's copy of every account up to date.
+ * Integration tests for what the other services ask of this one (creating and reading accounts), and for what people are
+ * told about their accounts.
  */
 import mongoose from "mongoose";
 import request from "supertest";
@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { routePaths } from "./app";
 import { setupIntegration } from "./integration";
 
-const { app, env, server, synced } = await setupIntegration("evspot_user_internal_test");
+const { app, env, notifications, told } = await setupIntegration("evspot_user_internal_test");
 const { User } = await import("@/models/user/user.model");
 const { getDependencies } = await import("@/config/dependencies");
 
@@ -30,11 +30,16 @@ describe("the addresses it answers", () => {
       "/admin/users",
       "/admin/users/[id]",
       "/admin/users/[id]/block",
+      "/admin/users/[id]/cars",
       "/admin/users/[id]/make-admin",
       "/admin/users/[id]/unblock",
+      "/cars",
+      "/cars/[id]",
       "/health",
       "/internal/users",
       "/internal/users/[id]",
+      "/internal/users/[id]/cars/[carId]",
+      "/internal/users/overview",
       "/ready",
       "/user/profile",
     ]);
@@ -79,7 +84,7 @@ describe("looking up several accounts", () => {
 });
 
 describe("creating an account", () => {
-  it("creates it verified, owners pending, and sends it to the server", async () => {
+  it("creates it verified, owners pending, and welcomes them", async () => {
     const res = await create({ name: "Asha", email: "Asha@Example.test", role: "owner", phone: "98765 43210" });
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({
@@ -87,17 +92,18 @@ describe("creating an account", () => {
       account: { name: "Asha", email: "asha@example.test", role: "owner", ownerStatus: "pending", phone: "9876543210", blocked: false, emailVerified: true },
     });
     const id = res.body.data.account.id as string;
-    expect(synced(id).map((s) => s.version)).toEqual([1]);
-    expect(server.state.keys.at(-1)).toBe(env.INTERNAL_SERVICE_KEY);
+    expect(told(id)).toEqual(["Welcome to EV Spot, station owner"]);
+    expect(notifications.state.keys.at(-1)).toBe(env.INTERNAL_SERVICE_KEY);
+    expect(notifications.state.received.at(-1)!.key).toBe(`a:${id}:welcome`);
     expect((await User.findById(id))?.syncedVersion).toBe(1);
   });
 
-  it("returns the existing account for an email that has one, changes nothing and sends nothing", async () => {
+  it("returns the existing account for an email that has one, changes nothing and tells nobody again", async () => {
     const first = await create({ name: "Ravi", email: "ravi@example.test", role: "user" });
     const again = await create({ name: "Someone Else", email: "RAVI@example.test", role: "admin" });
     expect(again.status).toBe(200);
     expect(again.body.data).toMatchObject({ created: false, account: { id: first.body.data.account.id, name: "Ravi", role: "user" } });
-    expect(synced(first.body.data.account.id)).toHaveLength(1);
+    expect(told(first.body.data.account.id)).toEqual(["Welcome to EV Spot"]);
   });
 
   it("checks the input", async () => {
@@ -132,29 +138,59 @@ describe("reading an account", () => {
   });
 });
 
-describe("the server's copy", () => {
-  it("keeps a change the server did not take, and sends the newest version once it is back", async () => {
-    server.state.status = 503;
+describe("account notices", () => {
+  it("are sent later when the notification service did not take them", async () => {
+    notifications.state.status = 503;
     const id = (await create({ name: "Offline", email: "offline@example.test", role: "user" })).body.data.account.id as string;
-    await User.updateOne({ _id: id }, { $set: { name: "Offline Renamed" }, $inc: { syncVersion: 1 } });
-    expect(synced(id)).toHaveLength(0);
+    expect(told(id)).toEqual([]);
     expect((await User.findById(id))?.syncedVersion).toBe(0);
 
-    server.state.status = 200;
-    expect(await getDependencies().accountSync.sweep()).toBeGreaterThanOrEqual(1);
-    expect(synced(id).map((s) => [s.version, s.account.name])).toEqual([[2, "Offline Renamed"]]);
-    expect((await User.findById(id))?.syncedVersion).toBe(2);
+    notifications.state.status = 200;
+    expect(await getDependencies().accountNotices.sweep()).toBeGreaterThanOrEqual(1);
+    expect(told(id)).toEqual(["Welcome to EV Spot"]);
+    expect((await User.findById(id))?.syncedVersion).toBe(1);
     // Nothing is left to send.
-    await getDependencies().accountSync.sweep();
-    expect(synced(id)).toHaveLength(1);
+    await getDependencies().accountNotices.sweep();
+    expect(told(id)).toHaveLength(1);
   });
 
-  it("never moves the record of what was taken backwards", async () => {
+  it("never moves the record of what was told backwards", async () => {
     const id = (await create({ name: "Order", email: "order@example.test", role: "user" })).body.data.account.id as string;
     await User.updateOne({ _id: id }, { syncedVersion: 5, syncVersion: 5 });
     const { UserRepository } = await import("@/repositories/user/user.repository");
-    await new UserRepository().markSynced(id, 3);
-    expect((await User.findById(id))?.syncedVersion).toBe(5);
+    await new UserRepository().markNoticed(id, 3, { role: "admin", blocked: true });
+    const user = await User.findById(id);
+    expect([user?.syncedVersion, user?.noticed?.role]).toEqual([5, "user"]);
+  });
+
+  it("do not welcome again the accounts the old server had already been told of", async () => {
+    const before = await User.create({ name: "Old", email: "old@example.test", role: "owner", ownerStatus: "approved", syncVersion: 4, syncedVersion: 4 });
+    const unsent = await User.create({ name: "Never Sent", email: "unsent@example.test", role: "user" });
+    const { prepareAccounts } = await import("@/services/migration/prepareAccounts");
+    await prepareAccounts();
+    await getDependencies().accountNotices.sweep();
+    expect(told(before.id)).toEqual([]);
+    expect(told(unsent.id)).toEqual(["Welcome to EV Spot"]);
+    expect((await User.findById(before.id))?.noticed).toMatchObject({ role: "owner", ownerStatus: "approved", blocked: false });
+  });
+});
+
+describe("the dashboard's account figures", () => {
+  it("counts drivers, owners and new drivers, and lists the newest accounts, for services only", async () => {
+    await User.deleteMany({});
+    const old = new Date("2020-01-01T00:00:00Z");
+    await User.collection.insertOne({ name: "Old Driver", email: "od@example.test", role: "user", createdAt: old, updatedAt: old });
+    const at = (secondsAgo: number) => new Date(Date.now() - secondsAgo * 1000);
+    await User.collection.insertMany([
+      { name: "New Driver", email: "nd@example.test", role: "user", createdAt: at(60), updatedAt: at(60) },
+      { name: "An Owner", email: "ao@example.test", role: "owner", createdAt: at(30), updatedAt: at(30) },
+      { name: "An Admin", email: "aa@example.test", role: "admin", createdAt: at(10), updatedAt: at(10) },
+    ]);
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const res = await request(app).get(`/internal/users/overview?since=${since}`).set(key);
+    expect(res.body.data).toMatchObject({ drivers: 2, owners: 1, newDrivers: 1 });
+    expect(res.body.data.recent.map((u: { name: string }) => u.name)).toEqual(["An Owner", "New Driver", "Old Driver"]);
+    expect((await request(app).get(`/internal/users/overview?since=${since}`)).status).toBe(401);
   });
 });
 

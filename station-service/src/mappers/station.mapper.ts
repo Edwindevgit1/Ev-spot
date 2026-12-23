@@ -1,4 +1,4 @@
-import type { IAdminStationResponseDTO, IStationCopyDTO, IStationResponseDTO } from "@/dtos/station.dto";
+import type { IAdminStationResponseDTO, IPublicStationDTO, IStationResponseDTO } from "@/dtos/station.dto";
 import type { IAccount } from "@/interfaces/service/clients/IUserServiceClient";
 import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation } from "@/models/station/station.model";
 
@@ -33,23 +33,15 @@ export const toAdminStationDTO = (s: IStation, owner: IAccount | undefined): IAd
   reviewHistory: [...(s.reviewHistory ?? [])].reverse().map((h) => ({ decision: h.decision, ...(h.note ? { note: h.note } : {}), reviewedAt: h.reviewedAt.toISOString() })),
 });
 
-export const toStationCopyDTO = (s: IStation): IStationCopyDTO => ({
+/** What a driver's map gets. No owner, no review details. */
+export const toPublicStationDTO = (s: IStation): IPublicStationDTO => ({
   id: s._id.toString(),
-  ownerId: s.ownerId.toString(),
   code: s.code,
   name: s.name,
   address: s.address,
   latitude: s.latitude,
   longitude: s.longitude,
   connectors: connectors(s),
-  ...(s.tariffPaisePerKwh ? { tariffPaisePerKwh: s.tariffPaisePerKwh } : {}),
+  tariffPaisePerKwh: s.tariffPaisePerKwh ?? DEFAULT_TARIFF_PAISE_PER_KWH,
   status: s.status,
-  providerType: s.providerType,
-  reviewStatus: s.reviewStatus,
-  reviewNote: s.reviewNote ?? "",
-  ...(s.reviewedAt ? { reviewedAt: s.reviewedAt.toISOString() } : {}),
-  blocked: !!s.blocked,
-  blockReason: s.blockReason ?? "",
-  createdAt: s.createdAt.toISOString(),
-  updatedAt: s.updatedAt.toISOString(),
 });

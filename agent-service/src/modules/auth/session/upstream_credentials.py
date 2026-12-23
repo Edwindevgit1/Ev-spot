@@ -1,9 +1,9 @@
 """
 One driver's access token, read from their own request, and the account key it belongs to. It lets this service call
-the EV Spot server as that driver, so the server's own checks (session, account, role, ownership, blocking, every
+the EV Spot API as that driver, so the server's own checks (session, account, role, ownership, blocking, every
 business rule) apply exactly as they do for the web app.
 
-- Only the access cookie is ever relayed. The refresh token never leaves the browser's call to the EV Spot server.
+- Only the access cookie is ever relayed. The refresh token never leaves the browser's call to the EV Spot API.
 - The token is a private field: it is not in repr, str or vars-based serialisation, so logging cannot reveal it.
 - It lives for one request. It is never stored in the database.
 """
@@ -19,7 +19,7 @@ class UpstreamCredentials:
         self.__access_token = access_token
 
     def headers(self) -> dict[str, str]:
-        """The headers that authenticate one call to the EV Spot server as this driver, exactly as the web app would."""
+        """The headers that authenticate one call to the EV Spot API as this driver, exactly as the web app would."""
         return {"cookie": f"{access_cookie_name(self.session_key)}={self.__access_token}", SESSION_ROLE_HEADER: self.session_key}
 
     def __repr__(self) -> str:

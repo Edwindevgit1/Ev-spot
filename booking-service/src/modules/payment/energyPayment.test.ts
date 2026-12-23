@@ -11,7 +11,7 @@ import request from "supertest";
 import { setupIntegration, type Agent } from "../../test/integration";
 
 const { app, signedIn } = await setupIntegration("evspot_energy_payment_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");

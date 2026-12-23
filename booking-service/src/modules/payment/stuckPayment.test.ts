@@ -13,7 +13,7 @@ import { overlapping } from "../../test/overlapping";
 
 const { app, signedIn } = await setupIntegration("evspot_stuck_payment_test");
 const mongoose = (await import("mongoose")).default;
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { core } = await import("../../test/core.setup");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");

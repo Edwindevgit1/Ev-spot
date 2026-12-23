@@ -1,7 +1,7 @@
 # EV Spot payment service (Next.js). Build from this folder on its own:  docker build -t evspot-payment payment-service
 #
 # Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, USER_SERVICE_URL,
-# WALLET_SERVICE_URL, SUBSCRIPTION_SERVICE_URL, NOTIFICATION_SERVICE_URL, SERVER_URL and INTERNAL_SERVICE_KEY are needed; see ../deploy/README.md. The build needs none of them.
+# WALLET_SERVICE_URL, SUBSCRIPTION_SERVICE_URL, NOTIFICATION_SERVICE_URL, STATION_SERVICE_URL, BOOKING_SERVICE_URL and INTERNAL_SERVICE_KEY are needed; see ../deploy/README.md. The build needs none of them.
 
 FROM node:24-alpine AS build
 ENV NEXT_TELEMETRY_DISABLED=1

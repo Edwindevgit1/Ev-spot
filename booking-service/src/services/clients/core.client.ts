@@ -1,8 +1,9 @@
 /*
  * What other services hold for this one: the wallet service every balance; the payment service the platform
- * commission; the subscription service owners' plans; the EV Spot server drivers' cars and which stations can be booked. Each call is one
- * operation: POST /internal/wallet/<operation>, /internal/payment/<operation>,
- * /internal/subscription/<operation> or /internal/core/<operation> with its arguments. Values travel as Extended JSON, so ids and times arrive as ids and times.
+ * commission; the subscription service owners' plans; the station service which stations can be booked; the user service
+ * drivers' cars. A wallet, commission, plan or station call is one operation: POST /internal/wallet/<operation>,
+ * /internal/payment/<operation>, /internal/subscription/<operation> or /internal/station/<operation> with its arguments.
+ * Values travel as Extended JSON, so ids and times arrive as ids and times.
  *
  * Three kinds of failure. The booking steps treat the first as final and the other two alike:
  *  - the operation refused (not enough money): an AppError, as final as if it had happened here;
@@ -12,18 +13,18 @@
  */
 import mongoose from "mongoose";
 import type { ERROR_CODES } from "@/shared/constants/errorCodes";
-import { PAYMENT_ROUTES, SERVER_ROUTES, SERVICE_KEY_HEADER, SUBSCRIPTION_ROUTES, WALLET_ROUTES } from "@/shared/constants/routes";
+import { PAYMENT_ROUTES, SERVICE_KEY_HEADER, STATION_ROUTES, SUBSCRIPTION_ROUTES, WALLET_ROUTES } from "@/shared/constants/routes";
 import { AppError } from "@/shared/errors/AppError";
 import type { ICommission, IEnergyMarker, IWalletHolds, IWalletLedger } from "@/interfaces/core/money";
 import type { ICarSource, IStationSource } from "@/interfaces/core/sources";
-import type { ICar } from "@/modules/car/car.types";
+import type { IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
 import type { IStation } from "@/modules/station/station.types";
 
 const { EJSON } = mongoose.mongo.BSON;
 const TIMEOUT_MS = 10_000;
 
 export class CoreUnavailableError extends Error {
-  constructor(reason: string, who = "EV Spot server") {
+  constructor(reason: string, who = "other service") {
     super(`The ${who} did not answer: ${reason}`);
     this.name = "CoreUnavailableError";
   }
@@ -39,23 +40,23 @@ interface Answer {
 /** Adds the `id` string a stored document has. */
 const withId = <T extends { _id: { toString(): string } }>(row: T): T & { id: string } => ({ ...row, id: row._id.toString() });
 
-export type SessionKind = "booking" | "walk_in";
-
 export class CoreClient {
   constructor(
-    private _baseUrl: string,
     private _serviceKey: string,
     private _walletUrl: string,
     private _paymentUrl: string,
     private _subscriptionUrl: string,
+    private _stationUrl: string,
+    private _users: Pick<IUserServiceClient, "car">,
   ) {}
 
-  /** Where an operation is answered. Which held fees are older than this service only the server knows, so it lists them. */
+  /** Where an operation is answered. */
   private route(operation: string): { url: string; who: string } {
-    if (operation.startsWith("wallet.") && operation !== "wallet.dueHolds") return { url: this._walletUrl + WALLET_ROUTES.OPERATION(operation.slice("wallet.".length)), who: "wallet service" };
+    if (operation.startsWith("wallet.")) return { url: this._walletUrl + WALLET_ROUTES.OPERATION(operation.slice("wallet.".length)), who: "wallet service" };
     if (operation.startsWith("commission.")) return { url: this._paymentUrl + PAYMENT_ROUTES.OPERATION(operation), who: "payment service" };
     if (operation.startsWith("subscriptions.")) return { url: this._subscriptionUrl + SUBSCRIPTION_ROUTES.OPERATION(operation), who: "subscription service" };
-    return { url: this._baseUrl + SERVER_ROUTES.CORE(operation), who: "EV Spot server" };
+    if (operation.startsWith("stations.")) return { url: this._stationUrl + STATION_ROUTES.OPERATION(operation), who: "station service" };
+    throw new Error(`No service answers ${operation}`);
   }
 
   private async send(url: string, body: unknown, who?: string): Promise<string> {
@@ -94,11 +95,6 @@ export class CoreClient {
       throw new AppError(answer.error.message, answer.error.status, answer.error.code);
     }
     return answer.result as T;
-  }
-
-  /** Sends one booking or walk-in to the server's copy. */
-  async sendCopy(kind: SessionKind, record: Record<string, unknown>): Promise<void> {
-    await this.send(this._baseUrl + SERVER_ROUTES.SESSION_SYNC, { kind, record });
   }
 
   /** The booking fees the wallet holds and has not finished with, for the operator's report. */
@@ -148,8 +144,16 @@ export class CoreClient {
 
   readonly cars: ICarSource = {
     findOwned: async (userId, carId) => {
-      const car = await this.call<ICar | null>("cars.findOwned", userId, carId);
-      return car ? withId(car) : null;
+      if (!mongoose.isValidObjectId(userId) || !mongoose.isValidObjectId(carId)) return null;
+      let car;
+      try {
+        car = await this._users.car(userId, carId);
+      } catch (e) {
+        // No answer is not a refusal: the request is repeated, as for any other service.
+        throw new CoreUnavailableError((e as Error).message, "user service");
+      }
+      if (!car) return null;
+      return { ...car, id: car.id, _id: new mongoose.Types.ObjectId(car.id), userId: new mongoose.Types.ObjectId(userId) };
     },
   };
 

@@ -1,6 +1,6 @@
 """
 Booking proposals over HTTP, the conversation read with its actions, and conversation deletion. Real driver authentication
-against a stub EV Spot server, a throwaway database, and a fake EV Spot data API (which also proves no booking is made).
+against a stub EV Spot API, a throwaway database, and a fake EV Spot data API (which also proves no booking is made).
 """
 
 import asyncio

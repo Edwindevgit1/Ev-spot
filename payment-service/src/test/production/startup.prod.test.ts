@@ -31,8 +31,6 @@ let others: Server;
 let service: ChildProcess;
 let url = "";
 let log = "";
-/** What the stand-in server says it still holds. */
-let olderRecords = 2;
 
 const listen = (server: Server) => new Promise<number>((done) => server.listen(0, "127.0.0.1", () => done((server.address() as AddressInfo).port)));
 const freePort = async () => {
@@ -46,11 +44,11 @@ beforeAll(async () => {
   // No settings at all: a build needs none.
   await promisify(execFile)(process.execPath, [NEXT, "build"], { cwd: DIR, env: base, maxBuffer: 16 * 1024 * 1024 });
 
-  // The user service and the server in one.
+  // Every other service in one.
   others = createServer((req, res) => {
     req.resume();
     res.writeHead(200, { "content-type": "application/json" });
-    if (req.method === "POST") return void res.end(JSON.stringify({ ok: true, result: olderRecords }));
+    if (req.method === "POST") return void res.end(JSON.stringify({ ok: true, result: null }));
     res.end(
       JSON.stringify({
         success: true,
@@ -72,7 +70,8 @@ beforeAll(async () => {
       APP_ENV: "production",
       MONGODB_URI: DB,
       JWT_ACCESS_SECRET: SECRET,
-      SERVER_URL: othersUrl,
+      STATION_SERVICE_URL: othersUrl,
+      BOOKING_SERVICE_URL: othersUrl,
       USER_SERVICE_URL: othersUrl,
       WALLET_SERVICE_URL: othersUrl,
       SUBSCRIPTION_SERVICE_URL: othersUrl,
@@ -136,19 +135,20 @@ describe("the built service", () => {
       ["GET", "/admin/subscriptions/revenue"],
       ["GET", "/admin/subscriptions/payments"],
       ["POST", "/internal/payment/figures.totals"],
+      ["GET", "/admin/dashboard"],
     ] as const) {
       expect((await fetch(url + path, { method })).status, `${method} ${path}`).toBe(401);
     }
   });
 
-  it("serves nothing while the server still holds older payments", async () => {
+  it("serves nothing until the older payments are known to be here", async () => {
     const res = await fetch(`${url}/owner/subscription/commissions`, { headers: signedIn() });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: "NOT_IMPORTED" });
   });
 
   it("then serves an owner's money pages and the other services' operations", async () => {
-    olderRecords = 0;
+    await mongoose.connection.db!.collection<{ _id: string }>("payment_meta").insertOne({ _id: "payments-ready" });
     const res = await fetch(`${url}/owner/subscription/commissions`, { headers: signedIn() });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ success: true, data: { commissions: [] } });

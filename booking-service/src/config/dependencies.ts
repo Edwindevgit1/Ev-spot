@@ -1,6 +1,6 @@
 /*
  * Composition root. The only place that knows which concrete class implements which interface.
- * What the wallet service (balances) and the EV Spot server (commission, cars, bookable stations) hold comes through CoreClient.
+ * What other services hold (balances, commission, plans, cars, bookable stations) comes through CoreClient.
  */
 import { HealthController } from "@/controllers/health.controller";
 import { AuthMiddleware } from "@/middlewares/auth.middleware";
@@ -39,14 +39,18 @@ import { TokenService } from "@/services/auth/token.service";
 import { CoreClient } from "@/services/clients/core.client";
 import { CustomerDirectory } from "@/services/clients/customerDirectory";
 import { UserServiceClient } from "@/services/clients/userService.client";
-import { MirrorSync } from "@/services/sync/mirrorSync";
+import { ImportGate } from "@/services/migration/importGate";
+import { ReportingController } from "@/modules/reporting/reporting.controller";
+import { reportingOperations } from "@/modules/reporting/reporting.operations";
+import { UserBookingsController } from "@/modules/reporting/userBookings.controller";
 import { Logger } from "@/shared/utils/logger";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
-  const core = new CoreClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY, env.WALLET_SERVICE_URL, env.PAYMENT_SERVICE_URL, env.SUBSCRIPTION_SERVICE_URL);
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
+  const core = new CoreClient(env.INTERNAL_SERVICE_KEY, env.WALLET_SERVICE_URL, env.PAYMENT_SERVICE_URL, env.SUBSCRIPTION_SERVICE_URL, env.STATION_SERVICE_URL, users);
+  const importGate = new ImportGate(env.LEGACY_DATA === "none");
   const customers = new CustomerDirectory(users);
   const notificationService = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
   const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
@@ -74,7 +78,9 @@ function build(env: Env) {
 
   return {
     core,
-    mirrorSync: new MirrorSync(core),
+    importGate,
+    reportingController: new ReportingController(reportingOperations()),
+    userBookingsController: new UserBookingsController(users, bookings),
     notificationService,
     bookingService,
     energyPayments,
@@ -108,7 +114,7 @@ function build(env: Env) {
       // Bookings nobody answered before their slot began are closed and refunded.
       new ExpiryReconciler(bookingService, Logger, env.SWEEP_INTERVAL_MS),
       // Booking fees taken for a request that never finished are settled or returned.
-      new HoldReconciler(new BookingRepository(), requests, core.wallet, Logger, env.SWEEP_INTERVAL_MS),
+      new HoldReconciler(new BookingRepository(), requests, core.wallet, Logger, env.SWEEP_INTERVAL_MS, undefined, () => importGate.isReady()),
       // Notices that did not reach the notification service are sent again.
       new NotificationRelay(notificationService, Logger, env.NOTIFICATION_RELAY_INTERVAL_MS),
     ],

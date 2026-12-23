@@ -16,25 +16,19 @@ export interface ImportedCollection {
   refused: string[];
 }
 
-/** `mirrored`: the server keeps a copy of these, which this service then has to keep up to date. */
-const COLLECTIONS = [
-  { name: "bookings", mirrored: true },
-  { name: "booking_requests", mirrored: false },
-  { name: "walk_in_sessions", mirrored: true },
-] as const;
+const COLLECTIONS = ["bookings", "booking_requests", "walk_in_sessions"] as const;
 
 export async function importFromServer(source: Db, target: Db, options: { apply: boolean }): Promise<ImportedCollection[]> {
   const report: ImportedCollection[] = [];
-  for (const { name, mirrored } of COLLECTIONS) {
+  for (const name of COLLECTIONS) {
     const result: ImportedCollection = { collection: name, missing: 0, inserted: 0, refused: [] };
-    // A record with a version is the server's copy of one this service made: not something to bring over.
+    // A record with a mirrorVersion is the server's old copy of one this service made: not something to bring over.
     for await (const row of source.collection<Row>(name).find({ mirrorVersion: { $exists: false } })) {
       if (await target.collection<Row>(name).findOne({ _id: row._id }, { projection: { _id: 1 } })) continue;
       result.missing++;
       if (!options.apply) continue;
       try {
-        // Marked as waiting to be sent, so the server's copy gets a version and the two stay in step from now on.
-        await target.collection<Row>(name).insertOne({ ...row, ...(mirrored ? { mirrorVersion: 1, mirrorPending: true } : {}) });
+        await target.collection<Row>(name).insertOne({ ...row });
         result.inserted++;
       } catch (e) {
         if ((e as { code?: number }).code !== 11000) throw e;
@@ -42,6 +36,10 @@ export async function importFromServer(source: Db, target: Db, options: { apply:
       }
     }
     report.push(result);
+  }
+  // Every older booking is here now, so held booking fees may be swept (see ImportGate). A refused one is not, so not yet.
+  if (options.apply && report.every((r) => r.refused.length === 0)) {
+    await target.collection<Row>("booking_meta").updateOne({ _id: "ready" as never }, { $setOnInsert: { source: "import", at: new Date() } }, { upsert: true });
   }
   return report;
 }

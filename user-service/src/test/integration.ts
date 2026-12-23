@@ -1,24 +1,24 @@
 /*
  * Shared setup for the integration tests: the real routes, a throwaway MongoDB, and fakes for the auth service and the
- * server (see fakes.ts).
+ * notification service (see fakes.ts).
  *
- *   const { app, createAccount, signedIn, auth, server } = await setupIntegration("evspot_user_admin_test");
+ *   const { app, createAccount, signedIn, auth, notifications } = await setupIntegration("evspot_user_admin_test");
  */
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
-import { startFakeAuth, startFakeServer } from "./fakes";
+import { startFakeAuth, startFakeNotifications } from "./fakes";
 
 export type Role = "user" | "owner" | "admin";
 
 export async function setupIntegration(dbName: string) {
   const auth = await startFakeAuth();
-  const server = await startFakeServer();
+  const notifications = await startFakeNotifications();
   // Must be set before the configuration is read.
   process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
   process.env.AUTH_SERVICE_URL = auth.url;
-  process.env.SERVER_URL = server.url;
+  process.env.NOTIFICATION_SERVICE_URL = notifications.url;
 
   const { createApp } = await import("./app");
   const { getEnv } = await import("@/config/env");
@@ -37,7 +37,7 @@ export async function setupIntegration(dbName: string) {
   afterAll(async () => {
     app.close();
     auth.close();
-    server.close();
+    notifications.close();
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });
@@ -51,6 +51,9 @@ export async function setupIntegration(dbName: string) {
       email: `${role}${counter}.${Date.now()}@example.test`,
       role,
       emailVerified: true,
+      // Saved as an account that has been told everything so far, as one created through the routes would be.
+      syncedVersion: 1,
+      noticed: { role, blocked: !!input.blocked, ...(role === "owner" ? { ownerStatus: input.ownerStatus ?? "approved" } : {}) },
       ...(role === "owner" ? { ownerStatus: input.ownerStatus ?? "approved", phone: input.phone ?? "9876543210" } : {}),
       ...(input.phone && role !== "owner" ? { phone: input.phone } : {}),
       ...(input.superAdmin ? { superAdmin: true } : {}),
@@ -73,8 +76,8 @@ export async function setupIntegration(dbName: string) {
     return { account, agent: signIn(account) };
   }
 
-  /** The versions of one account the fake server has taken, oldest first. */
-  const synced = (id: string) => server.state.received.filter((r) => r.account.id === id);
+  /** The titles of what one person has been told, oldest first. */
+  const told = (id: string) => notifications.state.received.filter((n) => n.userId === id).map((n) => n.title);
 
-  return { app, env, auth, server, createAccount, signIn, signedIn, synced };
+  return { app, env, auth, notifications, createAccount, signIn, signedIn, told };
 }

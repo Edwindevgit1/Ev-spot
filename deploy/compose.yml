@@ -14,13 +14,13 @@ services:
     volumes:
       - caddy-data:/data
     depends_on:
-      server:
-        condition: service_healthy
       auth:
         condition: service_healthy
       user:
         condition: service_healthy
       notification:
+        condition: service_healthy
+      station:
         condition: service_healthy
       booking:
         condition: service_healthy
@@ -33,27 +33,6 @@ services:
       subscription:
         condition: service_healthy
       chat:
-        condition: service_healthy
-
-  server:
-    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
-    restart: unless-stopped
-    env_file:
-      - path: server.env
-        required: false
-    environment:
-      NODE_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/evspot
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
-      AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
-      CLIENT_URL: ${CLIENT_URL:?set CLIENT_URL in .env}
-      NOTIFICATION_SERVICE_URL: http://notification:4005
-      WALLET_SERVICE_URL: http://wallet:4009
-      PAYMENT_SERVICE_URL: http://payment:4010
-      SUBSCRIPTION_SERVICE_URL: http://subscription:4011
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
-    depends_on:
-      mongo:
         condition: service_healthy
 
   # Sign-up, login, passwords and sessions, in its own database, auth_db.
@@ -75,8 +54,7 @@ services:
       mongo:
         condition: service_healthy
 
-  # Accounts: profiles, roles, owner approval and blocking, in its own database, user_db. Sends every change to the
-  # server's copy of the account.
+  # Accounts (profiles, roles, owner approval and blocking) and drivers' cars, in its own database, user_db.
   user:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-user:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -85,7 +63,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017/user_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       AUTH_SERVICE_URL: http://auth:4003
-      SERVER_URL: http://server:4001
+      NOTIFICATION_SERVICE_URL: http://notification:4005
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
@@ -111,23 +89,30 @@ services:
       mongo:
         condition: service_healthy
 
-  # Owners' charging stations and the admin's review of them, in its own database, station_db. The server keeps a copy.
+  # Charging stations, the admin's review of them, the map, directions and drivers' favorites, in its own database,
+  # station_db. The subscription service says which owners' stations are live.
   station:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-station:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # Optional settings (OSRM_URL, OSRM_WALKING_URL: see station-service/.env.example). The values below win over the file.
+    env_file:
+      - path: station.env
+        required: false
     environment:
       APP_ENV: production
       MONGODB_URI: mongodb://mongo:27017/station_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
-      SERVER_URL: http://server:4001
+      SUBSCRIPTION_SERVICE_URL: http://subscription:4011
+      NOTIFICATION_SERVICE_URL: http://notification:4005
+      AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
         condition: service_healthy
 
-  # Every balance and its history, in its own database, wallet_db. The booking service and the server take and give money
-  # through it. It serves nothing while the server still holds wallets from before it existed (see README.md).
+  # Every balance and its history, in its own database, wallet_db. The booking service takes and gives money through it.
+  # It serves nothing until it knows that no older wallets are waiting to be imported (LEGACY_DATA, see README.md).
   wallet:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-wallet:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -136,15 +121,14 @@ services:
       MONGODB_URI: mongodb://mongo:27017/wallet_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
-      SERVER_URL: http://server:4001
+      LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
         condition: service_healthy
 
-  # Owners' plans and subscriptions, in its own database, subscription_db. The server and the booking service ask it which
-  # owners have a live plan. It serves nothing while the server or the payment service still holds plans from before it
-  # existed (see README.md).
+  # Owners' plans and subscriptions, in its own database, subscription_db. The station and booking services ask it which
+  # owners have a live plan. It serves nothing until any older plans are imported (LEGACY_DATA, see README.md).
   subscription:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-subscription:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -155,14 +139,14 @@ services:
       USER_SERVICE_URL: http://user:4004
       PAYMENT_SERVICE_URL: http://payment:4010
       NOTIFICATION_SERVICE_URL: http://notification:4005
-      SERVER_URL: http://server:4001
+      LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
         condition: service_healthy
 
-  # Plan payments, commission and revenue, in its own database, payment_db. It serves nothing while the server still holds
-  # payments from before it existed (see README.md).
+  # Plan payments, commission, revenue and the admin's dashboard, in its own database, payment_db. It serves nothing until
+  # any older payments are imported (LEGACY_DATA, see README.md).
   payment:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-payment:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -178,14 +162,16 @@ services:
       WALLET_SERVICE_URL: http://wallet:4009
       SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       NOTIFICATION_SERVICE_URL: http://notification:4005
-      SERVER_URL: http://server:4001
+      STATION_SERVICE_URL: http://station:4006
+      BOOKING_SERVICE_URL: http://booking:4007
+      LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
         condition: service_healthy
 
-  # Bookings, walk-ins and their energy payments, in its own database, booking_db. Money is the wallet service's and
-  # commission the payment service's and plans the subscription service's; cars and stations are asked of the server, which also keeps a copy of every booking.
+  # Bookings, walk-ins and their energy payments, in its own database, booking_db. Money is the wallet service's, commission
+  # the payment service's, plans the subscription service's, stations the station service's and cars the user service's.
   booking:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-booking:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -193,7 +179,8 @@ services:
       APP_ENV: production
       MONGODB_URI: mongodb://mongo:27017/booking_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
-      SERVER_URL: http://server:4001
+      STATION_SERVICE_URL: http://station:4006
+      LEGACY_DATA: ${LEGACY_DATA:-}
       WALLET_SERVICE_URL: http://wallet:4009
       PAYMENT_SERVICE_URL: http://payment:4010
       SUBSCRIPTION_SERVICE_URL: http://subscription:4011
@@ -250,7 +237,8 @@ services:
     environment:
       NODE_ENV: production
       MONGODB_URI: mongodb://mongo:27017/evspot_agent
-      EVSPOT_API_URL: http://server:4001
+      USER_SERVICE_URL: http://user:4004
+      STATION_SERVICE_URL: http://station:4006
       AUTH_SERVICE_URL: http://auth:4003
       BOOKING_SERVICE_URL: http://booking:4007
       WALLET_SERVICE_URL: http://wallet:4009

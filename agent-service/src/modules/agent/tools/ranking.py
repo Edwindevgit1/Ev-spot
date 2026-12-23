@@ -1,5 +1,5 @@
 """
-Station ranking: plain code over values the EV Spot server returned. The model picks the criterion; it never supplies or
+Station ranking: plain code over values the EV Spot API returned. The model picks the criterion; it never supplies or
 adjusts a distance, price, power or availability, and nothing here invents one.
 
 A candidate is a dict: stationId, stationCode?, name, address, latitude, longitude, straightLineKm, tariffPaisePerKwh,

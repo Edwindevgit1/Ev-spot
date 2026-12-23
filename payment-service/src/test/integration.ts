@@ -1,9 +1,8 @@
 /*
  * Shared setup for the integration tests: the real routes of this service and, beside it, of the subscription service, over
- * throwaway databases, and stand-ins for the user service (who an account is) and the server (whether it still holds older
- * payments).
+ * throwaway databases, and a stand-in for the user service (who an account is).
  *
- *   const { app, signedIn, server, internal } = await setupIntegration("evspot_plan_test");
+ *   const { app, signedIn, internal } = await setupIntegration("evspot_plan_test");
  *   const { app, wallet } = await setupIntegration("evspot_plan_test", { wallet: true });
  *
  * A plan address goes to the subscription service, as at the gateway. With `wallet`, the wallet service runs too.
@@ -52,20 +51,12 @@ export interface AccountInput extends Partial<IAccount> {
 export async function setupIntegration(dbName: string, options: { wallet?: boolean } = {}) {
   const accounts = new Map<string, IAccount>();
   const users = fakeUsers(accounts);
-  /** The stand-in server: how many plan records it says it still holds from before. */
-  const server = { olderRecords: 0, down: false, asked: 0 };
-  const fakeServer = createServer((req, res) => {
-    server.asked += 1;
-    req.resume();
-    if (server.down) return void res.writeHead(503).end();
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result: server.olderRecords }));
-  });
-
   // Must be set before the configuration is read.
   process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
   process.env.PAYMENTS_SIMULATED ??= "true";
   process.env.USER_SERVICE_URL = await listen(users);
-  process.env.SERVER_URL = await listen(fakeServer);
+  // These tests start on an empty database, as a new installation does.
+  process.env.LEGACY_DATA = "none";
   process.env.WALLET_SERVICE_URL = "http://127.0.0.1:1";
   const wallet = options.wallet ? await startTestWallet() : undefined;
   const plans = (subscriptions = await startTestSubscriptions());
@@ -92,7 +83,6 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
     app.close();
     paymentApp.close();
     users.close();
-    fakeServer.close();
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
     await wallet?.stop();
@@ -130,7 +120,7 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
     return { account, agent: await signIn(account) };
   }
 
-  /** One operation, as the booking service and the server call it: Extended JSON both ways. */
+  /** One operation, as the booking and subscription services call it: Extended JSON both ways. */
   async function internal(operation: string, args: unknown[] = [], key: string = env.INTERNAL_SERVICE_KEY, body?: unknown) {
     const { EJSON } = mongoose.mongo.BSON;
     const sent = body ?? { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) };
@@ -143,5 +133,5 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
     return { status: res.status, code: res.body?.code as string | undefined, answer };
   }
 
-  return { app, env, url: () => url, accounts, server, createAccount, signIn, signedIn, internal, subscriptions: plans, wallet: wallet as TestWallet };
+  return { app, env, url: () => url, accounts, createAccount, signIn, signedIn, internal, subscriptions: plans, wallet: wallet as TestWallet };
 }

@@ -39,7 +39,9 @@ async def start() -> None:
     async def announce() -> None:
         while not server.started:
             await asyncio.sleep(0.05)
-        Logger.info(f"listening on http://localhost:{env.PORT} ({env.NODE_ENV})", {"evspotApi": env.EVSPOT_API_URL, "llm": f"{llm.provider} {llm.model}"})
+        Logger.info(
+            f"listening on http://localhost:{env.PORT} ({env.NODE_ENV})", {"userService": env.USER_SERVICE_URL, "stationService": env.STATION_SERVICE_URL, "llm": f"{llm.provider} {llm.model}"}
+        )
         # The model is not needed to start. Without it the service runs, /ready reports it, and chat answers "unavailable".
         h = await llm.health(env.READINESS_TIMEOUT_MS)
         if not h.reachable:
@@ -63,6 +65,7 @@ async def start() -> None:
         await llm.close()
         await deps.evspot_client.close()
         await deps.auth_client.close()
+        await deps.station_health.close()
         await deps.booking_health.close()
         await deps.wallet_health.close()
         await deps.database.disconnect()

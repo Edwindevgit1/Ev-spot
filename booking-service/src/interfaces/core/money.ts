@@ -1,5 +1,5 @@
 /*
- * The wallet and the platform commission, which the EV Spot server holds. Every call this service makes to them is safe to
+ * The wallet and the platform commission, which the wallet and payment services hold. Every call this service makes to them is safe to
  * repeat: each one is keyed (a request's idempotency key, a session's payment marker, one commission record per session).
  */
 import type { Types } from "mongoose";
@@ -39,7 +39,7 @@ type Id = Types.ObjectId;
 export interface IWalletLedger {
   /*
    * pay, refund and earn have no key, so repeating one after a lost answer would move money twice. Only the older paths that
-   * run without the request and payment services use them; the running service never does, and the server does not offer
+   * run without the request and payment services use them; the running service never does, and the wallet service does not offer
    * them over the network.
    */
   pay(userId: string, amountPaise: number, bookingId: Id | undefined, note?: string): Promise<string>;

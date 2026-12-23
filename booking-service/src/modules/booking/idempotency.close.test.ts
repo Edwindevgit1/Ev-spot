@@ -8,7 +8,7 @@ import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn, createAccount, app } = await setupIntegration("evspot_idempotency_close_test");
 const request = (await import("supertest")).default;
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
 const { BookingRequest } = await import("./models/bookingRequest.model");
 const { BookingRepository } = await import("./repositories/booking.repository");

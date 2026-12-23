@@ -2,6 +2,7 @@
  * Composition root. The only place that knows which concrete class implements which interface.
  * Repositories -> services (take repositories) -> controllers and middlewares (take services).
  */
+import { AdminDashboardController } from "../controllers/adminDashboard.controller";
 import { HealthController } from "../controllers/health.controller";
 import { InternalPaymentController } from "../controllers/internalPayment.controller";
 import { PlanPaymentController } from "../controllers/planPayment.controller";
@@ -12,10 +13,11 @@ import { PaymentFiguresRepository } from "../repositories/paymentFigures.reposit
 import { PaymentRepository } from "../repositories/payment.repository";
 import { TokenService } from "../services/auth/token.service";
 import { OwnerDirectory } from "../services/clients/ownerDirectory";
-import { ServerClient } from "../services/clients/server.client";
 import { SubscriptionClient } from "../services/clients/subscription.client";
 import { UserServiceClient } from "../services/clients/userService.client";
 import { WalletClient } from "../services/clients/wallet.client";
+import { AdminDashboardService } from "../services/dashboard/adminDashboard.service";
+import { dashboardSources } from "../services/dashboard/dashboardSources";
 import { paymentOperations } from "../services/internal/paymentOperations";
 import { ImportGate } from "../services/migration/importGate";
 import { NotificationRelay } from "../services/notification/notificationRelay";
@@ -33,7 +35,7 @@ function build(env: Env) {
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const wallet = new WalletClient(env.WALLET_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const plans = new SubscriptionClient(env.SUBSCRIPTION_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
-  const importGate = new ImportGate(new ServerClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY));
+  const importGate = new ImportGate(env.LEGACY_DATA === "none");
   const notifications = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
 
   const repository = new PaymentRepository();
@@ -42,6 +44,8 @@ function build(env: Env) {
   const commissionService = new CommissionService(repository, plans, env.paymentsSimulated);
   const paymentService = new PlanPaymentService(repository, gateway, (id, title, body) => notifications.notify(id, title, body), new OwnerDirectory(users), plans, env.paymentsSimulated, wallet);
   const walletPlanPayments = paymentService.walletPayments!;
+  const figures = new PaymentFiguresRepository();
+  const dashboard = new AdminDashboardService(figures, dashboardSources(users, env.STATION_SERVICE_URL, env.BOOKING_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
 
   return {
     wallet,
@@ -51,7 +55,8 @@ function build(env: Env) {
     plans,
     paymentService,
     paymentController: new PlanPaymentController(paymentService),
-    internalPaymentController: new InternalPaymentController(paymentOperations(commissionService, new PaymentFiguresRepository(), repository, paymentService)),
+    internalPaymentController: new InternalPaymentController(paymentOperations(commissionService, repository, paymentService)),
+    adminDashboardController: new AdminDashboardController(dashboard),
     healthController: new HealthController(new ConnectDB()),
     authMiddleware: new AuthMiddleware(new TokenService(env.JWT_ACCESS_SECRET), users),
     internalServiceMiddleware: new InternalServiceMiddleware(env.INTERNAL_SERVICE_KEY),

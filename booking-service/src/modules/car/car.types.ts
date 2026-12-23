@@ -1,4 +1,4 @@
-/** What this service reads of a driver's car. The EV Spot server owns cars. */
+/** What this service reads of a driver's car. The user service owns cars. */
 import type { Types } from "mongoose";
 import type { ConnectorType } from "../station/station.types";
 

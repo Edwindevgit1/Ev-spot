@@ -1,17 +1,17 @@
 /*
- * Integration tests for what a station owner may do without a live subscription. Their stations leave the map and cannot
- * be booked, they cannot accept bookings or start sessions, and payouts are restricted. Ending a paid month switches it on
+ * Integration tests for what a station owner may do without a live subscription. Their stations are no longer shown (the
+ * station service's map reads them the same way) and cannot be booked, they cannot accept bookings or start sessions, and payouts are restricted. Ending a paid month switches it on
  * at once, even before the status sync runs, because the check reads the expiry date too.
  */
 import { describe, expect, it } from "vitest";
-import { setupIntegration, subscribeOwner, type Agent } from "../integration";
+import { setupIntegration, subscribeOwner } from "../integration";
 
 const { signedIn } = await setupIntegration("evspot_owner_access_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { OwnerSubscription } = (await import("../core.setup")).payment.models;
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
+const { core, payment } = await import("../core.setup");
+const { OwnerSubscription } = payment.models;
 
 const SOC = { socCurrent: 20, socTarget: 80 };
-const BOX = "bbox=75,8,77,11";
 const STATION_NAME = "Lake Side Charge";
 
 /** 10:00 in India (04:30 UTC), `days` days from today: inside the booking window and opening hours. */
@@ -49,11 +49,8 @@ async function letPaidMonthLapse(ownerId: string) {
   await OwnerSubscription.updateMany({ ownerId, status: "active" }, { $set: { expiryDate: new Date(Date.now() - 60_000) } });
 }
 
-const visibleOnMap = async (driver: Agent) => {
-  const r = await driver.get(`/map/stations?${BOX}`);
-  expect(r.status).toBe(200);
-  return (r.body.data as { name: string }[]).some((s) => s.name === STATION_NAME);
-};
+/** Whether the station service would put it on the map: the rule its map and its bookable lists share. */
+const shown = async (stationId: string) => !!(await core.stationRepository.findApprovedById(stationId));
 
 describe("station owner access without a live subscription", () => {
   let w: Awaited<ReturnType<typeof world>>;
@@ -62,7 +59,7 @@ describe("station owner access without a live subscription", () => {
 
   it("a subscribed owner's station is on the map, bookable, and the owner can accept bookings", async () => {
     w = await world();
-    expect(await visibleOnMap(w.driverAgent)).toBe(true);
+    expect(await shown(w.stationId)).toBe(true);
 
     const access = (await w.ownerAgent.get("/owner/subscription/current")).body.data.access;
     expect(access).toEqual({ receiveBookings: true, startSessions: true, receivePayouts: true, showOnMap: true });
@@ -83,7 +80,7 @@ describe("station owner access without a live subscription", () => {
   it("with the paid month ended, the station leaves the map, cannot be quoted or booked, and the owner is restricted", async () => {
     await letPaidMonthLapse(w.ownerId);
 
-    expect(await visibleOnMap(w.driverAgent)).toBe(false);
+    expect(await shown(w.stationId)).toBe(false);
     expect((await w.driverAgent.get(`/bookings/quote?stationId=${w.stationId}&carId=${w.carId}&socCurrent=20&socTarget=80`)).status).toBe(404);
     const booked = await w.driverAgent.post("/bookings").send({ ...SOC, stationId: w.stationId, carId: w.carId, startsAt: slotAt10IstInDays(5), chargerIndex: 0 });
     expect(booked.status).toBe(404);
@@ -110,7 +107,7 @@ describe("station owner access without a live subscription", () => {
   it("a new live subscription brings the station back on the map and restores the owner's access", async () => {
     await subscribeOwner(w.ownerId);
 
-    expect(await visibleOnMap(w.driverAgent)).toBe(true);
+    expect(await shown(w.stationId)).toBe(true);
     const access = (await w.ownerAgent.get("/owner/subscription/current")).body.data.access;
     expect(access.receiveBookings).toBe(true);
     expect(access.startSessions).toBe(true);

@@ -45,13 +45,7 @@ export const route =
       }
       if (options.rateLimit) deps.rateLimitMiddleware.check(req, options.rateLimit);
       if (options.schema) await validateRequest(req, options.schema);
-      try {
-        return await pick(deps)(req);
-      } finally {
-        // What this request changed is on the server's copy before it is answered, so the money report never sees a
-        // payment without its booking. The timer is for when the server does not take it.
-        if (request.method !== "GET") await deps.mirrorSync.flush();
-      }
+      return await pick(deps)(req);
     } catch (error) {
       return errorMiddleware(error);
     }

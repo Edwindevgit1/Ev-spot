@@ -7,23 +7,24 @@
 
 	# In this order: the first block that matches answers. `route` keeps the order as written.
 	route {
-		# Accounts: the user service. The profile, and the admin pages that list, block and approve accounts; stations are the
-		# station service's, and the rest of /api/admin stays on the server. The same list as USER_SERVICE_PATHS in vite.config.ts.
-		@user path_regexp ^/api/(user/profile|admin/(users|owners)|admin/users/[^/]+|admin/(users|admins|owners)/[^/]+/(block|unblock|make-admin|remove|approve|reject))$
+		# Accounts and cars: the user service. The profile, a driver's cars, and the admin pages that list, block and approve
+		# accounts and show their cars. The same list as USER_SERVICE_PATHS in vite.config.ts.
+		@user path_regexp ^/api/(user/profile|cars(/[^/]+)?|admin/(users|owners)|admin/users/[^/]+(/cars)?|admin/(users|admins|owners)/[^/]+/(block|unblock|make-admin|remove|approve|reject))$
 		handle @user {
 			uri strip_prefix /api
 			reverse_proxy user:4004
 		}
-		# Stations: the station service. An owner's own, the admin's station review and the admin page for one owner. The same
-		# list as STATION_SERVICE_PATHS in vite.config.ts.
-		@station path_regexp ^/api/((stations|admin/stations)(/.*)?|admin/owners/[^/]+)$
+		# Stations: the station service. An owner's own, the admin's station review and the admin page for one owner, and a
+		# driver's map, directions, favorites and nearby chargers. The same list as STATION_SERVICE_PATHS in vite.config.ts.
+		@station path_regexp ^/api/((stations|admin/stations|favorites)(/.*)?|admin/owners/[^/]+|map/(stations|route)|cars/[^/]+/nearby-stations)$
 		handle @station {
 			uri strip_prefix /api
 			reverse_proxy station:4006
 		}
-		# Bookings and walk-ins: the booking service, with the admin's write-offs and stuck payments, and charger availability.
+		# Bookings and walk-ins: the booking service, with the admin's write-offs, stuck payments and one driver's bookings, and
+		# charger availability.
 		# The same list as BOOKING_SERVICE_PATHS in vite.config.ts.
-		@booking path_regexp ^/api/((bookings|walk-ins|owner/bookings|owner/walk-ins)(/.*)?|admin/(bookings|walk-ins)/[^/]+/write-off|admin/payments/attention|map/stations/availability)$
+		@booking path_regexp ^/api/((bookings|walk-ins|owner/bookings|owner/walk-ins)(/.*)?|admin/(bookings|walk-ins)/[^/]+/write-off|admin/payments/attention|admin/users/[^/]+/bookings|map/stations/availability)$
 		handle @booking {
 			uri strip_prefix /api
 			reverse_proxy booking:4007
@@ -34,8 +35,9 @@
 			uri strip_prefix /api
 			reverse_proxy charging:4008
 		}
-		# Wallets: the wallet service, a driver's and an owner's own. The same list as WALLET_SERVICE_PATHS in vite.config.ts.
-		@wallet path_regexp ^/api/(wallet|owner/wallet)(/.*)?$
+		# Wallets: the wallet service, a driver's and an owner's own, and the admin's payments ledger and one account's
+		# transactions. The same list as WALLET_SERVICE_PATHS in vite.config.ts.
+		@wallet path_regexp ^/api/((wallet|owner/wallet)(/.*)?|admin/payments/ledger|admin/users/[^/]+/transactions)$
 		handle @wallet {
 			uri strip_prefix /api
 			reverse_proxy wallet:4009
@@ -47,9 +49,9 @@
 			uri strip_prefix /api
 			reverse_proxy subscription:4011
 		}
-		# Plan payments: the payment service. Paying, commissions, the admin's payments and revenue, and the payment gateway's
-		# reports. The same list as PAYMENT_SERVICE_PATHS in vite.config.ts.
-		@payment path_regexp ^/api/(owner/subscription/(fixed|payments|commissions)(/.*)?|admin/subscriptions/(payments|revenue|commissions)|webhooks(/.*)?)$
+		# Plan payments: the payment service. Paying, commissions, the admin's dashboard, payments and revenue, and the payment
+		# gateway's reports. The same list as PAYMENT_SERVICE_PATHS in vite.config.ts.
+		@payment path_regexp ^/api/(owner/subscription/(fixed|payments|commissions)(/.*)?|admin/subscriptions/(payments|revenue|commissions)|admin/dashboard|webhooks(/.*)?)$
 		handle @payment {
 			uri strip_prefix /api
 			reverse_proxy payment:4010
@@ -77,8 +79,9 @@
 		handle_path /api/agent/* {
 			reverse_proxy agent:4002
 		}
-		handle_path /api/* {
-			reverse_proxy server:4001
+		# Nothing else under /api exists. Without this the web app's page would be answered instead.
+		handle /api/* {
+			respond 404
 		}
 		handle {
 			root * /srv

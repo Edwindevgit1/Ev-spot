@@ -1,21 +1,45 @@
 /*
- * People, stations and sessions made only through the app, for the reconciliation tests.
+ * People, stations and sessions made only through the app, for the reconciliation tests. The report is the payment
+ * service's; it reads bookings, wallets and plans through each service's own API, as it does when it runs for real.
  */
+import type { AddressInfo } from "node:net";
 import { setupIntegration, type Agent } from "../integration";
 
-const report = await import("../../../../server/src/modules/reconciliation/report.js");
+const report = await import("../../../../payment-service/src/services/reconciliation/report");
+const { usePaymentDatabase, useRecordSources } = await import("../../../../payment-service/src/services/reconciliation/records");
+const { serviceRecords } = await import("../../../../payment-service/src/services/reconciliation/sources");
 
-/** Sends the server every booking and walk-in still waiting. Before a test edits the server's copy by hand, and before a report. */
-export const settled = async (): Promise<void> => {
-  const { getDependencies } = await import("../../config/dependencies");
-  await getDependencies().mirrorSync.flush();
-};
+/** Where the payment service's command is run from. */
+export const PAYMENT_DIR = new URL("../../../../payment-service", import.meta.url).pathname.replace(/%20/g, " ");
 
-/** The server's money report, over an up to date copy. */
+let listening: Promise<string> | undefined;
+/** The booking service's own routes on a port, for the report to ask. */
+const bookingUrl = (): Promise<string> =>
+  (listening ??= (async () => {
+    const server = (await import("../app")).createApp();
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    server.unref();
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  })());
+
+async function serviceUrls() {
+  const { wallet, payment } = await import("../core.setup");
+  return { wallet: wallet.url, booking: await bookingUrl(), subscription: payment.subscriptions.url };
+}
+
 export const reconcile: typeof report.reconcile = async (...args) => {
-  await settled();
+  const { getEnv } = await import("../../config/env");
+  const { payment } = await import("../core.setup");
+  useRecordSources(serviceRecords(await serviceUrls(), getEnv().INTERNAL_SERVICE_KEY));
+  usePaymentDatabase(payment.connection.db!);
   return await report.reconcile(...args);
 };
+
+/** The environment of the command: the payment service's own database, and where the others are. */
+export async function commandEnv(database: string): Promise<NodeJS.ProcessEnv> {
+  const urls = await serviceUrls();
+  return { ...process.env, APP_ENV: "test", MONGODB_URI: database, WALLET_SERVICE_URL: urls.wallet, BOOKING_SERVICE_URL: urls.booking, SUBSCRIPTION_SERVICE_URL: urls.subscription };
+}
 
 export const PRICE = 50_000;
 export const DAY = 86_400_000;
@@ -26,7 +50,7 @@ const SOC = { socCurrent: 20, socTarget: 80 };
 export async function appWorld(database: string) {
   const { signedIn, createAccount, signIn } = await setupIntegration(database);
   const mongoose = (await import("mongoose")).default;
-  const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+  const { Station } = await import("../../../../station-service/src/models/station/station.model");
   const { Booking } = await import("../../modules/booking/models/booking.model");
   const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
   const { SubscriptionPlan, OwnerSubscription, SubscriptionPayment, RevenueEntry, CommissionTransaction } = (await import("../core.setup")).payment.models;
@@ -133,10 +157,10 @@ export async function appWorld(database: string) {
   return {
     beforeKeyedCharges,
     mongoose,
-    // `Booking` here is the server's copy, which the report reads: for forging damaged and old records.
+    // For forging damaged and old records.
     models: {
       Station,
-      Booking: (await import("../../../../server/src/modules/booking/models/booking.model.js")).Booking,
+      Booking,
       Wallet,
       WalletTransaction,
       SubscriptionPlan,

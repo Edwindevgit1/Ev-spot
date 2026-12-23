@@ -1,7 +1,7 @@
 """
 The booking a driver is asked to approve. Immutable once the proposal exists: approval executes these stored values, never
 anything sent with the approval, and the driver's approval carries `paramsHash` so it can only approve exactly what was
-shown. The bounds match the EV Spot server's own validation of POST /bookings (it re-checks everything).
+shown. The bounds match the EV Spot API's own validation of POST /bookings (it re-checks everything).
 """
 
 import hashlib

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_session_status_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { payment } = await import("../../test/core.setup");

@@ -6,7 +6,8 @@ from src.shared.config.env import parse_env
 PROD = {
     "NODE_ENV": "production",
     "MONGODB_URI": "mongodb://mongo:27017/evspot_agent",
-    "EVSPOT_API_URL": "http://server:4001",
+    "USER_SERVICE_URL": "http://user:4004",
+    "STATION_SERVICE_URL": "http://station:4006/",
     "AUTH_SERVICE_URL": "http://auth:4003/",
     "BOOKING_SERVICE_URL": "http://booking:4007/",
     "WALLET_SERVICE_URL": "http://wallet:4009/",
@@ -16,7 +17,8 @@ PROD = {
 
 def test_local_defaults_outside_production():
     e = parse_env({"NODE_ENV": "development"})
-    assert (e.PORT, e.MONGODB_URI, e.EVSPOT_API_URL) == (4002, "mongodb://127.0.0.1:27017/evspot_agent", "http://localhost:4001")
+    assert (e.PORT, e.MONGODB_URI, e.USER_SERVICE_URL) == (4002, "mongodb://127.0.0.1:27017/evspot_agent", "http://localhost:4004")
+    assert e.STATION_SERVICE_URL == "http://localhost:4006"
     assert (e.OLLAMA_URL, e.OLLAMA_MODEL, e.trust_proxy) == ("http://localhost:11434", "llama3.2:latest", 0)
     assert e.AGENT_SERVICE_KEY == "evspot-development-agent-service-key-not-for-production"
     assert e.BOOKING_SERVICE_URL == "http://localhost:4007"
@@ -26,13 +28,13 @@ def test_local_defaults_outside_production():
 def test_production_has_no_localhost_fallbacks():
     with pytest.raises(ValidationError, match="MONGODB_URI is required in production"):
         parse_env({"NODE_ENV": "production"})
-    with pytest.raises(ValidationError, match="EVSPOT_API_URL is required"):
+    with pytest.raises(ValidationError, match="USER_SERVICE_URL is required"):
         parse_env({"NODE_ENV": "production", "MONGODB_URI": "mongodb://mongo:27017/evspot_agent"})
 
 
 def test_a_complete_production_environment():
-    e = parse_env({**PROD, "EVSPOT_API_URL": "http://server:4001/", "AGENT_SERVICE_KEY": "p" * 40})
-    assert e.is_prod and e.EVSPOT_API_URL == "http://server:4001" and e.trust_proxy == 1 and e.AGENT_SERVICE_KEY == "p" * 40
+    e = parse_env({**PROD, "USER_SERVICE_URL": "http://user:4004/", "AGENT_SERVICE_KEY": "p" * 40})
+    assert e.is_prod and e.USER_SERVICE_URL == "http://user:4004" and e.STATION_SERVICE_URL == "http://station:4006" and e.trust_proxy == 1 and e.AGENT_SERVICE_KEY == "p" * 40
 
 
 def test_the_agent_key_and_exact_proxies():
@@ -45,7 +47,7 @@ def test_the_agent_key_and_exact_proxies():
         parse_env({"TRUST_PROXY": "*"})
 
 
-@pytest.mark.parametrize(("key", "value"), [("EVSPOT_API_URL", "not a url"), ("PORT", "99999"), ("LLM_TIMEOUT_MS", "5")])
+@pytest.mark.parametrize(("key", "value"), [("STATION_SERVICE_URL", "not a url"), ("PORT", "99999"), ("LLM_TIMEOUT_MS", "5")])
 def test_rejects_malformed_values(key, value):
     with pytest.raises(ValidationError):
         parse_env({key: value})

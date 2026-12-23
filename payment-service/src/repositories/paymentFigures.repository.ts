@@ -15,7 +15,24 @@ export interface IDailyTotal extends IModeTotal {
 const TIME_ZONE = "Asia/Kolkata";
 const dayOf = (field: string) => ({ $dateToString: { format: "%Y-%m-%d", date: field, timezone: TIME_ZONE } });
 
-/** Read-only figures for the server's admin dashboard. */
+export interface IRecentRevenue {
+  _id: unknown;
+  ownerId: unknown;
+  planType: string;
+  kind: string;
+  amountPaise: number;
+  mode?: PaymentMode;
+  createdAt: Date;
+}
+export interface IRecentCommission {
+  _id: unknown;
+  ownerId: unknown;
+  commissionPaise: number;
+  mode?: PaymentMode;
+  createdAt: Date;
+}
+
+/** Read-only figures for the admin dashboard. */
 export class PaymentFiguresRepository {
   async revenueByMode(): Promise<IModeTotal[]> {
     const rows = await RevenueEntry.aggregate<{ _id: PaymentMode | null; paise: number; n: number }>([
@@ -47,11 +64,11 @@ export class PaymentFiguresRepository {
     return rows.map((r) => ({ day: r._id.day, mode: r._id.mode, amountPaise: r.paise, count: r.n }));
   }
 
-  async recentRevenue(limit: number): Promise<unknown[]> {
-    return await RevenueEntry.find({}, { ownerId: 1, planType: 1, kind: 1, amountPaise: 1, mode: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(limit).lean();
+  async recentRevenue(limit: number): Promise<IRecentRevenue[]> {
+    return await RevenueEntry.find({}, { ownerId: 1, planType: 1, kind: 1, amountPaise: 1, mode: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(limit).lean<IRecentRevenue[]>();
   }
 
-  async recentCommissions(limit: number): Promise<unknown[]> {
-    return await CommissionTransaction.find({}, { ownerId: 1, commissionPaise: 1, mode: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(limit).lean();
+  async recentCommissions(limit: number): Promise<IRecentCommission[]> {
+    return await CommissionTransaction.find({}, { ownerId: 1, commissionPaise: 1, mode: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(limit).lean<IRecentCommission[]>();
   }
 }

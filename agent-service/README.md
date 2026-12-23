@@ -42,20 +42,23 @@ wording of some field errors on a malformed request is Pydantic's.
 
 ## How it fits together
 
-| Part                       | Port (development) | Database       | Owns                                                                                       |
-| -------------------------- | ------------------ | -------------- | ------------------------------------------------------------------------------------------ |
-| Web app (`client/`, Vite)  | 5173               | none           | the chat, cards and map; proxies `/api/*` to the server and `/api/agent/*` to this service |
-| EV Spot server (`server/`) | 4001               | `evspot`       | users, cars, stations, bookings, walk-ins, wallets, payments: every business rule          |
-| Agent service (this)       | 4002               | `evspot_agent` | conversations, messages, tool records, booking requests (`agent_pending_actions`)          |
-| Ollama                     | 11434              | none           | the language model (`llama3.2:latest` by default)                                          |
+| Part                      | Port (development) | Database       | Owns                                                                                                      |
+| ------------------------- | ------------------ | -------------- | --------------------------------------------------------------------------------------------------------- |
+| Web app (`client/`, Vite) | 5173               | none           | the chat, cards and map; sends `/api/*` to the service that owns each path and `/api/agent/*` to this one |
+| User service              | 4004               | `user_db`      | the driver's cars                                                                                         |
+| Station service           | 4006               | `station_db`   | stations, nearby chargers, directions                                                                     |
+| Booking service           | 4007               | `booking_db`   | bookings, walk-ins, charger availability: the booking rules                                               |
+| Wallet service            | 4009               | `wallet_db`    | balances                                                                                                  |
+| Agent service (this)      | 4002               | `evspot_agent` | conversations, messages, tool records, booking requests (`agent_pending_actions`)                         |
+| Ollama                    | 11434              | none           | the language model (`llama3.2:latest` by default)                                                         |
 
 - **Browser to agent.** The browser calls `/api/agent/...` on the web app's own origin, with the same httpOnly session cookies
-  and `X-Session-Role` header it sends to the server. The Vite dev server (or a reverse proxy in production) strips the prefix
-  and forwards to this service. The browser never calls this service's port or the EV Spot server's directly.
+  and `X-Session-Role` header it sends to the other services. The Vite dev server (or a reverse proxy in production) strips the prefix
+  and forwards to this service. The browser never calls a service's port directly.
 - **Who the driver is.** Every driver route checks the session with the auth service's `GET /auth/me` first (see
   Authentication). `req.driver` is the only identity used: never the model, the body or the query string.
 - **Agent to EV Spot.** Server to server, as that driver (the access cookie relayed per request, never stored), with the
-  agent key so the server rate-limits per driver. Reads for the tools; quote, wallet and booking calls for booking requests.
+  agent key so the station and booking services rate-limit per driver. Reads for the tools; quote, wallet and booking calls for booking requests.
 - **Database ownership.** This service writes only `evspot_agent` (four collections: `agent_conversations`, `agent_messages`,
   `agent_tool_executions`, `agent_pending_actions`), and never holds copies of bookings, wallets or users. A booking exists
   only in EV Spot; an action stores its EV Spot booking id and reference.
@@ -126,21 +129,22 @@ turns: a booking or walk-in write is never cut off by this.
 
 All variables, with defaults, are in `src/shared/config/env.py` (and most in `.env.example`).
 
-| Variable                                          | Default (development)                       | Notes                                                                           |
-| ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
-| `PORT`                                            | `4002`                                      |                                                                                 |
-| `MONGODB_URI`                                     | `mongodb://127.0.0.1:27017/evspot_agent`    | must name `evspot_agent` or `evspot_agent_<suffix>`; required in production     |
-| `EVSPOT_API_URL`                                  | `http://localhost:4001`                     | required in production                                                          |
-| `AUTH_SERVICE_URL`                                | `http://localhost:4003`                     | required in production                                                          |
-| `BOOKING_SERVICE_URL`                             | `http://localhost:4007`                     | required in production                                                          |
-| `WALLET_SERVICE_URL`                              | `http://localhost:4009`                     | required in production                                                          |
-| `OLLAMA_URL`, `OLLAMA_MODEL`                      | `http://localhost:11434`, `llama3.2:latest` | `OLLAMA_URL` required in production                                             |
-| `AGENT_SERVICE_KEY`                               | a development key                           | must equal the EV Spot server's; required in production (not in `.env.example`) |
-| `ACTION_TTL_SECONDS`                              | `300`                                       | how long a booking request can be approved                                      |
-| `UPSTREAM_TIMEOUT_MS`, `LLM_TIMEOUT_MS`           | `8000`, `60000`                             | `POST /bookings` has its own 15 s timeout                                       |
-| `AGENT_TURN_TIMEOUT_MS`, `AGENT_TURNS_PER_MINUTE` | `120000`, `10`                              |                                                                                 |
-| `TRUST_PROXY`                                     | none (1 hop in production)                  | whose `X-Forwarded-For` is believed (not in `.env.example`)                     |
-| `NODE_ENV=test`                                   |                                             | turns the rate limits off (the test suites and the end-to-end run)              |
+| Variable                                          | Default (development)                       | Notes                                                                       |
+| ------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
+| `PORT`                                            | `4002`                                      |                                                                             |
+| `MONGODB_URI`                                     | `mongodb://127.0.0.1:27017/evspot_agent`    | must name `evspot_agent` or `evspot_agent_<suffix>`; required in production |
+| `USER_SERVICE_URL`                                | `http://localhost:4004`                     | required in production                                                      |
+| `STATION_SERVICE_URL`                             | `http://localhost:4006`                     | required in production                                                      |
+| `AUTH_SERVICE_URL`                                | `http://localhost:4003`                     | required in production                                                      |
+| `BOOKING_SERVICE_URL`                             | `http://localhost:4007`                     | required in production                                                      |
+| `WALLET_SERVICE_URL`                              | `http://localhost:4009`                     | required in production                                                      |
+| `OLLAMA_URL`, `OLLAMA_MODEL`                      | `http://localhost:11434`, `llama3.2:latest` | `OLLAMA_URL` required in production                                         |
+| `AGENT_SERVICE_KEY`                               | a development key                           | must equal the station and booking services'; required in production        |
+| `ACTION_TTL_SECONDS`                              | `300`                                       | how long a booking request can be approved                                  |
+| `UPSTREAM_TIMEOUT_MS`, `LLM_TIMEOUT_MS`           | `8000`, `60000`                             | `POST /bookings` has its own 15 s timeout                                   |
+| `AGENT_TURN_TIMEOUT_MS`, `AGENT_TURNS_PER_MINUTE` | `120000`, `10`                              |                                                                             |
+| `TRUST_PROXY`                                     | none (1 hop in production)                  | whose `X-Forwarded-For` is believed (not in `.env.example`)                 |
+| `NODE_ENV=test`                                   |                                             | turns the rate limits off (the test suites and the end-to-end run)          |
 
 ### Tests
 
@@ -170,29 +174,30 @@ The browser end-to-end tests run this service unchanged, with the model and one 
 # 1. MongoDB (the same local server can hold both databases) and Ollama with the model
 ollama pull llama3.2:latest           # once
 
-# 2. EV Spot server (port 4001)
-cd server && npm run dev
+# 2. The services it calls, each in its own terminal: auth (4003), user (4004), station (4006), booking (4007),
+#    wallet (4009). Booking also needs payment (4010) and subscription (4011) to take a booking.
+cd user-service && npm run dev        # the same in the other service folders
 
 # 3. Agent service (port 4002), in another terminal
 cd agent-service && npm run setup && cp .env.example .env && npm run dev
 
-# 4. Web app (port 5173): /api/* goes to the server, /api/agent/* to the agent
+# 4. Web app (port 5173): /api/* goes to the service that owns each path, /api/agent/* to the agent
 cd client && npm run dev
 
 curl http://localhost:5173/api/agent/health   # liveness
-curl http://localhost:5173/api/agent/ready    # MongoDB + EV Spot server + Ollama model
+curl http://localhost:5173/api/agent/ready    # MongoDB + the services it calls + Ollama model
 ```
 
 Production: `npm start` with the environment set, or `docker build -t evspot-agent agent-service`. In production
-`MONGODB_URI`, `EVSPOT_API_URL`, `AUTH_SERVICE_URL`, `BOOKING_SERVICE_URL`, `WALLET_SERVICE_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
-defaults), and `AGENT_SERVICE_KEY` must equal the EV Spot server's. See
+`MONGODB_URI`, `USER_SERVICE_URL`, `STATION_SERVICE_URL`, `AUTH_SERVICE_URL`, `BOOKING_SERVICE_URL`, `WALLET_SERVICE_URL`, `OLLAMA_URL` and `AGENT_SERVICE_KEY` must be set explicitly (there are no localhost
+defaults), and `AGENT_SERVICE_KEY` must equal the station and booking services'. See
 `.env.example`. Behind a reverse proxy, route `/api/agent/*` to this service with the `/api/agent` prefix removed, on
 the same origin as the web app, so the session cookies reach it.
 
 ## Authentication (built in Phase 2)
 
 1. The browser calls `/api/agent/...` on the web app's own origin. It sends the httpOnly session cookies and
-   `X-Session-Role: <accountId>` exactly as it does for the EV Spot server.
+   `X-Session-Role: <accountId>` exactly as it does for the other services.
 2. `extractCredentials` picks the session: the account named in `X-Session-Role` (`"admin"` is refused). With no header
    it uses the single driver/owner access cookie, and refuses if there are several. It reads only `ev_<id>_access`, and
    the value must look like a JWT, so it cannot inject other cookies.
@@ -201,17 +206,20 @@ the same origin as the web app, so the session cookies reach it.
 4. The agent checks that the returned account is the one the cookie names, and that its role is `user` (driver). The
    result is `req.driver` (`DriverSession`). It is the only source of the user id from then on. The model, the request
    body and the query string never supply it.
-5. Later calls to the EV Spot server for this driver use the same `UpstreamCredentials`. The token is a private field,
+5. Later calls to the EV Spot services for this driver use the same `UpstreamCredentials`. The token is a private field,
    so it never appears in JSON or logs. It is never stored, never sent with redirects, and the refresh cookie is never
    relayed.
-6. Errors keep the EV Spot server's codes. On `401 UNAUTHENTICATED` the web app refreshes the session and retries; on
+6. Errors keep the EV Spot services' codes. On `401 UNAUTHENTICATED` the web app refreshes the session and retries; on
    `403 ACCOUNT_BLOCKED` it signs the tab out. A non-driver gets `403 FORBIDDEN`, and an EV Spot outage gets
    `503 UPSTREAM_UNAVAILABLE`, never a sign-in.
 7. Rate limits: per address in front of authentication (`TRUST_PROXY` decides whose `X-Forwarded-For` is believed),
-   then **per verified driver** after it. On the EV Spot server, calls carrying the agent key are limited per verified
+   then **per verified driver** after it. On the station and booking services, calls carrying the agent key are limited per verified
    driver too (see Phase 3).
 
 ## Phase 3: what was added
+
+This section and the design notes after it were written while EV Spot was one server (port 4001). The endpoints
+and rules they describe are now served by the services in the table above; the reasoning still applies.
 
 ### EV Spot server (owned by its existing modules; business rules unchanged)
 
@@ -249,8 +257,8 @@ must show the booking details and the ₹30 wallet deduction, get the driver's e
 
 ### Booking API contract (Phase 5a)
 
-The agent service books only through the EV Spot server's own `POST /bookings`, as the signed-in driver (their access cookie,
-`X-Session-Role` and the agent key). All booking rules, the ₹30 fee and the wallet stay in the EV Spot server.
+The agent service books only through the booking service's own `POST /bookings`, as the signed-in driver (their access cookie,
+`X-Session-Role` and the agent key). All booking rules, the ₹30 fee and the wallet stay in the booking and wallet services.
 
 | Method (`IEvSpotBookingApi`) | EV Spot call                                                             | Used for                                                                                        |
 | ---------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
@@ -412,7 +420,7 @@ The sections below were written before any of it was built. The sections above d
 
 | Item             | Reality                                                                                                                                                                                                                                                                                                                                                               |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend shape    | **One modular monolith** (`server/`, Express 5 + Mongoose + Zod, port 4001). Modules: auth, user, admin, map, station, car, favorite, booking, walkin, wallet, subscription, notifications. They are not separate microservices.                                                                                                                                      |
+| Backend shape    | **One modular monolith** (Express 5 + Mongoose + Zod, port 4001). Modules: auth, user, admin, map, station, car, favorite, booking, walkin, wallet, subscription, notifications. They are not separate microservices.                                                                                                                                                 |
 | API gateway      | None. In development the Vite dev server proxies `/api/<feature>` to the monolith (`client/vite.config.ts`). There is no production proxy config in the repo.                                                                                                                                                                                                         |
 | Docker / Compose | None. No Dockerfile and no compose file. Docker is not installed on the development machine.                                                                                                                                                                                                                                                                          |
 | Database         | One MongoDB (`evspot`). Each module owns its own collections (`ev_stations`, `user_cars`, `bookings`, `walk_in_sessions`, `wallets`, …).                                                                                                                                                                                                                              |
@@ -554,7 +562,7 @@ and it is not available to the model.
 | `POST /conversations/:id/messages` `{text, inputMode: "text"\|"voice", context: {carId, location:{lat,lng,accuracy}, selectedStationId?}}` | One driver turn. Returns the agent's reply, station cards, the state and the pending action. |
 | `POST /conversations/:id/select-station` `{stationId}`                                                                                     | Selecting a station on the map tells the agent.                                              |
 | `POST /conversations/:id/actions/:actionId/approve` / `…/reject`                                                                           | Human-in-the-loop decisions.                                                                 |
-| `GET /health` · `GET /ready`                                                                                                               | Liveness, and readiness (Ollama model loaded and EV Spot server reachable).                  |
+| `GET /health` · `GET /ready`                                                                                                               | Liveness, and readiness (Ollama model loaded and the services it calls reachable).           |
 
 Voice later: speech-to-text produces the same `messages` request with `inputMode: "voice"`, and text-to-speech reads the
 reply. Approvals stay as explicit taps.
@@ -582,7 +590,8 @@ agent-service/
 | Variable                                 | Development                              | Docker / production                                                                                  |
 | ---------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `PORT`                                   | `4002`                                   | `4002`                                                                                               |
-| `EVSPOT_API_URL`                         | `http://localhost:4001`                  | `http://server:4001` (service name; never `localhost` inside a container)                            |
+| `USER_SERVICE_URL`                       | `http://localhost:4004`                  | `http://user:4004` (service name; never `localhost` inside a container)                              |
+| `STATION_SERVICE_URL`                    | `http://localhost:4006`                  | `http://station:4006`                                                                                |
 | `BOOKING_SERVICE_URL`                    | `http://localhost:4007`                  | `http://booking:4007`                                                                                |
 | `WALLET_SERVICE_URL`                     | `http://localhost:4009`                  | `http://wallet:4009`                                                                                 |
 | `OLLAMA_URL`                             | `http://localhost:11434`                 | `http://host.docker.internal:11434` (Ollama on the host) or `http://ollama:11434` (Ollama container) |
@@ -599,7 +608,7 @@ agent-service/
 | Phase | Work                                                                                                                                                    | Changes outside `agent-service/`                                             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | 2     | Service foundation: Express app, env, logger, errors, session-relay auth, EV Spot client, Ollama provider, `/health` and `/ready`, Dockerfile           | Vite proxy `/api/agent`. Root scripts, ESLint and CI include `agent-service` |
-| 3     | Tools and ranking, with unit tests. Monolith: G1 availability, G2 free slots, G3 rate-limit keying, with integration tests in `server/`                 | `server/` booking and walk-in modules, rate-limit middleware                 |
+| 3     | Tools and ranking, with unit tests. Monolith: G1 availability, G2 free slots, G3 rate-limit keying, with integration tests in the monolith              | monolith booking and walk-in modules, rate-limit middleware                  |
 | 4     | Orchestrator loop, conversation persistence, state machine, pending actions                                                                             | none                                                                         |
 | 5     | Booking, walk-in and payment execution with approval, revalidation and duplicate protection                                                             | none                                                                         |
 | 6     | Map page: agent button, compact side sheet (bottom sheet on mobile), station cards, map highlight and two-way selection, confirmation and payment cards | `client/src/modules/agent/*`, small props on `MapHome`/`MapCanvas`           |

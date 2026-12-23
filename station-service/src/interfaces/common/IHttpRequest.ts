@@ -16,4 +16,6 @@ export interface IHttpRequest {
   body: unknown;
   /** Set by AuthMiddleware.authenticate. */
   user?: TokenPayload;
+  /** Set when the agent service made the call for that account. It only changes whose rate limit is used. */
+  viaAgent?: boolean;
 }

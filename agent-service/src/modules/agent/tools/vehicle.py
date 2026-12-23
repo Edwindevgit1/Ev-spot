@@ -17,7 +17,7 @@ def _choice(c: dict[str, Any]) -> dict[str, Any]:
 
 async def resolve_vehicle(api: Any, ctx: ToolContext) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """
-    The car the driver selected, confirmed against their own car list on the EV Spot server: (car, None), or
+    The car the driver selected, confirmed against their own car list on the EV Spot API: (car, None), or
     (None, failure). The selection is the web app's hint; it counts only if the server lists that car for this driver.
     """
     cars = await api.list_cars(ctx.driver.credentials, ctx.request_id)

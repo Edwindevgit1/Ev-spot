@@ -31,9 +31,5 @@ export async function start(): Promise<void> {
   await ensureEnergyPaymentIndexes()
     .then((missing) => missing.length > 0 && Logger.warn("Energy payment indexes are missing", { missing }))
     .catch((e) => Logger.warn("Could not build the energy payment indexes", e));
-  const deps = getDependencies();
-  for (const job of deps.jobs()) job.start();
-  // Records the server has not taken yet (it was down, or this process stopped half way) are sent again.
-  deps.mirrorSync.start(getEnv().SYNC_INTERVAL_MS);
-  void deps.mirrorSync.flush();
+  for (const job of getDependencies().jobs()) job.start();
 }

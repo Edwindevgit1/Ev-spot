@@ -10,11 +10,11 @@ process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27018/evspot_booking_test";
 
 const { default: App } = await import("../../test/app");
 const { env } = await import("../../test/env");
-const { User } = await import("../../../../server/src/modules/auth/models/user/user.model.js");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { User } = await import("../../../../user-service/src/models/user/user.model");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
-const { accessTokenFor } = await import("../../../../server/src/test/tokens.js");
+const { accessTokenFor } = await import("../../test/tokens");
 
 let base = "";
 let server: import("node:http").Server;

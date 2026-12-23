@@ -4,20 +4,20 @@ not part of the service. The agent service itself runs unchanged (python -m src.
 
   Model    http://localhost:4104  speaks the Ollama HTTP API (/api/tags, /api/chat). It answers from a script that each test
                                   sets (a tool call, or one sentence); with no script it says one fixed greeting.
-  EV Spot  http://localhost:4103  a transparent proxy to the real E2E API server (http://localhost:4101) and booking service
-                                  (http://localhost:4110), split by path as the gateway splits them. A test can ask it
-                                  to answer the next POST /bookings late (hold) or not at all (lose: the server makes the
+  EV Spot  http://localhost:4103  a transparent proxy to the real user (4107), station (4109), booking (4110) and wallet
+                                  (4112) services, split by path as the gateway splits them. A test can ask it to answer
+                                  the next POST /bookings late (hold) or not at all (lose: the booking service makes the
                                   booking, then the connection is cut before the answer reaches the agent).
 
 Test-only control routes, on the proxy port, under /__doubles (never a path of the EV Spot API):
   GET  /__doubles/health
   POST /__doubles/llm             {steps}          append to the model's script
   POST /__doubles/booking-fault   {mode: "lose" | "hold", ms?}   applies to the next POST /bookings only
-  GET  /__doubles/bookings-posted                  how many POST /bookings reached the real server
+  GET  /__doubles/bookings-posted                  how many POST /bookings reached the booking service
   POST /__doubles/walk-in-fault   {mode, ms?}      the same, for the next POST /walk-ins only
   GET  /__doubles/walk-ins-posted
-  GET  /__doubles/slots-asked                      the query of every GET /bookings/slots sent to the real server
-  POST /__doubles/walk-ins-offline {offline}       while true, POST /walk-ins is cut before it reaches the real server
+  GET  /__doubles/slots-asked                      the query of every GET /bookings/slots sent to the booking service
+  POST /__doubles/walk-ins-offline {offline}       while true, POST /walk-ins is cut before it reaches the booking service
   POST /__doubles/age-actions     {minutes}        move every open request's approval deadline into the past
   POST /__doubles/reset                            clear the script, faults, counts, and the agent's test database
 """
@@ -37,10 +37,11 @@ from urllib.parse import parse_qsl, urlsplit
 
 from pymongo import MongoClient
 
-from src.shared.constants.routes import BOOKING_SERVICE_PATHS, WALLET_SERVICE_PATHS
+from src.shared.constants.routes import BOOKING_SERVICE_PATHS, WALLET_SERVICE_PATHS, is_station_path
 from src.test.test_database import assert_test_database
 
-API = urlsplit(os.environ.get("E2E_API_URL") or "http://localhost:4101")
+USER = urlsplit(os.environ.get("E2E_USER_URL") or "http://localhost:4107")
+STATION = urlsplit(os.environ.get("E2E_STATION_URL") or "http://localhost:4109")
 BOOKING = urlsplit(os.environ.get("E2E_BOOKING_URL") or "http://localhost:4110")
 WALLET = urlsplit(os.environ.get("E2E_WALLET_URL") or "http://localhost:4112")
 PROXY_PORT = int(os.environ.get("E2E_EVSPOT_PROXY_PORT") or 4103)
@@ -190,7 +191,7 @@ class Proxy(Handler):
         headers = {k: v for k, v in self.headers.items() if k.lower() not in _HOP}
         try:
             services = ((BOOKING_SERVICE_PATHS, BOOKING), (WALLET_SERVICE_PATHS, WALLET))
-            target = next((url for paths, url in services if any(path == p or path.startswith(f"{p}/") for p in paths)), API)
+            target = next((url for paths, url in services if any(path == p or path.startswith(f"{p}/") for p in paths)), STATION if is_station_path(path) else USER)
             upstream = http.client.HTTPConnection(target.hostname or "localhost", target.port, timeout=60)
             upstream.request(self.command, self.path, body=body, headers={**headers, "content-length": str(len(body))})
             up = upstream.getresponse()
@@ -198,7 +199,7 @@ class Proxy(Handler):
         except OSError:
             return self.json(502, {"success": False, "message": "E2E proxy could not reach the API"})
         if fault and fault["mode"] == "lose":
-            return self.cut()  # the real server has made the booking; its answer never reaches the agent
+            return self.cut()  # the booking service has made the booking; its answer never reaches the agent
         if fault and fault["mode"] == "hold":
             time.sleep(fault["ms"] / 1000)
         try:
@@ -224,7 +225,8 @@ def main() -> None:
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"[e2e doubles] model on http://localhost:{LLM_PORT}", flush=True)
-    print(f"[e2e doubles] EV Spot proxy on http://localhost:{PROXY_PORT} -> {API.geturl()} and {BOOKING.geturl()}", flush=True)
+    services = ", ".join(u.geturl() for u in (USER, STATION, BOOKING, WALLET))
+    print(f"[e2e doubles] EV Spot proxy on http://localhost:{PROXY_PORT} -> {services}", flush=True)
     stop = threading.Event()
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *_: stop.set())

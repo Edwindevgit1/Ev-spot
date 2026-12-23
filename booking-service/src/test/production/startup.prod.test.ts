@@ -74,7 +74,7 @@ beforeAll(async () => {
       APP_ENV: "production",
       MONGODB_URI: DB,
       JWT_ACCESS_SECRET: SECRET,
-      SERVER_URL: AWAY,
+      STATION_SERVICE_URL: AWAY,
       WALLET_SERVICE_URL: AWAY,
       PAYMENT_SERVICE_URL: AWAY,
       SUBSCRIPTION_SERVICE_URL: AWAY,

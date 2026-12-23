@@ -8,7 +8,7 @@ The EV Spot frontend: one React + TypeScript + Vite app. Drivers and station own
 
 ```bash
 npm install                 # once, in this folder
-npm run dev                 # needs the server running on :4001 (../server)
+npm run dev                 # needs the services running; vite.config.ts says which serves what
 npm run typecheck && npm run build
 npm run lint
 ```

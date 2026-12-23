@@ -5,7 +5,7 @@ const SECRET = "s".repeat(32);
 const production = {
   APP_ENV: "production",
   JWT_ACCESS_SECRET: SECRET,
-  SERVER_URL: "http://server:4001/",
+  STATION_SERVICE_URL: "http://station:4006/",
   WALLET_SERVICE_URL: "http://wallet:4009",
   PAYMENT_SERVICE_URL: "http://payment:4010",
   SUBSCRIPTION_SERVICE_URL: "http://subscription:4011",
@@ -20,23 +20,25 @@ describe("parseEnv", () => {
     expect(env).toMatchObject({
       APP_ENV: "development",
       MONGODB_URI: "mongodb://127.0.0.1:27017/booking_db",
-      SERVER_URL: "http://localhost:4001",
+      STATION_SERVICE_URL: "http://localhost:4006",
       PAYMENT_SERVICE_URL: "http://localhost:4010",
       SUBSCRIPTION_SERVICE_URL: "http://localhost:4011",
       USER_SERVICE_URL: "http://localhost:4004",
       NOTIFICATION_SERVICE_URL: "http://localhost:4005",
       SWEEP_INTERVAL_MS: 60_000,
-      SYNC_INTERVAL_MS: 5000,
     });
     expect(env.AGENT_SERVICE_KEY).toBeTruthy();
   });
 
   it("requires the other services' addresses and a real internal key in production, and has no built-in agent key", () => {
     expect(() => parseEnv({ APP_ENV: "production", JWT_ACCESS_SECRET: SECRET })).toThrow(
-      /SERVER_URL.*WALLET_SERVICE_URL.*PAYMENT_SERVICE_URL.*SUBSCRIPTION_SERVICE_URL.*USER_SERVICE_URL.*NOTIFICATION_SERVICE_URL.*INTERNAL_SERVICE_KEY/,
+      /STATION_SERVICE_URL.*WALLET_SERVICE_URL.*PAYMENT_SERVICE_URL.*SUBSCRIPTION_SERVICE_URL.*USER_SERVICE_URL.*NOTIFICATION_SERVICE_URL.*INTERNAL_SERVICE_KEY/,
     );
     const env = parseEnv(production);
-    expect(env.SERVER_URL).toBe("http://server:4001");
+    expect(env.STATION_SERVICE_URL).toBe("http://station:4006");
+    expect(env.LEGACY_DATA).toBeUndefined();
+    expect(parseEnv({ ...production, LEGACY_DATA: "none" }).LEGACY_DATA).toBe("none");
+    expect(() => parseEnv({ ...production, LEGACY_DATA: "yes" })).toThrow('LEGACY_DATA can only be "none"');
     expect(env.AGENT_SERVICE_KEY).toBeUndefined();
     const development = parseEnv({ JWT_ACCESS_SECRET: SECRET });
     expect(() => parseEnv({ ...production, INTERNAL_SERVICE_KEY: development.INTERNAL_SERVICE_KEY })).toThrow(/development key/);

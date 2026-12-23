@@ -1,4 +1,4 @@
-"""Same rules as the EV Spot server's TRUST_PROXY. Each service is deployed on its own, so each has its copy."""
+"""Same rules as the EV Spot API's TRUST_PROXY. Each service is deployed on its own, so each has its copy."""
 
 import ipaddress
 

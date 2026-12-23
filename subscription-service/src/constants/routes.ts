@@ -17,10 +17,5 @@ export const NOTIFICATION_ROUTES = {
   NOTIFICATIONS: "/internal/notifications",
 } as const;
 
-export const SERVER_ROUTES = {
-  /** How many plan and subscription records the server still holds from before this service existed. */
-  LEGACY_PLANS: "/internal/core/subscription.legacyCount",
-} as const;
-
 /** Header that carries INTERNAL_SERVICE_KEY on calls between EV Spot services. */
 export const SERVICE_KEY_HEADER = "x-evspot-service-key";

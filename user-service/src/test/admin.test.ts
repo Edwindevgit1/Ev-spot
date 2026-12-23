@@ -1,13 +1,13 @@
 /*
  * Integration tests for admins managing accounts: station owners (approve, reject, block), drivers (block), and the
- * super-admin routes that grant, remove and block admin rights. Every change must reach the server's copy before the
+ * super-admin routes that grant, remove and block admin rights. The person is told of each change before the
  * admin is answered, and blocking or demoting must end the account's sessions in the auth service.
  */
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "./integration";
 
-const { app, auth, createAccount, signIn, signedIn, synced } = await setupIntegration("evspot_user_admin_test");
+const { app, auth, createAccount, signIn, signedIn, told } = await setupIntegration("evspot_user_admin_test");
 const { User } = await import("@/models/user/user.model");
 
 describe("access", () => {
@@ -36,16 +36,13 @@ describe("station owners", () => {
     expect(ids).not.toContain((await createAccount()).id);
   });
 
-  it("approves and rejects an owner, and the server gets each change once", async () => {
+  it("approves and rejects an owner, and tells them each time", async () => {
     const { agent } = await signedIn({ role: "admin" });
     const owner = await createAccount({ role: "owner", ownerStatus: "pending" });
     const approved = await agent.patch(`/admin/owners/${owner.id}/approve`);
     expect([approved.status, approved.body.data.owner.ownerStatus]).toEqual([200, "approved"]);
     expect((await agent.patch(`/admin/owners/${owner.id}/reject`)).body.data.owner.ownerStatus).toBe("rejected");
-    expect(synced(owner.id).map((s) => [s.version, s.account.ownerStatus])).toEqual([
-      [2, "approved"],
-      [3, "rejected"],
-    ]);
+    expect(told(owner.id)).toEqual(["Your owner account is approved", "Your owner account was not approved"]);
   });
 
   it("answers 404 for a driver or an unknown or malformed id, and changes nothing", async () => {
@@ -82,17 +79,17 @@ describe("drivers", () => {
     expect((await agent.get("/admin/users/not-an-id")).status).toBe(404);
   });
 
-  it("blocks a driver once: sessions end once, the server gets the change, and unblocking lets them back in", async () => {
+  it("blocks a driver once: sessions end once, they are told once, and unblocking lets them back in", async () => {
     const { agent } = await signedIn({ role: "admin" });
     const driver = await createAccount();
     await agent.patch(`/admin/users/${driver.id}/block`).expect(200);
     await agent.patch(`/admin/users/${driver.id}/block`).expect(200);
     expect(auth.state.revoked.filter((id) => id === driver.id)).toHaveLength(1);
-    expect(synced(driver.id).at(-1)?.account.blocked).toBe(true);
+    expect(told(driver.id)).toEqual(["Your account has been blocked"]);
     expect((await signIn(driver).get("/user/profile")).status).toBe(403);
 
     await agent.patch(`/admin/users/${driver.id}/unblock`).expect(200);
-    expect(synced(driver.id).at(-1)?.account.blocked).toBe(false);
+    expect(told(driver.id)).toEqual(["Your account has been blocked", "Your account is active again"]);
     expect((await signIn(driver).get("/user/profile")).status).toBe(200);
   });
 
@@ -118,7 +115,7 @@ describe("admins (super admin only)", () => {
     const driver = await createAccount();
     const res = await agent.patch(`/admin/users/${driver.id}/make-admin`);
     expect([res.status, res.body.data.user.role]).toEqual([200, "admin"]);
-    expect(synced(driver.id).at(-1)?.account.role).toBe("admin");
+    expect(told(driver.id)).toEqual(["You are now an admin"]);
     expect((await signIn({ ...driver, role: "admin" }).get("/admin/users")).status).toBe(200);
     expect((await agent.patch(`/admin/users/${(await createAccount({ role: "owner" })).id}/make-admin`)).status).toBe(400);
   });
@@ -136,6 +133,7 @@ describe("admins (super admin only)", () => {
     await superAdmin.patch(`/admin/admins/${admin.id}/remove`).expect(200);
     expect((await User.findById(admin.id))?.role).toBe("user");
     expect(auth.state.revoked).toContain(admin.id);
+    expect(told(admin.id)).toEqual(["Your admin access was removed"]);
     expect((await adminSession.get("/admin/users")).status).toBe(403);
   });
 

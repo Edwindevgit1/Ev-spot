@@ -1,6 +1,6 @@
 """
-Picks the session this request is for and reads its access token, following the EV Spot server's own rules
-(server/src/shared/utils/sessionRole.ts) but stricter, because the token is about to be relayed:
+Picks the session this request is for and reads its access token, following the EV Spot API's own rules
+(auth-service/src/utils/sessionRole.ts) but stricter, because the token is about to be relayed:
 
 - X-Session-Role names the account: it must be an account id. "admin" is refused: the assistant is for drivers, and
   the admin session is never relayed.
@@ -8,7 +8,7 @@ Picks the session this request is for and reads its access token, following the 
   in one browser, guessing could act as the wrong person, so the request is refused instead.
 - The token must look like a JWT, so it cannot inject other cookies into the relayed Cookie header.
 
-This only reads the credentials. Whether they are valid, and whose they are, is decided by the EV Spot server.
+This only reads the credentials. Whether they are valid, and whose they are, is decided by the EV Spot API.
 """
 
 from urllib.parse import unquote

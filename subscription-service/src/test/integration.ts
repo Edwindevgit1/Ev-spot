@@ -1,6 +1,6 @@
 /*
  * Shared setup for the integration tests: the real routes over a throwaway database, and stand-ins for the user service (who
- * an account is), the payment service (the money of a plan) and the server (whether it still holds older plans).
+ * an account is) and the payment service (the money of a plan).
  *
  *   const { app, signedIn, payments, internal } = await setupIntegration("evspot_plan_test");
  */
@@ -27,14 +27,12 @@ const NO_MONEY = {
   },
 };
 
-/** The payment service and the server as this one calls them: POST with Extended JSON, answered from what a test set here. */
+/** The payment service as this one calls it: POST with Extended JSON, answered from what a test set here. */
 function fakeOthers() {
   const state = {
     paymentsDown: false,
-    serverDown: false,
-    /** Plan records each says it still holds from before. */
+    /** Plan records it says it still holds itself, from before this service existed. */
     inPayments: 0,
-    inServer: 0,
     openPayment: null as object | null,
     history: [] as object[],
     totals: structuredClone(NO_MONEY),
@@ -69,10 +67,6 @@ function fakeOthers() {
       },
       () => state.paymentsDown,
     ),
-    server: server(
-      () => state.inServer,
-      () => state.serverDown,
-    ),
   };
 }
 
@@ -89,7 +83,8 @@ export async function setupIntegration(dbName: string) {
   process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
   process.env.USER_SERVICE_URL = await listen(users);
   process.env.PAYMENT_SERVICE_URL = await listen(others.payments);
-  process.env.SERVER_URL = await listen(others.server);
+  // These tests start on an empty database, as a new installation does.
+  process.env.LEGACY_DATA = "none";
 
   const { handle } = await import("./app");
   const { getEnv } = await import("../config/env");
@@ -105,7 +100,6 @@ export async function setupIntegration(dbName: string) {
     app.close();
     users.close();
     others.payments.close();
-    others.server.close();
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });
@@ -137,7 +131,7 @@ export async function setupIntegration(dbName: string) {
     return { account, agent };
   }
 
-  /** One operation, as the payment service, the booking service and the server call it: Extended JSON both ways. */
+  /** One operation, as the payment, booking and station services call it: Extended JSON both ways. */
   async function internal(operation: string, args: unknown[] = [], key: string = env.INTERNAL_SERVICE_KEY) {
     const { EJSON } = mongoose.mongo.BSON;
     const sent = { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) };

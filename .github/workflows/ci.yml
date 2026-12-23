@@ -39,12 +39,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: ". client server auth-service user-service notification-service station-service booking-service charging-service wallet-service payment-service subscription-service chat-service agent-service e2e"
+          packages: ". client auth-service user-service notification-service station-service booking-service charging-service wallet-service payment-service subscription-service chat-service agent-service e2e"
       - name: ESLint
         run: npm run lint
       - name: Prettier check
         run: npm run format:check
-      - name: Type check (client, server, auth-service, user-service, notification-service, station-service, booking-service, charging-service, wallet-service, payment-service, subscription-service, chat-service, agent-service, e2e)
+      - name: Type check (client, auth-service, user-service, notification-service, station-service, booking-service, charging-service, wallet-service, payment-service, subscription-service, chat-service, agent-service, e2e)
         run: npm run typecheck
 
   unit:
@@ -55,8 +55,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - package: server
-            command: npm run test:unit
           - package: auth-service
             command: npm run test:unit
           - package: user-service
@@ -91,7 +89,7 @@ jobs:
         run: ${{ matrix.command }}
 
   integration:
-    name: Integration tests (server and the services + MongoDB)
+    name: Integration tests (the services + MongoDB)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -109,11 +107,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: "server auth-service user-service notification-service station-service booking-service charging-service wallet-service payment-service subscription-service chat-service agent-service"
-      # The server's, the booking service's and the payment service's tests run other services beside them, so their packages are installed too.
-      - name: Run integration tests (server)
-        working-directory: server
-        run: npm run test:integration
+          packages: "auth-service user-service notification-service station-service booking-service charging-service wallet-service payment-service subscription-service chat-service agent-service"
+      # The booking service's and the payment service's tests use other services' code beside their own, so all are installed.
       - name: Run integration tests (auth-service)
         working-directory: auth-service
         run: npm run test:integration
@@ -126,7 +121,7 @@ jobs:
       - name: Run integration tests (station-service)
         working-directory: station-service
         run: npm run test:integration
-      # Runs the EV Spot server and the wallet, payment and subscription services beside the booking service (all installed above).
+      # Runs the wallet, payment and subscription services beside the booking service (all installed above).
       - name: Run integration tests (booking-service)
         working-directory: booking-service
         run: npm run test:integration
@@ -146,7 +141,7 @@ jobs:
       - name: Start the built wallet service (wallet-service)
         working-directory: wallet-service
         run: npm run test:production
-      # Runs the wallet and subscription services beside it, and the server's money report over all three.
+      # Runs the wallet and subscription services beside it.
       - name: Run integration tests (payment-service)
         working-directory: payment-service
         run: npm run test:integration
@@ -166,7 +161,7 @@ jobs:
         working-directory: chat-service
         run: npm run test:production
       # The agent's tests use the same throwaway MongoDB (database evspot_agent_test) and stub EV Spot and Ollama
-      # servers: no model and no EV Spot server are needed.
+      # servers: no model and no other service is needed.
       - name: Run integration tests (agent-service)
         working-directory: agent-service
         run: npm run test:integration
@@ -175,24 +170,11 @@ jobs:
     name: Test coverage reports
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      mongo:
-        image: mongo:8
-        ports:
-          - 27018:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: "client server wallet-service payment-service subscription-service"
-      - name: Server coverage (unit + integration)
-        working-directory: server
-        run: npm run test:coverage
+          packages: "client"
       - name: Client coverage
         working-directory: client
         run: npm run test:coverage
@@ -202,7 +184,7 @@ jobs:
           node -e '
             const fs = require("fs");
             let out = "## Test coverage\n\n| Package | Statements | Branches | Functions | Lines |\n|---|---|---|---|---|\n";
-            for (const pkg of ["server", "client"]) {
+            for (const pkg of ["client"]) {
               try {
                 const t = JSON.parse(fs.readFileSync(`${pkg}/coverage/coverage-summary.json`, "utf8")).total;
                 out += `| ${pkg} | ${t.statements.pct}% | ${t.branches.pct}% | ${t.functions.pct}% | ${t.lines.pct}% |\n`;
@@ -215,9 +197,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-reports
-          path: |
-            server/coverage
-            client/coverage
+          path: client/coverage
           if-no-files-found: warn
           retention-days: 14
 
@@ -240,11 +220,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          packages: "client server auth-service user-service notification-service station-service booking-service charging-service wallet-service payment-service subscription-service chat-service agent-service e2e"
+          packages: "client auth-service user-service notification-service station-service booking-service charging-service wallet-service payment-service subscription-service chat-service agent-service e2e"
       - name: Install the Chromium browser
         working-directory: e2e
         run: npx playwright install --with-deps chromium
-      # Playwright starts the test API (port 4101, database evspot_e2e_test), the auth service (port 4105), the user service (port 4107), the notification service (port 4108), the station service (port 4109), the booking service (port 4110), the charging service (port 4111), the wallet service (port 4112), the payment service (port 4113), the subscription service (port 4114), the chat service (port 4115), the agent service and its test doubles
+      # Playwright starts the seed and mail server (ports 4101 and 4106), the auth service (port 4105), the user service (port 4107), the notification service (port 4108), the station service (port 4109), the booking service (port 4110), the charging service (port 4111), the wallet service (port 4112), the payment service (port 4113), the subscription service (port 4114), the chat service (port 4115), the agent service and its test doubles
       # (ports 4102-4104) and the web app (port 5273) itself.
       - name: Run end-to-end tests
         working-directory: e2e
@@ -268,7 +248,8 @@ jobs:
     env:
       # Throwaway values for this job only.
       SITE_ADDRESS: ":80"
-      CLIENT_URL: http://localhost
+      # A new installation: nothing to import from the old server.
+      LEGACY_DATA: none
       JWT_ACCESS_SECRET: ci-only-jwt-secret-not-used-anywhere-else
       AGENT_SERVICE_KEY: ci-only-agent-key-not-used-anywhere-else
       INTERNAL_SERVICE_KEY: ci-only-internal-key-not-used-anywhere-else
@@ -284,33 +265,31 @@ jobs:
         run: docker build --tag evspot-agent:ci agent-service
       # No Ollama here: the services must start and answer without a model.
       - name: Build and start
-        run: $COMPOSE up -d --build --wait --wait-timeout 180 web server auth user notification station booking charging wallet payment subscription chat agent mongo
+        run: $COMPOSE up -d --build --wait --wait-timeout 180 web auth user notification station booking charging wallet payment subscription chat agent mongo
       - name: Check the web app and the APIs through the proxy
         run: |
-          curl -fsS http://localhost/api/health
+          # Nothing under /api is left without an owner: an unknown path is refused, not answered with the web app.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/health)" = 404
           # Signing in is the auth service's; what is only for calls between the services is not reachable.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/auth/me)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"email":"a@example.test","password":"x"}' http://localhost/api/auth/login)" = 401
           # A refusal reaches the caller as one, in the built services (not as a 500).
-          for path in /api/user/profile /api/stations /api/bookings /api/walk-ins /api/owner/charging/records /api/wallet /api/owner/wallet /api/owner/subscription/current /api/owner/subscription/commissions /api/admin/subscriptions/plans /api/admin/subscriptions/revenue /api/admin/owners/0123456789abcdef01234567/subscription /api/chat/conversations /api/chat/unread /api/chat/stream; do
+          for path in /api/user/profile /api/cars /api/favorites /api/map/stations /api/map/route /api/admin/dashboard /api/admin/payments/ledger /api/admin/users/0123456789abcdef01234567/cars /api/admin/users/0123456789abcdef01234567/bookings /api/admin/users/0123456789abcdef01234567/transactions /api/stations /api/bookings /api/walk-ins /api/owner/charging/records /api/wallet /api/owner/wallet /api/owner/subscription/current /api/owner/subscription/commissions /api/admin/subscriptions/plans /api/admin/subscriptions/revenue /api/admin/owners/0123456789abcdef01234567/subscription /api/chat/conversations /api/chat/unread /api/chat/stream; do
             test "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost$path")" = 401 || { echo "$path did not ask to log in"; exit 1; }
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/charger/start)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/charging/energy)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/accounts/sync)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/stations/sync)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/core/wallet.dueHolds)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/station/stations.overview)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/booking/dashboard.figures)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/internal/users/overview)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/wallet/balanceOf)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/payment/commission.split)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/internal/subscription/subscriptions.liveOwners)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost/api/internal/chat/session?kind=booking&id=0123456789abcdef01234567')" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/user/notifications/../../internal/emails --path-as-is)" != 200
-          # Accounts, notifications, stations, bookings, wallets, plans and plan payments go to their services (its answers carry the Next.js services' strict CSP), the rest of /api/admin to the server.
-          for path in /api/user/profile /api/user/notifications /api/user/notifications/stream /api/stations /api/admin/stations /api/admin/owners/0123456789abcdef01234567 /api/admin/users /api/admin/owners /api/admin/users/0123456789abcdef01234567 /api/bookings /api/walk-ins /api/owner/bookings /api/admin/payments/attention /api/map/stations/availability /api/owner/charging/records /api/wallet /api/owner/wallet /api/owner/subscription/current /api/owner/subscription/commissions /api/admin/subscriptions/plans /api/admin/subscriptions/revenue /api/admin/owners/0123456789abcdef01234567/subscription /api/chat/conversations; do
+          # Every path goes to its service (its answers carry the Next.js services' strict CSP).
+          for path in /api/cars /api/favorites /api/map/stations /api/map/route /api/admin/dashboard /api/admin/payments/ledger /api/admin/users/0123456789abcdef01234567/cars /api/admin/users/0123456789abcdef01234567/bookings /api/admin/users/0123456789abcdef01234567/transactions /api/user/profile /api/user/notifications /api/user/notifications/stream /api/stations /api/admin/stations /api/admin/owners/0123456789abcdef01234567 /api/admin/users /api/admin/owners /api/admin/users/0123456789abcdef01234567 /api/bookings /api/walk-ins /api/owner/bookings /api/admin/payments/attention /api/map/stations/availability /api/owner/charging/records /api/wallet /api/owner/wallet /api/owner/subscription/current /api/owner/subscription/commissions /api/admin/subscriptions/plans /api/admin/subscriptions/revenue /api/admin/owners/0123456789abcdef01234567/subscription /api/chat/conversations; do
             curl -sI "http://localhost$path" | grep -qi "content-security-policy: default-src 'none'" || { echo "$path did not reach its service"; exit 1; }
-          done
-          for path in /api/admin/users/0123456789abcdef01234567/cars /api/admin/users/0123456789abcdef01234567/bookings; do
-            ! curl -sI "http://localhost$path" | grep -qi "content-security-policy: default-src 'none'" || { echo "$path did not reach the server"; exit 1; }
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/auth/../internal/sessions/revoke --path-as-is)" != 200
           curl -fsS http://localhost/api/agent/health

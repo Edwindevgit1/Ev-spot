@@ -20,7 +20,7 @@ Safety. This script drops the database it uses, so it refuses to run unless that
   - not the database in the MONGODB_URI of the environment it was started in.
 It never reads MONGODB_URI to decide where to connect: the target is FIXTURE_CAPTURE_MONGODB_URI, or the default below (a
 throwaway server on port 27018). It also refuses NODE_ENV=production, and uses no real accounts or credentials: the driver,
-token and EV Spot server are made-up stand-ins.
+token and EV Spot API are made-up stand-ins.
 """
 
 import asyncio

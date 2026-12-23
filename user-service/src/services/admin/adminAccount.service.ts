@@ -6,19 +6,19 @@ import type { IUserRepository } from "@/interfaces/repository/IUserRepository";
 import type { IAdminAccountService } from "@/interfaces/service/admin/IAdminAccountService";
 import type { IAuthServiceClient } from "@/interfaces/service/clients/IAuthServiceClient";
 import type { IUser } from "@/models/user/user.model";
-import type { AccountSync } from "@/services/sync/accountSync";
+import type { AccountNotices } from "@/services/notice/accountNotices";
 
 const notFound = (message: string = ADMIN_MESSAGES.USER_NOT_FOUND) => new AppError(message, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
 
 /**
- * The rules for admins managing accounts. Every change reaches the server's copy of the account (AccountSync), and the
- * server tells the person (blocked, approved, made an admin, ...): the notices follow from the change itself.
+ * The rules for admins managing accounts. The person is told of every change that matters to them (blocked,
+ * approved, made an admin, ...): the notices follow from the change itself (AccountNotices).
  */
 export class AdminAccountService implements IAdminAccountService {
   constructor(
     private _users: IUserRepository,
     private _auth: IAuthServiceClient,
-    private _sync: AccountSync,
+    private _notices: AccountNotices,
   ) {}
 
   async listOwners(): Promise<IUser[]> {
@@ -98,11 +98,11 @@ export class AdminAccountService implements IAdminAccountService {
 
   // ---- private ----
 
-  /** The saved account, sent on to the server's copy before the admin is answered. */
+  /** The saved account. Its owner is told before the admin is answered. */
   private async saved(write: Promise<IUser | null>, missing: string = ADMIN_MESSAGES.USER_NOT_FOUND): Promise<IUser> {
     const user = await write;
     if (!user) throw notFound(missing);
-    await this._sync.deliver(user);
+    await this._notices.deliver(user);
     return user;
   }
 

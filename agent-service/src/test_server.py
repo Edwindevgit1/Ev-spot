@@ -32,7 +32,8 @@ def test_stops_cleanly_on_a_signal_and_starts_again(stop):
         "PORT": str(port),
         "MONGODB_URI": database_uri("evspot_agent_server_test"),
         # Nothing listens on port 1: the service starts and runs without either outside system.
-        "EVSPOT_API_URL": "http://127.0.0.1:1",
+        "USER_SERVICE_URL": "http://127.0.0.1:1",
+        "STATION_SERVICE_URL": "http://127.0.0.1:1",
         "AUTH_SERVICE_URL": "http://127.0.0.1:1",
         "OLLAMA_URL": "http://127.0.0.1:1",
     }

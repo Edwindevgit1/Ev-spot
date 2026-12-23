@@ -14,7 +14,7 @@ from src.shared.utils.response_helper import ResponseHelper
 def error_response(error: Exception, request_id: str | None) -> JSONResponse:
     if isinstance(error, AppError):
         return ResponseHelper.error(error.status_code, error.message, error.code, error.errors)
-    # The EV Spot server refused or failed a call made for this request.
+    # The EV Spot API refused or failed a call made for this request.
     if isinstance(error, EvSpotApiError):
         if error.status == StatusCode.UNAUTHORIZED:
             return ResponseHelper.error(StatusCode.UNAUTHORIZED, AUTH_MESSAGES.NOT_AUTHENTICATED, ERROR_CODES.UNAUTHENTICATED)

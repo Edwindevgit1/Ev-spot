@@ -1,6 +1,6 @@
 /*
  * The services behind one address, as the gateway puts them: the addresses of this service go to its Next.js route files,
- * the wallets to the wallet service, plans and their payments to the subscription and payment services, and every other one to the EV Spot server's app. The middlewares, controllers, services and databases are the real
+ * the wallets to the wallet service, plans and their payments to the subscription and payment services, and cars to the user service's stand-in. The middlewares, controllers, services and databases are the real
  * ones.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -14,7 +14,8 @@ type RouteModule = Partial<Record<string, Handler>>;
 const modules = import.meta.glob<RouteModule>("../app/**/route.ts", { eager: true });
 
 /** The same addresses the Vite proxy and the Caddyfile send to this service. */
-export const BOOKING_PATHS = /^\/((bookings|walk-ins|owner\/bookings|owner\/walk-ins)(\/.*)?|admin\/(bookings|walk-ins)\/[^/]+\/write-off|admin\/payments\/attention|map\/stations\/availability)$/;
+export const BOOKING_PATHS =
+  /^\/((bookings|walk-ins|owner\/bookings|owner\/walk-ins)(\/.*)?|admin\/(bookings|walk-ins)\/[^/]+\/write-off|admin\/payments\/attention|admin\/users\/[^/]+\/bookings|map\/stations\/availability)$/;
 
 const routes = Object.entries(modules)
   .map(([file, mod]) => {
@@ -56,7 +57,12 @@ export function createApp(): Server {
     // Not behind the gateway, but this service's own: its health checks and what the charging and chat services call.
     if (WALLET_PATHS.test(url.pathname)) return void wallet.handle(req, res);
     if (PAYMENT_PATHS.test(url.pathname)) return void payment.handle(req, res);
-    const own = url.pathname === "/health" || url.pathname === "/ready" || url.pathname.startsWith("/internal/charging/") || url.pathname.startsWith("/internal/chat/");
+    const own =
+      url.pathname === "/health" ||
+      url.pathname === "/ready" ||
+      url.pathname.startsWith("/internal/charging/") ||
+      url.pathname.startsWith("/internal/chat/") ||
+      url.pathname.startsWith("/internal/booking/");
     if (!BOOKING_PATHS.test(url.pathname) && !own) return void core.app(req, res);
     void answer(req, res, url).catch((e: unknown) => res.destroy(e as Error));
   });

@@ -51,7 +51,8 @@ export class RateLimitMiddleware {
     const now = this._now();
     this.prune(now);
 
-    const key = `${name} ${addressKey(req.ip)}`;
+    // Every agent call comes from the agent's one address, so by address all drivers would share one limit.
+    const key = req.viaAgent && req.user ? `${name} agent-driver:${req.user.userId}` : `${name} ${addressKey(req.ip)}`;
     let window = this._windows.get(key);
     if (!window || window.resetsAt <= now) {
       window = { count: 0, resetsAt: now + windowMs };

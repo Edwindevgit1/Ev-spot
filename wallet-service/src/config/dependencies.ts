@@ -2,6 +2,7 @@
  * Composition root. The only place that knows which concrete class implements which interface.
  * Repositories -> services (take repositories) -> controllers and middlewares (take services).
  */
+import { AdminWalletController } from "../controllers/adminWallet.controller";
 import { HealthController } from "../controllers/health.controller";
 import { InternalWalletController } from "../controllers/internalWallet.controller";
 import { WalletController } from "../controllers/wallet.controller";
@@ -10,7 +11,7 @@ import { InternalServiceMiddleware } from "../middlewares/internalService.middle
 import { RateLimitMiddleware } from "../middlewares/rateLimit.middleware";
 import { WalletRepository } from "../repositories/wallet.repository";
 import { TokenService } from "../services/auth/token.service";
-import { ServerClient } from "../services/clients/server.client";
+import { AdminWalletService } from "../services/admin/adminWallet.service";
 import { UserServiceClient } from "../services/clients/userService.client";
 import { ImportGate } from "../services/migration/importGate";
 import { WalletService } from "../services/wallet/wallet.service";
@@ -25,7 +26,8 @@ function build(env: Env) {
   return {
     repository,
     walletService,
-    importGate: new ImportGate(new ServerClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY)),
+    importGate: new ImportGate(env.LEGACY_DATA === "none"),
+    adminWalletController: new AdminWalletController(new AdminWalletService(repository, users)),
     walletController: new WalletController(walletService),
     internalWalletController: new InternalWalletController(walletOperations(walletService, repository)),
     healthController: new HealthController(new ConnectDB()),

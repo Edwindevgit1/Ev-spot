@@ -172,7 +172,7 @@ def _vehicle_reply(d: dict[str, Any]) -> str:
 
 
 def reply_for(e: ExecutedTool) -> str:
-    """The reply text for one executed tool. Errors use their own message, written here or by the EV Spot server."""
+    """The reply text for one executed tool. Errors use their own message, written here or by the EV Spot API."""
     error = e.error or {}
     # A status that could not be read is never guessed at: the driver is told it cannot be verified.
     if not e.ok and e.tool == "get_session_status" and error.get("code") != "SESSION_EXPIRED":

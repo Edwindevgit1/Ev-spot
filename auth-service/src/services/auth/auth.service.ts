@@ -115,7 +115,7 @@ export class AuthService implements IAuthService {
     }
 
     try {
-      // The user service welcomes the new account (through the server's notifications).
+      // The user service welcomes the new account (through the notification service).
       await this._userRepository.create({
         name: pending.name,
         email: pending.email,

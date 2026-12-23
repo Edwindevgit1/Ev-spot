@@ -5,9 +5,6 @@ import { assertTestDatabase } from "./testDatabase";
 process.env.APP_ENV = "test";
 process.env.JWT_ACCESS_SECRET ??= "test-secret-test-secret-test-secret-123";
 process.env.LOG_LEVEL ??= "silent";
-// Nothing listens here. A test that wants the server to answer starts its own (see integration.ts).
-process.env.SERVER_URL ??= "http://127.0.0.1:1";
-
 // Every connection a test opens is checked first: only a local database named *_test, because tests drop it.
 const connect = mongoose.connect.bind(mongoose);
 mongoose.connect = ((uri: string, options?: mongoose.ConnectOptions) => {

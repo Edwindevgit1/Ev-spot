@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupIntegration } from "../../test/integration";
 
 const { signedIn, createAccount } = await setupIntegration("evspot_refusal_fence_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
 const { BookingRequest } = await import("./models/bookingRequest.model");
 const { BookingRepository } = await import("./repositories/booking.repository");

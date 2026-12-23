@@ -1,4 +1,4 @@
-"""A real HTTP server on a free local port, standing in for the EV Spot server or Ollama. Records every request."""
+"""A real HTTP server on a free local port, standing in for the EV Spot API or Ollama. Records every request."""
 
 import json
 import threading
@@ -70,7 +70,7 @@ class StubServer:
         self._server.server_close()
 
 
-# Values shaped like the EV Spot server's: account ids are ObjectIds, tokens are JWTs.
+# Values shaped like the EV Spot API's: account ids are ObjectIds, tokens are JWTs.
 DRIVER_ID = "64b000000000000000000001"
 OTHER_DRIVER_ID = "64b000000000000000000002"
 OWNER_ID = "64b0000000000000000000aa"

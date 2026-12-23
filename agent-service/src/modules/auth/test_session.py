@@ -1,5 +1,5 @@
 """
-Authentication, end to end over HTTP: the real agent app and the real EV Spot client, against a stub EV Spot server that
+Authentication, end to end over HTTP: the real agent app and the real EV Spot client, against a stub EV Spot API that
 answers GET /auth/me the way the real one does.
 """
 
@@ -29,7 +29,7 @@ def session_headers(user_id: str) -> dict[str, str]:
 
 
 def evspot_auth(request: StubRequest) -> StubReply:
-    """Answers /auth/me for whichever account's access cookie arrives, the way the EV Spot server does."""
+    """Answers /auth/me for whichever account's access cookie arrives, the way the EV Spot API does."""
     if request.path != "/auth/me":
         return StubReply(404, {"success": False, "message": "Not found."})
     match = re.search(r"ev_([a-f0-9]{24})_access=([^;]+)", request.headers.get("cookie", ""))

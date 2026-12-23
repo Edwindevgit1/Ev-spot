@@ -1,5 +1,5 @@
 """
-The conversation API over HTTP: real driver authentication (against a stub EV Spot server), a real throwaway database, the
+The conversation API over HTTP: real driver authentication (against a stub EV Spot API), a real throwaway database, the
 real orchestrator and tools, a scripted model and an in-process fake of the EV Spot data API.
 """
 

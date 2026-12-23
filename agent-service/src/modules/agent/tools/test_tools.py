@@ -1,5 +1,5 @@
 """
-The tools over real HTTP: the real EV Spot client and API against a stub EV Spot server. Checks what goes over the wire:
+The tools over real HTTP: the real EV Spot client and API against a stub EV Spot API. Checks what goes over the wire:
 only the driver's access cookie, their session header and the agent key.
 """
 

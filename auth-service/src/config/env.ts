@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Development values, the same as in server/src/shared/config/env.ts, so the two work together without any setup.
+ * Development values, the same as in the other services, so they work together without any setup.
  * Public (they are here), so production refuses to start without its own.
  */
 const DEV_INTERNAL_SERVICE_KEY = "evspot-development-internal-service-key-not-for-production";

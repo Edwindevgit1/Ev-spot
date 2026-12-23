@@ -23,7 +23,7 @@ export async function startSubscription(databaseUri: string) {
   await mongoose.connect(databaseUri);
   await mongoose.connection.dropDatabase();
   await mongoose.syncIndexes();
-  // A test platform has no older plans to bring over, so nothing is asked of the server or the payment service.
+  // A test platform has no older plans to bring over, so nothing is asked of the payment service.
   await SubscriptionMeta.create({ _id: READY_ID, source: "fresh", at: new Date() });
   const server: Server = createServer(handle);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));

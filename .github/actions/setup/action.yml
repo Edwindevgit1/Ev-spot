@@ -17,7 +17,6 @@ runs:
         cache-dependency-path: |
           package-lock.json
           client/package-lock.json
-          server/package-lock.json
           auth-service/package-lock.json
           user-service/package-lock.json
           notification-service/package-lock.json

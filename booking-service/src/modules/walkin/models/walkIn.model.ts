@@ -1,5 +1,4 @@
 import { type Document, Schema, type Types } from "mongoose";
-import { mirrored } from "../../mirror/mirrored";
 import { CONNECTOR_TYPES, type ConnectorType } from "../../station/station.types";
 import { ENERGY_PAYMENT_INDEXES, energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types";
 import { defineModel } from "../../../shared/utils/defineModel";
@@ -134,7 +133,6 @@ walkInSchema.index({ stationId: 1, status: 1, requestedAt: -1 });
 /* The sweeps' indexes (Phase 7a): attempts to resume, and payouts to apply. Partial and additive; created by ensureWalkInIndexes() with the rest. */
 for (const i of ENERGY_PAYMENT_INDEXES) walkInSchema.index(i.key, { partialFilterExpression: i.partial });
 
-mirrored(walkInSchema);
 export const WalkIn = defineModel<IWalkIn>("WalkIn", walkInSchema);
 
 /** The request-key index the idempotent POST /walk-ins depends on: unique per driver and key, keyed walk-ins only. */

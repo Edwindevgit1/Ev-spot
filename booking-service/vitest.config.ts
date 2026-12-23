@@ -4,8 +4,9 @@ import { defineConfig } from "vitest/config";
 /**
  * Two kinds of tests, told apart by file name:
  *   *.unit.test.ts  pure logic. No database, fast.
- *   *.test.ts       integration: this service and the EV Spot server together, over throwaway MongoDB databases (see
- *                   src/test/integration.ts). Needs the server's packages installed (`npm ci` in server/).
+ *   *.test.ts       integration: this service with the wallet, payment and subscription services beside it, over throwaway
+ *                   MongoDB databases (see src/test/integration.ts). Needs their packages and the user and station services'
+ *                   installed (`npm ci` in each).
  *   *.prod.test.ts  builds the service and starts it with production settings. Run on its own (`npm run test:production`):
  *                   a build takes a while and writes to .next.
  */

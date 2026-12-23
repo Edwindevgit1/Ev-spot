@@ -7,9 +7,12 @@ import type { IHttpRequest } from "@/interfaces/common/IHttpRequest";
 import { errorMiddleware } from "@/middlewares/error.middleware";
 import type { RateLimit } from "@/middlewares/rateLimit.middleware";
 import { validateRequest } from "@/middlewares/validate.middleware";
+import { identifyAgent } from "./agentService";
 import { toHttpRequest } from "./httpRequest";
 
 export interface RouteOptions {
+  /** Only another EV Spot service may call this: it must send the internal service key. */
+  internal?: boolean;
   /** Needs a signed-in account that is not blocked. With a role: an account that has it right now. */
   auth?: boolean | Role;
   rateLimit?: RateLimit;
@@ -34,6 +37,8 @@ export const route =
       const raw = (await context?.params) ?? {};
       const params = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v.join("/") : v]));
       const req = await toHttpRequest(request, getEnv().TRUST_PROXY_HOPS, params);
+      identifyAgent(req, getEnv().AGENT_SERVICE_KEY);
+      if (options.internal) deps.internalServiceMiddleware.verify(req);
       if (options.auth) await deps.authMiddleware.authenticate(req);
       if (typeof options.auth === "string") deps.authMiddleware.authorize(req, options.auth);
       if (options.rateLimit) deps.rateLimitMiddleware.check(req, options.rateLimit);

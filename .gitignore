@@ -21,7 +21,8 @@ next-env.d.ts
 .env.*
 !.env.example
 # Optional per-service settings beside deploy/compose.yml
-deploy/server.env
+deploy/station.env
+deploy/payment.env
 deploy/agent.env
 deploy/auth.env
 deploy/user.env

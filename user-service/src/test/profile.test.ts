@@ -3,7 +3,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "./integration";
 
-const { app, auth, signedIn, synced } = await setupIntegration("evspot_user_profile_test");
+const { app, auth, signedIn, told } = await setupIntegration("evspot_user_profile_test");
 const { User } = await import("@/models/user/user.model");
 
 describe("user profile", () => {
@@ -21,7 +21,7 @@ describe("user profile", () => {
     expect((await agent.get("/user/profile")).body.data.user.hasPassword).toBe(false);
   });
 
-  it("updates name and phone (spaces and dashes removed), removes the phone with an empty string, and sends each change to the server", async () => {
+  it("updates name and phone (spaces and dashes removed), removes the phone with an empty string, and tells nobody about their own edits", async () => {
     const { account, agent } = await signedIn();
     const a = await agent.patch("/user/profile").send({ name: "  New Name ", phone: "+91 98765-43210" });
     expect(a.status).toBe(200);
@@ -29,10 +29,7 @@ describe("user profile", () => {
     const b = await agent.patch("/user/profile").send({ phone: "" });
     expect(b.body.data.user.phone).toBeUndefined();
 
-    expect(synced(account.id).map((s) => [s.version, s.account.name, s.account.phone])).toEqual([
-      [2, "New Name", "+919876543210"],
-      [3, "New Name", undefined],
-    ]);
+    expect(told(account.id)).toEqual([]);
     expect((await User.findById(account.id))?.syncedVersion).toBe(3);
   });
 

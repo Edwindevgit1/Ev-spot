@@ -4,21 +4,24 @@
  */
 import mongoose from "mongoose";
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { routePaths } from "./app";
 import { objectId, setupIntegration, planData } from "./integration";
 
-const { app, server, signedIn, internal } = await setupIntegration("evspot_payment_service_test");
+const { app, signedIn, internal } = await setupIntegration("evspot_payment_service_test");
 const { RevenueEntry, CommissionTransaction } = await import("../models/payment.model");
 const { SubscriptionPlan, OwnerSubscription } = planData();
 const { NotificationOutbox } = await import("../models/notificationOutbox.model");
 const { PaymentMeta } = await import("../models/paymentMeta.model");
 const { getDependencies } = await import("../config/dependencies");
+const { ImportGate } = await import("../services/migration/importGate");
+const { PaymentFiguresRepository } = await import("../repositories/paymentFigures.repository");
 
 describe("the addresses it answers", () => {
   it("serves exactly these", () => {
     expect(routePaths).toEqual([
       "/[...path]",
+      "/admin/dashboard",
       "/admin/subscriptions/commissions",
       "/admin/subscriptions/payments",
       "/admin/subscriptions/revenue",
@@ -41,7 +44,7 @@ describe("the addresses it answers", () => {
     for (const path of routePaths.filter((p) => /^\/(owner|admin)\//.test(p))) {
       const role = path.startsWith("/owner/") ? "owner" : "admin";
       const url = path.replace("[id]", objectId());
-      const method = /\/(commissions|revenue|payments)$/.test(path) ? "get" : "post";
+      const method = /\/(commissions|revenue|payments|dashboard)$/.test(path) ? "get" : "post";
       expect((await request(app)[method](url)).status, path).toBe(401);
       for (const [who, { agent }] of Object.entries(people)) if (who !== role) expect((await agent[method](url)).status, `${who} ${path}`).toBe(403);
     }
@@ -50,34 +53,27 @@ describe("the addresses it answers", () => {
 });
 
 describe("records from before this service", () => {
-  beforeEach(async () => {
-    // Each case starts as a new process on an empty database would.
+  const fresh = async () => {
+    // As a new process on an empty database would start.
     await PaymentMeta.deleteMany({});
     (getDependencies().importGate as unknown as { _ready: boolean })._ready = false;
-    Object.assign(server, { olderRecords: 0, down: false, asked: 0 });
+  };
+
+  it("serves nothing, to anyone, until the import has run, unless there never was an older database", async () => {
+    await fresh();
+    const gate = new ImportGate(false);
+    expect(await gate.isReady()).toBe(false);
+    await expect(gate.assertReady()).rejects.toMatchObject({ statusCode: 503, code: "NOT_IMPORTED" });
+    await PaymentMeta.create({ _id: "payments-ready", source: "import", at: new Date() });
+    await gate.assertReady();
+    expect(await gate.isReady()).toBe(true);
   });
 
-  it("serves nothing, to anyone, while the server still holds some", async () => {
-    server.olderRecords = 3;
+  it("takes the operator's word that there never was one", async () => {
+    await fresh();
     const { agent } = await signedIn({ role: "owner" });
-    const res = await agent.get("/owner/subscription/commissions");
-    expect([res.status, res.body.code]).toEqual([503, "NOT_IMPORTED"]);
-    expect(await internal("commission.findFor", [objectId()])).toMatchObject({ status: 503, code: "NOT_IMPORTED" });
-    // The gateway must send it again, not be told that it arrived.
-    expect((await request(app).post("/webhooks/payments").send({ event: "payment.captured" })).status).toBe(503);
-    expect(await getDependencies().importGate.isReady()).toBe(false);
-  });
-
-  it("serves nothing while it cannot ask, then asks once and never again", async () => {
-    server.down = true;
-    const { agent } = await signedIn({ role: "owner" });
-    expect((await agent.get("/owner/subscription/commissions")).status).toBe(503);
-    server.down = false;
     expect((await agent.get("/owner/subscription/commissions")).status).toBe(200);
-    const { asked } = server;
-    expect((await agent.get("/owner/subscription/commissions")).status).toBe(200);
-    expect(server.asked).toBe(asked);
-    expect(await getDependencies().importGate.isReady()).toBe(true);
+    expect(await PaymentMeta.findOne({}).lean()).toMatchObject({ source: "fresh" });
   });
 });
 
@@ -127,7 +123,7 @@ describe("what the other services ask", () => {
     expect((await internal("commission.findFor", [session._id])).answer!.result).toMatchObject({ settlement: "retained", ownerWalletTransactionId: "line-1" });
   });
 
-  it("gives the dashboard its figures, by mode and by Indian day", async () => {
+  it("adds its own figures up for the dashboard, by mode and by Indian day", async () => {
     await Promise.all([RevenueEntry.deleteMany({}), CommissionTransaction.deleteMany({})]);
     const oid = () => new mongoose.Types.ObjectId();
     const row = (amountPaise: number, at: string, mode?: string) => ({
@@ -142,15 +138,14 @@ describe("what the other services ask", () => {
     });
     // 19:00 UTC on the 1st is already the 2nd in India.
     await RevenueEntry.collection.insertMany([row(100, "2026-03-01T10:00:00Z", "live"), row(200, "2026-03-01T19:00:00Z", "live"), row(400, "2026-03-01T10:00:00Z")]);
-    const byMode = (await internal("figures.revenueByMode")).answer!.result as { mode: string | null }[];
-    expect(byMode.sort((a, b) => String(a.mode).localeCompare(String(b.mode)))).toEqual([
+    const figures = new PaymentFiguresRepository();
+    expect((await figures.revenueByMode()).sort((a, b) => String(a.mode).localeCompare(String(b.mode)))).toEqual([
       { mode: "live", amountPaise: 300, count: 2 },
       { mode: null, amountPaise: 400, count: 1 },
     ]);
-    const daily = (await internal("figures.dailyRevenue", [new Date("2026-02-01T00:00:00Z")])).answer!.result as object[];
-    expect(daily).toContainEqual({ day: "2026-03-02", mode: "live", amountPaise: 200, count: 1 });
-    expect((await internal("figures.recentRevenue", [2])).answer!.result).toMatchObject([{ amountPaise: 200 }, { amountPaise: expect.any(Number) }]);
-    expect((await internal("figures.commissionByMode")).answer!.result).toEqual([]);
+    expect(await figures.dailyRevenue(new Date("2026-02-01T00:00:00Z"))).toContainEqual({ day: "2026-03-02", mode: "live", amountPaise: 200, count: 1 });
+    expect(await figures.recentRevenue(2)).toMatchObject([{ amountPaise: 200 }, { amountPaise: expect.any(Number) }]);
+    expect(await figures.commissionByMode()).toEqual([]);
   });
 });
 

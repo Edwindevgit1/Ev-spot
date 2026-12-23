@@ -180,14 +180,14 @@ the server's deadline, one click per request, unknown outcomes read again and ne
 ```bash
 mongod                                   # MongoDB (dev, port 27017)
 ollama pull llama3.2:latest              # once
-cd server && npm run dev                 # EV Spot server, :4001
+cd auth-service && npm run dev           # :4003, and in the same way the user, station, booking and wallet services
 cd agent-service && cp .env.example .env && npm run dev   # agent service, :4002
 cd client && npm run dev                 # web app, :5173
 ```
 
 The client needs no new environment variables. Vite proxies `/api/agent/*` to `EVSPOT_AGENT_URL` (default
-`http://localhost:4002`, see `client/vite.config.ts`) and the rest of `/api/*` to `EVSPOT_API_URL`. The agent service's own
-settings (`MONGODB_URI`, `EVSPOT_API_URL`, `OLLAMA_URL`, `OLLAMA_MODEL`, `AGENT_SERVICE_KEY`, ...) are in
+`http://localhost:4002`, see `client/vite.config.ts`) and every other `/api` path to the service that owns it. The agent
+service's own settings (`MONGODB_URI`, `USER_SERVICE_URL`, `STATION_SERVICE_URL`, `OLLAMA_URL`, `OLLAMA_MODEL`, `AGENT_SERVICE_KEY`, ...) are in
 `agent-service/.env.example`. In production, route `/api/agent/*` to the agent service on the same origin as the web app.
 
 ## Tests and builds

@@ -1,18 +1,18 @@
 # auth-service
 
 Sign-up, login, emailed codes, Google sign-in, passwords and sessions, as a service of its own. The first one split out of
-`server/`. A Next.js app that serves only an API: every address is a `route.ts` in `src/app`.
+the old EV Spot server. A Next.js app that serves only an API: every address is a `route.ts` in `src/app`.
 
 ## Run it
 
 ```sh
 npm install
-cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in server/.env
+cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in the other services
 npm run dev              # http://localhost:4003
 ```
 
 The web app reaches it as `/api/auth/*` (`client/vite.config.ts` in development, `client/Caddyfile` in production), so
-`server/` (4001), `auth-service/` (4003), `user-service/` (4004), `notification-service/` (4005, which sends the
+`auth-service/` (4003), `user-service/` (4004), `notification-service/` (4005, which sends the
 emailed codes) and `client/` (5173) must all run to sign in.
 
 | Command                              | What it does                                                           |
@@ -74,7 +74,7 @@ Every answer is `{ success, message, data? }`, errors `{ success: false, message
 - **User service.** Owns the account (name, role, approval, block) in `user_db`. This service keeps only how it signs in
   (`auth_credentials`: email, password hash, Google id) under the same id, creates accounts there when an emailed code is
   entered, and reads the account there on every sign-in and `/auth/me`. While it is down, sign-in answers 503.
-- **Access tokens.** This service signs them; the server and the user service verify them with the same
+- **Access tokens.** This service signs them; the other services verify them with the same
   `JWT_ACCESS_SECRET` and read the account on every request, so a block or a role change applies at once.
 - **Blocking an account.** The user service sets the block, then calls `/internal/sessions/revoke`. It also asks
   `/internal/credentials/:id` whether an account has a password.

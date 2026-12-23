@@ -1,11 +1,12 @@
 /**
  * Calls this service makes. Its own addresses are the folders in src/app; the web app and the agent reach /bookings,
- * /walk-ins, /owner/bookings, /owner/walk-ins, the energy write-offs under /admin and /map/stations/availability through
- * the gateway.
+ * /walk-ins, /owner/bookings, /owner/walk-ins, the energy write-offs and each driver's bookings under /admin, and
+ * /map/stations/availability through the gateway.
  */
 export const USER_ROUTES = {
   account: (userId: string) => `/internal/users/${userId}`,
   accounts: (userIds: string[]) => `/internal/users?ids=${userIds.join(",")}`,
+  car: (userId: string, carId: string) => `/internal/users/${userId}/cars/${carId}`,
 } as const;
 
 export const WALLET_ROUTES = {
@@ -23,11 +24,9 @@ export const SUBSCRIPTION_ROUTES = {
   OPERATION: (operation: string) => `/internal/subscription/${operation}`,
 } as const;
 
-export const SERVER_ROUTES = {
-  /** One car or station operation, or the list of held fees: see CoreClient. */
-  CORE: (operation: string) => `/internal/core/${operation}`,
-  /** The server's read-only copy of bookings and walk-ins. */
-  SESSION_SYNC: "/internal/sessions/sync",
+export const STATION_ROUTES = {
+  /** One station operation: see CoreClient. */
+  OPERATION: (operation: string) => `/internal/station/${operation}`,
 } as const;
 
 export const NOTIFICATION_ROUTES = { NOTIFICATIONS: "/internal/notifications" } as const;

@@ -2,7 +2,7 @@
 The agent service's FastAPI app. Built from its dependencies so tests can run it with fakes.
 
 There is no CORS middleware on purpose: the browser reaches this service only through the web app's own origin
-(/api/agent, via the Vite proxy or the production reverse proxy), the same way it reaches the EV Spot server. The
+(/api/agent, via the Vite proxy or the production reverse proxy), the same way it reaches the EV Spot API. The
 interactive docs are off: the service answers its own routes and nothing else.
 """
 
@@ -50,7 +50,7 @@ class AppDependencies:
     walk_in_approvals: Any = None
 
 
-# Per address, in front of authentication: bounds how often one address can make this service ask the EV Spot server.
+# Per address, in front of authentication: bounds how often one address can make this service ask the EV Spot API.
 _AUTH_ATTEMPTS_PER_MINUTE = 120
 # Per signed-in driver.
 _DRIVER_REQUESTS_PER_MINUTE = 60
@@ -163,7 +163,7 @@ class _Envelope:
 
 
 def _guards(deps: AppDependencies, ip_limit: RateLimiter, driver_limit: RateLimiter) -> Any:
-    """Every driver route: cap per address, verify the driver with the EV Spot server, then cap per driver."""
+    """Every driver route: cap per address, verify the driver with the EV Spot API, then cap per driver."""
 
     async def guard(request: Request) -> Context:
         agent = request.scope["agent"]

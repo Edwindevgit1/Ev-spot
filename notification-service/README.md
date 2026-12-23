@@ -26,7 +26,7 @@ In development without `SMTP_HOST`, every email (with its code) is printed to th
 | ------ | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | GET    | `/user/notifications`                                          | the signed-in person: the newest 30 and the unread count                            |
 | PATCH  | `/user/notifications/read-all`, `/user/notifications/:id/read` | the signed-in person, their own only                                                |
-| POST   | `/internal/notifications`                                      | the server's outbox, with `x-evspot-service-key`: stored once per `key`             |
+| POST   | `/internal/notifications`                                      | the other services' outboxes, with `x-evspot-service-key`: stored once per `key`    |
 | POST   | `/internal/emails`                                             | the auth service: sends one email; 502 when the mail server fails                   |
 | GET    | `/user/notifications/stream?session=`                          | the signed-in person: the live stream (Server-Sent Events), an event per new notice |
 | GET    | `/health`, `/ready`                                            | alive; alive and connected to the database                                          |

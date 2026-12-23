@@ -1,5 +1,5 @@
 """
-The booking calls (quote, wallet, list, create) over real HTTP against a stub EV Spot server: the request that goes out,
+The booking calls (quote, wallet, list, create) over real HTTP against a stub EV Spot API: the request that goes out,
 the answers that are accepted, and every way the server can fail. No database.
 """
 

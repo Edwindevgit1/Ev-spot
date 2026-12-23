@@ -48,7 +48,7 @@ export async function logIn(page: Page, account: Account, { admin = false } = {}
   await expect(page).not.toHaveURL(/\/login$/);
 }
 
-/** The verification or reset code the app "emailed", read from the E2E API server's in-memory mailbox. */
+/** The verification or reset code the app "emailed", read from the test server's in-memory mailbox. */
 export async function emailedCode(email: string): Promise<string> {
   await expect.poll(async () => (await fetch(`${API_URL}/__e2e/last-code?email=${encodeURIComponent(email)}`)).status, { message: `no code emailed to ${email}` }).toBe(200);
   const body = (await (await fetch(`${API_URL}/__e2e/last-code?email=${encodeURIComponent(email)}`)).json()) as { data: { code: string } };

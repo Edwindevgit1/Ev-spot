@@ -8,7 +8,7 @@ import type { IHttpRequest } from "@/interfaces/common/IHttpRequest";
 
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
 
-/** Guards /internal/*: only a caller with the shared key (the EV Spot server) gets in. */
+/** Guards /internal/*: only a caller with the shared key (another EV Spot service) gets in. */
 export class InternalServiceMiddleware {
   private readonly _expected: Buffer;
 

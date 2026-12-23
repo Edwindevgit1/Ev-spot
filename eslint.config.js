@@ -1,4 +1,4 @@
-// ESLint for the whole repository (client/, server/, auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, wallet-service/, payment-service/, subscription-service/, chat-service/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
+// ESLint for the whole repository (client/, auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, wallet-service/, payment-service/, subscription-service/, chat-service/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
 //
 // Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' TypeScript 7:
 // type errors are the job of `tsc` (`npm run typecheck`), style is the job of Prettier. ESLint looks for bugs and
@@ -46,10 +46,9 @@ export default tseslint.config(
     },
   },
 
-  // Server: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
+  // Services: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
   {
     files: [
-      "server/**/*.ts",
       "auth-service/**/*.ts",
       "user-service/**/*.ts",
       "notification-service/**/*.ts",
@@ -66,16 +65,15 @@ export default tseslint.config(
   },
   {
     files: [
-      "server/src/scripts/**",
-      "server/src/test/**",
-      "server/src/shared/config/env.ts",
       "auth-service/src/services/email/console.mailer.ts",
       "auth-service/src/instrumentation.node.ts",
       "auth-service/scripts/**",
       "user-service/src/instrumentation.node.ts",
       "user-service/scripts/**",
+      "user-service/src/scripts/**",
       "notification-service/src/instrumentation.node.ts",
       "station-service/src/instrumentation.node.ts",
+      "station-service/src/scripts/**",
       "booking-service/src/instrumentation.node.ts",
       "booking-service/src/scripts/**",
       "charging-service/src/instrumentation.node.ts",
@@ -109,7 +107,7 @@ export default tseslint.config(
   },
   // Config files that run in Node.
   {
-    files: ["client/vite.config.ts", "client/vitest.config.ts", "server/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"],
+    files: ["client/vite.config.ts", "client/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"],
     languageOptions: { globals: globals.node },
   },
 

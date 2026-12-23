@@ -2,7 +2,7 @@
 What the web app sends with each agent request, besides the text. Hints only, never authority:
 - selectedCarId: the car the map shows as selected. Used only if GET /cars, with the driver's own session, lists it.
 - selectedStationId: an id selects that station; null clears the selection; left out changes nothing.
-- location: the browser's position, the origin for distances. The EV Spot server computes them.
+- location: the browser's position, the origin for distances. The EV Spot API computes them.
 Who the driver is never comes from here: that is the verified session.
 """
 

@@ -1,4 +1,4 @@
-"""Same response shape as the EV Spot server, so the web app reads both alike."""
+"""Same response shape as the EV Spot API, so the web app reads both alike."""
 
 from typing import Any
 

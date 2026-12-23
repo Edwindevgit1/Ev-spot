@@ -29,7 +29,7 @@ let others: Server;
 let service: ChildProcess;
 let url = "";
 let log = "";
-/** What the stand-in payment service and server say they still hold. */
+/** What the stand-in payment service says it still holds. */
 let olderRecords = 2;
 
 const listen = (server: Server) => new Promise<number>((done) => server.listen(0, "127.0.0.1", () => done((server.address() as AddressInfo).port)));
@@ -44,7 +44,7 @@ beforeAll(async () => {
   // No settings at all: a build needs none.
   await promisify(execFile)(process.execPath, [NEXT, "build"], { cwd: DIR, env: base, maxBuffer: 16 * 1024 * 1024 });
 
-  // The user service, the payment service and the server in one.
+  // The user service and the payment service in one.
   others = createServer((req, res) => {
     req.resume();
     res.writeHead(200, { "content-type": "application/json" });
@@ -71,7 +71,7 @@ beforeAll(async () => {
       APP_ENV: "production",
       MONGODB_URI: DB,
       JWT_ACCESS_SECRET: SECRET,
-      SERVER_URL: othersUrl,
+      LEGACY_DATA: "none",
       USER_SERVICE_URL: othersUrl,
       PAYMENT_SERVICE_URL: othersUrl,
       NOTIFICATION_SERVICE_URL: othersUrl,

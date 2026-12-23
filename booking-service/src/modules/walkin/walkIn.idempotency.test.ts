@@ -8,7 +8,7 @@ import { setupIntegration } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_walkin_idempotency_test");
 const { WalkIn } = await import("./models/walkIn.model");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
 

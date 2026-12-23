@@ -32,6 +32,8 @@ export class HoldReconciler {
     private readonly _log: ILogger,
     private readonly _intervalMs: number,
     private readonly _now: () => Date = () => new Date(),
+    /** Whether every booking that could hold a fee is known to be here (see ImportGate). */
+    private readonly _ready: () => Promise<boolean> = async () => true,
   ) {}
 
   start(): void {
@@ -63,6 +65,7 @@ export class HoldReconciler {
   /** No batch limit, so ones that keep failing cannot keep others waiting; each failure backs off on its own. */
   async sweep(): Promise<{ released: number; settled: number; failed: number }> {
     const totals = { released: 0, settled: 0, failed: 0 };
+    if (!(await this._ready())) return totals;
     const cutoff = new Date(this._now().getTime() - HOLD_ABANDONED_AFTER_MS);
     // From the wallet in this process this is a cursor; over the network, the whole answer.
     for await (const wallet of await this._wallet.dueHolds(cutoff, this._now())) {

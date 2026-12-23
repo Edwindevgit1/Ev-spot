@@ -1,6 +1,6 @@
 /*
  * The two services this one calls, replaced for the integration tests by small HTTP servers that note what they are told:
- * the auth service (credentials, ending sessions) and the EV Spot server (the account copy).
+ * the auth service (credentials, ending sessions) and the notification service (what people are told).
  */
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -42,17 +42,17 @@ export async function startFakeAuth() {
   return { url: await listen(server), state, close: () => server.close() };
 }
 
-export async function startFakeServer() {
+export async function startFakeNotifications() {
   const state = {
-    received: [] as { account: Record<string, unknown>; version: number }[],
+    received: [] as { key: string; userId: string; title: string; body: string; createdAt: string }[],
     keys: [] as (string | undefined)[],
-    /** Answer with this status (200 takes the change). */
+    /** Answer with this status (200 takes the notice). */
     status: 200,
   };
   const server = createServer((req, res) => {
     void read(req).then((body) => {
       state.keys.push(req.headers["x-evspot-service-key"] as string | undefined);
-      if (state.status === 200) state.received.push(body as { account: Record<string, unknown>; version: number });
+      if (state.status === 200) state.received.push(body as (typeof state.received)[number]);
       res.writeHead(state.status).end("{}");
     });
   });

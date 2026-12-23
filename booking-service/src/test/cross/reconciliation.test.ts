@@ -13,10 +13,9 @@ const { mongoose, signedIn, ownerAccount, selection, owner, driver, book, booked
 const { Wallet, WalletTransaction, OwnerSubscription, SubscriptionPayment, RevenueEntry } = world.models;
 const { BookingRepository } = await import("../../modules/booking/repositories/booking.repository");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
-const { reconcile, settled } = await import("./testWorld");
-const { core, coreDatabase, payment, paymentDatabase, wallet, walletDatabase } = await import("../core.setup");
-const SERVER_DIR = new URL("../../../../server", import.meta.url).pathname.replace(/%20/g, " ");
-type Finding = import("../../../../server/src/modules/reconciliation/report.js").Finding;
+const { reconcile, commandEnv, PAYMENT_DIR } = await import("./testWorld");
+const { payment, paymentDatabase, wallet } = await import("../core.setup");
+type Finding = import("../../../../payment-service/src/services/reconciliation/report").Finding;
 type Agent = import("../integration").Agent;
 
 beforeAll(world.start);
@@ -364,8 +363,8 @@ describe("lines and records that nothing explains", () => {
 });
 
 describe("the report itself", () => {
-  /** The three databases it reads: the server's, the wallet service's and the payment service's. */
-  const databases = () => [core.mongoose.connection.db!, wallet.connection.db!, payment.connection.db!];
+  /** The databases it reads, each through its owner: this service's, the wallet's, the payment and the subscription service's. */
+  const databases = () => [mongoose.connection.db!, wallet.connection.db!, payment.connection.db!, payment.subscriptions.connection.db!] as NonNullable<typeof mongoose.connection.db>[];
   type Db = ReturnType<typeof databases>[number];
   const snapshot = async (db: Db) => {
     const names = (await db.listCollections().toArray())
@@ -406,20 +405,17 @@ describe("the report itself", () => {
   });
 
   it("runs from the command line: exit 2 on confirmed findings, and a failure does not print the address", async () => {
-    await settled();
     const exec = promisify(execFile);
+    const env = await commandEnv(paymentDatabase);
     const cli = (uri: string, ...args: string[]) =>
-      exec("npx", ["tsx", "src/scripts/reconcile.ts", ...args], {
-        cwd: SERVER_DIR,
-        env: { ...process.env, WALLET_MONGODB_URI: walletDatabase, PAYMENT_MONGODB_URI: paymentDatabase, MONGODB_URI: uri },
-      }).then(
+      exec("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { cwd: PAYMENT_DIR, env: { ...env, MONGODB_URI: uri } }).then(
         (r) => ({ code: 0, out: r.stdout + r.stderr, stdout: r.stdout }),
         (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, out: e.stdout + e.stderr, stdout: e.stdout }),
       );
-    const text = await cli(coreDatabase, "--grace=0");
+    const text = await cli(paymentDatabase, "--grace=0");
     expect(text.code).toBe(2);
     expect(text.out).toMatch(/\d+ confirmed, \d+ ambiguous\./);
-    const json = await cli(coreDatabase, "--grace=0", "--json", "--confirmed-only");
+    const json = await cli(paymentDatabase, "--grace=0", "--json", "--confirmed-only");
     const parsed = JSON.parse(json.stdout) as { findings: Finding[] };
     expect(parsed.findings.every((f) => f.severity === "confirmed")).toBe(true);
     const failed = await cli("mongodb://someone:s3cret@127.0.0.1:1/x?serverSelectionTimeoutMS=300");

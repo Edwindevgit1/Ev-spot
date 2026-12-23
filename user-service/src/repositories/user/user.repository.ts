@@ -1,6 +1,6 @@
 import mongoose, { type UpdateQuery } from "mongoose";
 import type { IUserRepository } from "@/interfaces/repository/IUserRepository";
-import { type IUser, type OwnerStatus, type Role, User } from "@/models/user/user.model";
+import { type INoticed, type IUser, type OwnerStatus, type Role, User } from "@/models/user/user.model";
 
 /** Every change also adds 1 to syncVersion, in the same update. */
 const changed = (update: UpdateQuery<IUser>): UpdateQuery<IUser> => ({ ...update, $inc: { syncVersion: 1 } });
@@ -72,7 +72,19 @@ export class UserRepository implements IUserRepository {
       .limit(limit);
   }
 
-  async markSynced(userId: string, version: number): Promise<void> {
-    await User.updateOne({ _id: userId, syncedVersion: { $lt: version } }, { $set: { syncedVersion: version } }, { timestamps: false });
+  async markNoticed(userId: string, version: number, noticed: INoticed): Promise<void> {
+    await User.updateOne({ _id: userId, syncedVersion: { $lt: version } }, { $set: { syncedVersion: version, noticed } }, { timestamps: false });
+  }
+
+  async overview(since: Date, limit: number): Promise<{ drivers: number; owners: number; newDrivers: number; recent: IUser[] }> {
+    const [drivers, owners, newDrivers, recent] = await Promise.all([
+      User.countDocuments({ role: "user" }),
+      User.countDocuments({ role: "owner" }),
+      User.countDocuments({ role: "user", createdAt: { $gte: since } }),
+      User.find({ role: { $in: ["user", "owner"] } })
+        .sort({ createdAt: -1 })
+        .limit(limit),
+    ]);
+    return { drivers, owners, newDrivers, recent };
   }
 }

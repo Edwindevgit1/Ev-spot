@@ -3,7 +3,7 @@ import { AUTH_MESSAGES } from "@/constants/messages";
 import { SERVICE_KEY_HEADER, USER_ROUTES } from "@/constants/routes";
 import { StatusCode } from "@/constants/statusCode";
 import { AppError } from "@/errors/AppError";
-import type { IAccount, IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
+import type { IAccount, ICar, IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
 import { Logger } from "@/utils/logger";
 
 const TIMEOUT_MS = 3_000;
@@ -34,6 +34,20 @@ export class UserServiceClient implements IUserServiceClient {
       found.push(...data.accounts);
     }
     return found;
+  }
+
+  async owners(): Promise<IAccount[]> {
+    const data = await this.data<{ accounts?: IAccount[] }>(await this.call(USER_ROUTES.OWNERS));
+    if (!data.accounts) throw this.unavailable("unexpected answer");
+    return data.accounts;
+  }
+
+  async car(userId: string, carId: string): Promise<ICar | null> {
+    const res = await this.call(USER_ROUTES.car(userId, carId));
+    if (res.status === StatusCode.NOT_FOUND) return null;
+    const car = (await this.data<{ car?: ICar }>(res)).car;
+    if (!car) throw this.unavailable("unexpected answer");
+    return car;
   }
 
   private async call(path: string): Promise<Response> {

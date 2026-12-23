@@ -45,7 +45,7 @@ export interface IAuthService {
   /** Needs the current password. The session stays signed in. */
   changePassword(userId: string, data: IChangePasswordRequestDTO): Promise<void>;
   logout(refreshToken: string | undefined): Promise<void>;
-  /** Ends every session of an account, on every device. For the server, when an admin blocks an account or removes admin rights. */
+  /** Ends every session of an account, on every device. For the user service, when an admin blocks an account or removes admin rights. */
   revokeSessions(userId: string): Promise<void>;
   /** Whether the account has a password and a verified email. Null when it has no credentials here. */
   credentials(userId: string): Promise<{ hasPassword: boolean; emailVerified: boolean } | null>;

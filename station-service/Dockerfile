@@ -1,7 +1,7 @@
 # EV Spot station service (Next.js). Build from this folder on its own:  docker build -t evspot-station station-service
 #
-# Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, USER_SERVICE_URL, SERVER_URL
-# and INTERNAL_SERVICE_KEY are needed; see ../deploy/README.md. The build needs none of them.
+# Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, USER_SERVICE_URL,
+# SUBSCRIPTION_SERVICE_URL, NOTIFICATION_SERVICE_URL, AGENT_SERVICE_KEY and INTERNAL_SERVICE_KEY are needed; see ../deploy/README.md. The build needs none of them.
 
 FROM node:24-alpine AS build
 ENV NEXT_TELEMETRY_DISABLED=1

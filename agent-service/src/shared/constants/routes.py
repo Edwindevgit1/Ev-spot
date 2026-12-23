@@ -1,6 +1,6 @@
 """
 The agent's routes. The web app reaches them as /api/agent/<route>: the Vite dev proxy (and the production reverse
-proxy) strips /api/agent. And the EV Spot server endpoints this service calls.
+proxy) strips /api/agent. And the EV Spot endpoints this service calls.
 """
 
 from urllib.parse import quote
@@ -42,11 +42,17 @@ class EVSPOT_ROUTES:
         return f"/bookings/requests/{_part(client_request_id)}/close"
 
 
-# What the booking service serves; everything else is the EV Spot server's (the gateway splits them the same way).
+# What the booking service serves; then the wallet and station services'; everything else is the user service's (the
+# gateway splits them the same way).
 BOOKING_SERVICE_PATHS = (EVSPOT_ROUTES.BOOKINGS, EVSPOT_ROUTES.WALK_INS, EVSPOT_ROUTES.CHARGER_AVAILABILITY)
 # What the wallet service serves.
 WALLET_SERVICE_PATHS = (EVSPOT_ROUTES.WALLET,)
 
 
-# Header carrying the agent key to the EV Spot server.
+def is_station_path(path: str) -> bool:
+    """Directions, and a car's nearby chargers (the rest of /cars is the user service's)."""
+    return path == EVSPOT_ROUTES.ROUTE or (path.startswith(f"{EVSPOT_ROUTES.CARS}/") and path.endswith("/nearby-stations"))
+
+
+# Header carrying the agent key to the EV Spot services.
 AGENT_KEY_HEADER = "x-evspot-agent-key"

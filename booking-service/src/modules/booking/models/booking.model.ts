@@ -1,5 +1,4 @@
 import { type Document, Schema, type Types } from "mongoose";
-import { mirrored } from "../../mirror/mirrored";
 import { CONNECTOR_TYPES, type ConnectorType } from "../../station/station.types";
 import { ENERGY_PAYMENT_INDEXES, energyPaymentSchemaFields, type IEnergyPayment, type IEnergyPayout } from "../../payment/energyPayment.types";
 import { defineModel } from "../../../shared/utils/defineModel";
@@ -284,5 +283,4 @@ bookingSchema.index({ status: 1, startsAt: 1 });
 /* The sweeps' indexes (Phase 7a): attempts to resume, and payouts to apply. Partial, so a booking that has neither costs nothing. Declared here, not made by hand: Booking.syncIndexes() runs at startup and drops what the schema does not declare. */
 for (const i of ENERGY_PAYMENT_INDEXES) bookingSchema.index(i.key, { partialFilterExpression: i.partial });
 
-mirrored(bookingSchema);
 export const Booking = defineModel<IBooking>("Booking", bookingSchema);

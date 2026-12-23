@@ -9,6 +9,5 @@
       "bson": ["./node_modules/bson"]
     }
   },
-  "include": ["next-env.d.ts", "src/**/*.ts", "../server/src/shared/types/**/*.d.ts"],
   "exclude": ["node_modules"]
 }

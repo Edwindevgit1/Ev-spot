@@ -12,7 +12,6 @@ import { SubscriptionRepository } from "../repositories/subscription.repository"
 import { TokenService } from "../services/auth/token.service";
 import { OwnerDirectory } from "../services/clients/ownerDirectory";
 import { PaymentClient } from "../services/clients/payment.client";
-import { ServerClient } from "../services/clients/server.client";
 import { UserServiceClient } from "../services/clients/userService.client";
 import { subscriptionOperations } from "../services/internal/subscriptionOperations";
 import { ImportGate } from "../services/migration/importGate";
@@ -28,7 +27,7 @@ import { type Env, getEnv } from "./env";
 function build(env: Env) {
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const payments = new PaymentClient(env.PAYMENT_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
-  const importGate = new ImportGate(new ServerClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY), payments);
+  const importGate = new ImportGate(env.LEGACY_DATA === "none", payments);
   const notifications = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
 
   const repository = new SubscriptionRepository();

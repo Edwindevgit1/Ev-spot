@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { setupIntegration, type Agent } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_energy_cap_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { WalkIn } = await import("./models/walkIn.model");
 const { Booking } = await import("../booking/models/booking.model");
 

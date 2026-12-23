@@ -10,4 +10,6 @@ export interface IAccountService {
   getMany(userIds: string[]): Promise<IUser[]>;
   /** Every station owner. */
   listOwners(): Promise<IUser[]>;
+  /** The account figures for the admin dashboard. */
+  overview(since: Date): Promise<{ drivers: number; owners: number; newDrivers: number; recent: IUser[] }>;
 }

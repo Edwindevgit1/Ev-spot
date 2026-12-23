@@ -39,7 +39,7 @@ def minute_of_day(iso_text: str, time_zone: str) -> int:
 
 
 def clock(iso_text: str, time_zone: str) -> str:
-    """A slot time as the EV Spot server's time zone shows it."""
+    """A slot time as the EV Spot API's time zone shows it."""
     return time_text(minute_of_day(iso_text, time_zone))
 
 

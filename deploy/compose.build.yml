@@ -3,8 +3,6 @@
 services:
   web:
     build: ../client
-  server:
-    build: ../server
   auth:
     build: ../auth-service
   user:

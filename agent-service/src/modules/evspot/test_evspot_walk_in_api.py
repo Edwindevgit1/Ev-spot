@@ -1,4 +1,4 @@
-"""The walk-in calls (list, create) over real HTTP against a stub EV Spot server. No database."""
+"""The walk-in calls (list, create) over real HTTP against a stub EV Spot API. No database."""
 
 import json
 
@@ -26,7 +26,7 @@ def fail(status, code, message):
 
 
 def walk_in(**over):
-    """The EV Spot server's driver-facing walk-in. A value of None leaves the field out."""
+    """The EV Spot API's driver-facing walk-in. A value of None leaves the field out."""
     dto = {
         "id": "64b0000000000000000000a1",
         "clientRequestId": KEY,

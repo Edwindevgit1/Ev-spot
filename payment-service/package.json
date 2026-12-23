@@ -22,7 +22,8 @@
     "test:production": "vitest run --project production",
     "test:watch": "vitest",
     "import:server": "tsx --env-file-if-exists=.env src/scripts/import-from-server.ts",
-    "revenue:recover": "tsx --env-file-if-exists=.env src/scripts/recover-revenue.ts"
+    "revenue:recover": "tsx --env-file-if-exists=.env src/scripts/recover-revenue.ts",
+    "reconcile:report": "tsx --env-file-if-exists=.env src/scripts/reconcile.ts"
   },
   "dependencies": {
     "jsonwebtoken": "^9.0.3",

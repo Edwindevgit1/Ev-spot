@@ -6,6 +6,7 @@
 import mongoose from "mongoose";
 import { type IRequestHold, type IWallet, Wallet } from "../../models/wallet.model";
 import type { WalletRepository } from "../../repositories/wallet.repository";
+import { reportOperations } from "./reportOperations";
 import type { WalletService } from "./wallet.service";
 
 export type WalletOperation = (...args: any[]) => Promise<unknown>;
@@ -39,11 +40,12 @@ export function walletOperations(wallet: WalletService, repository: WalletReposi
     "debitPlanOnce",
     "recordPlanDebit",
   ] as const;
-  /** Read only: the server's admin pages. */
-  const reads = ["listLedger", "listLedgerPage", "countLedger", "platformTotalsByType", "totalsByType", "listTransactions"] as const;
+  /** Read only. */
+  const reads = ["totalsByType", "listTransactions"] as const;
 
   return new Map<string, WalletOperation>([
     ...service.map((name): [string, WalletOperation] => [name, (...args) => (wallet[name] as WalletOperation).apply(wallet, args)]),
+    ...reportOperations,
     ...reads.map((name): [string, WalletOperation] => [name, (...args) => (repository[name] as WalletOperation).apply(repository, args)]),
     [
       "dueHolds",

@@ -16,8 +16,8 @@ const schema = z
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     /** The user service: who the signed-in account is. Required in production. */
     USER_SERVICE_URL: url,
-    /** The EV Spot server, asked once whether it still holds wallets that have not been brought over. Required in production. */
-    SERVER_URL: url,
+    /** "none": there was never an older database to import. Otherwise no balance is served until the import has run. */
+    LEGACY_DATA: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["none"], { error: 'LEGACY_DATA can only be "none"' }).optional()),
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
     /** "true" allows test top-ups: money added with no payment behind it. Off unless set, and refused in production. */
@@ -28,7 +28,7 @@ const schema = z
   .superRefine((e, ctx) => {
     if (e.APP_ENV !== "production") return;
     if (e.PAYMENTS_SIMULATED === "true") ctx.addIssue({ code: "custom", path: ["PAYMENTS_SIMULATED"], message: "PAYMENTS_SIMULATED cannot be true in production" });
-    for (const key of ["USER_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"] as const) {
+    for (const key of ["USER_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
       if (!e[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
     }
     if (e.INTERNAL_SERVICE_KEY === DEV_INTERNAL_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["INTERNAL_SERVICE_KEY"], message: "INTERNAL_SERVICE_KEY is the public development key" });
@@ -44,7 +44,6 @@ export function parseEnv(source: Record<string, string | undefined>) {
   return {
     ...e,
     USER_SERVICE_URL: (e.USER_SERVICE_URL ?? "http://localhost:4004").replace(/\/$/, ""),
-    SERVER_URL: (e.SERVER_URL ?? "http://localhost:4001").replace(/\/$/, ""),
     INTERNAL_SERVICE_KEY: e.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
     isProd: e.APP_ENV === "production",
     isTest: e.APP_ENV === "test",

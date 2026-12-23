@@ -1,7 +1,7 @@
 # payment-service
 
 The money side of station owners' plans: the payments for them, the payment gateway's reports, and the platform's revenue and
-commission. A Next.js app that serves only an API. Its own database: `payment_db`.
+commission. Also the admin's dashboard and the money reconciliation report, which put these beside what other services hold. A Next.js app that serves only an API. Its own database: `payment_db`.
 
 The plans themselves, and who is on which, are the [subscription service](../subscription-service/README.md)'s: this one asks
 it whether a month may be bought, takes the money, and asks it for the month. The money is in the owner's wallet, which the
@@ -15,23 +15,23 @@ cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in the other se
 npm run dev              # http://localhost:4010
 ```
 
-The user service (4004), the wallet service (4009) and the subscription service (4011) must be running. The EV Spot server
-(4001) is asked once, on the first request, whether it still holds plan payments from before this service existed.
+The user service (4004), the wallet service (4009) and the subscription service (4011) must be running; the dashboard also
+needs the station service (4006) and the booking service (4007). On a new installation set `LEGACY_DATA=none`.
 
 ## Bringing the payments over
 
-Until this has been done, a deployment with older plan payments gets `503 NOT_IMPORTED` from every call. A new installation
-needs nothing.
+Plan payments from before this service existed are in the old server's database (`evspot`). Until they are here, every call
+answers `503 NOT_IMPORTED`. A new installation has nothing to bring over: set `LEGACY_DATA=none`.
 
-Deploy the new server first (it no longer writes them), back up both databases, then:
+Stop the old server, back up both databases, then:
 
 ```sh
 SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/evspot npm run import:server              # says what it would do
 SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/evspot npm run import:server -- --apply   # does it
 ```
 
-It copies the five collections below with their ids, changes and removes nothing on the server's side, and writes nothing if a
-document here disagrees with the server's. The plans themselves are copied by the subscription service.
+It copies the five collections below with their ids, changes and removes nothing on the old side, and writes nothing if a
+document here disagrees with it. The plans themselves are copied by the subscription service.
 
 ## API
 
@@ -45,11 +45,26 @@ A browser signs in with the same cookies as everywhere else.
 | POST   | `/owner/subscription/payments/:id/{verify,test}`      | owner  | after the checkout; the test payment  |
 | GET    | `/admin/subscriptions/{payments,revenue,commissions}` | admin  | figures and lists                     |
 | POST   | `/webhooks/payments`                                  | signed | the payment gateway's report          |
+| GET    | `/admin/dashboard`                                    | admin  | the platform's figures, in one read   |
 | GET    | `/health`, `/ready`                                   | anyone | alive; alive and the database answers |
 
 `POST /internal/payment/:operation` is for the other services only (header `x-evspot-service-key`). The operations are the
-fixed list in `src/services/internal/paymentOperations.ts`: commission for the booking service, the dashboard's figures for the
-server, and a plan's payments for the subscription service.
+fixed list in `src/services/internal/paymentOperations.ts`: commission for the booking service, and a plan's payments and the
+platform's totals for the subscription service.
+
+## The reconciliation report
+
+Compares wallet balances and history, bookings, walk-ins and plan records with each other and prints what does not agree. It
+changes nothing. It reads this service's database and asks the wallet, booking and subscription services for the rest, so they
+must be running.
+
+```sh
+npm run reconcile:report                                             # everything
+npm run reconcile:report -- --json --confirmed-only --grace=60       # for a script
+npm run reconcile:report -- --require-read-only                      # only with a database user that cannot write
+```
+
+Exit code 2 means a confirmed discrepancy, 0 none, 1 that the report could not be made.
 
 ## Money
 
@@ -88,7 +103,7 @@ npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 ```
 
-They need the packages of the server, the wallet service and the subscription service (`npm ci` in `../server`,
-`../wallet-service` and `../subscription-service`): the real wallet and subscription services run beside this one, and the
-server's money report is run over the result. `crash*.test.ts` kill a real server process after each write. The booking
-service's and the server's tests run this service beside theirs, so it imports with relative paths only.
+They need the packages of the wallet and subscription services (`npm ci` in `../wallet-service` and
+`../subscription-service`): the real services run beside this one, and the money report is run over the result.
+`crash*.test.ts` kill a real server process after each write. The booking service's tests run this service beside theirs, so
+it imports with relative paths only.

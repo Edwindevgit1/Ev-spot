@@ -69,26 +69,15 @@ export interface IOwnerDetailResponseDTO {
   stations: IStationResponseDTO[];
 }
 
-/** What the server's copy holds. It is sent whole on every change, with its version. */
-export interface IStationCopyDTO {
+/** What a driver's map, favorites and nearby chargers show of a station. */
+export interface IPublicStationDTO {
   id: string;
-  ownerId: string;
-  code: string;
+  code?: string;
   name: string;
   address: string;
   latitude: number;
   longitude: number;
   connectors: { type: ConnectorType; powerKw?: number }[];
-  tariffPaisePerKwh?: number;
+  tariffPaisePerKwh: number;
   status: StationStatus;
-  providerType: ProviderType;
-  reviewStatus: ReviewStatus;
-  reviewNote: string;
-  reviewedAt?: string;
-  blocked: boolean;
-  blockReason: string;
-  createdAt: string;
-  updatedAt: string;
 }
-
-export type IStationSyncRequestDTO = { version: number } & ({ station: IStationCopyDTO } | { deletedId: string });

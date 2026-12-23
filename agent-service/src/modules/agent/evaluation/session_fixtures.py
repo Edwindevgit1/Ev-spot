@@ -1,5 +1,5 @@
 """
-Fixed EV Spot answers for the session status evaluation: the driver-facing booking and walk-in DTOs (as the EV Spot server
+Fixed EV Spot answers for the session status evaluation: the driver-facing booking and walk-in DTOs (as the EV Spot API
 sends them), one fixture per situation. Read through the real EvSpotApi, so the evaluation exercises the production parsing.
 """
 

@@ -16,18 +16,18 @@ const schema = z
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     /** The auth service: ends sessions, and says whether an account has a password. Required in production. */
     AUTH_SERVICE_URL: url,
-    /** The EV Spot server, which keeps a copy of every account. Required in production. */
-    SERVER_URL: url,
+    /** The notification service, which tells people about changes to their account. Required in production. */
+    NOTIFICATION_SERVICE_URL: url,
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
-    /** How often account changes that the server has not taken yet are sent again. 0 turns it off. */
+    /** How often notices the notification service has not taken yet are sent again. 0 turns it off. */
     SYNC_INTERVAL_MS: z.coerce.number().int().min(0).default(5_000),
     /** How many reverse proxies stand in front. The client address is the one the outermost of them added. */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).default(1),
   })
   .superRefine((e, ctx) => {
     if (e.APP_ENV !== "production") return;
-    for (const key of ["AUTH_SERVICE_URL", "SERVER_URL", "INTERNAL_SERVICE_KEY"] as const) {
+    for (const key of ["AUTH_SERVICE_URL", "NOTIFICATION_SERVICE_URL", "INTERNAL_SERVICE_KEY"] as const) {
       if (!e[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
     }
     if (e.INTERNAL_SERVICE_KEY === DEV_INTERNAL_SERVICE_KEY) ctx.addIssue({ code: "custom", path: ["INTERNAL_SERVICE_KEY"], message: "INTERNAL_SERVICE_KEY is the public development key" });
@@ -43,7 +43,7 @@ export function parseEnv(source: Record<string, string | undefined>) {
   return {
     ...e,
     AUTH_SERVICE_URL: (e.AUTH_SERVICE_URL ?? "http://localhost:4003").replace(/\/$/, ""),
-    SERVER_URL: (e.SERVER_URL ?? "http://localhost:4001").replace(/\/$/, ""),
+    NOTIFICATION_SERVICE_URL: (e.NOTIFICATION_SERVICE_URL ?? "http://localhost:4005").replace(/\/$/, ""),
     INTERNAL_SERVICE_KEY: e.INTERNAL_SERVICE_KEY ?? DEV_INTERNAL_SERVICE_KEY,
     isProd: e.APP_ENV === "production",
     isTest: e.APP_ENV === "test",

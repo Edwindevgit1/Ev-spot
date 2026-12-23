@@ -12,7 +12,7 @@ import { setupIntegration, type Agent } from "../../test/integration";
 import type { BookingStatus } from "./models/booking.model";
 
 const { signedIn, createAccount } = await setupIntegration("evspot_expire_stale_test");
-const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
+const { Station } = await import("../../../../station-service/src/models/station/station.model");
 const { Booking } = await import("./models/booking.model");
 const { WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");

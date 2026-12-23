@@ -1,7 +1,7 @@
 # EV Spot agent service. Build from this folder on its own:  docker build -t evspot-agent agent-service
 #
-# Configuration comes from the environment (see .env.example). In production MONGODB_URI, EVSPOT_API_URL and OLLAMA_URL
-# are required and must name other containers or hosts: inside this container, localhost is the container itself.
+# Configuration comes from the environment (see .env.example). In production MONGODB_URI, the *_SERVICE_URL addresses,
+# AGENT_SERVICE_KEY and OLLAMA_URL are required and must name other containers or hosts: inside this container, localhost is the container itself.
 
 FROM python:3.12-slim
 ENV NODE_ENV=production PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1

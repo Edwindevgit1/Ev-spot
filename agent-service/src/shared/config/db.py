@@ -1,4 +1,4 @@
-"""The agent's MongoDB connection. Connects only to the agent's own database; the EV Spot server owns `evspot`."""
+"""The agent's MongoDB connection. Connects only to the agent's own database; the old server's data is in `evspot`."""
 
 from typing import Any
 from urllib.parse import unquote

@@ -40,6 +40,7 @@ export const ADMIN_MESSAGES = {
   ADMIN_REMOVED: "Admin access removed.",
   ADMIN_BLOCKED: "Admin blocked.",
   ADMIN_UNBLOCKED: "Admin unblocked.",
+  ACTIVITY_FETCHED: "Activity fetched.",
 } as const;
 
 export const COMMON_MESSAGES = {
@@ -57,4 +58,49 @@ export const FIELD_MESSAGES = {
   EMAIL_INVALID: "Enter a valid email address.",
   PHONE_REQUIRED: "Enter your mobile number.",
   PHONE_INVALID: "Enter a valid mobile number (10 to 15 digits).",
+} as const;
+
+/** What people are told about changes to their own account. */
+export const NOTICE_MESSAGES = {
+  ADMIN_GRANTED_TITLE: "You are now an admin",
+  ADMIN_GRANTED_BODY: "You can sign in to the admin area with your email and password.",
+  ADMIN_REMOVED_TITLE: "Your admin access was removed",
+  ADMIN_REMOVED_BODY: "You can still use EV Spot as a driver. Contact a super admin if you think this is a mistake.",
+  ADMIN_BLOCKED_TITLE: "Your admin account has been blocked",
+  ADMIN_BLOCKED_BODY: "You can't log in while it is blocked. Contact a super admin if you think this is a mistake.",
+  ADMIN_UNBLOCKED_TITLE: "Your admin account is active again",
+  ADMIN_UNBLOCKED_BODY: "You can sign in to the admin area again.",
+  OWNER_BLOCKED_TITLE: "Your owner account has been blocked",
+  OWNER_BLOCKED_BODY: "You can't log in while it is blocked. Contact support if you think this is a mistake.",
+  OWNER_UNBLOCKED_TITLE: "Your owner account is active again",
+  OWNER_UNBLOCKED_BODY: "You can log in and use EV Spot again.",
+  OWNER_APPROVED_TITLE: "Your owner account is approved",
+  OWNER_APPROVED_BODY: "You can now list your charging stations on EV Spot.",
+  OWNER_REJECTED_TITLE: "Your owner account was not approved",
+  OWNER_REJECTED_BODY: "You can still use EV Spot as a driver. Contact us if you think this is a mistake.",
+  USER_BLOCKED_TITLE: "Your account has been blocked",
+  USER_BLOCKED_BODY: "You can't log in while it is blocked. Contact support if you think this is a mistake.",
+  USER_UNBLOCKED_TITLE: "Your account is active again",
+  USER_UNBLOCKED_BODY: "You can log in and use EV Spot again.",
+} as const;
+
+export const WELCOME_MESSAGES = {
+  DRIVER_TITLE: "Welcome to EV Spot",
+  DRIVER_BODY: "We're glad you're here. Find chargers near you on the map and book the hours you need.",
+  OWNER_TITLE: "Welcome to EV Spot, station owner",
+  OWNER_BODY: "Thanks for joining us. An admin will review your account before you can list charging stations. We'll let you know once it's approved.",
+} as const;
+
+export const CAR_MESSAGES = {
+  FETCHED: "Cars fetched.",
+  ADDED: "Car added.",
+  UPDATED: "Car updated.",
+  DELETED: "Car removed.",
+  NOT_FOUND: "Car not found.",
+  LIMIT_REACHED: "You can save up to 10 cars.",
+  NICKNAME_REQUIRED: "Give your car a name.",
+  NICKNAME_TOO_LONG: "Name is too long.",
+  REGISTRATION_INVALID: "Enter the registration number, for example KL-07-AB-1234.",
+  BATTERY_INVALID: "Enter the battery capacity in kWh (1 to 300).",
+  CONNECTOR_REQUIRED: "Choose the charging connector your car uses.",
 } as const;

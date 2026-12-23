@@ -67,15 +67,14 @@ export interface IStation extends Document {
   reviewHistory: IReviewEntry[];
   /** Set by an admin. A blocked station is hidden from drivers until it is unblocked. */
   blocked: boolean;
-  /** Set when the owner deletes it. Hidden from everyone at once, and removed when the server has been told. */
-  deletedAt?: Date;
   /**
-   * The outbox for the copy of this station that the server keeps. Every change adds 1 to syncVersion in the same update
-   * (one document, so it is atomic without a transaction); syncedVersion is the newest version the server has taken.
-   * While they differ, the change is sent again (see StationSync).
+   * The outbox for what the owner is told. Every change adds 1 to syncVersion in the same update (one document, so it is
+   * atomic without a transaction); syncedVersion is the newest version whose notices have been sent, and `noticed` what the
+   * owner has been told so far. While the versions differ, the notices are sent again (see StationNotices).
    */
   syncVersion: number;
   syncedVersion: number;
+  noticed?: { blocked: boolean; reviewedAt?: Date };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -112,14 +111,14 @@ const stationSchema = new Schema<IStation>(
       default: [],
     },
     blocked: { type: Boolean, default: false },
-    deletedAt: { type: Date },
     syncVersion: { type: Number, required: true, default: 1 },
     syncedVersion: { type: Number, required: true, default: 0 },
+    noticed: { type: new Schema({ blocked: { type: Boolean, required: true }, reviewedAt: { type: Date } }, { _id: false }) },
   },
   { timestamps: true, collection: "stations" },
 );
 stationSchema.index({ ownerId: 1, createdAt: -1 });
-// The outbox relay looks for stations the server has not taken yet.
+// The outbox relay looks for stations with notices still to send.
 stationSchema.index({ syncVersion: 1, syncedVersion: 1 });
 
 /** Reused when Next.js loads this file again (development reloads, separate route bundles). */

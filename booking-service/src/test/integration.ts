@@ -1,6 +1,6 @@
 /*
- * Shared setup for the integration tests: this service and the EV Spot server behind one address (see app.ts), each over a
- * throwaway database of its own.
+ * Shared setup for the integration tests: this service behind one address with those it works with (see app.ts), each over
+ * a throwaway database of its own.
  *
  *   const { app, createAccount, signIn } = await setupIntegration("evspot_booking_x_test");
  *
@@ -57,7 +57,7 @@ export async function setupIntegration(dbName: string) {
   const { createApp } = await import("./app");
   const { env } = await import("./env");
   const { core } = await import("./core.setup");
-  const { accessTokenFor } = await import("../../../server/src/test/tokens.js");
+  const { accessTokenFor } = await import("./tokens");
 
   const app = createApp();
 
@@ -71,7 +71,7 @@ export async function setupIntegration(dbName: string) {
     await mongoose.disconnect();
   });
 
-  /** A verified account saved straight to the server's database, as if it had already signed up. */
+  /** A verified account saved straight to the user service's model, as if it had already signed up. */
   async function createAccount(input: AccountInput = {}) {
     counter += 1;
     const role = input.role ?? "user";

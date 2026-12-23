@@ -10,17 +10,18 @@ const { getDependencies } = await import("../config/dependencies");
 const { SubscriptionMeta } = await import("../models/subscriptionMeta.model");
 const { PLAN_DATA_MODELS } = await import("../models/subscription.model");
 const { importPlans } = await import("../services/migration/importPlans");
+const { ImportGate } = await import("../services/migration/importGate");
 
 describe("waiting for the plans", () => {
   beforeEach(async () => {
     // Each case starts as a new process on an empty database would.
     await SubscriptionMeta.deleteMany({});
     (getDependencies().importGate as unknown as { _ready: boolean })._ready = false;
-    Object.assign(others, { paymentsDown: false, serverDown: false, inPayments: 0, inServer: 0 });
+    Object.assign(others, { paymentsDown: false, inPayments: 0 });
   });
 
-  it.each(["inPayments", "inServer"] as const)("serves nothing while there are records %s", async (holder) => {
-    others[holder] = 2;
+  it("serves nothing while the payment service still holds plans", async () => {
+    others.inPayments = 2;
     const { agent } = signedIn({ role: "owner" });
     const res = await agent.get("/owner/subscription/current");
     expect([res.status, res.body.code]).toEqual([503, "NOT_IMPORTED"]);
@@ -28,14 +29,21 @@ describe("waiting for the plans", () => {
     expect((await request(app).get("/health")).status).toBe(200);
   });
 
-  it.each(["paymentsDown", "serverDown"] as const)("serves nothing while it cannot ask (%s), then asks once and never again", async (which) => {
-    others[which] = true;
+  it("serves nothing while it cannot ask the payment service, then asks once and never again", async () => {
+    others.paymentsDown = true;
     const { agent } = signedIn({ role: "owner" });
     expect((await agent.get("/owner/subscription/current")).status).toBe(503);
-    others[which] = false;
+    others.paymentsDown = false;
     expect((await agent.get("/owner/subscription/current")).status).toBe(200);
-    others.inPayments = others.inServer = 5;
+    others.inPayments = 5;
     expect((await agent.get("/owner/subscription/current")).status).toBe(200);
+  });
+
+  it("serves nothing until the import has run, unless there never was an older database", async () => {
+    const gate = new ImportGate(false, { legacyPlanCount: async () => 0 });
+    await expect(gate.assertReady()).rejects.toMatchObject({ statusCode: 503, code: "NOT_IMPORTED" });
+    await SubscriptionMeta.create({ _id: "plans-ready", source: "import", at: new Date() });
+    await gate.assertReady();
   });
 });
 

@@ -5,13 +5,12 @@
 import mongoose from "mongoose";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getDependencies } from "../config/dependencies";
 import { Wallet, WalletTransaction } from "../models/wallet.model";
 import { READY_ID, WalletMeta } from "../models/walletMeta.model";
 import { ImportGate } from "../services/migration/importGate";
 import { objectId, setupIntegration } from "./integration";
 
-const { app, signedIn, internal, server } = await setupIntegration("evspot_wallet_test");
+const { app, signedIn, internal } = await setupIntegration("evspot_wallet_test");
 const { ObjectId } = mongoose.Types;
 const funded = async (userId: string, balancePaise: number) => await Wallet.create({ userId, balancePaise });
 const balanceOf = async (userId: string) => (await Wallet.findOne({ userId }))!.balancePaise;
@@ -20,10 +19,7 @@ afterEach(() => vi.restoreAllMocks());
 
 // First: the marker is not there yet, so the gate is what answers.
 describe("before the older wallets are here", () => {
-  const gate = () => new ImportGate(getDependencies().importGate["_server"]);
-
-  it("serves nothing while the server still holds wallets, or cannot say", async () => {
-    server.olderWallets = 3;
+  it("serves nothing until the import has said so, and then does not ask again", async () => {
     const { agent } = signedIn();
     const res = await agent.get("/wallet");
     expect(res.status).toBe(503);
@@ -32,20 +28,18 @@ describe("before the older wallets are here", () => {
     expect((await internal("balanceOf", [objectId()])).status).toBe(503);
     expect(await Wallet.countDocuments()).toBe(0);
 
-    server.down = true;
-    await expect(gate().assertReady()).rejects.toMatchObject({ statusCode: 503, code: "UPSTREAM_UNAVAILABLE" });
-    server.down = false;
+    await WalletMeta.create({ _id: READY_ID, source: "import", at: new Date() });
+    expect((await agent.get("/wallet")).status).toBe(200);
+    const asked = vi.spyOn(WalletMeta, "exists");
+    expect((await agent.get("/wallet")).status).toBe(200);
+    expect(asked).not.toHaveBeenCalled();
   });
 
-  it("serves once the server has none, and does not ask again", async () => {
-    server.olderWallets = 0;
-    const { agent } = signedIn();
-    expect((await agent.get("/wallet")).status).toBe(200);
+  it("takes the operator's word that there was never an older database", async () => {
+    await WalletMeta.deleteMany({});
+    await expect(new ImportGate(false).assertReady()).rejects.toMatchObject({ statusCode: 503, code: "NOT_IMPORTED" });
+    await new ImportGate(true).assertReady();
     expect(await WalletMeta.findById(READY_ID)).toMatchObject({ source: "fresh" });
-    const asked = server.asked;
-    expect((await agent.get("/wallet")).status).toBe(200);
-    await gate().assertReady();
-    expect(server.asked).toBe(asked);
   });
 });
 

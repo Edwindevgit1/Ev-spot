@@ -7,7 +7,7 @@ import type { IStationRepository } from "@/interfaces/repository/IStationReposit
 import type { IAccount, IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
 import type { IStationService, IStationWithOwner } from "@/interfaces/service/station/IStationService";
 import { DEFAULT_TARIFF_PAISE_PER_KWH, type IStation, type ReviewStatus } from "@/models/station/station.model";
-import type { StationSync } from "@/services/sync/stationSync";
+import type { StationNotices } from "@/services/notice/stationNotices";
 
 /** Availability and the price per kWh can change without a new review. Everything else an owner edits goes back to pending. */
 const NO_REVIEW_FIELDS = ["status", "tariffPaisePerKwh"];
@@ -23,14 +23,13 @@ const comparable = (key: string, value: unknown): string => {
 };
 
 /**
- * Every change is saved here first and then sent to the server's copy (StationSync). The server tells the owner about a
- * review or a block when that copy changes.
+ * The owner is told about a review or a block (StationNotices) after the change is saved.
  */
 export class StationService implements IStationService {
   constructor(
     private _stations: IStationRepository,
     private _users: IUserServiceClient,
-    private _sync: StationSync,
+    private _notices: StationNotices,
   ) {}
 
   async listMine(ownerId: string): Promise<IStation[]> {
@@ -47,7 +46,7 @@ export class StationService implements IStationService {
       reviewStatus: "pending",
       reviewNote: "",
     });
-    await this._sync.deliver(station);
+    await this._notices.deliver(station);
     return station;
   }
 
@@ -72,7 +71,7 @@ export class StationService implements IStationService {
 
     const station = await this._stations.updateForOwner(ownerId, stationId, toSave);
     if (!station) throw notFound();
-    await this._sync.deliver(station);
+    await this._notices.deliver(station);
     return station;
   }
 
@@ -88,7 +87,6 @@ export class StationService implements IStationService {
       // Blocked, or already gone, since it was read above.
       throw (await this._stations.findOneForOwner(ownerId, stationId)) ? blocked : notFound();
     }
-    await this._sync.deliver(deleted);
     return deleted._id.toString();
   }
 
@@ -101,7 +99,7 @@ export class StationService implements IStationService {
     if (current.reviewStatus !== "needs_correction") throw new AppError(STATION_MESSAGES.RESUBMIT_NOT_ALLOWED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
     const station = await this._stations.updateForOwner(ownerId, stationId, { reviewStatus: "pending", reviewNote: "" });
     if (!station) throw notFound();
-    await this._sync.deliver(station);
+    await this._notices.deliver(station);
     return station;
   }
 
@@ -140,7 +138,7 @@ export class StationService implements IStationService {
         })
       : await this._stations.setBlocked(stationId, { blocked: false, status: current.statusBeforeBlock ?? "available" });
     if (!station) throw notFound();
-    await this._sync.deliver(station);
+    await this._notices.deliver(station);
     return await this.withOwner(station);
   }
 
@@ -148,7 +146,7 @@ export class StationService implements IStationService {
     const note = data.decision === "approved" ? "" : (data.note ?? "").trim();
     const station = await this._stations.setReview(stationId, data.decision, note);
     if (!station) throw notFound();
-    await this._sync.deliver(station);
+    await this._notices.deliver(station);
     return await this.withOwner(station);
   }
 

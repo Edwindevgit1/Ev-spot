@@ -29,8 +29,6 @@ let others: Server;
 let service: ChildProcess;
 let url = "";
 let log = "";
-/** What the stand-in server says it still holds. */
-let olderWallets = 2;
 
 const listen = (server: Server) => new Promise<number>((done) => server.listen(0, "127.0.0.1", () => done((server.address() as AddressInfo).port)));
 const freePort = async () => {
@@ -44,11 +42,10 @@ beforeAll(async () => {
   // No settings at all: a build needs none.
   await promisify(execFile)(process.execPath, [NEXT, "build"], { cwd: DIR, env: base, maxBuffer: 16 * 1024 * 1024 });
 
-  // The user service and the server in one.
+  // The user service.
   others = createServer((req, res) => {
     req.resume();
     res.writeHead(200, { "content-type": "application/json" });
-    if (req.method === "POST") return void res.end(JSON.stringify({ ok: true, result: olderWallets }));
     res.end(JSON.stringify({ success: true, data: { account: { id: DRIVER, name: "Probe Driver", email: "probe@example.test", role: "user", blocked: false, createdAt: new Date().toISOString() } } }));
   });
   const othersUrl = `http://127.0.0.1:${await listen(others)}`;
@@ -60,7 +57,7 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${port}`;
   service = spawn(process.execPath, [NEXT, "start", "--port", String(port)], {
     cwd: DIR,
-    env: { ...base, APP_ENV: "production", MONGODB_URI: DB, JWT_ACCESS_SECRET: SECRET, SERVER_URL: othersUrl, USER_SERVICE_URL: othersUrl, INTERNAL_SERVICE_KEY: SERVICE_KEY, LOG_LEVEL: "warn" },
+    env: { ...base, APP_ENV: "production", MONGODB_URI: DB, JWT_ACCESS_SECRET: SECRET, USER_SERVICE_URL: othersUrl, INTERNAL_SERVICE_KEY: SERVICE_KEY, LOG_LEVEL: "warn" },
   });
   service.stdout!.on("data", (d: Buffer) => (log += d.toString()));
   service.stderr!.on("data", (d: Buffer) => (log += d.toString()));
@@ -120,14 +117,14 @@ describe("the built service", () => {
     }
   });
 
-  it("serves nothing while the server still holds older wallets", async () => {
+  it("serves nothing until the older wallets are known to be here", async () => {
     const res = await fetch(`${url}/wallet`, { headers: signedIn() });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: "NOT_IMPORTED" });
   });
 
   it("then serves a wallet and the other services' operations, with refusals as answers", async () => {
-    olderWallets = 0;
+    await mongoose.connection.db!.collection<{ _id: string }>("wallet_meta").insertOne({ _id: "wallets-ready" });
     const res = await fetch(`${url}/wallet`, { headers: signedIn() });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ success: true, data: { balancePaise: 0, topUpEnabled: false } });

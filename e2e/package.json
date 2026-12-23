@@ -5,6 +5,7 @@
   "type": "module",
   "description": "End-to-end tests: real user journeys in a real browser against the real client and server, on a throwaway test database.",
   "scripts": {
+    "server": "node --experimental-strip-types support/testServer.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write . --ignore-path ../.prettierignore",
@@ -19,6 +20,8 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "bcryptjs": "^3.0.3",
+    "mongodb": "^7.10.1",
     "typescript": "~7.0.2"
   }
 }

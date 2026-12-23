@@ -1,5 +1,5 @@
 """
-Stable machine-readable codes returned in `code`. The ones shared with the EV Spot server have the same spelling, so the
+Stable machine-readable codes returned in `code`. The ones shared with the EV Spot API have the same spelling, so the
 web app's existing handling applies: a 403 ACCOUNT_BLOCKED signs the tab out, a 401 refreshes the session and retries.
 """
 

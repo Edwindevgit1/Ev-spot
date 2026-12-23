@@ -1,6 +1,6 @@
 /*
  * Integration tests for the station service: owners manage their own stations, admins review and block them. What
- * drivers see (map, availability, booking) is the server's, from its copy; see server/src/modules/station.
+ * drivers see (map, favorites, nearby chargers) has tests of its own.
  */
 import mongoose from "mongoose";
 import request from "supertest";
@@ -47,7 +47,13 @@ describe("the addresses it answers", () => {
       "/admin/stations/[id]/block",
       "/admin/stations/[id]/review",
       "/admin/stations/[id]/unblock",
+      "/cars/[id]/nearby-stations",
+      "/favorites",
+      "/favorites/[stationId]",
       "/health",
+      "/internal/station/[operation]",
+      "/map/route",
+      "/map/stations",
       "/ready",
       "/stations",
       "/stations/[id]",
@@ -56,7 +62,7 @@ describe("the addresses it answers", () => {
   });
 
   it("answers anything else with JSON 404", async () => {
-    expect((await request(app).get("/map/stations")).body.code).toBe("NOT_FOUND");
+    expect((await request(app).get("/map/everything")).body.code).toBe("NOT_FOUND");
   });
 });
 

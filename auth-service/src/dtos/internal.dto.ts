@@ -1,4 +1,4 @@
-// What the EV Spot server sends to /internal/*.
+// What the other EV Spot services send to /internal/*.
 
 export interface IRevokeSessionsRequestDTO {
   userId: string;

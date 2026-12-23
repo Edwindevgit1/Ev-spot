@@ -1,6 +1,6 @@
 # EV Spot booking service (Next.js). Build from this folder on its own:  docker build -t evspot-booking booking-service
 #
-# Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, SERVER_URL, USER_SERVICE_URL,
+# Configuration comes from the environment (see .env.example). In production MONGODB_URI, JWT_ACCESS_SECRET, STATION_SERVICE_URL, USER_SERVICE_URL,
 # NOTIFICATION_SERVICE_URL and INTERNAL_SERVICE_KEY are needed; see ../deploy/README.md. The build needs none of them.
 
 FROM node:24-alpine AS build

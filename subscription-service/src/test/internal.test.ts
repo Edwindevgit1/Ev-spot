@@ -153,3 +153,20 @@ describe("giving a month for a payment", () => {
     expect((await ask("subscriptions.records", "nonsense")).result).toBeNull();
   });
 });
+
+describe("what the reconciliation report reads", () => {
+  it("hands over subscriptions in id order, a page at a time, with only the fields it compares", async () => {
+    for (const ownerId of [oid(), oid(), oid()]) await commission(ownerId);
+    const all = await OwnerSubscription.collection
+      .find({}, { projection: { _id: 1 } })
+      .sort({ _id: 1 })
+      .toArray();
+    expect(all.length).toBeGreaterThan(1);
+    const first = (await ask("records.subscriptions", null, 1)).result as Record<string, unknown>[];
+    const rest = (await ask("records.subscriptions", first[0]!._id, 2000)).result as Record<string, unknown>[];
+    expect([...first, ...rest].map((r) => String(r._id))).toEqual(all.map((r) => String(r._id)));
+    expect(first[0]).toHaveProperty("ownerId");
+    expect(first[0]).not.toHaveProperty("paymentStatus");
+    expect((await ask("records.count")).result).toBe(all.length);
+  });
+});

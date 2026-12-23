@@ -10,11 +10,10 @@ import { appWorld, FEE, PRICE, DAY } from "./testWorld";
 const world = await appWorld("evspot_reconciliation_review_test");
 const { mongoose, models, owner, driver, bookedId, charged, paidBooking, walkInSession } = world;
 const { Booking, WalletTransaction, Wallet, SubscriptionPayment, OwnerSubscription, RevenueEntry, CommissionTransaction } = models;
-const { reconcile, settled } = await import("./testWorld");
-const { core, coreDatabase, walletDatabase } = await import("../core.setup");
-const SERVER_DIR = new URL("../../../../server", import.meta.url).pathname.replace(/%20/g, " ");
-type Report = import("../../../../server/src/modules/reconciliation/report.js").ReconciliationReport;
-type Options = import("../../../../server/src/modules/reconciliation/report.js").ReconcileOptions;
+const { reconcile, commandEnv, PAYMENT_DIR } = await import("./testWorld");
+const { paymentDatabase } = await import("../core.setup");
+type Report = import("../../../../payment-service/src/services/reconciliation/report").ReconciliationReport;
+type Options = import("../../../../payment-service/src/services/reconciliation/report").ReconcileOptions;
 
 beforeAll(world.start);
 afterEach(() => vi.restoreAllMocks());
@@ -114,7 +113,6 @@ describe("records written by older code", () => {
     const o = await owner();
     const d = await driver();
     const id = await paidBooking(d, o);
-    await settled();
     await Booking.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $unset: { payout: 1, ownerEarnedPaise: 1 } });
     expect((await about(id)).filter((f) => f.severity === "confirmed")).toEqual([]);
   });
@@ -131,7 +129,6 @@ describe("bookings cancelled before refunds were counted on them", () => {
     const id = new mongoose.Types.ObjectId();
     const userId = new mongoose.Types.ObjectId(d.id);
     const old = new Date(Date.now() - 100 * DAY);
-    await settled();
     await Booking.collection.insertOne({
       _id: id,
       userId,
@@ -201,11 +198,9 @@ describe("damage that was not seen", () => {
 
   it("a payout credited short, with the record agreeing", async () => {
     const { o, id } = await paid();
-    await settled();
     await Booking.updateOne({ _id: id }, { "payout.netPaise": 100 });
     await WalletTransaction.updateOne({ userId: o.id, requestKey: `energy:${id}#earn` }, { amountPaise: 100 });
     expect(codes(await about(id))).toContain("confirmed:payout_net_wrong");
-    await settled();
     await Booking.updateOne({ _id: id }, { "payout.netPaise": 15_000, "payout.grossPaise": 900 });
     expect(codes(await about(id))).toContain("confirmed:payout_gross_mismatch");
   });
@@ -223,7 +218,6 @@ describe("damage that was not seen", () => {
 
     const other = await paid("commission");
     await CommissionTransaction.deleteOne({ bookingId: other.id });
-    await settled();
     await Booking.updateOne({ _id: other.id }, { "payout.netPaise": 15_000, $unset: { "payout.commissionRecordId": 1 } });
     expect((await about(other.id)).filter((f) => f.code === "commission_possibly_missing")).toMatchObject([{ severity: "ambiguous", amountPaise: 1500 }]);
   });
@@ -242,13 +236,10 @@ describe("damage that was not seen", () => {
 
   it("one wallet line counted for two bookings", async () => {
     const { d, id } = await paid();
-    await settled();
     const original = (await Booking.findById(id).lean())!;
     const copy = new mongoose.Types.ObjectId();
-    await settled();
     await Booking.collection.insertOne({ ...original, _id: copy, clientRequestId: undefined, holdsSlot: false, payout: undefined, ownerId: undefined });
     expect((await about(d.id)).map((f) => f.code)).toContain("wallet_line_used_twice");
-    await settled();
     await Booking.collection.deleteOne({ _id: copy });
   });
 
@@ -311,7 +302,7 @@ describe("owner credits from the first walk-in code, which name no session", () 
       createdAt: when,
     });
     await Wallet.collection.updateOne({ userId: oid(d.id) }, { $inc: { balancePaise: -AMOUNT } });
-    await core.mongoose.connection.db!.collection("walk_in_sessions").insertOne({
+    await mongoose.connection.db!.collection("walk_in_sessions").insertOne({
       _id: id,
       userId: oid(d.id),
       ownerId: oid(ownerId),
@@ -503,10 +494,10 @@ describe("owner credits from the first walk-in code, which name no session", () 
   });
 
   it("the command line lists inferred matches apart from findings", async () => {
-    await settled();
     const exec = promisify(execFile);
+    const env = await commandEnv(paymentDatabase);
     const cli = (...args: string[]) =>
-      exec("npx", ["tsx", "src/scripts/reconcile.ts", "--grace=0", ...args], { cwd: SERVER_DIR, env: { ...process.env, WALLET_MONGODB_URI: walletDatabase, MONGODB_URI: coreDatabase } }).then(
+      exec("npx", ["tsx", "src/scripts/reconcile.ts", "--grace=0", ...args], { cwd: PAYMENT_DIR, env }).then(
         (r) => r.stdout,
         (e: { stdout: string }) => e.stdout,
       );

@@ -3,6 +3,7 @@ import { AUTH_MESSAGES } from "../../constants/messages";
 import { SERVICE_KEY_HEADER, USER_ROUTES } from "../../constants/routes";
 import { StatusCode } from "../../constants/statusCode";
 import { AppError } from "../../errors/AppError";
+import type { IDashboardAccounts } from "../../interfaces/service/clients/IDashboardSources";
 import type { IAccount, IUserServiceClient } from "../../interfaces/service/clients/IUserServiceClient";
 import { Logger } from "../../utils/logger";
 
@@ -40,6 +41,13 @@ export class UserServiceClient implements IUserServiceClient {
     const { accounts } = await this.data<{ accounts?: IAccount[] }>(await this.call(USER_ROUTES.OWNERS));
     if (!accounts) throw this.unavailable("unexpected answer");
     return accounts;
+  }
+
+  /** The account figures for the admin dashboard; drivers are counted as new when they registered after `since`. */
+  async overview(since: Date): Promise<IDashboardAccounts> {
+    const data = await this.data<Partial<IDashboardAccounts>>(await this.call(USER_ROUTES.overview(since)));
+    if (!data.recent) throw this.unavailable("unexpected answer");
+    return data as IDashboardAccounts;
   }
 
   private async call(path: string): Promise<Response> {

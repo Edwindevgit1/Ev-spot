@@ -7,13 +7,13 @@ import type { IUserRepository } from "@/interfaces/repository/IUserRepository";
 import type { IAuthServiceClient } from "@/interfaces/service/clients/IAuthServiceClient";
 import type { IProfileService } from "@/interfaces/service/user/IProfileService";
 import type { IUser } from "@/models/user/user.model";
-import type { AccountSync } from "@/services/sync/accountSync";
+import type { AccountNotices } from "@/services/notice/accountNotices";
 
 export class ProfileService implements IProfileService {
   constructor(
     private _users: IUserRepository,
     private _auth: IAuthServiceClient,
-    private _sync: AccountSync,
+    private _notices: AccountNotices,
   ) {}
 
   async getProfile(userId: string): Promise<{ user: IUser; hasPassword: boolean }> {
@@ -43,7 +43,7 @@ export class ProfileService implements IProfileService {
 
     const updated = await this._users.updateProfile(userId, set, unset);
     if (!updated) throw new AppError(USER_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);
-    await this._sync.deliver(updated);
+    await this._notices.deliver(updated);
     return this.getProfile(userId);
   }
 }

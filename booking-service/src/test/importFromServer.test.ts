@@ -1,6 +1,6 @@
 /*
- * Bringing bookings made before this service existed over from the server's database, and what follows: the driver sees
- * them, the server's copy stays in step, and the fee held for one is handed to this service again only then.
+ * Bringing bookings made before this service existed over from the old server's database, and what follows: the driver
+ * sees them, and only then are held booking fees swept.
  */
 import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { setupIntegration } from "./integration";
 const { env, createAccount, signIn } = await setupIntegration("evspot_booking_import_test");
 const { core } = await import("./core.setup");
 const { importFromServer } = await import("../services/migration/importFromServer");
-const { getDependencies } = await import("../config/dependencies");
+const { ImportGate } = await import("../services/migration/importGate");
 const { Booking } = await import("../modules/booking/models/booking.model");
 
 const id = () => new mongoose.Types.ObjectId();
@@ -67,9 +67,20 @@ describe("importing from the server's database", () => {
     const listed = (await agent.get("/bookings").expect(200)).body.data.bookings as { id: string }[];
     expect(listed.map((b) => b.id)).toContain(booking._id.toString());
 
-    await getDependencies().mirrorSync.flush();
-    expect((await oldDb().collection("bookings").findOne({ _id: booking._id }))!.mirrorVersion).toBeGreaterThanOrEqual(1);
     expect(env.MONGODB_URI).toContain("import");
+  });
+
+  it("holds back the sweep of booking fees until every older booking is here, unless there never were any", async () => {
+    await here().collection("booking_meta").deleteMany({});
+    expect(await new ImportGate(false).isReady()).toBe(false);
+    await importFromServer(oldDb(), here(), { apply: false });
+    expect(await new ImportGate(false).isReady()).toBe(false);
+    await importFromServer(oldDb(), here(), { apply: true });
+    expect(await new ImportGate(false).isReady()).toBe(true);
+
+    await here().collection("booking_meta").deleteMany({});
+    expect(await new ImportGate(true).isReady()).toBe(true);
+    expect(await here().collection("booking_meta").findOne({})).toMatchObject({ source: "fresh" });
   });
 
   it("reports a record a unique index refuses, and carries on", async () => {
@@ -78,7 +89,10 @@ describe("importing from the server's database", () => {
     await Booking.collection.insertOne(mine);
     const clash = oldBooking(userId, { stationId: mine.stationId, startsAt: mine.startsAt });
     await oldDb().collection("bookings").insertOne(clash);
+    await here().collection("booking_meta").deleteMany({});
     const [bookings] = await importFromServer(oldDb(), here(), { apply: true });
     expect(bookings!.refused).toEqual([clash._id.toString()]);
+    // A booking that is still missing may hold a fee.
+    expect(await new ImportGate(false).isReady()).toBe(false);
   });
 });

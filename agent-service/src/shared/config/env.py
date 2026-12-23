@@ -13,13 +13,14 @@ from .trust_proxy import parse_trust_proxy
 # Development defaults. Production must set each of these itself: inside a container, localhost is the container.
 _DEV_DEFAULTS = {
     "MONGODB_URI": "mongodb://127.0.0.1:27017/evspot_agent",
-    "EVSPOT_API_URL": "http://localhost:4001",
+    "USER_SERVICE_URL": "http://localhost:4004",
+    "STATION_SERVICE_URL": "http://localhost:4006",
     "AUTH_SERVICE_URL": "http://localhost:4003",
     "BOOKING_SERVICE_URL": "http://localhost:4007",
     "WALLET_SERVICE_URL": "http://localhost:4009",
     "OLLAMA_URL": "http://localhost:11434",
 }
-# Matches the EV Spot server's development default. Production sets AGENT_SERVICE_KEY on both services.
+# Matches the station and booking services' development default. Production sets AGENT_SERVICE_KEY on both services.
 _DEV_AGENT_SERVICE_KEY = "evspot-development-agent-service-key-not-for-production"
 _URL = TypeAdapter(HttpUrl)
 
@@ -27,9 +28,12 @@ _URL = TypeAdapter(HttpUrl)
 class _Schema(BaseModel):
     NODE_ENV: Literal["development", "test", "production"] = "development"
     PORT: int = Field(4002, ge=1, le=65535)
-    # The agent's own database: `evspot_agent` (or `evspot_agent_<suffix>`), see db.py. Never the server's `evspot`.
+    # The agent's own database: `evspot_agent` (or `evspot_agent_<suffix>`), see db.py. Never the old `evspot`.
     MONGODB_URI: str | None = Field(None, min_length=1)
-    EVSPOT_API_URL: str | None = None
+    # The user service (user-service/): the driver's cars.
+    USER_SERVICE_URL: str | None = None
+    # The station service (station-service/): a car's nearby chargers, and directions.
+    STATION_SERVICE_URL: str | None = None
     # The auth service (auth-service/): says who a session belongs to, through GET /auth/me.
     AUTH_SERVICE_URL: str | None = None
     # The booking service (booking-service/): bookings, walk-ins and charger availability.
@@ -57,7 +61,7 @@ class _Schema(BaseModel):
     AGENT_SERVICE_KEY: str | None = Field(None, min_length=32)
     LOG_LEVEL: Literal["fatal", "error", "warn", "info", "debug", "trace", "silent"] = "info"
 
-    @field_validator("EVSPOT_API_URL", "AUTH_SERVICE_URL", "BOOKING_SERVICE_URL", "WALLET_SERVICE_URL", "OLLAMA_URL")
+    @field_validator("USER_SERVICE_URL", "STATION_SERVICE_URL", "AUTH_SERVICE_URL", "BOOKING_SERVICE_URL", "WALLET_SERVICE_URL", "OLLAMA_URL")
     @classmethod
     def _url(cls, v: str | None) -> str | None:
         if v is not None:
@@ -72,7 +76,7 @@ class _Schema(BaseModel):
         if self.NODE_ENV == "production":
             problems += [
                 f"{k} is required in production"
-                for k in ("MONGODB_URI", "EVSPOT_API_URL", "AUTH_SERVICE_URL", "BOOKING_SERVICE_URL", "WALLET_SERVICE_URL", "OLLAMA_URL", "AGENT_SERVICE_KEY")
+                for k in ("MONGODB_URI", "USER_SERVICE_URL", "STATION_SERVICE_URL", "AUTH_SERVICE_URL", "BOOKING_SERVICE_URL", "WALLET_SERVICE_URL", "OLLAMA_URL", "AGENT_SERVICE_KEY")
                 if not getattr(self, k)
             ]
         if problems:
@@ -85,7 +89,8 @@ class AgentEnv:
     NODE_ENV: str
     PORT: int
     MONGODB_URI: str
-    EVSPOT_API_URL: str
+    USER_SERVICE_URL: str
+    STATION_SERVICE_URL: str
     AUTH_SERVICE_URL: str
     BOOKING_SERVICE_URL: str
     WALLET_SERVICE_URL: str
@@ -124,7 +129,8 @@ def parse_env(source: dict[str, str]) -> AgentEnv:
     values = e.model_dump(exclude={"TRUST_PROXY"})
     for key, default in _DEV_DEFAULTS.items():
         values[key] = values[key] or default
-    values["EVSPOT_API_URL"] = values["EVSPOT_API_URL"].rstrip("/")
+    values["USER_SERVICE_URL"] = values["USER_SERVICE_URL"].rstrip("/")
+    values["STATION_SERVICE_URL"] = values["STATION_SERVICE_URL"].rstrip("/")
     values["AUTH_SERVICE_URL"] = values["AUTH_SERVICE_URL"].rstrip("/")
     values["BOOKING_SERVICE_URL"] = values["BOOKING_SERVICE_URL"].rstrip("/")
     values["WALLET_SERVICE_URL"] = values["WALLET_SERVICE_URL"].rstrip("/")

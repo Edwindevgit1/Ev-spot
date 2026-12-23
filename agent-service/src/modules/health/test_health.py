@@ -25,7 +25,7 @@ async def world():
     assert_test_database(URI)
     database = AgentDatabase(URI)
     await database.connect()
-    evspot = StubServer(lambda r: StubReply(200, {"success": True, "message": "EV Spot server is live", "data": {"status": "ok"}}) if r.path == "/health" else StubReply(404))
+    evspot = StubServer(lambda r: StubReply(200, {"success": True, "message": "EV Spot API is live", "data": {"status": "ok"}}) if r.path == "/health" else StubReply(404))
     ollama = StubServer(lambda r: StubReply(200, {"models": [{"name": "nomic-embed-text:latest"}, {"name": "llama3.2:latest"}]}) if r.path == "/api/tags" else StubReply(404))
     client = EvSpotClient(evspot.url, 1000)
     llm = OllamaProvider(ollama.url, "llama3.2:latest", 1000)

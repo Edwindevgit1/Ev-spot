@@ -27,7 +27,7 @@ export interface PendingObligation {
 
 export const DEFAULT_STUCK_AFTER_MS = 15 * 60_000;
 
-/** The booking fees the wallet (on the EV Spot server) holds and has not finished with. */
+/** The booking fees the wallet (in the wallet service) holds and has not finished with. */
 type OpenHolds = () => Promise<IWalletHolds[]>;
 
 type Row = Omit<PendingObligation, "ageMinutes" | "stuck">;

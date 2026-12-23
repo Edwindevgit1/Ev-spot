@@ -1,8 +1,8 @@
 /*
- * Shared setup for the integration tests: the real routes, a throwaway MongoDB, and stand-ins for the user service (who an
- * account is) and the server (whether it still holds older wallets).
+ * Shared setup for the integration tests: the real routes, a throwaway MongoDB, and a stand-in for the user service (who an
+ * account is).
  *
- *   const { app, signedIn, server, internal } = await setupIntegration("evspot_wallet_test");
+ *   const { app, signedIn, internal } = await setupIntegration("evspot_wallet_test");
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -19,23 +19,17 @@ export const KEY_HEADER = "x-evspot-service-key";
 export async function setupIntegration(dbName: string) {
   const accounts = new Map<string, IAccount>();
   const fakeUsers = createServer((req, res) => {
-    const account = accounts.get((req.url ?? "").replace("/internal/users/", ""));
-    res.writeHead(account ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify({ success: !!account, data: { account } }));
-  });
-  /** The stand-in server: how many wallets it says it still holds from before. */
-  const server = { olderWallets: 0, down: false, asked: 0 };
-  const fakeServer = createServer((req, res) => {
-    server.asked += 1;
-    req.resume();
-    if (server.down) return void res.writeHead(503).end();
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result: server.olderWallets }));
+    const url = new URL(req.url ?? "/", "http://users");
+    const reply = (status: number, data: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ success: status === 200, data }));
+    if (url.pathname === "/internal/users") return reply(200, { accounts: (url.searchParams.get("ids") ?? "").split(",").flatMap((id) => accounts.get(id) ?? []) });
+    const account = accounts.get(url.pathname.replace("/internal/users/", ""));
+    reply(account ? 200 : 404, { account });
   });
 
   // Must be set before the configuration is read.
   process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
   process.env.PAYMENTS_SIMULATED ??= "true";
   process.env.USER_SERVICE_URL = await listen(fakeUsers);
-  process.env.SERVER_URL = await listen(fakeServer);
 
   const { createApp } = await import("./app");
   const { getEnv } = await import("../config/env");
@@ -52,7 +46,6 @@ export async function setupIntegration(dbName: string) {
   afterAll(async () => {
     app.close();
     fakeUsers.close();
-    fakeServer.close();
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   });
@@ -66,7 +59,7 @@ export async function setupIntegration(dbName: string) {
     return { account, agent: request.agent(app).set("cookie", `ev_${key}_access=${token}`).set("x-session-role", key) };
   }
 
-  /** One operation, as the booking service and the server call it: Extended JSON both ways. */
+  /** One operation, as the booking and payment services call it: Extended JSON both ways. */
   async function internal(operation: string, args: unknown[] = [], key: string = env.INTERNAL_SERVICE_KEY, body?: unknown) {
     const { EJSON } = mongoose.mongo.BSON;
     const sent = body ?? { count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) };
@@ -79,5 +72,5 @@ export async function setupIntegration(dbName: string) {
     return { status: res.status, code: res.body?.code as string | undefined, answer };
   }
 
-  return { app, env, url: () => url, server, signedIn, internal };
+  return { app, env, url: () => url, signedIn, internal };
 }

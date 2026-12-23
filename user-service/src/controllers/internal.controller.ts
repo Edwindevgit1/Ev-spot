@@ -23,6 +23,13 @@ export class InternalController {
     return ResponseHelper.success<IAccountListResponseDTO>(StatusCode.OK, USER_MESSAGES.ACCOUNTS_FETCHED, { accounts: users.map(toAccountDTO) });
   };
 
+  /** ?since=<ISO time>: the account figures for the admin dashboard. */
+  overview = async (req: IHttpRequest): Promise<NextResponse> => {
+    const since = new Date(req.query.get("since") ?? "");
+    const { drivers, owners, newDrivers, recent } = await this._accounts.overview(Number.isNaN(since.getTime()) ? new Date() : since);
+    return ResponseHelper.success(StatusCode.OK, USER_MESSAGES.ACCOUNTS_FETCHED, { drivers, owners, newDrivers, recent: recent.map(toAccountDTO) });
+  };
+
   get = async (req: IHttpRequest): Promise<NextResponse> =>
     ResponseHelper.success<IAccountResponseDTO>(StatusCode.OK, USER_MESSAGES.ACCOUNT_FETCHED, { account: toAccountDTO(await this._accounts.get(req.params.id!)) });
 }
