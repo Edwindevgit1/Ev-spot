@@ -8,7 +8,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { CoreClient, CoreUnavailableError } from "./core.client";
 
 const { EJSON, ObjectId } = mongoose.mongo.BSON;
-const core = new CoreClient("http://server.test", "key", "http://wallet.test");
+const core = new CoreClient("http://server.test", "key", "http://wallet.test", "http://payment.test");
 const answers = (body: unknown, status = 200) =>
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(typeof body === "string" ? body : EJSON.stringify(body as object, { relaxed: true }), { status }));
 const failure = () =>
@@ -20,13 +20,27 @@ const failure = () =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("CoreClient", () => {
+  it("asks each service for what is its own", async () => {
+    for (const [operation, url] of [
+      ["wallet.pay", "http://wallet.test/internal/wallet/pay"],
+      ["wallet.dueHolds", "http://server.test/internal/core/wallet.dueHolds"],
+      ["commission.split", "http://payment.test/internal/payment/commission.split"],
+      ["subscriptions.ownerHasLiveSubscription", "http://payment.test/internal/payment/subscriptions.ownerHasLiveSubscription"],
+      ["stations.findByOwner", "http://server.test/internal/core/stations.findByOwner"],
+    ]) {
+      const fetched = answers({ ok: true, result: null });
+      await core.call(operation!);
+      expect(fetched.mock.lastCall![0]).toBe(url);
+    }
+  });
+
   it("sends arguments by position, so one left out stays left out, with ids and times kept", async () => {
     const fetched = answers({ ok: true, result: null });
     const id = new ObjectId();
     const at = new Date("2030-01-02T03:04:05Z");
-    await core.call("commission.example", id, undefined, at, { note: "x", bookingId: undefined });
+    await core.call("cars.example", id, undefined, at, { note: "x", bookingId: undefined });
     const [url, init] = fetched.mock.calls[0]!;
-    expect(url).toBe("http://server.test/internal/core/commission.example");
+    expect(url).toBe("http://server.test/internal/core/cars.example");
     const sent = EJSON.parse(init!.body as string, { relaxed: true }) as { count: number; args: Record<string, unknown> };
     expect(sent.count).toBe(4);
     expect(Object.keys(sent.args)).toEqual(["0", "2", "3"]);

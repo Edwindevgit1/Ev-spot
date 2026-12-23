@@ -38,6 +38,13 @@ export const CHARGING_SERVICE_PATHS = "^/api/(charger|charging|owner/charging)(/
 const WALLET = process.env.EVSPOT_WALLET_URL ?? "http://localhost:4009";
 /** The addresses the wallet service answers: a driver's and an owner's own wallet. The same list as in Caddyfile. */
 export const WALLET_SERVICE_PATHS = "^/api/(wallet|owner/wallet)(/[^?]*)?(\\?.*)?$";
+// Where owners' plans are served: the payment service (../payment-service), on 4010 by default.
+const PAYMENT = process.env.EVSPOT_PAYMENT_URL ?? "http://localhost:4010";
+/**
+ * The addresses the payment service answers: an owner's own subscription, the admin's plans, revenue and one owner's
+ * subscription, and the payment gateway's reports. The same list as in Caddyfile.
+ */
+export const PAYMENT_SERVICE_PATHS = "^/api/((owner/subscription|admin/subscriptions|webhooks)(/[^?]*)?|admin/owners/[^/?]+/subscription)(\\?.*)?$";
 // Where /api/user/notifications is proxied: the notification service (../notification-service), on 4005 by default.
 const NOTIFICATION = process.env.EVSPOT_NOTIFICATION_URL ?? "http://localhost:4005";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
@@ -55,12 +62,14 @@ export default defineConfig({
       [USER_SERVICE_PATHS]: { target: USER, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Stations: the station service. Also before /api/admin.
       [STATION_SERVICE_PATHS]: { target: STATION, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
-      // Bookings and walk-ins: the booking service. Before /api/owner, /api/admin and /api/map.
+      // Bookings and walk-ins: the booking service. Before /api/admin and /api/map.
       [BOOKING_SERVICE_PATHS]: { target: BOOKING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
-      // Charger reports and live progress: the charging service. Before /api/owner.
+      // Charger reports and live progress: the charging service.
       [CHARGING_SERVICE_PATHS]: { target: CHARGING, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
-      // Wallets: the wallet service. Before /api/owner.
+      // Wallets: the wallet service.
       [WALLET_SERVICE_PATHS]: { target: WALLET, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      // Owners' plans: the payment service. Before /api/admin.
+      [PAYMENT_SERVICE_PATHS]: { target: PAYMENT, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Signing in: the auth service. Same origin in the browser, so httpOnly cookies just work.
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
       // A person's notifications: the notification service.
@@ -72,8 +81,6 @@ export default defineConfig({
       "/api/cars": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/cars/, "/cars") },
       // A driver's favorite stations: list, save and remove.
       "/api/favorites": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/favorites/, "/favorites") },
-      // Station owners: their subscription.
-      "/api/owner": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/owner/, "/owner") },
       // The AI charging agent: its own service, not the monolith. Same origin in the browser, so the driver's session
       // cookies reach it; the agent relays only the access cookie to the server above to act as that driver.
       "/api/agent": { target: AGENT, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/agent/, "") },

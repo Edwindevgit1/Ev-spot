@@ -15,19 +15,21 @@ import "./support/testDay";
  *                                   It stores the API's notices and sends the auth service's emails to the mail server.
  *   Stations http://localhost:4109  the real station service (station-service/) on evspot_station_e2e_test. It sends every
  *                                   station change to the API's copy. The API seeds the stations in both.
- *   Booking  http://localhost:4110  the real booking service (booking-service/) on evspot_booking_e2e_test. Its commission,
- *                                   car and station calls go to the API above, which keeps its copy of bookings.
+ *   Booking  http://localhost:4110  the real booking service (booking-service/) on evspot_booking_e2e_test. Its car
+ *                                   and station calls go to the API above, which keeps its copy of bookings.
  *   Charging http://localhost:4111  the real charging service (charging-service/) on evspot_charging_e2e_test. It asks the
  *                                   booking service who is on a charger and gives it the energy measured.
  *   Wallet   http://localhost:4112  the real wallet service (wallet-service/) on evspot_wallet_e2e_test, with test top-ups on.
  *                                   The booking service and the API take and give money through it.
+ *   Payment  http://localhost:4113  the real payment service (payment-service/) on evspot_payment_e2e_test, with test payments on.
+ *                                   Owners' plans and the commission are here. The API seeds the owner's plan in it.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API and booking service (it can lose or delay one booking answer), and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
  *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
  *   Web      http://localhost:5273  the real client (Vite), with /api proxied to the API, /api/auth to the auth service, accounts to the user
- *                                   service, bookings and walk-ins to the booking service, wallets to the wallet service, charger reports to the charging service and /api/agent to the agent.
+ *                                   service, bookings and walk-ins to the booking service, wallets to the wallet service, plans to the payment service, charger reports to the charging service and /api/agent to the agent.
  *
  * Run: `npm test` here (needs the test MongoDB on 27018, like the server's integration tests).
  */
@@ -39,6 +41,7 @@ const STATION_URL = "http://localhost:4109";
 const BOOKING_URL = "http://localhost:4110";
 const CHARGING_URL = "http://localhost:4111";
 const WALLET_URL = "http://localhost:4112";
+const PAYMENT_URL = "http://localhost:4113";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -172,6 +175,7 @@ export default defineConfig({
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         SERVER_URL: API_URL,
         WALLET_SERVICE_URL: WALLET_URL,
+        PAYMENT_SERVICE_URL: PAYMENT_URL,
         USER_SERVICE_URL: USER_URL,
         NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
         INTERNAL_SERVICE_KEY: "",
@@ -225,6 +229,29 @@ export default defineConfig({
       },
     },
     {
+      // The real payment service, as it runs in production, with test plan payments on.
+      command: "npm run build && npx next start --port 4113",
+      cwd: "../payment-service",
+      url: `${PAYMENT_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_payment_e2e_test",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        USER_SERVICE_URL: USER_URL,
+        WALLET_SERVICE_URL: WALLET_URL,
+        NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        SERVER_URL: API_URL,
+        INTERNAL_SERVICE_KEY: "",
+        PAYMENTS_SIMULATED: "true",
+        NOTIFICATION_RELAY_INTERVAL_MS: "1000",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
       command: `${AGENT_PYTHON} -m src.test.e2e_doubles`,
       cwd: "../agent-service",
       url: `${DOUBLES_URL}/__doubles/health`,
@@ -272,6 +299,7 @@ export default defineConfig({
         EVSPOT_BOOKING_URL: BOOKING_URL,
         EVSPOT_CHARGING_URL: CHARGING_URL,
         EVSPOT_WALLET_URL: WALLET_URL,
+        EVSPOT_PAYMENT_URL: PAYMENT_URL,
         EVSPOT_AGENT_URL: AGENT_URL,
         EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
         VITE_GOOGLE_CLIENT_ID: "",

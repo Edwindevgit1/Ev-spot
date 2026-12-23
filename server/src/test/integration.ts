@@ -8,13 +8,16 @@
  * - The database is dropped before the file's tests and again after them, so no test data is left behind.
  * - Signing in belongs to the auth service (auth-service/), which is not running here: `signIn` makes the session cookie itself.
  * - src/test/setup.ts refuses any database that is not a local *_test one.
+ * - The payment service always runs beside the app (see payment.ts): an owner's stations are shown only with a live plan there.
  * - With `wallet`, the wallet service runs beside the app (see wallet.ts), and its addresses go to it, as at the gateway.
  */
 import type { Application } from "express";
 import { createServer } from "node:http";
-import mongoose, { type Types } from "mongoose";
+import mongoose from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll } from "vitest";
+import { startTestPayment, type TestPayment } from "./payment.js";
+import { stopTestUsers } from "./users.js";
 import type { TestWallet } from "./wallet.js";
 
 export type Role = "user" | "owner" | "admin";
@@ -32,23 +35,18 @@ export interface AccountInput {
   subscribed?: boolean;
 }
 
-/**
- * Gives an owner a live fixed subscription (paid month still running). A fixed plan leaves the commission service out,
- * so the wallet amounts in a test stay exact.
- */
-export async function subscribeOwner(ownerId: string | Types.ObjectId): Promise<void> {
-  const { OwnerSubscription } = await import("../modules/subscription/models/subscription.model.js");
-  const now = Date.now();
+/** Gives an owner a live fixed plan in the payment service: their paid month is still running. */
+async function subscribeOwner(payment: TestPayment, ownerId: string): Promise<void> {
   const DAY = 24 * 60 * 60 * 1000;
-  await OwnerSubscription.create({
+  await payment.models.OwnerSubscription.create({
     ownerId,
     planType: "fixed",
     status: "active",
     pricing: { planVersion: 1, monthlyAmountPaise: 50_000 },
     paymentStatus: "paid",
     renewalStatus: "scheduled",
-    startDate: new Date(now - DAY),
-    expiryDate: new Date(now + 365 * DAY),
+    startDate: new Date(Date.now() - DAY),
+    expiryDate: new Date(Date.now() + 365 * DAY),
   });
 }
 
@@ -58,6 +56,7 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
   // Must be set before the app (and its config) is imported. An explicit MONGODB_URI wins, and is still checked by setup.ts.
   process.env.MONGODB_URI ??= `mongodb://127.0.0.1:27018/${dbName}`;
 
+  const payment = await startTestPayment();
   const walletService = options.wallet ? await (await import("./wallet.js")).startTestWallet() : undefined;
   const { default: App } = await import("../app.js");
   const { env } = await import("../shared/config/env.js");
@@ -80,6 +79,8 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
     await walletService?.stop();
+    await payment.stop();
+    stopTestUsers();
   });
 
   /** A verified account saved straight to the database, as if it had already signed up. Returns its id and password. */
@@ -96,7 +97,7 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
       ...(input.phone && role !== "owner" ? { phone: input.phone } : {}),
       ...(input.superAdmin ? { superAdmin: true } : {}),
     });
-    if (role === "owner" && input.ownerStatus !== "pending" && input.ownerStatus !== "rejected" && input.subscribed !== false) await subscribeOwner(user._id);
+    if (role === "owner" && input.ownerStatus !== "pending" && input.ownerStatus !== "rejected" && input.subscribed !== false) await subscribeOwner(payment, user._id.toString());
     return { id: user._id.toString(), email: user.email, password, role };
   }
 
@@ -117,5 +118,5 @@ export async function setupIntegration(dbName: string, options: { wallet?: boole
     return { account, agent: await signIn(account) };
   }
 
-  return { app, env, createAccount, signIn, signedIn, wallet: walletService as TestWallet };
+  return { app, env, createAccount, signIn, signedIn, payment, wallet: walletService as TestWallet };
 }

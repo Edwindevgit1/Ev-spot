@@ -32,7 +32,7 @@ export interface AccountInput {
  * so the wallet amounts in a test stay exact.
  */
 export async function subscribeOwner(ownerId: string | Types.ObjectId): Promise<void> {
-  const { OwnerSubscription } = await import("../../../server/src/modules/subscription/models/subscription.model.js");
+  const { OwnerSubscription } = await import("../../../payment-service/src/models/subscription.model");
   const now = Date.now();
   const DAY = 24 * 60 * 60 * 1000;
   await OwnerSubscription.create({

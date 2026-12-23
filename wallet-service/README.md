@@ -3,7 +3,7 @@
 EV Spot's money at rest: every driver's and owner's balance, and the history of how it got there. A Next.js app that serves
 only an API. Its own database: `wallet_db`.
 
-The booking service and the EV Spot server decide what is owed and why. This service moves the money, once, and keeps the
+The booking service and the payment service decide what is owed and why. This service moves the money, once, and keeps the
 line that says so.
 
 ## Run it
@@ -57,5 +57,5 @@ npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 ```
 
-The booking service's and the server's tests run this service beside theirs, so its packages have to be installed for
+The booking service's, the payment service's and the server's tests run this service beside theirs, so its packages have to be installed for
 them too. For the same reason it imports with relative paths only.

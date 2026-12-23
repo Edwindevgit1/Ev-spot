@@ -1,10 +1,8 @@
 import { Router } from "express";
-import { adminActivityController, adminDashboardController, authMiddleware, subscriptionController } from "../../../shared/config/dependencies.js";
+import { adminActivityController, adminDashboardController, authMiddleware } from "../../../shared/config/dependencies.js";
 import { ROUTES } from "../../../shared/constants/routes.js";
-import { rateLimiter } from "../../../shared/middlewares/rateLimit.middleware.js";
 import { validateRequest } from "../../../shared/middlewares/validate.middleware.js";
 import { ledgerQuerySchema } from "../validations/adminLedger.validations.js";
-import { adminOwnersQuerySchema, setEnabledSchema, updatePlanSchema } from "../../subscription/validations/subscription.validations.js";
 
 const router = Router();
 
@@ -21,16 +19,5 @@ router.get(ROUTES.ADMIN.USER_TRANSACTIONS, adminActivityController.transactions)
 // Super admins only: they decide who is an admin. Each route re-checks the superAdmin flag in the database.
 // Every payment on the platform, newest first (read only). Filters by type and direction; pages by cursor.
 router.get(ROUTES.ADMIN.PAYMENTS_LEDGER, validateRequest(ledgerQuerySchema), adminActivityController.ledger);
-router.get(ROUTES.ADMIN.OWNER_SUBSCRIPTION, subscriptionController.adminOwnerStanding);
-
-// Subscription plans and the money they bring in. Any admin can read; changing a price is rate limited and validated.
-router.get(ROUTES.ADMIN.SUBSCRIPTION_PLANS, subscriptionController.adminPlans);
-router.put(ROUTES.ADMIN.SUBSCRIPTION_PLAN, rateLimiter(60, 15 * 60_000), validateRequest(updatePlanSchema), subscriptionController.updatePlan);
-router.patch(ROUTES.ADMIN.SUBSCRIPTION_PLAN_ENABLED, rateLimiter(60, 15 * 60_000), validateRequest(setEnabledSchema), subscriptionController.setEnabled);
-router.get(ROUTES.ADMIN.SUBSCRIPTION_OWNERS, validateRequest(adminOwnersQuerySchema), subscriptionController.adminOwners);
-router.get(ROUTES.ADMIN.SUBSCRIPTION_SUMMARY, subscriptionController.adminSummary);
-router.get(ROUTES.ADMIN.SUBSCRIPTION_REVENUE, subscriptionController.adminRevenue);
-router.get(ROUTES.ADMIN.SUBSCRIPTION_PAYMENTS, subscriptionController.adminPayments);
-router.get(ROUTES.ADMIN.SUBSCRIPTION_COMMISSIONS, subscriptionController.adminCommissions);
 
 export default router;

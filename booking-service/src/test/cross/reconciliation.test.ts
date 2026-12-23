@@ -14,7 +14,7 @@ const { Wallet, WalletTransaction, OwnerSubscription, SubscriptionPayment, Reven
 const { BookingRepository } = await import("../../modules/booking/repositories/booking.repository");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { reconcile, settled } = await import("./testWorld");
-const { core, coreDatabase, walletDatabase } = await import("../core.setup");
+const { core, coreDatabase, payment, paymentDatabase, wallet, walletDatabase } = await import("../core.setup");
 const SERVER_DIR = new URL("../../../../server", import.meta.url).pathname.replace(/%20/g, " ");
 type Finding = import("../../../../server/src/modules/reconciliation/report.js").Finding;
 type Agent = import("../integration").Agent;
@@ -353,7 +353,7 @@ describe("lines and records that nothing explains", () => {
     await WalletTransaction.create({ ...line, userId: other.id, type: "earning", direction: "credit", amountPaise: 800, bookingId: ghost });
     expect((await about(ghost.toString())).map((f) => f.code)).toEqual(["payout_without_session"]);
 
-    const commissions = core.mongoose.connection.db!.collection("commission_transactions");
+    const commissions = payment.connection.db!.collection("commission_transactions");
     const record = (await commissions.findOne({ bookingId: new mongoose.Types.ObjectId(id) }))!;
     await commissions.deleteOne({ _id: record._id });
     expect((await about(id)).map((f) => f.code)).toContain("commission_record_missing");
@@ -364,8 +364,10 @@ describe("lines and records that nothing explains", () => {
 });
 
 describe("the report itself", () => {
-  const snapshot = async () => {
-    const db = core.mongoose.connection.db!;
+  /** The three databases it reads: the server's, the wallet service's and the payment service's. */
+  const databases = () => [core.mongoose.connection.db!, wallet.connection.db!, payment.connection.db!];
+  type Db = ReturnType<typeof databases>[number];
+  const snapshot = async (db: Db) => {
     const names = (await db.listCollections().toArray())
       .map((c) => c.name)
       .filter((n) => n !== "system.profile")
@@ -373,23 +375,24 @@ describe("the report itself", () => {
     return JSON.stringify(await Promise.all(names.map(async (n) => [n, await db.collection(n).find().sort({ _id: 1 }).toArray(), await db.collection(n).indexes()])));
   };
 
-  it("only reads: every record and index is as it was, and the database saw no write", async () => {
-    const db = core.mongoose.connection.db!;
-    const before = await snapshot();
-    await db.command({ profile: 2 });
+  it("only reads: every record and index is as it was, and no database saw a write", async () => {
+    const before = await Promise.all(databases().map(snapshot));
+    for (const db of databases()) await db.command({ profile: 2 });
     const since = new Date();
     const report = await run();
-    await db.command({ profile: 0 });
+    for (const db of databases()) await db.command({ profile: 0 });
     expect(report.totals.confirmed).toBeGreaterThan(10); // over plenty of damage
-    const operations = await db
-      .collection("system.profile")
-      .find({ ts: { $gte: since } })
-      .toArray();
-    const seen = new Set(operations.map((o) => (o.op === "command" ? Object.keys(o.command)[0] : o.op)));
-    expect([...seen].filter((op) => !["query", "getmore", "profile", "killcursors"].includes(op!))).toEqual([]);
-    expect(seen.has("query")).toBe(true);
-    expect(await snapshot()).toBe(before);
-    await db.collection("system.profile").drop();
+    for (const [i, db] of databases().entries()) {
+      const operations = await db
+        .collection("system.profile")
+        .find({ ts: { $gte: since } })
+        .toArray();
+      const seen = new Set(operations.map((o) => (o.op === "command" ? Object.keys(o.command)[0] : o.op)));
+      expect([...seen].filter((op) => !["query", "getmore", "profile", "killcursors"].includes(op!))).toEqual([]);
+      expect(seen.has("query")).toBe(true);
+      expect(await snapshot(db)).toBe(before[i]);
+      await db.collection("system.profile").drop();
+    }
   });
 
   it("names records and amounts only", async () => {
@@ -406,7 +409,10 @@ describe("the report itself", () => {
     await settled();
     const exec = promisify(execFile);
     const cli = (uri: string, ...args: string[]) =>
-      exec("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { cwd: SERVER_DIR, env: { ...process.env, WALLET_MONGODB_URI: walletDatabase, MONGODB_URI: uri } }).then(
+      exec("npx", ["tsx", "src/scripts/reconcile.ts", ...args], {
+        cwd: SERVER_DIR,
+        env: { ...process.env, WALLET_MONGODB_URI: walletDatabase, PAYMENT_MONGODB_URI: paymentDatabase, MONGODB_URI: uri },
+      }).then(
         (r) => ({ code: 0, out: r.stdout + r.stderr, stdout: r.stdout }),
         (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, out: e.stdout + e.stderr, stdout: e.stdout }),
       );

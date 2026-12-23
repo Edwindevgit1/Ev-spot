@@ -2,8 +2,8 @@
  * The API server for the Playwright end-to-end tests (../e2e). Started by Playwright; not part of the app or its build.
  *
  * - Runs the real, unchanged Express app (src/app.ts) on port 4101, against a throwaway local MongoDB database.
- * - NODE_ENV=test: rate limits are off, and wallet top-ups and subscription
- *   payments run in their built-in test mode. No real money and no real payment gateway are involved.
+ * - NODE_ENV=test: rate limits are off. Top-ups and plan payments run in the wallet and payment services' test mode: no
+ *   real money and no real payment gateway are involved.
  * - Seeds known test accounts and stations (see E2E_SEED, mirrored in e2e/support/seed.ts).
  * - Seeds the accounts in all three places an account lives (e2eAccounts.ts): the user service's and the auth service's
  *   throwaway databases, and this server's copy.
@@ -13,7 +13,6 @@
  *     POST /__e2e/reset                empty the database and seed it again
  */
 process.env.NODE_ENV = "test";
-process.env.PAYMENTS_SIMULATED = "true";
 process.env.PORT = process.env.E2E_API_PORT ?? "4101";
 process.env.MONGODB_URI = process.env.E2E_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_e2e_test";
 process.env.JWT_ACCESS_SECRET = "e2e-only-secret-e2e-only-secret-e2e-only";
@@ -24,9 +23,9 @@ process.env.LOG_LEVEL ??= "warn";
 // Never reach out to real third parties from the test server, whatever server/.env says.
 process.env.NOTIFICATION_SERVICE_URL = process.env.E2E_NOTIFICATION_URL ?? "http://localhost:4108";
 process.env.WALLET_SERVICE_URL = process.env.E2E_WALLET_URL ?? "http://localhost:4112";
+process.env.PAYMENT_SERVICE_URL = process.env.E2E_PAYMENT_URL ?? "http://localhost:4113";
 // The development key, on every service, whatever server/.env says.
 process.env.INTERNAL_SERVICE_KEY = "";
-process.env.PAYMENT_GATEWAY_SECRET = "e2e-payment-gateway-test-secret";
 
 const { assertTestDatabase } = await import("./testDatabase.js");
 assertTestDatabase(process.env.MONGODB_URI);
@@ -66,6 +65,7 @@ const accounts = new E2EAccounts(
   process.env.E2E_BOOKING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_booking_e2e_test",
   process.env.E2E_CHARGING_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_charging_e2e_test",
   process.env.E2E_WALLET_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_wallet_e2e_test",
+  process.env.E2E_PAYMENT_MONGODB_URI ?? "mongodb://127.0.0.1:27018/evspot_payment_e2e_test",
   env.BCRYPT_SALT_ROUNDS,
 );
 
@@ -101,19 +101,7 @@ async function seed(): Promise<void> {
   const ownerDoc = await account({ ...owner, role: "owner", ownerStatus: "approved" });
   const driverDoc = await account({ ...driver, role: "user" });
 
-  // The seeded owner has a live fixed plan, so their stations are on the map and bookable, as for a paying owner.
-  const { OwnerSubscription } = await import("../modules/subscription/models/subscription.model.js");
-  const DAY = 24 * 60 * 60 * 1000;
-  await OwnerSubscription.create({
-    ownerId: ownerDoc._id,
-    planType: "fixed",
-    status: "active",
-    pricing: { planVersion: 1, monthlyAmountPaise: 50_000 },
-    paymentStatus: "paid",
-    renewalStatus: "scheduled",
-    startDate: new Date(Date.now() - DAY),
-    expiryDate: new Date(Date.now() + 365 * DAY),
-  });
+  await accounts.createPlan(ownerDoc._id);
 
   await Car.create({ userId: driverDoc._id, ...car });
   await accounts.createWallet(driverDoc._id, driver.walletRupees);

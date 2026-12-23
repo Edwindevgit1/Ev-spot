@@ -1,9 +1,12 @@
 # Payment, charging status and stuck sessions: design (Phase 7)
 
 **Where it runs now.** Bookings, walk-ins, their energy payments and the sweeps for them moved to
-[booking-service](booking-service/README.md), with the same rules. The wallet, commission, subscriptions and the money report
-stay in `server/`, and the booking service reaches them over HTTP, every money step carrying its key. Below, a sweep for
-bookings or walk-ins that is said to run on `ORPHAN_SWEEP_INTERVAL_MS` runs on the booking service's `SWEEP_INTERVAL_MS`.
+[booking-service](booking-service/README.md), with the same rules. Balances are kept by the
+[wallet service](wallet-service/README.md); commission, plans and their payments by the
+[payment service](payment-service/README.md); the money report stays in `server/` and reads all three databases. The services
+reach each other over HTTP, every money step carrying its key. Below, a sweep for
+bookings or walk-ins that is said to run on `ORPHAN_SWEEP_INTERVAL_MS` runs on the booking service's `SWEEP_INTERVAL_MS`,
+and the sweep for plan payments on the payment service's.
 
 Status: **Phase 7 is built** (7-0, 7-cap, 7a, 7e, 7b, 7c, 7d, 7f). Sections 1 to 3 are kept as written when the design was made: **Found**
 describes the code as it was before Phase 7, **Planned** the design. What was built is in the "as implemented" sections, which win
@@ -339,7 +342,7 @@ backlog with an in-memory cursor, which starts over after a restart.
 - `BookingService` still has its old inline pay path for when no engine is injected (unit tests only; production always injects it).
 - For energy payments and payouts, crashes and stalls are simulated in tests with the engine's step hook and clock; old and
   new servers side by side were checked by hand. Only the plan payment tests kill a real server process
-  (`subscription/walletPlanCrash.test.ts`).
+  (`payment-service/src/test/crash*.test.ts`).
 
 ### Closure and completion money (7f follow-up)
 
@@ -521,7 +524,7 @@ moves its request to a new id.
 
 **Invariant:** for one subscription and month (`initial`, or the expiry a renewal adds to) at most one payment from either method
 is applied, and every successful capture is applied, returned or (real money) recorded as owed, and stays on record.
-(`WalletPlanPayments`)
+(`WalletPlanPayments`, in `payment-service/`)
 
 The subscription decides: one update activates or extends it only while the month is still due, and notes the payment there
 (`appliedPayments`). A payment that comes second is noted as refused (`refusedPayments`) and its money goes back.
@@ -557,10 +560,10 @@ An order from before orders stored their month is applied to a renewal only if n
 
 **Recovery.** Nothing is undone on an error: the record stays `created`. It is finished by the next wallet request (which first
 finishes waiting captures, rather than charging), by the gateway repeating its call, or by the sweep (`WalletPlanReconciler`,
-on `ORPHAN_SWEEP_INTERVAL_MS`, after 60 seconds). A wallet record that took no money is given up, its debit fenced first. A very
+on the payment service's `SWEEP_INTERVAL_MS`, after 60 seconds). A wallet record that took no money is given up, its debit fenced first. A very
 late worker is refused by the fence or the wallet's marker floor. A sweep takes up to 50 payments: those never tried first,
 then the longest since a try. Each try is noted (`recoveryTriedAt`) before it is made, so payments that keep failing go to the
-back and cannot keep others out. `updatedAt` is left alone, so the report still sees how old they are. With `ORPHAN_SWEEP_INTERVAL_MS=0` a stopped payment waits for
+back and cannot keep others out. `updatedAt` is left alone, so the report still sees how old they are. With `SWEEP_INTERVAL_MS=0` a stopped payment waits for
 a request or a repeat; an owner who never returns stays charged until the sweep is on.
 
 The reconciliation report names captures that are neither applied nor returned, and returns with no history line.
@@ -573,10 +576,11 @@ with). A real gateway's report would have to carry `amount` and `currency` in th
 
 There is no payment gateway yet, so no money in the app is real. `PAYMENTS_SIMULATED=true` turns on the things that
 pretend otherwise: test wallet top-ups (drivers and owners), test plan payments and the public development signing secret.
-It is off unless set, the server refuses to start with it when `NODE_ENV=production`, and it refuses that secret whenever
-simulation is off. Local development and the tests set it; a local `server/.env` has to as well.
+It is off unless set, the wallet and payment services refuse to start with it in production, and the payment service refuses
+that secret whenever simulation is off. The tests set it; a local `wallet-service/.env` and `payment-service/.env` have to as
+well.
 
-- **Mode.** While simulation is on, the server stores `mode: "simulated"` on every plan payment and copies it to the revenue
+- **Mode.** While simulation is on, the payment service stores `mode: "simulated"` on every plan payment and copies it to the revenue
   line. No request can send it. `"live"` is reserved for a real gateway and nothing writes it. A record with no mode was made
   before this, or with simulation off from a balance that was already there: it is **unclassified**, never real. Old records
   are not rewritten, and nothing is inferred from payment references.
@@ -589,7 +593,7 @@ simulation is off. Local development and the tests set it; a local `server/.env`
 
 ## Revenue recovery
 
-`npm run revenue:recover` (built: `node dist/scripts/recover-revenue.js`) lists paid plan payments with no revenue line, and
+`npm run revenue:recover` in `payment-service/` lists paid plan payments with no revenue line, and
 with `--apply` adds lines. Older code marked a payment `paid` before activating the plan, so a line is added only where the
 plan shows that the payment bought the month: it lists the payment in `appliedPayments`; or, to the millisecond, its
 `startDate` (first month) or `expiryDate` (renewal) is the payment's; or a later renewal began where the payment's month
@@ -638,6 +642,7 @@ one reading is reported as `payout_match_ambiguous`.
      roles: [
        { role: "read", db: "evspot" },
        { role: "read", db: "wallet_db" },
+       { role: "read", db: "payment_db" },
      ],
    });
    ```
@@ -646,7 +651,8 @@ one reading is reported as `payout_match_ambiguous`.
    (`permissions.test.ts` lists them and runs the report that way).
 
 2. Pass that user's URI in the environment (it takes precedence over `server/.env`) with `--require-read-only`, as
-   `MONGODB_URI` for the server's database and as `WALLET_MONGODB_URI` for the wallet service's (`wallet_db`). The script
+   `MONGODB_URI` for the server's database, `WALLET_MONGODB_URI` for the wallet service's (`wallet_db`) and
+   `PAYMENT_MONGODB_URI` for the payment service's (`payment_db`). The script
    asks the database what the user may do and does not start if it can write, or if the database has no authentication.
 3. It reads whole collections, twice when it finds something. Add `readPreference=secondaryPreferred` to the URI on a replica
    set, or choose a quiet hour.

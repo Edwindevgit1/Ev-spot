@@ -12,12 +12,12 @@ const { Station } = await import("../../../../server/src/modules/station/models/
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
-const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
+const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
+const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
 const { EnergyPaymentService } = await import("./energyPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
 const { StuckPaymentService } = await import("./stuckPayment.service");
-const { StationRepository } = await import("../../../../server/src/modules/station/repositories/station.repository.js");
+const { core } = await import("../../test/core.setup");
 const { MARKER_RETENTION_MS, PAYMENT_LEASE_MS } = await import("./energyPayment.constants");
 const { bookingService } = await import("../../test/dependencies");
 const { Booking } = await import("../booking/models/booking.model");
@@ -422,7 +422,7 @@ describe("a booking fee paid to the owner, for workers that are late", () => {
     return { ...p, id, driverBefore, ownerBefore, decided };
   }
   const writeOff = (id: string, through = engine()) =>
-    new StuckPaymentService([bookingAdapter, walkInAdapter], new StationRepository() as unknown as IStationSource, through, notify).writeOff(
+    new StuckPaymentService([bookingAdapter, walkInAdapter], core.stationRepository as unknown as IStationSource, through, notify).writeOff(
       "booking",
       "65a000000000000000000001",
       id,

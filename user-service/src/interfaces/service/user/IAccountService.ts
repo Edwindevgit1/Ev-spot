@@ -8,4 +8,6 @@ export interface IAccountService {
   get(userId: string): Promise<IUser>;
   /** The accounts that exist among these ids (at most MAX_LOOKUP). Ids with no account are left out. */
   getMany(userIds: string[]): Promise<IUser[]>;
+  /** Every station owner. */
+  listOwners(): Promise<IUser[]>;
 }

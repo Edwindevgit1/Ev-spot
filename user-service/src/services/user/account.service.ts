@@ -38,6 +38,10 @@ export class AccountService implements IAccountService {
     return await this._users.findByIds(userIds);
   }
 
+  async listOwners(): Promise<IUser[]> {
+    return await this._users.listOwners();
+  }
+
   async get(userId: string): Promise<IUser> {
     const user = await this._users.findById(userId);
     if (!user) throw new AppError(USER_MESSAGES.NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND);

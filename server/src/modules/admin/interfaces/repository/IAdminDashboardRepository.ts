@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import type { PaymentMode } from "../../../subscription/constants/subscription.constants.js";
+import type { PaymentMode } from "../../../paymentLink/payment.types.js";
 
 /** Raw figures for the admin dashboard. Each method answers one question; the service works out what they mean. */
 
@@ -75,6 +75,16 @@ export interface IRawCommission {
   commissionPaise: number;
   mode?: PaymentMode;
   createdAt: Date;
+}
+
+/** What the payment service adds up of plans and commission. */
+export interface IPlanFigures {
+  revenueByMode(): Promise<IModeTotal[]>;
+  commissionByMode(): Promise<IModeTotal[]>;
+  dailyRevenue(since: Date): Promise<IDailyTotal[]>;
+  dailyCommission(since: Date): Promise<IDailyTotal[]>;
+  recentRevenue(limit: number): Promise<IRawRevenue[]>;
+  recentCommissions(limit: number): Promise<IRawCommission[]>;
 }
 
 export interface IAdminDashboardRepository {

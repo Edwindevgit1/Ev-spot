@@ -19,5 +19,7 @@ services:
     build: ../charging-service
   wallet:
     build: ../wallet-service
+  payment:
+    build: ../payment-service
   agent:
     build: ../agent-service

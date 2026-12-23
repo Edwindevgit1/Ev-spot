@@ -3,7 +3,7 @@ import { COMMON_MESSAGES } from "../constants/messages.js";
 import { ERROR_CODES } from "../constants/errorCodes.js";
 import { StatusCode } from "../constants/statusCode.js";
 import { AppError } from "../errors/AppError.js";
-import { WalletUnavailableError } from "../../modules/walletLink/wallet.client.js";
+import { ServiceUnavailableError } from "../clients/operationClient.js";
 import { Logger } from "../utils/logger.js";
 import { ResponseHelper } from "../utils/ResponseHelper.js";
 
@@ -13,8 +13,8 @@ export const errorMiddleware = (error: unknown, _req: Request, res: Response, _n
   }
 
   // Nothing is lost: what was being done is keyed, so trying again is safe.
-  if (error instanceof WalletUnavailableError) {
-    Logger.warn("The wallet service did not answer", { reason: error.message });
+  if (error instanceof ServiceUnavailableError) {
+    Logger.warn("Another service did not answer", { reason: error.message });
     return ResponseHelper.error(res, 503, COMMON_MESSAGES.UPSTREAM_UNAVAILABLE, ERROR_CODES.UPSTREAM_UNAVAILABLE);
   }
 

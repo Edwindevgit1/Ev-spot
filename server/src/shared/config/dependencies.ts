@@ -32,13 +32,9 @@ import { CarService } from "../../modules/car/services/car.service.js";
 import { FavoriteController } from "../../modules/favorite/controllers/favorite.controller.js";
 import { FavoriteRepository } from "../../modules/favorite/repositories/favorite.repository.js";
 import { FavoriteService } from "../../modules/favorite/services/favorite.service.js";
+import { OwnerAccess } from "../../modules/paymentLink/ownerAccess.js";
+import { PaymentClient } from "../../modules/paymentLink/payment.client.js";
 import { WalletClient } from "../../modules/walletLink/wallet.client.js";
-import { SubscriptionController } from "../../modules/subscription/controllers/subscription.controller.js";
-import { SubscriptionRepository } from "../../modules/subscription/repositories/subscription.repository.js";
-import { CommissionService } from "../../modules/subscription/services/commission.service.js";
-import { SignedPaymentGateway } from "../../modules/subscription/services/paymentGateway.js";
-import { ownerHasLiveSubscription } from "../../modules/subscription/services/ownerAccess.js";
-import { SubscriptionService } from "../../modules/subscription/services/subscription.service.js";
 
 const userRepository = new UserRepository();
 const tokenService = new TokenService(env.JWT_ACCESS_SECRET);
@@ -53,21 +49,16 @@ export const accountEventsController = new AccountEventsController(new AccountSy
 export const mapController = new MapController(routingService);
 /** The wallet service (wallet-service/) holds every balance; this server only asks it. */
 export const walletService = new WalletClient(env.WALLET_SERVICE_URL, env.internalServiceKey);
+/** The payment service (payment-service/) holds plans, their payments and the platform's commission; this server only asks it. */
+const paymentService = new PaymentClient(env.PAYMENT_SERVICE_URL, env.internalServiceKey);
+/** This server's copy of stations, less the ones whose owner has no live plan. */
+export const stationRepository = new StationRepository(new OwnerAccess(paymentService));
 export const adminActivityController = new AdminActivityController(new AdminActivityService(new AdminUserRepository(), new CarRepository(), new BookingRepository(), walletService));
-export const adminDashboardController = new AdminDashboardController(new AdminDashboardService(new AdminDashboardRepository()));
-const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
-const subscriptionRepository = new SubscriptionRepository();
-// Only while payments are simulated is there a built-in secret to sign test payments with. See env.ts.
-const paymentGateway = new SignedPaymentGateway(env.paymentSecret);
-const commissionService = new CommissionService(subscriptionRepository, env.paymentsSimulated);
-const subscriptionService = new SubscriptionService(subscriptionRepository, paymentGateway, notify, (id) => userRepository.findById(id), env.paymentsSimulated, walletService);
-export const subscriptionController = new SubscriptionController(subscriptionService);
-/** Plan payments from the wallet that a crash left half done: see WalletPlanReconciler. */
-export const walletPlanPayments = subscriptionService.walletPayments!;
-export const carController = new CarController(new CarService(new CarRepository(), (type) => new StationRepository().findApprovedWithConnector(type)));
-export const favoriteController = new FavoriteController(new FavoriteService(new FavoriteRepository(), (stationIds) => new StationRepository().findApprovedByIds(stationIds)));
+export const adminDashboardController = new AdminDashboardController(new AdminDashboardService(new AdminDashboardRepository(paymentService)));
+export const carController = new CarController(new CarService(new CarRepository(), (type) => stationRepository.findApprovedWithConnector(type)));
+export const favoriteController = new FavoriteController(new FavoriteService(new FavoriteRepository(), (stationIds) => stationRepository.findApprovedByIds(stationIds)));
 
-export const stationMapController = new StationMapController(new StationMapService(new StationRepository()));
+export const stationMapController = new StationMapController(new StationMapService(stationRepository));
 /** The station service (station-service/) owns stations; this server keeps a copy and tells the owner what changed. */
 export const stationEventsController = new StationEventsController(new StationSyncService((id, title, body) => notificationService.notify(id, title, body)));
 
@@ -75,9 +66,7 @@ export const stationEventsController = new StationEventsController(new StationSy
 export const bookingLinkController = new BookingLinkController(
   coreOperations({
     wallet: walletService,
-    commission: commissionService,
     cars: new CarRepository(),
-    stations: new StationRepository(),
-    ownerSubscribed: (id) => ownerHasLiveSubscription(id),
+    stations: stationRepository,
   }),
 );

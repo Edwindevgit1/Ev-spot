@@ -25,7 +25,9 @@ const DB = "evspot_reconciliation_auth_test";
 const WALLET_DB = "evspot_reconciliation_auth_wallet_test";
 const PASSWORD = "throwaway-s3cret";
 const WALLET_COLLECTIONS = ["wallets", "wallet_transactions"];
-const COLLECTIONS = ["bookings", "walk_in_sessions", "owner_subscriptions", "subscription_payments", "gateway_capture_reviews", "revenue_entries", "commission_transactions"];
+const PAYMENT_DB = "evspot_reconciliation_auth_payment_test";
+const COLLECTIONS = ["bookings", "walk_in_sessions"];
+const PAYMENT_COLLECTIONS = ["owner_subscriptions", "subscription_payments", "gateway_capture_reviews", "revenue_entries", "commission_transactions"];
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -57,6 +59,7 @@ describe.skipIf(!hasMongod)("database permissions", () => {
     const admin = root.getClient().db("admin");
     const find = [
       ...COLLECTIONS.map((collection) => ({ resource: { db: DB, collection }, actions: ["find"] })),
+      ...PAYMENT_COLLECTIONS.map((collection) => ({ resource: { db: PAYMENT_DB, collection }, actions: ["find"] })),
       ...WALLET_COLLECTIONS.map((collection) => ({ resource: { db: WALLET_DB, collection }, actions: ["find"] })),
     ];
     await admin.command({ createRole: "reconcileFindOnly", privileges: find, roles: [] });
@@ -67,6 +70,7 @@ describe.skipIf(!hasMongod)("database permissions", () => {
       roles: [
         { role: "read", db: DB },
         { role: "read", db: WALLET_DB },
+        { role: "read", db: PAYMENT_DB },
       ],
     });
     await admin.command({
@@ -75,6 +79,7 @@ describe.skipIf(!hasMongod)("database permissions", () => {
       roles: [
         { role: "readWrite", db: DB },
         { role: "readWrite", db: WALLET_DB },
+        { role: "readWrite", db: PAYMENT_DB },
       ],
     });
     // One wallet whose balance has no history behind it, so there is something to find.
@@ -96,7 +101,9 @@ describe.skipIf(!hasMongod)("database permissions", () => {
   });
 
   const cli = (url: string, ...args: string[]) =>
-    promisify(execFile)("npx", ["tsx", "src/scripts/reconcile.ts", ...args], { env: { ...process.env, MONGODB_URI: url, WALLET_MONGODB_URI: url.replace(`/${DB}?`, `/${WALLET_DB}?`) } }).then(
+    promisify(execFile)("npx", ["tsx", "src/scripts/reconcile.ts", ...args], {
+      env: { ...process.env, MONGODB_URI: url, WALLET_MONGODB_URI: url.replace(`/${DB}?`, `/${WALLET_DB}?`), PAYMENT_MONGODB_URI: url.replace(`/${DB}?`, `/${PAYMENT_DB}?`) },
+    }).then(
       (r) => ({ code: 0, out: r.stdout, err: r.stderr }),
       (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, out: e.stdout, err: e.stderr }),
     );

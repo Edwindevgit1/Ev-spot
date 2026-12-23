@@ -7,6 +7,7 @@ const production = {
   JWT_ACCESS_SECRET: SECRET,
   SERVER_URL: "http://server:4001/",
   WALLET_SERVICE_URL: "http://wallet:4009",
+  PAYMENT_SERVICE_URL: "http://payment:4010",
   USER_SERVICE_URL: "http://user:4004",
   NOTIFICATION_SERVICE_URL: "http://notification:4005",
   INTERNAL_SERVICE_KEY: "k".repeat(32),
@@ -19,6 +20,7 @@ describe("parseEnv", () => {
       APP_ENV: "development",
       MONGODB_URI: "mongodb://127.0.0.1:27017/booking_db",
       SERVER_URL: "http://localhost:4001",
+      PAYMENT_SERVICE_URL: "http://localhost:4010",
       USER_SERVICE_URL: "http://localhost:4004",
       NOTIFICATION_SERVICE_URL: "http://localhost:4005",
       SWEEP_INTERVAL_MS: 60_000,
@@ -28,7 +30,9 @@ describe("parseEnv", () => {
   });
 
   it("requires the other services' addresses and a real internal key in production, and has no built-in agent key", () => {
-    expect(() => parseEnv({ APP_ENV: "production", JWT_ACCESS_SECRET: SECRET })).toThrow(/SERVER_URL.*WALLET_SERVICE_URL.*USER_SERVICE_URL.*NOTIFICATION_SERVICE_URL.*INTERNAL_SERVICE_KEY/);
+    expect(() => parseEnv({ APP_ENV: "production", JWT_ACCESS_SECRET: SECRET })).toThrow(
+      /SERVER_URL.*WALLET_SERVICE_URL.*PAYMENT_SERVICE_URL.*USER_SERVICE_URL.*NOTIFICATION_SERVICE_URL.*INTERNAL_SERVICE_KEY/,
+    );
     const env = parseEnv(production);
     expect(env.SERVER_URL).toBe("http://server:4001");
     expect(env.AGENT_SERVICE_KEY).toBeUndefined();

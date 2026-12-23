@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { ERROR_CODES } from "../../../shared/constants/errorCodes.js";
 import { COMMON_MESSAGES } from "../../../shared/constants/messages.js";
 import { StatusCode } from "../../../shared/constants/statusCode.js";
+import { ServiceUnavailableError } from "../../../shared/clients/operationClient.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import { catchAsync } from "../../../shared/utils/catchAsync.js";
 import { Logger } from "../../../shared/utils/logger.js";
@@ -51,6 +52,8 @@ export class BookingLinkController {
     try {
       answer = { ok: true, result: plain(await operation(...Array.from({ length: count as number }, (_, i) => args[String(i)]))) };
     } catch (e) {
+      // A service this one asked did not answer: neither did this one, so the caller tries again (503).
+      if (e instanceof ServiceUnavailableError) throw e;
       if (e instanceof AppError) answer = { ok: false, error: { status: e.statusCode, code: e.code, message: e.message } };
       else answer = { ok: false, fault: faultOf(req.params.operation, e) };
     }

@@ -14,46 +14,17 @@ export const ROUTES = {
     HEALTH: "/health",
     CARS: "/cars",
     FAVORITES: "/favorites",
-    OWNER_SUBSCRIPTION: "/owner/subscription",
-    /** Server-to-server calls from the payment gateway. No session; every call is signature-checked. */
-    WEBHOOKS: "/webhooks",
   },
   INTERNAL: {
     ACCOUNT_SYNC: "/accounts/sync",
     /** From the station service. */
     STATION_SYNC: "/stations/sync",
-    /** From the booking service: a wallet, commission, car or station operation, and its copies of bookings and walk-ins. */
+    /** From the booking service: a car or station operation, and its copies of bookings and walk-ins. */
     CORE: "/core/:operation",
     SESSION_SYNC: "/sessions/sync",
   },
-  OWNER_SUBSCRIPTION: {
-    PLANS: "/plans",
-    CURRENT: "/current",
-    HISTORY: "/history",
-    COMMISSIONS: "/commissions",
-    SELECT: "/select",
-    COMMISSION_ACCEPT: "/commission/accept",
-    FIXED_PAY: "/fixed/pay",
-    CANCEL: "/cancel",
-    PAY_FROM_WALLET: "/fixed/pay/wallet",
-    RENEW_FROM_WALLET: "/fixed/renew/wallet",
-    RENEW: "/fixed/renew",
-    PAYMENT_VERIFY: "/payments/:id/verify",
-    PAYMENT_TEST: "/payments/:id/test",
-  },
-  WEBHOOKS: {
-    PAYMENTS: "/payments",
-  },
   ADMIN: {
-    /** Subscription plans, owners' subscriptions and the money they bring in. */
-    SUBSCRIPTION_PLANS: "/subscriptions/plans",
-    SUBSCRIPTION_PLAN: "/subscriptions/plans/:model",
-    SUBSCRIPTION_PLAN_ENABLED: "/subscriptions/plans/:model/enabled",
-    SUBSCRIPTION_OWNERS: "/subscriptions/owners",
-    SUBSCRIPTION_SUMMARY: "/subscriptions/summary",
-    SUBSCRIPTION_REVENUE: "/subscriptions/revenue",
-    SUBSCRIPTION_PAYMENTS: "/subscriptions/payments",
-    SUBSCRIPTION_COMMISSIONS: "/subscriptions/commissions",
+    /** Plans, owners' subscriptions and the money they bring in are the payment service's (payment-service/). */
     /** Every payment on the platform, newest first, with filters and cursor paging. Read only. */
     PAYMENTS_LEDGER: "/payments/ledger",
     /** The admin dashboard: every figure, series and recent list in one read. Read only. */
@@ -63,8 +34,6 @@ export const ROUTES = {
     USER_CARS: "/users/:id/cars",
     USER_BOOKINGS: "/users/:id/bookings",
     USER_TRANSACTIONS: "/users/:id/transactions",
-    /** One owner's plan and whether they can operate now, for the station review page. */
-    OWNER_SUBSCRIPTION: "/owners/:id/subscription",
   },
   MAP: {
     /** GET ?from=lat,lng&to=lat,lng: fastest driving route. */

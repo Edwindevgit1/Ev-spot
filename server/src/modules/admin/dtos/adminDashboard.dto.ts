@@ -1,4 +1,4 @@
-import type { PaymentMode } from "../../subscription/constants/subscription.constants.js";
+import type { PaymentMode } from "../../paymentLink/payment.types.js";
 
 /*
  * The admin dashboard, read in one request. Money is in paise. Real money is only what is `live`: simulated and

@@ -13,8 +13,13 @@ export const WALLET_ROUTES = {
   OPERATION: (operation: string) => `/internal/wallet/${operation}`,
 } as const;
 
+export const PAYMENT_ROUTES = {
+  /** One commission or owner plan operation: see CoreClient. */
+  OPERATION: (operation: string) => `/internal/payment/${operation}`,
+} as const;
+
 export const SERVER_ROUTES = {
-  /** One commission, car or station operation, or the list of held fees: see CoreClient. */
+  /** One car or station operation, or the list of held fees: see CoreClient. */
   CORE: (operation: string) => `/internal/core/${operation}`,
   /** The server's read-only copy of bookings and walk-ins. */
   SESSION_SYNC: "/internal/sessions/sync",

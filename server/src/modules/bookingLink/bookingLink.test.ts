@@ -7,9 +7,10 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
 
-const { app, env, createAccount, wallet } = await setupIntegration("evspot_booking_link_test", { wallet: true });
+const { app, env, createAccount, payment, wallet } = await setupIntegration("evspot_booking_link_test", { wallet: true });
 const { Booking } = await import("../booking/models/booking.model.js");
 const { Car } = await import("../car/models/car.model.js");
+const { Station } = await import("../station/models/station.model.js");
 const { Wallet } = wallet;
 
 const { EJSON, ObjectId } = mongoose.mongo.BSON;
@@ -39,7 +40,8 @@ describe("core operations", () => {
   });
 
   it("are a fixed list: the wallet's operations are the wallet service's, and nothing else is offered", async () => {
-    for (const name of ["wallet.pay", "wallet.topUp", "wallet.payForRequest", "wallet.markerSeq", "constructor", "wallet.__proto__"]) expect((await call(name)).status, name).toBe(404);
+    for (const name of ["commission.split", "subscriptions.ownerHasLiveSubscription", "wallet.pay", "wallet.topUp", "wallet.payForRequest", "wallet.markerSeq", "constructor", "wallet.__proto__"])
+      expect((await call(name)).status, name).toBe(404);
     expect((await post("/internal/core/wallet.legacyCount", { args: {} })).status).toBe(400);
     expect((await post("/internal/core/wallet.legacyCount", { count: 99, args: {} })).status).toBe(400);
   });
@@ -58,6 +60,39 @@ describe("core operations", () => {
     expect((await call("wallet.legacyCount")).answer!.result).toBe(0);
     await mongoose.connection.db!.collection("wallets").insertOne({ userId: new mongoose.Types.ObjectId(), balancePaise: 100 });
     expect((await call("wallet.legacyCount")).answer!.result).toBe(1);
+  });
+
+  it("say how many plan records are still here from before the payment service", async () => {
+    expect((await call("payment.legacyCount")).answer!.result).toBe(0);
+    await mongoose.connection.db!.collection("owner_subscriptions").insertOne({ status: "active" });
+    await mongoose.connection.db!.collection("revenue_entries").insertMany([{ amountPaise: 1 }, { amountPaise: 2 }]);
+    expect((await call("payment.legacyCount")).answer!.result).toBe(3);
+  });
+
+  it("offer a station only while its owner has a live plan, and give no answer when that cannot be known", async () => {
+    const station = async (ownerId: string, n: number) =>
+      (
+        await Station.create({
+          code: `EVS-LINK-${n}`,
+          ownerId,
+          name: "Hub",
+          address: "Road",
+          latitude: 9.9,
+          longitude: 76.2,
+          connectors: [{ type: "CCS2", powerKw: 50 }],
+          providerType: "station_owner",
+          reviewStatus: "approved",
+        })
+      ).id as string;
+    const live = await station((await createAccount({ role: "owner" })).id, 1);
+    const without = await station((await createAccount({ role: "owner", subscribed: false })).id, 2);
+    expect((await call("stations.findApprovedById", live)).answer!.result).toMatchObject({ name: "Hub" });
+    expect((await call("stations.findApprovedById", without)).answer!.result).toBeNull();
+
+    const real = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (String(input).startsWith(payment.url) ? Promise.reject(new TypeError("fetch failed")) : real(input, init)));
+    expect((await call("stations.findApprovedById", live)).status).toBe(503);
+    vi.restoreAllMocks();
   });
 
   it("answer a car with its ids kept, and only to its own driver", async () => {

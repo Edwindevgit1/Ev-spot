@@ -17,8 +17,6 @@ import bookingLinkRoutes, { sessionCopyBody } from "./modules/bookingLink/routes
 import stationEventsRoutes from "./modules/station/routes/stationEvents.route.js";
 import carRoutes from "./modules/car/routes/car.route.js";
 import favoriteRoutes from "./modules/favorite/routes/favorite.route.js";
-import ownerSubscriptionRoutes from "./modules/subscription/routes/ownerSubscription.route.js";
-import webhookRoutes from "./modules/subscription/routes/webhook.route.js";
 
 export default class App {
   public app: Application;
@@ -41,15 +39,7 @@ export default class App {
     this.app.use(cors({ origin: env.clientOrigins, credentials: true }));
     // Before the small limit below: the booking service sends whole bookings here.
     this.app.use(`${ROUTES.BASE.INTERNAL}${ROUTES.INTERNAL.SESSION_SYNC}`, ...sessionCopyBody);
-    // The raw bytes are kept for webhooks: a signature is computed over exactly what the gateway sent.
-    this.app.use(
-      express.json({
-        limit: "10kb",
-        verify: (req, _res, buf) => {
-          (req as { rawBody?: Buffer }).rawBody = buf;
-        },
-      }),
-    );
+    this.app.use(express.json({ limit: "10kb" }));
     this.app.use(cookieParser());
     // Marks calls from the agent service (shared key), so they are rate-limited per driver. Grants nothing else.
     this.app.use(agentServiceIdentity(env.agentServiceKey));
@@ -63,8 +53,6 @@ export default class App {
     this.app.use(ROUTES.BASE.MAP, mapRoutes);
     this.app.use(ROUTES.BASE.CARS, carRoutes);
     this.app.use(ROUTES.BASE.FAVORITES, favoriteRoutes);
-    this.app.use(ROUTES.BASE.OWNER_SUBSCRIPTION, ownerSubscriptionRoutes);
-    this.app.use(ROUTES.BASE.WEBHOOKS, webhookRoutes);
     this.app.get(ROUTES.BASE.HEALTH, (_req, res) => {
       res.status(StatusCode.OK).json({ success: true, message: "EV Spot server is live", data: { service: "ev-spot-server", status: "ok" } });
     });

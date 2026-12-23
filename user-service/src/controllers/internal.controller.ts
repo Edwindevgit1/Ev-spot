@@ -16,10 +16,10 @@ export class InternalController {
     return ResponseHelper.success<IAccountResponseDTO>(created ? StatusCode.CREATED : StatusCode.OK, USER_MESSAGES.ACCOUNT_CREATED, { account: toAccountDTO(user), created });
   };
 
-  /** ?ids=a,b,c: several accounts at once, for a list that shows who each row belongs to. */
+  /** ?ids=a,b,c: several accounts at once, for a list that shows who each row belongs to. ?role=owner: every station owner. */
   getMany = async (req: IHttpRequest): Promise<NextResponse> => {
     const ids = (req.query.get("ids") ?? "").split(",").filter(Boolean);
-    const users = await this._accounts.getMany(ids);
+    const users = req.query.get("role") === "owner" ? await this._accounts.listOwners() : await this._accounts.getMany(ids);
     return ResponseHelper.success<IAccountListResponseDTO>(StatusCode.OK, USER_MESSAGES.ACCOUNTS_FETCHED, { accounts: users.map(toAccountDTO) });
   };
 

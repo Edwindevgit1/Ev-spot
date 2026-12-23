@@ -3,7 +3,7 @@
  * what the owner was paid. Lines are found by the references the session keeps and by the request keys the services use.
  * Money is compared as a net amount per session, so a fee taken, returned and taken again nets out correctly.
  */
-import { commissionFor } from "../subscription/services/commission.service.js";
+import { commissionFor } from "./planMoney.js";
 import { matchLegacyPayouts, type InferredMatch } from "./legacyPayouts.js";
 import { closureRefundKey, creditLineKey, debitLineKey, energyKey } from "../payment/energyPayment.constants.js";
 import { groupBy, ids, sum, type Finding, type Line, type Recent, type Refs, type Row, type WalletRow } from "./records.js";

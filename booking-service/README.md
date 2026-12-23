@@ -11,8 +11,8 @@ cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in the other se
 npm run dev              # http://localhost:4007
 ```
 
-The server (4001), the wallet service (4009) and the user service (4004) must be running. Without the server or the wallet
-service nothing can be booked or paid: requests answer 503, and what was already under way is finished by the sweeps once it is back.
+The server (4001), the wallet service (4009), the payment service (4010) and the user service (4004) must be running.
+Without any of the first three nothing can be booked or paid: requests answer 503, and what was already under way is finished by the sweeps once it is back.
 
 | Command                              | What it does                                                               |
 | ------------------------------------ | -------------------------------------------------------------------------- |
@@ -23,8 +23,8 @@ service nothing can be booked or paid: requests answer 503, and what was already
 | `npm run obligations:report`         | read only: refunds, payouts, claims and held fees still owed, and if stuck |
 | `npm run import:server`              | once: bring over bookings made before this service existed (see below)     |
 
-The tests need the throwaway MongoDB on port 27018 and the packages of the server and the wallet service (`npm ci` in
-`../server` and `../wallet-service`): the integration tests run the real ones beside this service, so wallet and
+The tests need the throwaway MongoDB on port 27018 and the packages of the server, the wallet service and the payment service
+(`npm ci` in `../server`, `../wallet-service` and `../payment-service`): the integration tests run the real ones beside this service, so wallet and
 commission calls go over HTTP to the real code.
 
 ## API
@@ -61,7 +61,9 @@ Only for the charging service (the internal service key, never through the gatew
 - **Wallet service.** Holds every balance. Each need is one call, `POST /internal/wallet/<operation>`. Every call that
   moves money carries a key, so repeating it is harmless. A refusal (not enough money) is final. No answer is not:
   whatever was held is kept, and the request or a sweep tries again.
-- **Server.** Still owns commission, cars and which stations can be booked (`POST /internal/core/<operation>`).
+- **Payment service.** Decides and records the platform's commission on each session, and says whether an owner has a live
+  plan (`POST /internal/payment/<operation>`).
+- **Server.** Still owns cars and which stations can be booked (`POST /internal/core/<operation>`).
 - **The server's copy.** The server keeps a read-only copy of every booking and walk-in for the admin dashboard,
   activity pages and money report. Each change marks the record in the same write, and it is sent before the request is
   answered. What the server does not take, and what the sweeps change, is sent every few seconds.

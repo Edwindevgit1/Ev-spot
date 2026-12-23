@@ -57,6 +57,20 @@ describe("looking up several accounts", () => {
     expect(res.body.data.accounts.find((x: { id: string }) => x.id === a)).toMatchObject({ name: "Look One", email: "look1@example.test", phone: "9876500000", blocked: false });
   });
 
+  it("lists every owner, and nobody else, for ?role=owner", async () => {
+    const id = async (email: string, role: string) => (await create({ name: "Role Test", email, role, ...(role === "owner" ? { phone: "9876500001" } : {}) })).body.data.account.id as string;
+    const [owner, driver] = [await id("role-owner@example.test", "owner"), await id("role-driver@example.test", "user")];
+    const list = (role: string, headers: Record<string, string> = key) => request(app).get(`/internal/users?role=${role}`).set(headers);
+    const res = await list("owner");
+    const ids = res.body.data.accounts.map((a: { id: string }) => a.id);
+    expect(ids).toContain(owner);
+    expect(ids).not.toContain(driver);
+    expect(res.body.data.accounts.every((a: { role: string }) => a.role === "owner")).toBe(true);
+    // No other role can be listed, and not without the key.
+    expect((await list("user")).status).toBe(400);
+    expect((await list("owner", {})).status).toBe(401);
+  });
+
   it("is for services only, and takes 1 to 100 ids", async () => {
     expect((await lookup("a", {})).status).toBe(401);
     expect((await lookup("")).status).toBe(400);

@@ -76,6 +76,7 @@ beforeAll(async () => {
       JWT_ACCESS_SECRET: SECRET,
       SERVER_URL: AWAY,
       WALLET_SERVICE_URL: AWAY,
+      PAYMENT_SERVICE_URL: AWAY,
       NOTIFICATION_SERVICE_URL: AWAY,
       USER_SERVICE_URL: `http://127.0.0.1:${usersPort}`,
       INTERNAL_SERVICE_KEY: "production-test-internal-key-000000",

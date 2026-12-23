@@ -10,7 +10,7 @@ import type {
 } from "../dtos/adminDashboard.dto.js";
 import type { IAdminDashboardRepository, IDailyTotal, IModeTotal } from "../interfaces/repository/IAdminDashboardRepository.js";
 import type { IAdminDashboardService } from "../interfaces/service/IAdminDashboardService.js";
-import type { PaymentMode } from "../../subscription/constants/subscription.constants.js";
+import type { PaymentMode } from "../../paymentLink/payment.types.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TIME_ZONE = "Asia/Kolkata";

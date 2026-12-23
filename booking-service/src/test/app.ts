@@ -1,12 +1,13 @@
 /*
  * The services behind one address, as the gateway puts them: the addresses of this service go to its Next.js route files,
- * the wallets to the wallet service, and every other one to the EV Spot server's app. The middlewares, controllers, services and databases are the real
+ * the wallets to the wallet service, plans to the payment service, and every other one to the EV Spot server's app. The middlewares, controllers, services and databases are the real
  * ones.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { PUBLIC_PATHS as PAYMENT_PATHS } from "../../../payment-service/src/test/paymentHarness";
 import { PUBLIC_PATHS as WALLET_PATHS } from "../../../wallet-service/src/test/walletHarness";
-import { core, wallet } from "./core.setup";
+import { core, payment, wallet } from "./core.setup";
 
 type Handler = (request: Request, context: { params: Promise<Record<string, string | string[]>> }) => Promise<Response> | Response;
 type RouteModule = Partial<Record<string, Handler>>;
@@ -54,6 +55,7 @@ export function createApp(): Server {
     const url = new URL(req.url ?? "/", "http://booking.test");
     // Not behind the gateway, but this service's own: its health checks and what the charging service calls.
     if (WALLET_PATHS.test(url.pathname)) return void wallet.handle(req, res);
+    if (PAYMENT_PATHS.test(url.pathname)) return void payment.handle(req, res);
     const own = url.pathname === "/health" || url.pathname === "/ready" || url.pathname.startsWith("/internal/charging/");
     if (!BOOKING_PATHS.test(url.pathname) && !own) return void core.app(req, res);
     void answer(req, res, url).catch((e: unknown) => res.destroy(e as Error));

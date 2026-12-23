@@ -1,10 +1,13 @@
 import mongoose from "mongoose";
 import { Station, type ConnectorType, type IStation } from "../models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
-import { liveSubscriptionOwnerIds, ownerHasLiveSubscription } from "../../subscription/services/ownerAccess.js";
+import type { IOwnerAccess } from "../../paymentLink/ownerAccess.js";
 import type { IStationRepository } from "../interfaces/repository/IStationRepository.js";
 
 export class StationRepository implements IStationRepository {
+  /** The payment service knows which owners have a live plan. */
+  constructor(private _access: IOwnerAccess) {}
+
   async findByOwner(ownerId: string): Promise<IStation[]> {
     return await Station.find({ ownerId }).sort({ createdAt: -1 });
   }
@@ -15,7 +18,7 @@ export class StationRepository implements IStationRepository {
     const station = await Station.findOne({ _id: stationId, reviewStatus: "approved", blocked: { $ne: true }, status: { $ne: "suspended" } });
     if (!station) return null;
     const ownerBlocked = await User.exists({ _id: station.ownerId, blocked: true });
-    return ownerBlocked || !(await ownerHasLiveSubscription(station.ownerId)) ? null : station;
+    return ownerBlocked || !(await this._access.isLive(station.ownerId.toString())) ? null : station;
   }
 
   /** The stations among these ids that a driver can see on the map right now. Ids that are missing or not bookable are left out. */
@@ -28,7 +31,7 @@ export class StationRepository implements IStationRepository {
       reviewStatus: "approved",
       blocked: { $ne: true },
       status: { $ne: "suspended" },
-      ownerId: { $in: await liveSubscriptionOwnerIds(), $nin: blockedOwners },
+      ownerId: { $in: await this._access.liveOwnerIds(), $nin: blockedOwners },
     });
   }
 
@@ -39,7 +42,7 @@ export class StationRepository implements IStationRepository {
       reviewStatus: "approved",
       blocked: { $ne: true },
       status: { $ne: "suspended" },
-      ownerId: { $in: await liveSubscriptionOwnerIds(), $nin: blockedOwners },
+      ownerId: { $in: await this._access.liveOwnerIds(), $nin: blockedOwners },
       "connectors.type": type,
     });
   }
@@ -54,7 +57,7 @@ export class StationRepository implements IStationRepository {
     return await Station.find({
       reviewStatus: "approved",
       blocked: { $ne: true },
-      ownerId: { $in: await liveSubscriptionOwnerIds(), $nin: blockedOwners },
+      ownerId: { $in: await this._access.liveOwnerIds(), $nin: blockedOwners },
       latitude: { $gte: box.south, $lte: box.north },
       ...lng,
     })

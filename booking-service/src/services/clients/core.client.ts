@@ -1,7 +1,7 @@
 /*
- * What other services hold for this one: the wallet service every balance; the EV Spot server the platform commission,
- * drivers' cars and which stations can be booked. Each call is one operation: POST /internal/wallet/<operation> or
- * /internal/core/<operation> with its arguments. Values travel as Extended JSON, so ids and times arrive as ids and times.
+ * What other services hold for this one: the wallet service every balance; the payment service the platform
+ * commission and owners' plans; the EV Spot server drivers' cars and which stations can be booked. Each call is one
+ * operation: POST /internal/wallet/<operation>, /internal/payment/<operation> or /internal/core/<operation> with its arguments. Values travel as Extended JSON, so ids and times arrive as ids and times.
  *
  * Three kinds of failure. The booking steps treat the first as final and the other two alike:
  *  - the operation refused (not enough money): an AppError, as final as if it had happened here;
@@ -11,7 +11,7 @@
  */
 import mongoose from "mongoose";
 import type { ERROR_CODES } from "@/shared/constants/errorCodes";
-import { SERVER_ROUTES, SERVICE_KEY_HEADER, WALLET_ROUTES } from "@/shared/constants/routes";
+import { PAYMENT_ROUTES, SERVER_ROUTES, SERVICE_KEY_HEADER, WALLET_ROUTES } from "@/shared/constants/routes";
 import { AppError } from "@/shared/errors/AppError";
 import type { ICommission, IEnergyMarker, IWalletHolds, IWalletLedger } from "@/interfaces/core/money";
 import type { ICarSource, IStationSource } from "@/interfaces/core/sources";
@@ -45,14 +45,14 @@ export class CoreClient {
     private _baseUrl: string,
     private _serviceKey: string,
     private _walletUrl: string,
+    private _paymentUrl: string,
   ) {}
 
   /** Where an operation is answered. Which held fees are older than this service only the server knows, so it lists them. */
   private route(operation: string): { url: string; who: string } {
-    const wallet = operation.startsWith("wallet.") && operation !== "wallet.dueHolds";
-    return wallet
-      ? { url: this._walletUrl + WALLET_ROUTES.OPERATION(operation.slice("wallet.".length)), who: "wallet service" }
-      : { url: this._baseUrl + SERVER_ROUTES.CORE(operation), who: "EV Spot server" };
+    if (operation.startsWith("wallet.") && operation !== "wallet.dueHolds") return { url: this._walletUrl + WALLET_ROUTES.OPERATION(operation.slice("wallet.".length)), who: "wallet service" };
+    if (/^(commission|subscriptions)\./.test(operation)) return { url: this._paymentUrl + PAYMENT_ROUTES.OPERATION(operation), who: "payment service" };
+    return { url: this._baseUrl + SERVER_ROUTES.CORE(operation), who: "EV Spot server" };
   }
 
   private async send(url: string, body: unknown, who?: string): Promise<string> {

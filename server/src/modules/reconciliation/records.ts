@@ -1,6 +1,7 @@
 /*
  * The records the reconciliation report reads, and what a finding is. Wallets and their history are in the wallet service's
- * database (see useWalletDatabase); the rest is in this server's. Everything is read with the raw driver (`find` only):
+ * database, plans and their payments in the payment service's (see useWalletDatabase, usePaymentDatabase); the rest is in
+ * this server's. Everything is read with the raw driver (`find` only):
  * no schema defaults are applied, nothing is cast or saved, and no index or collection can be created. Rows are made small as
  * they arrive (ids as shared strings, only the fields compared), because the whole database is compared in memory.
  */
@@ -9,7 +10,6 @@ import mongoose from "mongoose";
 import { SUBSCRIPTION_MESSAGES, WALLET_MESSAGES } from "../../shared/constants/messages.js";
 import { Booking } from "../booking/models/booking.model.js";
 import { WalkIn } from "../walkin/models/walkIn.model.js";
-import { CommissionTransaction, GatewayCaptureReview, OwnerSubscription, RevenueEntry, SubscriptionPayment } from "../subscription/models/subscription.model.js";
 
 export type Check = "wallet_balance" | "duplicate_subscription_charge" | "payment_without_activation" | "activation_without_payment" | "session_records";
 
@@ -105,6 +105,16 @@ const walletCollection = (name: "wallets" | "wallet_transactions") => {
   return walletDatabase.collection(name);
 };
 
+let paymentDatabase: Db | undefined;
+/** Where the payment service keeps its collections. Read only, like the wallet database. */
+export const usePaymentDatabase = (db: Db): void => {
+  paymentDatabase = db;
+};
+const paymentCollection = (name: "commission_transactions" | "owner_subscriptions" | "subscription_payments" | "gateway_capture_reviews" | "revenue_entries") => {
+  if (!paymentDatabase) throw new Error("The report was not given the payment database");
+  return paymentDatabase.collection(name);
+};
+
 const SESSION_FIELDS = {
   userId: 1,
   ownerId: 1,
@@ -176,7 +186,7 @@ export const readBookings = () =>
   );
 export const readWalkIns = () => all<Row>(WalkIn.collection, { ...SESSION_FIELDS, consumedPaise: 1, paymentTransactionId: 1 });
 export const readCommissions = () =>
-  all<Row>(CommissionTransaction.collection, {
+  all<Row>(paymentCollection("commission_transactions"), {
     ownerId: 1,
     subscriptionId: 1,
     bookingId: 1,
@@ -190,9 +200,9 @@ export const readCommissions = () =>
     createdAt: 1,
   });
 export const readSubscriptions = () =>
-  all<Row>(OwnerSubscription.collection, { ownerId: 1, planType: 1, status: 1, pricing: 1, startDate: 1, expiryDate: 1, endedAt: 1, agreementAcceptedAt: 1, updatedAt: 1 });
+  all<Row>(paymentCollection("owner_subscriptions"), { ownerId: 1, planType: 1, status: 1, pricing: 1, startDate: 1, expiryDate: 1, endedAt: 1, agreementAcceptedAt: 1, updatedAt: 1 });
 export const readPayments = () =>
-  all<Row>(SubscriptionPayment.collection, {
+  all<Row>(paymentCollection("subscription_payments"), {
     ownerId: 1,
     subscriptionId: 1,
     kind: 1,
@@ -211,14 +221,14 @@ export const readPayments = () =>
     createdAt: 1,
     updatedAt: 1,
   });
-export const readCaptureReviews = () => all<Row>(GatewayCaptureReview.collection, { orderId: 1, providerPaymentId: 1, reason: 1, paymentId: 1, ownerId: 1, amountPaise: 1, createdAt: 1 });
-export const readRevenue = () => all<Row>(RevenueEntry.collection, { paymentId: 1, ownerId: 1, amountPaise: 1, createdAt: 1 });
+export const readCaptureReviews = () => all<Row>(paymentCollection("gateway_capture_reviews"), { orderId: 1, providerPaymentId: 1, reason: 1, paymentId: 1, ownerId: 1, amountPaise: 1, createdAt: 1 });
+export const readRevenue = () => all<Row>(paymentCollection("revenue_entries"), { paymentId: 1, ownerId: 1, amountPaise: 1, createdAt: 1 });
 
 /** Roughly how much there is to read, from the collections' own counts (no scan). */
 export const countRecords = async (): Promise<number> =>
   (
     await Promise.all(
-      [Booking.collection, WalkIn.collection, walletCollection("wallets"), walletCollection("wallet_transactions"), SubscriptionPayment.collection].map((c) => c.estimatedDocumentCount()),
+      [Booking.collection, WalkIn.collection, walletCollection("wallets"), walletCollection("wallet_transactions"), paymentCollection("subscription_payments")].map((c) => c.estimatedDocumentCount()),
     )
   ).reduce((a, b) => a + b, 0);
 

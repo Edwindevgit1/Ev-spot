@@ -18,7 +18,6 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "reconcile:report": "tsx src/scripts/reconcile.ts",
-    "revenue:recover": "tsx src/scripts/recover-revenue.ts",
     "e2e:server": "tsx src/test/e2eServer.ts"
   },
   "dependencies": {

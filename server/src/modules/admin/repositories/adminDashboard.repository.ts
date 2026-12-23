@@ -2,14 +2,13 @@ import type { Types } from "mongoose";
 import { Booking } from "../../booking/models/booking.model.js";
 import { Station } from "../../station/models/station.model.js";
 import { User } from "../../auth/models/user/user.model.js";
-import { CommissionTransaction, RevenueEntry } from "../../subscription/models/subscription.model.js";
-import type { PaymentMode } from "../../subscription/constants/subscription.constants.js";
 import { WalkIn } from "../../walkin/models/walkIn.model.js";
 import type {
   IAdminDashboardRepository,
   ICountAndPaise,
   IDailyTotal,
   IModeTotal,
+  IPlanFigures,
   IRawBooking,
   IRawCommission,
   IRawRevenue,
@@ -28,6 +27,9 @@ const totalOf = (rows: { n?: number; paise?: number }[]): ICountAndPaise =>
 
 /** Read-only aggregations behind the admin dashboard. Nothing here writes. */
 export class AdminDashboardRepository implements IAdminDashboardRepository {
+  /** Plans and commission are the payment service's. */
+  constructor(private _plans: IPlanFigures) {}
+
   countUsers(role: "user" | "owner"): Promise<number> {
     return User.countDocuments({ role });
   }
@@ -64,34 +66,20 @@ export class AdminDashboardRepository implements IAdminDashboardRepository {
     return rows.map((r) => ({ day: r._id, count: r.n }));
   }
 
-  async subscriptionRevenueByMode(): Promise<IModeTotal[]> {
-    const rows = await RevenueEntry.aggregate<{ _id: PaymentMode | null; paise: number; n: number }>([
-      { $group: { _id: { $ifNull: ["$mode", null] }, paise: { $sum: "$amountPaise" }, n: { $sum: 1 } } },
-    ]);
-    return rows.map((r) => ({ mode: r._id, amountPaise: r.paise, count: r.n }));
+  subscriptionRevenueByMode(): Promise<IModeTotal[]> {
+    return this._plans.revenueByMode();
   }
 
-  async commissionByMode(): Promise<IModeTotal[]> {
-    const rows = await CommissionTransaction.aggregate<{ _id: PaymentMode | null; paise: number; n: number }>([
-      { $group: { _id: { $ifNull: ["$mode", null] }, paise: { $sum: "$commissionPaise" }, n: { $sum: 1 } } },
-    ]);
-    return rows.map((r) => ({ mode: r._id, amountPaise: r.paise, count: r.n }));
+  commissionByMode(): Promise<IModeTotal[]> {
+    return this._plans.commissionByMode();
   }
 
-  async dailySubscriptionRevenue(since: Date): Promise<IDailyTotal[]> {
-    const rows = await RevenueEntry.aggregate<{ _id: { day: string; mode: PaymentMode | null }; paise: number; n: number }>([
-      { $match: { createdAt: { $gte: since } } },
-      { $group: { _id: { day: dayOf("$createdAt"), mode: { $ifNull: ["$mode", null] } }, paise: { $sum: "$amountPaise" }, n: { $sum: 1 } } },
-    ]);
-    return rows.map((r) => ({ day: r._id.day, mode: r._id.mode, amountPaise: r.paise, count: r.n }));
+  dailySubscriptionRevenue(since: Date): Promise<IDailyTotal[]> {
+    return this._plans.dailyRevenue(since);
   }
 
-  async dailyCommission(since: Date): Promise<IDailyTotal[]> {
-    const rows = await CommissionTransaction.aggregate<{ _id: { day: string; mode: PaymentMode | null }; paise: number; n: number }>([
-      { $match: { createdAt: { $gte: since } } },
-      { $group: { _id: { day: dayOf("$createdAt"), mode: { $ifNull: ["$mode", null] } }, paise: { $sum: "$commissionPaise" }, n: { $sum: 1 } } },
-    ]);
-    return rows.map((r) => ({ day: r._id.day, mode: r._id.mode, amountPaise: r.paise, count: r.n }));
+  dailyCommission(since: Date): Promise<IDailyTotal[]> {
+    return this._plans.dailyCommission(since);
   }
 
   /** What drivers still owe: the energy of sessions awaiting payment, at the amount claimed or the amount due. */
@@ -153,11 +141,11 @@ export class AdminDashboardRepository implements IAdminDashboardRepository {
   }
 
   recentSubscriptionRevenue(limit: number): Promise<IRawRevenue[]> {
-    return RevenueEntry.find({}, { ownerId: 1, planType: 1, kind: 1, amountPaise: 1, mode: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(limit).lean() as unknown as Promise<IRawRevenue[]>;
+    return this._plans.recentRevenue(limit);
   }
 
   recentCommissions(limit: number): Promise<IRawCommission[]> {
-    return CommissionTransaction.find({}, { ownerId: 1, commissionPaise: 1, mode: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(limit).lean() as unknown as Promise<IRawCommission[]>;
+    return this._plans.recentCommissions(limit);
   }
 
   recentStationReviews(limit: number): Promise<IRawStationReview[]> {

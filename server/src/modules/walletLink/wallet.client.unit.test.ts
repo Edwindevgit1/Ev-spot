@@ -1,6 +1,6 @@
 /*
  * How the wallet service's answers reach this server. A refusal is final; no answer is not, and must never be taken for
- * one: a plan payment left unfinished is finished later, by the same keyed operations.
+ * one.
  */
 import express from "express";
 import mongoose from "mongoose";
@@ -8,7 +8,8 @@ import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "../../shared/errors/AppError.js";
 import { errorMiddleware } from "../../shared/middlewares/error.middleware.js";
-import { WalletClient, WalletUnavailableError } from "./wallet.client.js";
+import { ServiceUnavailableError } from "../../shared/clients/operationClient.js";
+import { WalletClient } from "./wallet.client.js";
 
 const { EJSON, ObjectId } = mongoose.mongo.BSON;
 const wallet = new WalletClient("http://wallet.test", "key");
@@ -25,13 +26,13 @@ afterEach(() => vi.restoreAllMocks());
 describe("WalletClient", () => {
   it("sends arguments by position with the service key, leaving out what was not given", async () => {
     const fetched = answers({ ok: true, result: null });
-    await wallet.refundOnce("u", 100, "plan:1#refund", undefined, "Returned", 3);
+    await wallet.listLedger({ type: "topup" }, undefined, 5);
     const [url, init] = fetched.mock.calls[0]!;
-    expect(url).toBe("http://wallet.test/internal/wallet/refundOnce");
+    expect(url).toBe("http://wallet.test/internal/wallet/listLedger");
     expect((init!.headers as Record<string, string>)["x-evspot-service-key"]).toBe("key");
     const sent = EJSON.parse(init!.body as string, { relaxed: true }) as { count: number; args: Record<string, unknown> };
-    expect(sent.count).toBe(6);
-    expect(Object.keys(sent.args)).toEqual(["0", "1", "2", "4", "5"]);
+    expect(sent.count).toBe(3);
+    expect(Object.keys(sent.args)).toEqual(["0", "2"]);
   });
 
   it("gets ids and times back as ids and times", async () => {
@@ -57,7 +58,7 @@ describe("WalletClient", () => {
   ])("says the service did not answer for %s, which a browser is told as 503", async (_case, arrange) => {
     arrange();
     const e = await failure();
-    expect(e).toBeInstanceOf(WalletUnavailableError);
+    expect(e).toBeInstanceOf(ServiceUnavailableError);
     expect(e).not.toBeInstanceOf(AppError);
 
     const app = express();

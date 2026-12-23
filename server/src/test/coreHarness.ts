@@ -12,6 +12,7 @@ export { mongoose };
 export async function startCore(databaseUri: string) {
   assertTestDatabase(databaseUri);
   const { default: App } = await import("../app.js");
+  const { stationRepository } = await import("../shared/config/dependencies.js");
   const { User } = await import("../modules/auth/models/user/user.model.js");
   const app = new App().app;
   await mongoose.connect(databaseUri);
@@ -23,6 +24,7 @@ export async function startCore(databaseUri: string) {
     app,
     mongoose,
     User,
+    stationRepository,
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     async stop(): Promise<void> {
       server.closeAllConnections();

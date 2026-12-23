@@ -9,14 +9,14 @@ import { setupIntegration } from "../../test/integration";
 
 const { signedIn } = await setupIntegration("evspot_stale_attempt_test");
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { StationRepository } = await import("../../../../server/src/modules/station/repositories/station.repository.js");
+const { core } = await import("../../test/core.setup");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
-const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
+const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
+const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
 const { EnergyPaymentService } = await import("./energyPayment.service");
 const { StuckPaymentService } = await import("./stuckPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
@@ -43,7 +43,7 @@ function engine(options: { later?: number; afterStep?: (step: PaymentStep) => Pr
     ...(options.afterStep ? { afterStep: options.afterStep } : {}),
   });
 }
-const stuck = () => new StuckPaymentService(adapters, new StationRepository() as unknown as IStationSource, engine(), notify);
+const stuck = () => new StuckPaymentService(adapters, core.stationRepository as unknown as IStationSource, engine(), notify);
 const balance = async (userId: string): Promise<number> => (await Wallet.findOne({ userId }))?.balancePaise ?? 0;
 
 let counter = 0;

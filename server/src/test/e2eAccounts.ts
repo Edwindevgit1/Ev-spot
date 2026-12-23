@@ -24,6 +24,7 @@ export class E2EAccounts {
   private _booking!: Connection;
   private _charging!: Connection;
   private _wallet!: Connection;
+  private _payment!: Connection;
 
   constructor(
     private _userUri: string,
@@ -33,9 +34,10 @@ export class E2EAccounts {
     private _bookingUri: string,
     private _chargingUri: string,
     private _walletUri: string,
+    private _paymentUri: string,
     private _saltRounds: number,
   ) {
-    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri]) assertTestDatabase(uri);
+    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri, _paymentUri]) assertTestDatabase(uri);
   }
 
   async connect(): Promise<void> {
@@ -46,15 +48,26 @@ export class E2EAccounts {
     this._booking = await mongoose.createConnection(this._bookingUri).asPromise();
     this._charging = await mongoose.createConnection(this._chargingUri).asPromise();
     this._wallet = await mongoose.createConnection(this._walletUri).asPromise();
+    this._payment = await mongoose.createConnection(this._paymentUri).asPromise();
   }
 
   async close(): Promise<void> {
-    await Promise.all([this._user.close(), this._auth.close(), this._notification.close(), this._station.close(), this._booking.close(), this._charging.close(), this._wallet.close()]);
+    await Promise.all([
+      this._user.close(),
+      this._auth.close(),
+      this._notification.close(),
+      this._station.close(),
+      this._booking.close(),
+      this._charging.close(),
+      this._wallet.close(),
+      this._payment.close(),
+    ]);
   }
 
   /** Empties the other services' databases (and the notification service's notices), keeping their collections and indexes (each service built them at startup). */
   async reset(): Promise<void> {
-    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet]) for (const c of await db.db!.collections()) await c.deleteMany({});
+    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet, this._payment])
+      for (const c of await db.db!.collections()) await c.deleteMany({});
   }
 
   /** Money in this account's wallet, as a top-up in the wallet service would have left it. */
@@ -63,6 +76,24 @@ export class E2EAccounts {
     const amountPaise = rupees * 100;
     await this._wallet.collection("wallets").insertOne({ userId, balancePaise: amountPaise, createdAt: now, updatedAt: now });
     await this._wallet.collection("wallet_transactions").insertOne({ userId, type: "topup", direction: "credit", amountPaise, balanceAfterPaise: amountPaise, note: "Money added", createdAt: now });
+  }
+
+  /** A live fixed plan in the payment service, so the owner's stations are on the map and bookable, as for a paying owner. */
+  async createPlan(ownerId: mongoose.Types.ObjectId): Promise<void> {
+    const DAY = 24 * 60 * 60 * 1000;
+    const now = new Date();
+    await this._payment.collection("owner_subscriptions").insertOne({
+      ownerId,
+      planType: "fixed",
+      status: "active",
+      pricing: { planVersion: 1, monthlyAmountPaise: 50_000 },
+      paymentStatus: "paid",
+      renewalStatus: "scheduled",
+      startDate: new Date(now.getTime() - DAY),
+      expiryDate: new Date(now.getTime() + 365 * DAY),
+      createdAt: now,
+      updatedAt: now,
+    });
   }
 
   /** The station as the station service holds it: the same station, under the same id, as this server's copy. */

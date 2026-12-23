@@ -12,13 +12,13 @@ import { overlapping } from "../../test/overlapping";
 const { signedIn } = await setupIntegration("evspot_payment_revision_test");
 const mongoose = (await import("mongoose")).default;
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { StationRepository } = await import("../../../../server/src/modules/station/repositories/station.repository.js");
+const { core } = await import("../../test/core.setup");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
-const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
-const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
+const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
+const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
 const { EnergyPaymentService, PAYOUT_STEPS } = await import("./energyPayment.service");
 const { StuckPaymentService } = await import("./stuckPayment.service");
 const { bookingAdapter, walkInAdapter } = await import("./energyPayment.adapters");
@@ -55,7 +55,7 @@ function makeEngine(o: { crashAfter?: PaymentStep; later?: number } = {}) {
   );
 }
 function makeStuck(o: { crashAfter?: "correction_written" | "write_off_written"; engine?: InstanceType<typeof EnergyPaymentService> } = {}) {
-  return new StuckPaymentService([bookingAdapter, walkInAdapter], new StationRepository() as unknown as IStationSource, o.engine ?? makeEngine(), vi.fn().mockResolvedValue(undefined), {
+  return new StuckPaymentService([bookingAdapter, walkInAdapter], core.stationRepository as unknown as IStationSource, o.engine ?? makeEngine(), vi.fn().mockResolvedValue(undefined), {
     ...(o.crashAfter
       ? {
           afterStep: (step) => {

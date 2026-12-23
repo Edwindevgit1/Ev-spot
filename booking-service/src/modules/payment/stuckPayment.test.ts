@@ -14,16 +14,16 @@ import { overlapping } from "../../test/overlapping";
 const { app, signedIn } = await setupIntegration("evspot_stuck_payment_test");
 const mongoose = (await import("mongoose")).default;
 const { Station } = await import("../../../../server/src/modules/station/models/station.model.js");
-const { StationRepository } = await import("../../../../server/src/modules/station/repositories/station.repository.js");
+const { core } = await import("../../test/core.setup");
 const { Booking } = await import("../booking/models/booking.model");
 const { WalkIn } = await import("../walkin/models/walkIn.model");
 const { Wallet, WalletTransaction } = await import("../../../../wallet-service/src/models/wallet.model");
 const { WalletRepository } = await import("../../../../wallet-service/src/repositories/wallet.repository");
 const { WalletService } = await import("../../../../wallet-service/src/services/wallet/wallet.service");
 const { NotificationOutbox: Notification } = await import("../notification/notificationOutbox.model");
-const { OwnerSubscription, CommissionTransaction } = await import("../../../../server/src/modules/subscription/models/subscription.model.js");
-const { SubscriptionRepository } = await import("../../../../server/src/modules/subscription/repositories/subscription.repository.js");
-const { CommissionService } = await import("../../../../server/src/modules/subscription/services/commission.service.js");
+const { OwnerSubscription, CommissionTransaction } = await import("../../../../payment-service/src/models/subscription.model");
+const { SubscriptionRepository } = await import("../../../../payment-service/src/repositories/subscription.repository");
+const { CommissionService } = await import("../../../../payment-service/src/services/subscription/commission.service");
 const { EnergyPaymentService, PAYOUT_STEPS } = await import("./energyPayment.service");
 const { StuckPaymentService } = await import("./stuckPayment.service");
 const { revisionFilter } = await import("./paymentRevision");
@@ -61,7 +61,7 @@ function makeEngine(options: { crashAfter?: PaymentStep; later?: number } = {}) 
 }
 function makeStuck(o: { engine?: InstanceType<typeof EnergyPaymentService>; crashAfter?: "correction_written" | "write_off_written" } = {}) {
   const notify = vi.fn().mockResolvedValue(undefined);
-  const stuck = new StuckPaymentService([bookingAdapter, walkInAdapter], new StationRepository() as unknown as IStationSource, o.engine ?? makeEngine().engine, notify, {
+  const stuck = new StuckPaymentService([bookingAdapter, walkInAdapter], core.stationRepository as unknown as IStationSource, o.engine ?? makeEngine().engine, notify, {
     ...(o.crashAfter
       ? {
           afterStep: (step) => {

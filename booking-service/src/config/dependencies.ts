@@ -43,7 +43,7 @@ import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
-  const core = new CoreClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY, env.WALLET_SERVICE_URL);
+  const core = new CoreClient(env.SERVER_URL, env.INTERNAL_SERVICE_KEY, env.WALLET_SERVICE_URL, env.PAYMENT_SERVICE_URL);
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const customers = new CustomerDirectory(users);
   const notificationService = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));

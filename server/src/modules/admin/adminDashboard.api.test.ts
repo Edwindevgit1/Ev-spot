@@ -7,12 +7,13 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "../../test/integration.js";
 
-const { app, createAccount, signedIn } = await setupIntegration("evspot_admin_dashboard_test");
+const { app, createAccount, signedIn, payment } = await setupIntegration("evspot_admin_dashboard_test");
 const { Booking } = await import("../booking/models/booking.model.js");
 const { WalkIn } = await import("../walkin/models/walkIn.model.js");
 const { Station } = await import("../station/models/station.model.js");
 const { User } = await import("../auth/models/user/user.model.js");
-const { CommissionTransaction, RevenueEntry } = await import("../subscription/models/subscription.model.js");
+// Plans and commission are in the payment service.
+const { CommissionTransaction, RevenueEntry } = payment.models;
 
 const now = () => new Date();
 

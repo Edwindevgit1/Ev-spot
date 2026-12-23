@@ -28,6 +28,8 @@ services:
         condition: service_healthy
       wallet:
         condition: service_healthy
+      payment:
+        condition: service_healthy
 
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
@@ -43,6 +45,7 @@ services:
       CLIENT_URL: ${CLIENT_URL:?set CLIENT_URL in .env}
       NOTIFICATION_SERVICE_URL: http://notification:4005
       WALLET_SERVICE_URL: http://wallet:4009
+      PAYMENT_SERVICE_URL: http://payment:4010
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:
@@ -134,8 +137,31 @@ services:
       mongo:
         condition: service_healthy
 
-  # Bookings, walk-ins and their energy payments, in its own database, booking_db. Money is the wallet service's;
-  # commission, cars and stations are asked of the server, which also keeps a copy of every booking.
+  # Owners' plans and their payments, commission and revenue, in its own database, payment_db. The server and the booking
+  # service ask it which owners have a live plan. It serves nothing while the server still holds plans from before it
+  # existed (see README.md).
+  payment:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-payment:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    # Optional settings (PAYMENT_GATEWAY_SECRET: see payment-service/.env.example). The values below win over the file.
+    env_file:
+      - path: payment.env
+        required: false
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/payment_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      USER_SERVICE_URL: http://user:4004
+      WALLET_SERVICE_URL: http://wallet:4009
+      NOTIFICATION_SERVICE_URL: http://notification:4005
+      SERVER_URL: http://server:4001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Bookings, walk-ins and their energy payments, in its own database, booking_db. Money is the wallet service's and
+  # commission the payment service's; cars and stations are asked of the server, which also keeps a copy of every booking.
   booking:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-booking:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -145,6 +171,7 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       SERVER_URL: http://server:4001
       WALLET_SERVICE_URL: http://wallet:4009
+      PAYMENT_SERVICE_URL: http://payment:4010
       USER_SERVICE_URL: http://user:4004
       NOTIFICATION_SERVICE_URL: http://notification:4005
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}

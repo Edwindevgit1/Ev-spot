@@ -33,11 +33,11 @@ See [../TESTING.md](../TESTING.md) for unit, integration, coverage and end-to-en
 
 Automated deployment with Docker and GitHub Actions is described in [../deploy/README.md](../deploy/README.md).
 
-There is no payment gateway, so in production nobody can add money: leave `PAYMENTS_SIMULATED` and
-`PAYMENT_GATEWAY_SECRET` unset. Balances already in wallets can still be spent.
-
 Balances and their history are kept by the [wallet service](../wallet-service/README.md), which this server asks
-(`WALLET_SERVICE_URL`). While it is down, what needs money answers 503 and unfinished plan payments are finished later.
+(`WALLET_SERVICE_URL`). Owners' plans, their payments and the commission are kept by the
+[payment service](../payment-service/README.md) (`PAYMENT_SERVICE_URL`), which says which owners have a live plan: only their
+stations are shown. While it is down the map uses its last answer for up to ten minutes; whether a station can be booked is
+always asked anew, and answers 503.
 
 1. **Environment.** `NODE_ENV=production`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `CLIENT_URL` (the exact web origin),
    `SMTP_HOST` and its settings, `AGENT_SERVICE_KEY` (the same value for the agent service), and `TRUST_PROXY` if the proxies
@@ -49,33 +49,14 @@ Balances and their history are kept by the [wallet service](../wallet-service/RE
 4. **Back up the database**, then **stop every old server before starting a new one** (see "Rolling out" in
    [PAYMENT-DESIGN.md](../PAYMENT-DESIGN.md)).
 5. **Start** with `npm start`. The indexes are built at start-up; see below. If it exits, read the message before going on.
-6. **Recover missing revenue**, once: `node dist/scripts/recover-revenue.js` lists what it would add, and with `--apply` adds
-   it.
-7. **Reconcile**: `node dist/scripts/reconcile.js --require-read-only` with a read-only database user
-   ([how](../PAYMENT-DESIGN.md#running-it-against-production)). `WALLET_MONGODB_URI` names the wallet service's database.
+6. **Reconcile**: `node dist/scripts/reconcile.js --require-read-only` with a read-only database user
+   ([how](../PAYMENT-DESIGN.md#running-it-against-production)). `WALLET_MONGODB_URI` names the wallet service's database and
+   `PAYMENT_MONGODB_URI` the payment service's.
 
-### Required indexes
+### Indexes
 
-The server creates what is missing and drops nothing, except on `bookings`, whose indexes it makes match the schema.
-
-| Collection                | Unique index                                       |
-| ------------------------- | -------------------------------------------------- |
-| `subscription_plans`      | `planType`                                         |
-| `owner_subscriptions`     | `ownerId` once for `active` and once for `pending` |
-| `subscription_payments`   | `providerOrderId`; `providerPaymentId` (sparse)    |
-| `revenue_entries`         | `paymentId`                                        |
-| `commission_transactions` | `bookingId`                                        |
-| `gateway_capture_reviews` | `orderId, providerPaymentId, reason`               |
-| `gateway_payment_claims`  | `providerPaymentId`                                |
-
-The server **does not start** if one of these cannot be built as declared, which is what existing duplicates cause. To look for them before deploying, per index:
-
-```js
-db.revenue_entries.aggregate([{ $group: { _id: "$paymentId", n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }]);
-```
-
-Repeat with that row's fields (and its condition as a first `$match`). Do not delete financial records to make an index
-build; find out why they are there.
+The server creates what is missing and drops nothing, except on `bookings`, whose indexes it makes match the schema. The
+unique indexes that guard plan money are the payment service's ([list](../payment-service/README.md#required-indexes)).
 
 `bookings`, `walk_in_sessions` and `ev_stations` are read-only copies of other services' records and have no unique indexes
 here. **Moving an existing deployment to the booking service:** stop the old server, start the new server and the booking
@@ -139,7 +120,7 @@ Tokens travel only in httpOnly cookies, never in JSON.
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/health`                   |                                                                                                                           |
 | POST   | `/internal/accounts/sync`   | For the user service only, with `x-evspot-service-key`. Updates the account copy and notifies. Not exposed by the gateway |
-| POST   | `/internal/core/:operation` | For the booking service only, with the same header: one commission, car or station operation, or due fee holds            |
+| POST   | `/internal/core/:operation` | For the other services only, with the same header: one car or station operation, due fee holds, or old records left       |
 | POST   | `/internal/sessions/sync`   | For the booking service only: keeps the copy of bookings and walk-ins                                                     |
 
 Sign-up, login, emails and tokens are the auth service's; accounts, profiles, approvals and blocks are the user service's.
