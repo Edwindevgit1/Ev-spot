@@ -53,10 +53,10 @@ async function answer(req: IncomingMessage, res: ServerResponse, url: URL) {
 export function createApp(): Server {
   return createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://booking.test");
-    // Not behind the gateway, but this service's own: its health checks and what the charging service calls.
+    // Not behind the gateway, but this service's own: its health checks and what the charging and chat services call.
     if (WALLET_PATHS.test(url.pathname)) return void wallet.handle(req, res);
     if (PAYMENT_PATHS.test(url.pathname)) return void payment.handle(req, res);
-    const own = url.pathname === "/health" || url.pathname === "/ready" || url.pathname.startsWith("/internal/charging/");
+    const own = url.pathname === "/health" || url.pathname === "/ready" || url.pathname.startsWith("/internal/charging/") || url.pathname.startsWith("/internal/chat/");
     if (!BOOKING_PATHS.test(url.pathname) && !own) return void core.app(req, res);
     void answer(req, res, url).catch((e: unknown) => res.destroy(e as Error));
   });

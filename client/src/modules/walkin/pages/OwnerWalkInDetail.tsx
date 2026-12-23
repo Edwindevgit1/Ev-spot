@@ -4,6 +4,7 @@ import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { Link, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
+import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Input, Select, Textarea } from "../../../components/ui/form";
@@ -123,6 +124,7 @@ export default function OwnerWalkInDetail() {
         <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
           {paid ? "Paid" : w.status === "awaiting_payment" ? "Awaiting payment" : "Not paid"}
         </span>
+        <ChatLink kind="walk_in" sessionId={w.id} status={w.status} label="Message driver" className="ml-auto" />
       </div>
 
       <Progress w={w} />

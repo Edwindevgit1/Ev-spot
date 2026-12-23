@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { RefreshCw } from "lucide-react";
 import { Button } from "../../../components/ui/button";
+import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Textarea } from "../../../components/ui/form";
@@ -194,6 +195,8 @@ export function MyBookings() {
                     )}
                   </div>
                 )}
+
+                <ChatLink kind="booking" sessionId={b.id} status={b.status} label="Message station" />
 
                 {canCancel && (
                   <div className="grid gap-1">

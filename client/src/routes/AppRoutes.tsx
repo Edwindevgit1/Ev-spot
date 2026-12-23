@@ -13,6 +13,7 @@ import AdminSubscriptions from "../pages/admin/AdminSubscriptions";
 import OwnerSubscription from "../modules/subscription/pages/OwnerSubscription";
 import AdminUserDetail from "../pages/admin/AdminUserDetail";
 import OwnerRoute from "./OwnerRoute";
+import Messages from "../modules/chat/pages/Messages";
 import FavoriteStations from "../modules/map/pages/FavoriteStations";
 import OwnerBookings from "../modules/booking/pages/OwnerBookings";
 import OwnerWalkIns from "../modules/walkin/pages/OwnerWalkIns";
@@ -68,6 +69,8 @@ export default function AppRoutes() {
               <Route path={APP_ROUTES.USER.OWNER_SUBSCRIPTION} element={<OwnerSubscription />} />
             </Route>
             <Route path={APP_ROUTES.USER.NOTIFICATIONS} element={<Notifications />} />
+            <Route path={APP_ROUTES.USER.MESSAGES} element={<Messages />} />
+            <Route path={APP_ROUTES.USER.MESSAGE_THREAD} element={<Messages />} />
           </Route>
         </Route>
 

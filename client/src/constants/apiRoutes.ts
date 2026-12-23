@@ -1,6 +1,15 @@
 /** Backend paths. Pages and services never contain literal URLs. Base URL is set in services/api.ts. */
 export const API_ROUTES = {
   STATIONS: "/stations",
+  /** Messages (the chat service). */
+  CHAT: {
+    CONVERSATIONS: "/chat/conversations",
+    UNREAD: "/chat/unread",
+    STREAM: "/chat/stream",
+    conversation: (id: string) => `/chat/conversations/${id}`,
+    messages: (id: string) => `/chat/conversations/${id}/messages`,
+    read: (id: string) => `/chat/conversations/${id}/read`,
+  },
   CARS: "/cars",
   WALLET: "/wallet",
   WALLET_TOPUP: "/wallet/topup",

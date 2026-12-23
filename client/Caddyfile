@@ -1,8 +1,8 @@
 # SITE_ADDRESS is a domain (evspot.example.com: Caddy gets an HTTPS certificate by itself) or ":80" for plain HTTP.
 # Production session cookies are Secure, so signing in from another machine needs HTTPS, which needs a domain.
 {$SITE_ADDRESS::80} {
-	# Everything is compressed but the live notification stream, which must reach the browser as it is written.
-	@compressible not path /api/user/notifications/stream
+	# Everything is compressed but the live streams (notifications and messages), which must reach the browser as it is written.
+	@compressible not path /api/user/notifications/stream /api/chat/stream
 	encode @compressible zstd gzip
 
 	# In this order: the first block that matches answers. `route` keeps the order as written.
@@ -58,6 +58,11 @@
 		handle /api/user/notifications* {
 			uri strip_prefix /api
 			reverse_proxy notification:4005
+		}
+		# Messages between drivers and station owners: the chat service. Its own paths start with /chat.
+		handle /api/chat/* {
+			uri strip_prefix /api
+			reverse_proxy chat:4012
 		}
 		# The prefix is removed before the request is passed on, as in vite.config.ts.
 		# The auth service's own paths start with /auth, so only /api is removed, and nothing else of it can be reached.

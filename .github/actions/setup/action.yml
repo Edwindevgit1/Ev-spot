@@ -27,6 +27,7 @@ runs:
           wallet-service/package-lock.json
           payment-service/package-lock.json
           subscription-service/package-lock.json
+          chat-service/package-lock.json
           e2e/package-lock.json
     - uses: actions/setup-python@v6
       if: contains(inputs.packages, 'agent-service')

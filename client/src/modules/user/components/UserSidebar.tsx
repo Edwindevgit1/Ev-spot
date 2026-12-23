@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform, type MotionValue } from "framer-motion";
-import { Bell, CalendarDays, Receipt, Map, Menu, Star, Wallet, Monitor, Moon, Sun, UserRound, X, Zap, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, Receipt, Map, Menu, MessageCircle, Star, Wallet, Monitor, Moon, Sun, UserRound, X, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
@@ -10,6 +10,7 @@ import { useTheme, type ThemeChoice } from "../../../theme/ThemeContext";
 import { useNotifications } from "../hooks/useNotifications";
 import { usePendingBookingCount } from "../../booking/hooks/usePendingBookingCount";
 import { usePendingWalkInCount } from "../../walkin/hooks/usePendingWalkInCount";
+import { useUnreadMessageCount } from "../../chat/hooks/useUnreadMessageCount";
 
 const SPRING = { mass: 0.1, stiffness: 150, damping: 12 };
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]";
@@ -19,6 +20,7 @@ const THEME_LABEL = { light: "Light", dark: "Dark", system: "System" } as const;
 
 const ITEMS: { to: string; label: string; Icon: LucideIcon; end?: boolean }[] = [
   { to: APP_ROUTES.PUBLIC.HOME, label: "Map", Icon: Map, end: true },
+  { to: APP_ROUTES.USER.MESSAGES, label: "Messages", Icon: MessageCircle },
   { to: APP_ROUTES.USER.NOTIFICATIONS, label: "Notifications", Icon: Bell },
   { to: APP_ROUTES.USER.PROFILE, label: "Profile", Icon: UserRound },
 ];
@@ -42,7 +44,7 @@ const OWNER_ITEMS: (typeof ITEMS)[number][] = [
 export function UserSidebar() {
   const isOwner = useAppSelector((s) => s.auth.user?.role === "owner");
   const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
-  const items = isOwner ? [...ITEMS.slice(0, 2), ...OWNER_ITEMS, ...ITEMS.slice(2)] : isDriver ? [ITEMS[0]!, FAVORITES_ITEM, WALLET_ITEM, ...ITEMS.slice(1)] : ITEMS;
+  const items = isOwner ? [...ITEMS.slice(0, 3), ...OWNER_ITEMS, ...ITEMS.slice(3)] : isDriver ? [ITEMS[0]!, FAVORITES_ITEM, WALLET_ITEM, ...ITEMS.slice(1)] : ITEMS;
   const [drawer, setDrawer] = useState(false);
   const mouseY = useMotionValue(Infinity);
   const { pathname } = useLocation();
@@ -51,6 +53,8 @@ export function UserSidebar() {
   const pendingBookings = usePendingBookingCount(isOwner);
   /** Walk-ins waiting for the owner to reserve a charger or decline them. */
   const pendingWalkIns = usePendingWalkInCount(isOwner);
+  /** Messages from the other side of a booking or walk-in that have not been read. */
+  const unreadMessages = useUnreadMessageCount(isOwner || isDriver);
   const { theme, setTheme } = useTheme();
   const ThemeIcon = THEME_ICON[theme];
   const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length]!;
@@ -66,6 +70,7 @@ export function UserSidebar() {
   /** The count shown on a menu item: unread notifications, or the pending bookings / walk-ins for the owner's items. */
   const badgeFor = (to: string): number => {
     if (to === APP_ROUTES.USER.NOTIFICATIONS) return unreadCount;
+    if (to === APP_ROUTES.USER.MESSAGES) return unreadMessages;
     if (to === APP_ROUTES.USER.OWNER_BOOKINGS) return pendingBookings;
     if (to === APP_ROUTES.USER.OWNER_WALK_INS) return pendingWalkIns;
     return 0;
@@ -105,7 +110,9 @@ export function UserSidebar() {
         className={cn("dock-bar fixed left-3 top-3 z-40 grid size-11 place-items-center text-[var(--cream)] md:hidden", ring)}
       >
         <Menu className="size-5" />
-        {(unreadCount > 0 || pendingBookings > 0 || pendingWalkIns > 0) && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />}
+        {(unreadCount > 0 || unreadMessages > 0 || pendingBookings > 0 || pendingWalkIns > 0) && (
+          <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />
+        )}
       </button>
       <AnimatePresence>
         {drawer && (

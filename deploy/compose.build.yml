@@ -23,5 +23,7 @@ services:
     build: ../payment-service
   subscription:
     build: ../subscription-service
+  chat:
+    build: ../chat-service
   agent:
     build: ../agent-service

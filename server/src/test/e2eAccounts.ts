@@ -26,6 +26,7 @@ export class E2EAccounts {
   private _wallet!: Connection;
   private _payment!: Connection;
   private _subscription!: Connection;
+  private _chat!: Connection;
 
   constructor(
     private _userUri: string,
@@ -37,9 +38,10 @@ export class E2EAccounts {
     private _walletUri: string,
     private _paymentUri: string,
     private _subscriptionUri: string,
+    private _chatUri: string,
     private _saltRounds: number,
   ) {
-    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri, _paymentUri, _subscriptionUri]) assertTestDatabase(uri);
+    for (const uri of [_userUri, _authUri, _notificationUri, _stationUri, _bookingUri, _chargingUri, _walletUri, _paymentUri, _subscriptionUri, _chatUri]) assertTestDatabase(uri);
   }
 
   async connect(): Promise<void> {
@@ -52,6 +54,7 @@ export class E2EAccounts {
     this._wallet = await mongoose.createConnection(this._walletUri).asPromise();
     this._payment = await mongoose.createConnection(this._paymentUri).asPromise();
     this._subscription = await mongoose.createConnection(this._subscriptionUri).asPromise();
+    this._chat = await mongoose.createConnection(this._chatUri).asPromise();
   }
 
   async close(): Promise<void> {
@@ -65,12 +68,13 @@ export class E2EAccounts {
       this._wallet.close(),
       this._payment.close(),
       this._subscription.close(),
+      this._chat.close(),
     ]);
   }
 
   /** Empties the other services' databases (and the notification service's notices), keeping their collections and indexes (each service built them at startup). */
   async reset(): Promise<void> {
-    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet, this._payment, this._subscription])
+    for (const db of [this._user, this._auth, this._notification, this._station, this._booking, this._charging, this._wallet, this._payment, this._subscription, this._chat])
       for (const c of await db.db!.collections()) await c.deleteMany({});
   }
 

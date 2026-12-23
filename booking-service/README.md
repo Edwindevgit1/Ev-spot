@@ -62,6 +62,7 @@ Only for the charging service (the internal service key, never through the gatew
   moves money carries a key, so repeating it is harmless. A refusal (not enough money) is final. No answer is not:
   whatever was held is kept, and the request or a sweep tries again.
 - **Payment service.** Decides and records the platform's commission on each session (`POST /internal/payment/<operation>`).
+- **Chat service.** Asks who the driver and the station owner of a booking or walk-in are (`GET /internal/chat/session`).
 - **Subscription service.** Says whether an owner has a live plan (`POST /internal/subscription/<operation>`).
 - **Server.** Still owns cars and which stations can be booked (`POST /internal/core/<operation>`).
 - **The server's copy.** The server keeps a read-only copy of every booking and walk-in for the admin dashboard,

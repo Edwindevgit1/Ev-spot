@@ -55,6 +55,10 @@ npm run test:production   # builds it and starts it with production settings
 npm test                  # unit + integration (needs the test MongoDB on 27018)
 npm run test:production   # builds it and starts it with production settings
 
+# Chat service (cd chat-service)
+npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm run test:production   # builds it and starts it with production settings
+
 # Agent service (cd agent-service)
 npm run setup             # first time only (Python 3.12)
 npm test                  # pytest (the approval tests need the test MongoDB on 27018)
@@ -133,6 +137,7 @@ server processes.
   | 4112       | the real wallet service (`wallet-service/`, a production build)                                                                                                                                                     | `evspot_wallet_e2e_test`       |
   | 4113       | the real payment service (`payment-service/`, a production build)                                                                                                                                                   | `evspot_payment_e2e_test`      |
   | 4114       | the real subscription service (`subscription-service/`, a production build)                                                                                                                                         | `evspot_subscription_e2e_test` |
+  | 4115       | the real chat service (`chat-service/`, a production build)                                                                                                                                                         | `evspot_chat_e2e_test`         |
   | 4106       | a mail server that keeps the emailed codes (`server/src/test/mailSink.ts`)                                                                                                                                          | none                           |
   | 4103, 4104 | the agent's test doubles: EV Spot proxy and control routes, scripted model                                                                                                                                          | none                           |
   | 5273       | the client (Vite), `/api` to 4101, `/api/auth` to 4105, accounts to 4107, notifications to 4108, stations to 4109, bookings to 4110, wallets to 4112, plans to 4114, plan payments to 4113 and `/api/agent` to 4102 | none                           |

@@ -32,6 +32,8 @@ services:
         condition: service_healthy
       subscription:
         condition: service_healthy
+      chat:
+        condition: service_healthy
 
   server:
     image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-server:${IMAGE_TAG:-latest}
@@ -214,6 +216,23 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
       BOOKING_SERVICE_URL: http://booking:4007
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Messages between drivers and station owners about a booking or walk-in, in its own database, chat_db. The booking service
+  # says whose each one is.
+  chat:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-chat:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/chat_db
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      USER_SERVICE_URL: http://user:4004
+      BOOKING_SERVICE_URL: http://booking:4007
+      NOTIFICATION_SERVICE_URL: http://notification:4005
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
       mongo:

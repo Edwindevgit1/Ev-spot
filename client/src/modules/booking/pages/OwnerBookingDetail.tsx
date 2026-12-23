@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
+import { ChatLink } from "../../chat/components/ChatLink";
 import { RestrictedBadge } from "../../subscription/components/OwnerAccess";
 import { useOwnerAccess } from "../../subscription/components/useOwnerAccess";
 import { Card } from "../../../components/ui/card";
@@ -234,6 +235,7 @@ export default function OwnerBookingDetail() {
         <BookingStatusBadge status={b.status} />
         {b.cancellationOpen && <span className="rounded-full bg-[var(--status-busy-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-busy)]">Cancellation requested</span>}
         <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">{PAYMENT_STATUS_LABEL[p.status]}</span>
+        <ChatLink kind="booking" sessionId={b.id} status={b.status} label="Message driver" className="ml-auto" />
       </div>
 
       <Progress b={b} />

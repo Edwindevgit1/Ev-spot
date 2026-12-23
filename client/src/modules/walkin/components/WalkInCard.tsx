@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { Button } from "../../../components/ui/button";
+import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
 import { formatRupees } from "../../wallet/services/wallet.service";
@@ -77,6 +78,8 @@ export function WalkInCard({ walkIn: w, balancePaise, onPay, onCancel, onRefresh
           {w.chargerPowerKw ? ` · ${w.chargerPowerKw} kW` : ""}
         </p>
       )}
+
+      <ChatLink kind="walk_in" sessionId={w.id} status={w.status} label="Message station" />
 
       {(w.status === "accepted" || w.status === "requested") && (
         <Button variant="outline" size="sm" onClick={() => run(onCancel)} disabled={busy} className={cn("justify-self-start")}>

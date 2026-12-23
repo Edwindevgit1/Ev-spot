@@ -60,6 +60,8 @@ jobs:
             context: payment-service
           - image: subscription
             context: subscription-service
+          - image: chat
+            context: chat-service
           - image: agent
             context: agent-service
           - image: web

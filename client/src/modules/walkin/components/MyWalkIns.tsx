@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { Button } from "../../../components/ui/button";
+import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { notify } from "../../../lib/notify";
@@ -173,6 +174,7 @@ export function MyWalkIns() {
                     {w.startedAt ? ` since ${istTime(w.startedAt)}` : ""}. The exact cost appears when the station finishes.
                   </p>
                 )}
+                <ChatLink kind="walk_in" sessionId={w.id} status={w.status} label="Message station" />
 
                 {w.status === "charging" && <ChargingProgress kind="walk_in" sessionId={w.id} audience="driver" onRecorded={refresh} />}
 

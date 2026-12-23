@@ -11,6 +11,10 @@ export const APP_ROUTES = {
   USER: {
     PROFILE: "/profile",
     NOTIFICATIONS: "/notifications",
+    /** Messages between a driver and a station owner about a booking or walk-in. */
+    MESSAGES: "/messages",
+    /** One conversation. Replace :id with the conversation id. */
+    MESSAGE_THREAD: "/messages/:id",
     /** The profile opened on the My cars section. */
     CARS: "/profile/cars",
     /** A driver's saved charging stations. */

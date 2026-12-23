@@ -8,6 +8,8 @@ import { RateLimitMiddleware } from "@/middlewares/rateLimit.middleware";
 import { ChargerAvailabilityController } from "@/modules/availability/controllers/chargerAvailability.controller";
 import { ChargerAvailabilityService } from "@/modules/availability/services/chargerAvailability.service";
 import { BookingController } from "@/modules/booking/controllers/booking.controller";
+import { ChatLinkController } from "@/modules/chatLink/controllers/chatLink.controller";
+import { ChatLinkService } from "@/modules/chatLink/services/chatLink.service";
 import { InternalServiceMiddleware } from "@/middlewares/internalService.middleware";
 import { ChargingLinkController } from "@/modules/chargingLink/controllers/chargingLink.controller";
 import { ChargingLinkService } from "@/modules/chargingLink/services/chargingLink.service";
@@ -64,6 +66,8 @@ function build(env: Env) {
   const chargingLinkService = new ChargingLinkService(bookings, walkIns, core.stations, ownerBookingService, ownerWalkInService);
   // The owner's energy correction and the admin's write-off of a stuck payment.
   const stuckPaymentService = new StuckPaymentService([bookingAdapter, walkInAdapter], core.stations, energyPayments, notify);
+  // What the chat service asks: whose booking or walk-in a conversation is about.
+  const chatLinkService = new ChatLinkService(bookings, walkIns, core.stations, customers);
   /** Display names for the admin's payment list: names only. */
   const driverNames = async (ids: string[]) => new Map([...(await customers.customers(ids))].map(([id, c]) => [id, c.name]));
   const paymentAttention = new PaymentAttentionService([bookingAdapter, walkInAdapter], driverNames);
@@ -77,6 +81,7 @@ function build(env: Env) {
     stuckPaymentService,
     bookingController: new BookingController(bookingService),
     chargingLinkController: new ChargingLinkController(chargingLinkService),
+    chatLinkController: new ChatLinkController(chatLinkService),
     internalServiceMiddleware: new InternalServiceMiddleware(env.INTERNAL_SERVICE_KEY),
     ownerBookingController: new OwnerBookingController(ownerBookingService),
     walkInController: new WalkInController(walkInService),

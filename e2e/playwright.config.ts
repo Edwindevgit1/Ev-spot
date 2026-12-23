@@ -25,6 +25,8 @@ import "./support/testDay";
  *                                   Plan payments and the commission are here.
  *   Plans    http://localhost:4114  the real subscription service (subscription-service/) on evspot_subscription_e2e_test.
  *                                   Owners' plans are here. The API seeds the owner's plan in it.
+ *   Chat     http://localhost:4115  the real chat service (chat-service/) on evspot_chat_e2e_test. It asks the booking service
+ *                                   who the driver and the owner of a session are.
  *   Doubles  http://localhost:4103  agent-service/src/test/e2e_doubles.py: the agent's two outside systems replaced, a
  *            http://localhost:4104  transparent proxy to the API and booking service (it can lose or delay one booking answer), and a
  *                                   scripted model that speaks the Ollama API. No real language model is used.
@@ -45,6 +47,7 @@ const CHARGING_URL = "http://localhost:4111";
 const WALLET_URL = "http://localhost:4112";
 const PAYMENT_URL = "http://localhost:4113";
 const SUBSCRIPTION_URL = "http://localhost:4114";
+const CHAT_URL = "http://localhost:4115";
 const AGENT_URL = "http://localhost:4102";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
@@ -193,6 +196,26 @@ export default defineConfig({
       },
     },
     {
+      // The real chat service, as it runs in production.
+      command: "npm run build && npx next start --port 4115",
+      cwd: "../chat-service",
+      url: `${CHAT_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_chat_e2e_test",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        USER_SERVICE_URL: USER_URL,
+        BOOKING_SERVICE_URL: BOOKING_URL,
+        NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        INTERNAL_SERVICE_KEY: "",
+        LOG_LEVEL: "warn",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+    {
       // The real charging service, as it runs in production. The tests play the charger.
       command: "npm run build && npx next start --port 4111",
       cwd: "../charging-service",
@@ -328,6 +351,7 @@ export default defineConfig({
         EVSPOT_WALLET_URL: WALLET_URL,
         EVSPOT_PAYMENT_URL: PAYMENT_URL,
         EVSPOT_SUBSCRIPTION_URL: SUBSCRIPTION_URL,
+        EVSPOT_CHAT_URL: CHAT_URL,
         EVSPOT_AGENT_URL: AGENT_URL,
         EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
         VITE_GOOGLE_CLIENT_ID: "",

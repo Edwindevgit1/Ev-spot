@@ -55,6 +55,8 @@ const PAYMENT = process.env.EVSPOT_PAYMENT_URL ?? "http://localhost:4010";
 export const PAYMENT_SERVICE_PATHS = "^/api/(owner/subscription/(fixed|payments|commissions)(/[^?]*)?|admin/subscriptions/(payments|revenue|commissions)|webhooks(/[^?]*)?)(\\?.*)?$";
 // Where /api/user/notifications is proxied: the notification service (../notification-service), on 4005 by default.
 const NOTIFICATION = process.env.EVSPOT_NOTIFICATION_URL ?? "http://localhost:4005";
+// Where messages between drivers and station owners are served: the chat service (../chat-service), on 4012 by default.
+const CHAT = process.env.EVSPOT_CHAT_URL ?? "http://localhost:4012";
 // Where /api/agent/* is proxied: the AI charging agent (../agent-service), a separate service on 4002 by default.
 const AGENT = process.env.EVSPOT_AGENT_URL ?? "http://localhost:4002";
 
@@ -84,6 +86,8 @@ export default defineConfig({
       "/api/auth": { target: AUTH, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/auth/, "/auth") },
       // A person's notifications: the notification service.
       "/api/user/notifications": { target: NOTIFICATION, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      // Messages and their live stream: the chat service.
+      "/api/chat": { target: CHAT, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
       // Feature modules on the server: admin, map (routing).
       "/api/admin": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/admin/, "/admin") },
       "/api/map": { target: API, changeOrigin: true, rewrite: (p) => p.replace(/^\/api\/map/, "/map") },
