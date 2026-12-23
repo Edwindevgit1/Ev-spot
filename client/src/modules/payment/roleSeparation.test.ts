@@ -9,9 +9,9 @@ const files = import.meta.glob(
     "../walkin/pages/OwnerWalkInDetail.tsx",
     "../map/pages/MapHome.tsx",
     "./components/{DriverPayment,EnergyCorrection}.tsx",
-    "./useEnergyPay.ts",
-    "./payment.service.ts",
-    "../../pages/admin/PaymentsAttention.tsx",
+    "./hooks/useEnergyPay.ts",
+    "./services/payment.service.ts",
+    "../admin/pages/PaymentsAttention.tsx",
     "../../routes/AppRoutes.tsx",
   ],
   { query: "?raw", import: "default", eager: true },
@@ -32,7 +32,7 @@ describe("role separation (Phase 7d)", () => {
     "modules/walkin/components/WalkInCard.tsx",
     "modules/booking/components/BookingMapCard.tsx",
     "modules/payment/components/DriverPayment.tsx",
-    "modules/payment/useEnergyPay.ts",
+    "modules/payment/hooks/useEnergyPay.ts",
     "modules/map/pages/MapHome.tsx",
   ];
   const ownerScreens = ["modules/booking/pages/OwnerBookingDetail.tsx", "modules/walkin/pages/OwnerWalkInDetail.tsx", "modules/payment/components/EnergyCorrection.tsx"];
@@ -49,7 +49,7 @@ describe("role separation (Phase 7d)", () => {
   });
 
   it("the driver pay hook and panel carry no correction or admin calls, and the admin page no driver pay or owner correction", () => {
-    expect(src("pages/admin/PaymentsAttention.tsx")).not.toMatch(/payBooking|payWalkIn|sendCorrection|previewCorrection/);
+    expect(src("modules/admin/pages/PaymentsAttention.tsx")).not.toMatch(/payBooking|payWalkIn|sendCorrection|previewCorrection/);
   });
 
   it("the admin payments page is routed only inside the admin guard", () => {
@@ -64,6 +64,6 @@ describe("role separation (Phase 7d)", () => {
   it("the correction controls are rendered only from the server's correction info, which only owner endpoints return", () => {
     const comp = src("modules/payment/components/EnergyCorrection.tsx");
     expect(comp).toMatch(/info\.canCorrect/);
-    expect(src("modules/payment/payment.service.ts")).toMatch(/ownerBookingCorrection|ownerWalkInCorrection/);
+    expect(src("modules/payment/services/payment.service.ts")).toMatch(/ownerBookingCorrection|ownerWalkInCorrection/);
   });
 });

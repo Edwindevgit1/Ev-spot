@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Station } from "../types/map.types";
+import type { Station } from "../../../lib/map/map.types";
 
 const hoisted = vi.hoisted(() => ({ role: "user" as string | null, canvas: null as null | Record<string, unknown>, stations: [] as unknown[] }));
 
@@ -29,7 +29,7 @@ vi.mock("../../user", () => ({ UserSidebar: () => null }));
 vi.mock("../components/MapSearch", () => ({ MapSearch: () => null }));
 vi.mock("../components/MapControls", () => ({ MapControls: () => null, MapModeToggle: () => null }));
 vi.mock("../hooks/useStations", () => ({ useStations: () => ({ stations: hoisted.stations, status: "ready" }) }));
-vi.mock("../hooks/useGeolocation", () => ({ useGeolocation: () => ({ status: "ready", current: { position: [9.97, 76.28], accuracy: 20 }, locate: () => {}, locateTick: 0 }) }));
+vi.mock("../../../lib/map/useGeolocation", () => ({ useGeolocation: () => ({ status: "ready", current: { position: [9.97, 76.28], accuracy: 20 }, locate: () => {}, locateTick: 0 }) }));
 vi.mock("../hooks/useGoogleTiles", () => ({ useGoogleTiles: () => ({ url: null }) }));
 vi.mock("../hooks/useRoute", () => ({ useRoute: () => ({ route: null, loading: false, error: null }) }));
 vi.mock("../hooks/useFavorites", () => ({ useFavorites: () => ({ isFavorite: () => false, toggleFavorite: () => {}, saving: false }) }));

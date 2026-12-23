@@ -1,6 +1,6 @@
 import { BookOpen, CircleDollarSign, MapPin, Store, Users, Zap, type LucideIcon } from "lucide-react";
 import { Card } from "../../../../components/ui/card";
-import { formatRupees } from "../../../wallet/services/wallet.service";
+import { formatRupees } from "../../../../utils/money";
 import type { AdminDashboard } from "../../types/dashboard.types";
 import { formatCount } from "./format";
 

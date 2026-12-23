@@ -1,0 +1,17 @@
+# For CI's throwaway cluster (see the mesh job in .github/workflows/ci.yml): plain HTTP at the ingress and no model server.
+# Never use it for a real one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target: { kind: Gateway, name: evspot }
+    patch: |
+      - op: replace
+        path: /spec/servers
+        value: [{ port: { number: 80, name: http, protocol: HTTP }, hosts: ["*"] }]
+  - patch: |
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: { name: ollama, namespace: evspot }
+      $patch: delete

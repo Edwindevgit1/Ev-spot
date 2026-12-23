@@ -1,11 +1,11 @@
 import { Map as MapLibreMap, Marker, NavigationControl, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
-import { toLngLat } from "../../map/lib/geo";
-import "../../map/lib/workerSetup";
-import { useResolvedTheme } from "../../map/hooks/useResolvedTheme";
-import { buildStyle } from "../../map/services/mapStyle.service";
-import type { LatLng } from "../../map/types/map.types";
+import { toLngLat } from "../../../lib/map/geo";
+import "../../../lib/map/workerSetup";
+import { useResolvedTheme } from "../../../lib/map/useResolvedTheme";
+import { buildStyle } from "../../../lib/map/mapStyle.service";
+import type { LatLng } from "../../../lib/map/map.types";
 
 const BLANK_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [] };
 const VIEW_ZOOM = 16;

@@ -2,7 +2,7 @@
 The agent service's FastAPI app. Built from its dependencies so tests can run it with fakes.
 
 There is no CORS middleware on purpose: the browser reaches this service only through the web app's own origin
-(/api/agent, via the Vite proxy or the production reverse proxy), the same way it reaches the EV Spot API. The
+(/api/agent, through the API gateway), the same way it reaches the EV Spot API. The
 interactive docs are off: the service answers its own routes and nothing else.
 """
 
@@ -33,6 +33,7 @@ from src.shared.middlewares.pipeline import Context, Route, Router
 from src.shared.middlewares.rate_limit_middleware import RateLimiter, ip_key
 from src.shared.middlewares.request_id_middleware import request_id_from
 from src.shared.middlewares.validate_middleware import validate
+from src.shared.utils.trace_context import remember_trace
 
 
 @dataclass
@@ -133,6 +134,7 @@ class _Envelope:
             return await self.app(scope, receive, send)
         request = Request(scope, receive)
         request_id = request_id_from(request.headers.get("x-request-id"))
+        remember_trace(request.headers)
         headers: dict[str, str] = {**_SECURITY_HEADERS, "x-request-id": request_id}
         started = False
 

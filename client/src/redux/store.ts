@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import notificationsReducer from "../modules/user/redux/notificationsSlice";
+import notificationsReducer from "../modules/notification/redux/notificationsSlice";
 import authReducer from "./authSlice";
 
 import { rememberSessionAccount } from "../utils/sessionRole";

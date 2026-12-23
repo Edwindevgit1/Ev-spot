@@ -3,9 +3,9 @@ import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { ChevronsDown, ChevronsUp, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../../lib/utils";
-import { MAX_PITCH_3D } from "../config/map.config";
+import { MAX_PITCH_3D } from "../../../lib/map/map.config";
 import { useCamera } from "../hooks/useCamera";
-import type { MapMode } from "../types/map.types";
+import type { MapMode } from "../../../lib/map/map.types";
 
 const group = "overflow-hidden rounded-full border border-line bg-surface/90 shadow-[var(--shadow-elevated)] backdrop-blur";
 const btn = "focus-ring grid size-11 place-items-center text-ink transition-colors hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent";

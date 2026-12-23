@@ -1,8 +1,8 @@
 import { Link } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { cn } from "../../../lib/utils";
-import { istDateTime } from "../../booking/constants/format";
-import type { Conversation } from "../chat.types";
+import { istDateTime } from "../../../utils/dates";
+import type { Conversation } from "../types/chat.types";
 
 export function ConversationList({ conversations, activeId }: { conversations: Conversation[]; activeId?: string }) {
   return (

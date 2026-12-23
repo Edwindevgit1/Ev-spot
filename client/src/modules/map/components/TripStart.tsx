@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
 import { buttonVariants } from "../../../components/ui/button-variants";
-import { CURRENT_LOCATION_ID } from "../lib/geo";
-import type { GeoStatus, LatLng, Place } from "../types/map.types";
+import { CURRENT_LOCATION_ID } from "../../../lib/map/geo";
+import type { GeoStatus, LatLng, Place } from "../../../lib/map/map.types";
 import { MapSearch } from "./MapSearch";
 
 interface Props {

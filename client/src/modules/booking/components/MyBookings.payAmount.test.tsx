@@ -37,10 +37,8 @@ const { base, notifyMock, getBookings, payBooking } = vi.hoisted(() => ({
 
 vi.mock("../../../lib/notify", () => ({ notify: notifyMock }));
 vi.mock("../services/booking.service", async (orig) => ({ ...(await orig<typeof import("../services/booking.service")>()), getBookings, payBooking, cancelBooking: vi.fn() }));
-vi.mock("../../wallet/services/wallet.service", () => ({
-  formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}`,
-  getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }),
-}));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
+vi.mock("../../wallet/services/wallet.service", () => ({ getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }) }));
 
 const amountChanged = () => new AxiosError("conflict", "ERR_BAD_REQUEST", undefined, undefined, { status: 409, data: { message: "The amount due has changed.", code: "AMOUNT_CHANGED" } } as never);
 const show = () =>

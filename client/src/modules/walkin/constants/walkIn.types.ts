@@ -1,4 +1,4 @@
-import type { EnergyCorrectionInfo } from "../../payment/payment.types";
+import type { EnergyCorrectionInfo } from "../../payment/types/payment.types";
 import type { CarConnectorType } from "../../car/constants/connectors";
 import type { ChargingInfo, PaymentInfo } from "../../../types/sessionStatus.types";
 

@@ -14,6 +14,7 @@ import httpx
 
 from src.shared.constants.routes import AGENT_KEY_HEADER, BOOKING_SERVICE_PATHS, EVSPOT_ROUTES, WALLET_SERVICE_PATHS, is_station_path
 from src.shared.utils.js import num, rx
+from src.shared.utils.trace_context import trace_headers
 from src.shared.utils.turn_deadline import turn_remaining
 
 from .errors import EvSpotApiError, EvSpotUnavailableError
@@ -83,7 +84,7 @@ class EvSpotClient:
             raise ValueError(f"Unsafe EV Spot path: {path}")
         base_url = self._url_for(path)
         params = {k: v if isinstance(v, str) else num(v) for k, v in (query or {}).items() if v is not None}
-        headers = {"accept": "application/json", "user-agent": "evspot-agent-service"}
+        headers = {"accept": "application/json", "user-agent": "evspot-agent-service", **trace_headers()}
         if self._agent_key:
             headers[AGENT_KEY_HEADER] = self._agent_key
         if request_id:

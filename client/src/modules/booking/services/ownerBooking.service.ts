@@ -1,5 +1,5 @@
 import { API_ROUTES } from "../../../constants/apiRoutes";
-import type { EnergyCorrectionInfo } from "../../payment/payment.types";
+import type { EnergyCorrectionInfo } from "../../payment/types/payment.types";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
 import type { BookingStatus, Cancellation, PaymentStatus } from "./booking.service";

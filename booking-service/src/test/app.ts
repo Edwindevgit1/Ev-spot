@@ -13,7 +13,7 @@ type Handler = (request: Request, context: { params: Promise<Record<string, stri
 type RouteModule = Partial<Record<string, Handler>>;
 const modules = import.meta.glob<RouteModule>("../app/**/route.ts", { eager: true });
 
-/** The same addresses the Vite proxy and the Caddyfile send to this service. */
+/** The addresses the API gateway sends to this service. */
 export const BOOKING_PATHS =
   /^\/((bookings|walk-ins|owner\/bookings|owner\/walk-ins)(\/.*)?|admin\/(bookings|walk-ins)\/[^/]+\/write-off|admin\/payments\/attention|admin\/users\/[^/]+\/bookings|map\/stations\/availability)$/;
 

@@ -11,7 +11,7 @@ import { setCredentials } from "../../../redux/authSlice";
 import { requestSetPasswordCode, setPassword } from "../services/user.service";
 import { parseApiError } from "../../../utils/apiError";
 import { firstFieldErrors } from "../../../utils/validation";
-import { resetPasswordFormSchema } from "../../../validations/auth.validations";
+import { resetPasswordFormSchema } from "../../auth/validations/auth.validations";
 
 const RESEND_SECONDS = 30;
 

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "../../../../components/ui/button";
 import { APP_ROUTES } from "../../../../constants/appRoutes";
-import { formatRupees } from "../../../wallet/services/wallet.service";
+import { formatRupees } from "../../../../utils/money";
 import type { AgentError } from "../../hooks/agentErrors";
 import type { BookingAction } from "../../types";
 import { proposalView } from "./booking";

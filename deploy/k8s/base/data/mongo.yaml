@@ -1,0 +1,60 @@
+# The data of the services that keep theirs in MongoDB, one database each. No backups are made here: see to them.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mongo
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  labels: { app: mongo }
+spec:
+  selector: { app: mongo }
+  ports:
+    - { name: tcp-mongo, port: 27017, targetPort: 27017 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+  labels: { app: mongo }
+spec:
+  serviceName: mongo
+  replicas: 1
+  selector:
+    matchLabels: { app: mongo }
+  template:
+    metadata:
+      labels: { app: mongo }
+    spec:
+      serviceAccountName: mongo
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: mongo
+          image: mongo:8
+          ports:
+            - { containerPort: 27017 }
+          startupProbe:
+            exec: { command: [mongosh, --quiet, --eval, "db.runCommand({ ping: 1 })"] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: { command: [mongosh, --quiet, --eval, "db.runCommand({ ping: 1 })"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /data/db }
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+          securityContext: { allowPrivilegeEscalation: false }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }

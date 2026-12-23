@@ -4,9 +4,9 @@ import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Input, Textarea } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
-import { istDateTime } from "../../booking/constants/format";
-import { formatRupees } from "../../wallet/services/wallet.service";
-import type { CorrectionPreview, EnergyCorrectionInfo } from "../payment.types";
+import { istDateTime } from "../../../utils/dates";
+import { formatRupees } from "../../../utils/money";
+import type { CorrectionPreview, EnergyCorrectionInfo } from "../types/payment.types";
 
 export const CORRECTION_MIN_REASON = 3;
 

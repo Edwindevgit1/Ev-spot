@@ -9,7 +9,7 @@ import { notify } from "../../../lib/notify";
 import { changePassword } from "../services/user.service";
 import { parseApiError } from "../../../utils/apiError";
 import { firstFieldErrors } from "../../../utils/validation";
-import { resetPasswordFormSchema } from "../../../validations/auth.validations";
+import { resetPasswordFormSchema } from "../../auth/validations/auth.validations";
 
 /** Shown once an account has a password: says so, and lets the person change it with their current one. */
 export function ChangePasswordCard() {

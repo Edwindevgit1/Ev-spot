@@ -12,7 +12,8 @@ vi.mock("../services/subscription.service", async (original) => ({
   getOwnerCommissions: api.commissions,
   renewFromWallet: api.renew,
 }));
-vi.mock("../../wallet/services/wallet.service", () => ({ formatRupees: (p: number) => `₹${p / 100}`, getOwnerWallet: api.wallet }));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${p / 100}` }));
+vi.mock("../../wallet/services/wallet.service", () => ({ getOwnerWallet: api.wallet }));
 
 const active = {
   id: "s1",

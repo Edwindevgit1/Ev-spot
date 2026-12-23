@@ -1,18 +1,12 @@
 import { useEffect, useRef } from "react";
 import { API_ROUTES } from "../../../constants/apiRoutes";
-import { getSessionKey } from "../../../utils/sessionRole";
-import type { ChatMessage } from "../chat.types";
+import { openLiveStream } from "../../../services/liveStream";
+import type { ChatMessage } from "../types/chat.types";
 import { getUnreadMessageCount } from "../services/chat.service";
 
 /** After the stream is refused (an expired access cookie, the service down), wait this long, doubling, before trying again. */
 const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
-
-/** The live stream's address. EventSource cannot set headers, so the session is named in the query. */
-export function chatStreamUrl(): string {
-  const session = getSessionKey();
-  return `${import.meta.env.VITE_BASE_URL || "/api"}${API_ROUTES.CHAT.STREAM}${session ? `?session=${encodeURIComponent(session)}` : ""}`;
-}
 
 export interface ChatStreamHandlers {
   /** On every (re)connection: whatever arrived while it was down should be loaded now. */
@@ -36,7 +30,7 @@ export function useChatStream(handlers: ChatStreamHandlers): void {
 
     const connect = () => {
       if (cancelled) return;
-      const stream = new EventSource(chatStreamUrl(), { withCredentials: true });
+      const stream = openLiveStream(API_ROUTES.CHAT.STREAM);
       source = stream;
       stream.addEventListener("ready", () => {
         failures = 0;

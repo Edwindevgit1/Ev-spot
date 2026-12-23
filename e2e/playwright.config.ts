@@ -30,7 +30,8 @@ import "./support/testDay";
  *                                   booking answer), and a scripted model that speaks the Ollama API. No real model is used.
  *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
- *   Web      http://localhost:5273  the real client (Vite), with each /api path proxied to the service that owns it.
+ *   Gateway  http://localhost:4116  the real API gateway (api-gateway/), built: every /api call of the browser goes through it.
+ *   Web      http://localhost:5273  the real client (Next.js), built, which passes /api on to the gateway.
  *
  * Run: `npm test` here (needs the test MongoDB on 27018 and PostgreSQL on 5433, like the services' integration tests).
  */
@@ -46,6 +47,7 @@ const PAYMENT_URL = "http://localhost:4113";
 const SUBSCRIPTION_URL = "http://localhost:4114";
 const CHAT_URL = "http://localhost:4115";
 const AGENT_URL = "http://localhost:4102";
+const GATEWAY_URL = "http://localhost:4116";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
 // The agent service's interpreter: its virtual environment, or AGENT_PYTHON (CI installs into the runner's Python).
@@ -335,29 +337,50 @@ export default defineConfig({
       },
     },
     {
-      // --bypass-lock: Vite refuses a second dev server for one project by default. This one has its own port, API
-      // and cache directory, so it does not get in the way of a development server that is already running.
-      command: "npx vite --port 5273 --strictPort --bypass-lock",
+      // The real API gateway, as it runs in production. Only it knows where the services are.
+      command: "npm run build && node dist/server.js",
+      cwd: "../api-gateway",
+      url: `${GATEWAY_URL}/ready`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      stdout: "pipe",
+      env: {
+        APP_ENV: "test",
+        PORT: "4116",
+        JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
+        AUTH_SERVICE_URL: AUTH_URL,
+        USER_SERVICE_URL: USER_URL,
+        NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        STATION_SERVICE_URL: STATION_URL,
+        BOOKING_SERVICE_URL: BOOKING_URL,
+        CHARGING_SERVICE_URL: CHARGING_URL,
+        WALLET_SERVICE_URL: WALLET_URL,
+        PAYMENT_SERVICE_URL: PAYMENT_URL,
+        SUBSCRIPTION_SERVICE_URL: SUBSCRIPTION_URL,
+        CHAT_SERVICE_URL: CHAT_URL,
+        AGENT_SERVICE_URL: AGENT_URL,
+        // Every test comes from one address. The limits have tests of their own in api-gateway/.
+        RATE_LIMIT_PER_MINUTE: "100000",
+        RATE_LIMIT_SIGN_IN_PER_MINUTE: "100000",
+        RATE_LIMIT_CHARGER_PER_MINUTE: "100000",
+        LOG_LEVEL: "warn",
+      },
+    },
+    {
+      // The real web app, as it runs in production. Built in a folder of its own, so a development server that is running is left alone.
+      command: "npx next build && npx next start --port 5273",
       cwd: "../client",
       url: WEB_URL,
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 180_000,
       // Empty values switch off Google sign-in and Google map tiles, so no third-party script is loaded.
       env: {
-        EVSPOT_AUTH_URL: AUTH_URL,
-        EVSPOT_USER_URL: USER_URL,
-        EVSPOT_NOTIFICATION_URL: NOTIFICATION_URL,
-        EVSPOT_STATION_URL: STATION_URL,
-        EVSPOT_BOOKING_URL: BOOKING_URL,
-        EVSPOT_CHARGING_URL: CHARGING_URL,
-        EVSPOT_WALLET_URL: WALLET_URL,
-        EVSPOT_PAYMENT_URL: PAYMENT_URL,
-        EVSPOT_SUBSCRIPTION_URL: SUBSCRIPTION_URL,
-        EVSPOT_CHAT_URL: CHAT_URL,
-        EVSPOT_AGENT_URL: AGENT_URL,
-        EVSPOT_VITE_CACHE_DIR: "node_modules/.vite-e2e",
-        VITE_GOOGLE_CLIENT_ID: "",
-        VITE_GOOGLE_MAPS_API_KEY: "",
+        API_GATEWAY_URL: GATEWAY_URL,
+        EVSPOT_NEXT_DIST_DIR: ".next-e2e",
+        NEXT_PUBLIC_API_GATEWAY_URL: "",
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: "",
+        NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: "",
+        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
   ],

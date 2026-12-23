@@ -4,9 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Booking } from "../services/booking.service";
 import { BookingMapCard } from "./BookingMapCard";
 
-vi.mock("../../wallet/services/wallet.service", () => ({
-  formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}`,
-}));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
 
 describe("booking on the map", () => {
   it("shows the payment due, with the pay button, while the owner waits for payment", () => {

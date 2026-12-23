@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Station } from "../../map/types/map.types";
+import type { Station } from "../../../lib/map/map.types";
 import type { CurrentResults } from "../hooks/agentReducer";
 import { turn } from "../test/data";
 import type { StationsCard } from "../types";

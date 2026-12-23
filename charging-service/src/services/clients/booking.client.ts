@@ -6,6 +6,7 @@ import { AppError } from "@/errors/AppError";
 import type { IBookingClient, IChargerSession, IEnergyAnswer } from "@/interfaces/service/clients/IBookingClient";
 import type { SessionKind } from "@/models/chargingRecord.model";
 import { Logger } from "@/utils/logger";
+import { traceHeaders } from "@/utils/traceContext";
 
 const LOOKUP_TIMEOUT_MS = 3_000;
 /** Finishing a session also prices it and, when nothing is owed, moves money, so it is given longer. */
@@ -34,7 +35,7 @@ export class BookingClient implements IBookingClient {
   private async call<T>(path: string, init: RequestInit, timeoutMs: number): Promise<T> {
     let res: Response;
     try {
-      const headers = { [SERVICE_KEY_HEADER]: this._serviceKey, ...(init.body ? { "content-type": "application/json" } : {}) };
+      const headers = { ...traceHeaders(), [SERVICE_KEY_HEADER]: this._serviceKey, ...(init.body ? { "content-type": "application/json" } : {}) };
       res = await fetch(this._baseUrl + path, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       throw this.unavailable((e as Error).name);

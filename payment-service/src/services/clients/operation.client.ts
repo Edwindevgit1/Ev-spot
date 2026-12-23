@@ -9,6 +9,7 @@ import { SERVICE_KEY_HEADER } from "../../constants/routes";
 import { StatusCode } from "../../constants/statusCode";
 import { AppError } from "../../errors/AppError";
 import { Logger } from "../../utils/logger";
+import { traceHeaders } from "../../utils/traceContext";
 
 const { EJSON } = mongoose.mongo.BSON;
 const TIMEOUT_MS = 30_000;
@@ -23,7 +24,7 @@ export class OperationClient {
     try {
       const res = await fetch(this._url(operation), {
         method: "POST",
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         body: EJSON.stringify({ count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) }, { relaxed: true, ignoreUndefined: true }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

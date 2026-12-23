@@ -32,10 +32,8 @@ vi.mock("../services/walkIn.service", () => ({
   payWalkIn: vi.fn(),
   cancelWalkIn: vi.fn(),
 }));
-vi.mock("../../wallet/services/wallet.service", () => ({
-  formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}`,
-  getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }),
-}));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
+vi.mock("../../wallet/services/wallet.service", () => ({ getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }) }));
 
 describe("driver's walk-in list", () => {
   it("shows a walk-in the owner has sent for payment, with the pay button", async () => {

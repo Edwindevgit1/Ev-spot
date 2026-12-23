@@ -6,6 +6,7 @@ import { StatusCode } from "@/constants/statusCode";
 import { AppError } from "@/errors/AppError";
 import type { IAuthServiceClient } from "@/interfaces/service/clients/IAuthServiceClient";
 import { Logger } from "@/utils/logger";
+import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 3_000;
 const RETRY_AFTER_MS = [200, 600];
@@ -34,7 +35,7 @@ export class AuthServiceClient implements IAuthServiceClient {
 
   async credentials(userId: string): Promise<{ hasPassword: boolean; emailVerified: boolean }> {
     try {
-      const res = await fetch(this._baseUrl + AUTH_ROUTES.credentials(userId), { headers: { [SERVICE_KEY_HEADER]: this._serviceKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const res = await fetch(this._baseUrl + AUTH_ROUTES.credentials(userId), { headers: { ...traceHeaders(), [SERVICE_KEY_HEADER]: this._serviceKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (res.status === StatusCode.NOT_FOUND) return { hasPassword: false, emailVerified: false };
       if (!res.ok) throw new Error(`status ${res.status}`);
       const data = ((await res.json()) as { data?: { hasPassword?: unknown; emailVerified?: unknown } }).data;
@@ -50,7 +51,7 @@ export class AuthServiceClient implements IAuthServiceClient {
     try {
       const res = await fetch(this._baseUrl + AUTH_ROUTES.REVOKE_SESSIONS, {
         method: "POST",
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         body: JSON.stringify({ userId }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { buttonVariants } from "../../../components/ui/button-variants";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { cn } from "../../../lib/utils";
-import type { ChatSessionKind } from "../chat.types";
+import type { ChatSessionKind } from "../types/chat.types";
 
 /** After these, nothing more is sent. Old conversations stay readable from the Messages page. */
 const OVER = ["completed", "cancelled", "rejected", "written_off"];

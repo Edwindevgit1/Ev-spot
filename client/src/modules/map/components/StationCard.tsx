@@ -3,7 +3,7 @@ import { buttonVariants } from "../../../components/ui/button-variants";
 import { Card } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
 import { cn } from "../../../lib/utils";
-import type { Station } from "../types/map.types";
+import type { Station } from "../../../lib/map/map.types";
 
 interface Props {
   station: Station;

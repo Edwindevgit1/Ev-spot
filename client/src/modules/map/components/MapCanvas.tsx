@@ -3,13 +3,13 @@ import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, type Styl
 import "maplibre-gl/dist/maplibre-gl.css";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CAMERA, DEFAULT_3D_BEARING, DEFAULT_CENTER, DEFAULT_ZOOM, MAX_PITCH_3D, MAX_ZOOM, MIN_ZOOM, MODE_TRANSITION_MS, TERRAIN_EXAGGERATION, USER_ZOOM } from "../config/map.config";
-import { boundsFromMap, toLngLat } from "../lib/geo";
-import "../lib/workerSetup";
+import { CAMERA, DEFAULT_3D_BEARING, DEFAULT_CENTER, DEFAULT_ZOOM, MAX_PITCH_3D, MAX_ZOOM, MIN_ZOOM, MODE_TRANSITION_MS, TERRAIN_EXAGGERATION, USER_ZOOM } from "../../../lib/map/map.config";
+import { boundsFromMap, toLngLat } from "../../../lib/map/geo";
+import "../../../lib/map/workerSetup";
 import { CLICKABLE_LAYERS, installOverlays, setAccuracy, setRoute, setSelectedStation, setStations } from "../lib/overlays";
-import { PALETTES } from "../lib/palette";
-import { BUILDINGS_3D_LAYER, buildStyle, TERRAIN_SOURCE } from "../services/mapStyle.service";
-import type { Basemap, DrivingRoute, FocusRequest, LatLng, MapMode, ResolvedTheme, Station, UserPosition, Viewport } from "../types/map.types";
+import { PALETTES } from "../../../lib/map/palette";
+import { BUILDINGS_3D_LAYER, buildStyle, TERRAIN_SOURCE } from "../../../lib/map/mapStyle.service";
+import type { Basemap, DrivingRoute, FocusRequest, LatLng, MapMode, ResolvedTheme, Station, UserPosition, Viewport } from "../../../lib/map/map.types";
 
 /** Style used only until the real one has been fetched, so the map can be created straight away. */
 const BLANK_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [] };

@@ -3,8 +3,8 @@ import { useRef, useState } from "react";
 import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { Card } from "../../../components/ui/card";
-import { formatRupees } from "../../wallet/services/wallet.service";
-import { istDate, istTime } from "../constants/format";
+import { formatRupees } from "../../../utils/money";
+import { istDate, istTime } from "../../../utils/dates";
 import { BOOKING_STATUS_LABEL, type Booking } from "../services/booking.service";
 
 interface Props {

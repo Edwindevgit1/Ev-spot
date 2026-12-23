@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { getStationOwners, getStationsForReview } from "../../../services/admin.service";
-import { getPaymentsNeedingAttention } from "../../payment/payment.service";
+import { getStationOwners, getStationsForReview } from "../services/admin.service";
+import { getPaymentsNeedingAttention } from "../../payment/services/payment.service";
 
 export interface AdminAttentionCounts {
   /** Station owners waiting for approval. */

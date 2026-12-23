@@ -1,6 +1,6 @@
-// ESLint for the whole repository (client/, auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, wallet-service/, payment-service/, subscription-service/, chat-service/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
+// ESLint for the whole repository (client/, api-gateway/, auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, wallet-service/, payment-service/, subscription-service/, chat-service/, e2e/; agent-service/ is Python, linted by ruff). One config, run from the repo root: `npm run lint`.
 //
-// Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' TypeScript 7:
+// Parsing is syntax-only (no type information), which keeps linting fast and independent of the apps' own TypeScript:
 // type errors are the job of `tsc` (`npm run typecheck`), style is the job of Prettier. ESLint looks for bugs and
 // bad patterns: unused code, unsafe comparisons, broken React hook rules.
 import js from "@eslint/js";
@@ -23,6 +23,7 @@ export default tseslint.config(
       "**/.vite/**",
       "**/.venv/**",
       "**/.next/**",
+      "**/.next-*/**",
       "**/next-env.d.ts",
       "client/public/**",
     ],
@@ -46,9 +47,10 @@ export default tseslint.config(
     },
   },
 
-  // Services: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
+  // The gateway and the services: Node. Logging goes through the Logger, so a stray console call is flagged (scripts and the E2E harness may print).
   {
     files: [
+      "api-gateway/**/*.ts",
       "auth-service/**/*.ts",
       "user-service/**/*.ts",
       "notification-service/**/*.ts",
@@ -105,9 +107,11 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },
+  // Next.js reads named exports beside the component of a page or layout (metadata, dynamic).
+  { files: ["client/src/app/**/*.tsx"], rules: { "react-refresh/only-export-components": "off" } },
   // Config files that run in Node.
   {
-    files: ["client/vite.config.ts", "client/vitest.config.ts", "e2e/**/*.ts", "eslint.config.js"],
+    files: ["client/next.config.ts", "client/postcss.config.mjs", "client/vitest.config.ts", "deploy/**/*.mjs", "e2e/**/*.ts", "eslint.config.js"],
     languageOptions: { globals: globals.node },
   },
 

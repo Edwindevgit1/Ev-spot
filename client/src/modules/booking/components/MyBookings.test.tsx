@@ -37,10 +37,8 @@ vi.mock("../services/booking.service", async (orig) => ({
   payBooking: vi.fn(),
   cancelBooking: vi.fn(),
 }));
-vi.mock("../../wallet/services/wallet.service", () => ({
-  formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}`,
-  getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }),
-}));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
+vi.mock("../../wallet/services/wallet.service", () => ({ getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }) }));
 
 describe("driver's bookings tab", () => {
   it("shows a booking whose energy the owner has asked to be paid for", async () => {

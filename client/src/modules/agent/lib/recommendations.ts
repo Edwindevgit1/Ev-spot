@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { isValidStation, toStation } from "../../map/services/stations.service";
-import type { LatLng, MapBounds, Station } from "../../map/types/map.types";
+import { isValidStation, toStation } from "../../../lib/map/stations";
+import type { LatLng, MapBounds, Station } from "../../../lib/map/map.types";
 import type { CurrentResults } from "../hooks/agentReducer";
 import { useExpired } from "../components/cards/freshness";
 import type { StationsCard } from "../types";

@@ -1,0 +1,208 @@
+# Timeouts and retries for each destination.
+#
+# Timeouts: the callers have their own, set for each call, and the services turn those into proper answers. The mesh's are a
+# little longer, for a caller whose own one fails. What comes through the gateway has none here: the gateway sets it, and
+# live streams and the assistant's answers take minutes.
+#
+# Retries: a read (GET) between services changes nothing, so it is asked again when it did not arrive or was answered 503 (which
+# is also what the proxy at the other end says when its service broke off). Everything else, money and bookings included, is
+# repeated only when the connection itself was refused, so the request cannot have arrived; never because of an answer, a
+# silence or a connection that broke later. An operation that is a POST and
+# only reads counts as a write here: the mesh cannot tell.
+# The mesh's own default, two retries of anything, is switched off in ../../istio.yaml.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: auth
+spec:
+  hosts: [auth.evspot.svc.cluster.local]
+  http:
+    - name: internal-read
+      match: [{ uri: { prefix: /internal/ }, method: { exact: GET } }]
+      route: [{ destination: { host: auth.evspot.svc.cluster.local, port: { number: 4003 } } }]
+      timeout: 5s
+      retries: { attempts: 2, perTryTimeout: 3s, retryOn: "connect-failure,refused-stream,reset,503" }
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: auth.evspot.svc.cluster.local, port: { number: 4003 } } }]
+      timeout: 5s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: auth.evspot.svc.cluster.local, port: { number: 4003 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: user
+spec:
+  hosts: [user.evspot.svc.cluster.local]
+  http:
+    - name: internal-read
+      match: [{ uri: { prefix: /internal/ }, method: { exact: GET } }]
+      route: [{ destination: { host: user.evspot.svc.cluster.local, port: { number: 4004 } } }]
+      timeout: 5s
+      retries: { attempts: 2, perTryTimeout: 3s, retryOn: "connect-failure,refused-stream,reset,503" }
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: user.evspot.svc.cluster.local, port: { number: 4004 } } }]
+      timeout: 5s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: user.evspot.svc.cluster.local, port: { number: 4004 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: notification
+spec:
+  hosts: [notification.evspot.svc.cluster.local]
+  http:
+    - name: internal-emails
+      match: [{ uri: { prefix: /internal/emails } }]
+      route: [{ destination: { host: notification.evspot.svc.cluster.local, port: { number: 4005 } } }]
+      timeout: 12s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: notification.evspot.svc.cluster.local, port: { number: 4005 } } }]
+      timeout: 5s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: notification.evspot.svc.cluster.local, port: { number: 4005 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: station
+spec:
+  hosts: [station.evspot.svc.cluster.local]
+  http:
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: station.evspot.svc.cluster.local, port: { number: 4006 } } }]
+      timeout: 35s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: station.evspot.svc.cluster.local, port: { number: 4006 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: booking
+spec:
+  hosts: [booking.evspot.svc.cluster.local]
+  http:
+    - name: internal-booking
+      match: [{ uri: { prefix: /internal/booking/ } }]
+      route: [{ destination: { host: booking.evspot.svc.cluster.local, port: { number: 4007 } } }]
+      timeout: 35s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: internal-read
+      match: [{ uri: { prefix: /internal/ }, method: { exact: GET } }]
+      route: [{ destination: { host: booking.evspot.svc.cluster.local, port: { number: 4007 } } }]
+      timeout: 12s
+      retries: { attempts: 2, perTryTimeout: 3s, retryOn: "connect-failure,refused-stream,reset,503" }
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: booking.evspot.svc.cluster.local, port: { number: 4007 } } }]
+      timeout: 12s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: booking.evspot.svc.cluster.local, port: { number: 4007 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: charging
+spec:
+  hosts: [charging.evspot.svc.cluster.local]
+  http:
+    - name: public
+      route: [{ destination: { host: charging.evspot.svc.cluster.local, port: { number: 4008 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: wallet
+spec:
+  hosts: [wallet.evspot.svc.cluster.local]
+  http:
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: wallet.evspot.svc.cluster.local, port: { number: 4009 } } }]
+      timeout: 12s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: wallet.evspot.svc.cluster.local, port: { number: 4009 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: payment
+spec:
+  hosts: [payment.evspot.svc.cluster.local]
+  http:
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: payment.evspot.svc.cluster.local, port: { number: 4010 } } }]
+      timeout: 12s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: payment.evspot.svc.cluster.local, port: { number: 4010 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: subscription
+spec:
+  hosts: [subscription.evspot.svc.cluster.local]
+  http:
+    - name: internal
+      match: [{ uri: { prefix: /internal/ } }]
+      route: [{ destination: { host: subscription.evspot.svc.cluster.local, port: { number: 4011 } } }]
+      timeout: 12s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+    - name: public
+      route: [{ destination: { host: subscription.evspot.svc.cluster.local, port: { number: 4011 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: chat
+spec:
+  hosts: [chat.evspot.svc.cluster.local]
+  http:
+    - name: public
+      route: [{ destination: { host: chat.evspot.svc.cluster.local, port: { number: 4012 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: agent
+spec:
+  hosts: [agent.evspot.svc.cluster.local]
+  http:
+    - name: public
+      route: [{ destination: { host: agent.evspot.svc.cluster.local, port: { number: 4002 } } }]
+      timeout: 0s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }

@@ -1,0 +1,84 @@
+# The wallet, subscription, charging and booking services' data, one database each. No backups are made here: see to them.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  selector: { app: postgres }
+  ports:
+    - { name: tcp-postgres, port: 5432, targetPort: 5432 }
+---
+# Run by PostgreSQL when its volume is empty.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-databases
+data:
+  databases.sql: |
+    CREATE DATABASE wallet_db;
+    CREATE DATABASE subscription_db;
+    CREATE DATABASE charging_db;
+    CREATE DATABASE booking_db;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      serviceAccountName: postgres
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - { containerPort: 5432 }
+          env:
+            - name: POSTGRES_USER
+              value: evspot
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            # Read when the volume is empty: changing it later does not change the password.
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: POSTGRES_PASSWORD } }
+          startupProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, evspot] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, evspot] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: databases, mountPath: /docker-entrypoint-initdb.d }
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+          securityContext: { allowPrivilegeEscalation: false }
+      volumes:
+        - name: databases
+          configMap: { name: postgres-databases }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }

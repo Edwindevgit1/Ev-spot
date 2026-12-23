@@ -7,7 +7,8 @@ import { Card } from "../../../components/ui/card";
 import { Input } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
-import { formatRupees, getOwnerWallet, getWallet, topUpOwnerWallet, topUpWallet, type WalletInfo, type WalletTransaction } from "../services/wallet.service";
+import { formatRupees } from "../../../utils/money";
+import { getOwnerWallet, getWallet, topUpOwnerWallet, topUpWallet, type WalletInfo, type WalletTransaction } from "../services/wallet.service";
 
 const QUICK_AMOUNTS = [100, 200, 500];
 const DATE_TIME: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" };

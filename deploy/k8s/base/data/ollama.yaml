@@ -1,0 +1,55 @@
+# The assistant's model server. Download the model once:  kubectl -n evspot exec ollama-0 -c ollama -- ollama pull <model>
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ollama
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  labels: { app: ollama }
+spec:
+  selector: { app: ollama }
+  ports:
+    - { name: http-ollama, port: 11434, targetPort: 11434 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ollama
+  labels: { app: ollama }
+spec:
+  serviceName: ollama
+  replicas: 1
+  selector:
+    matchLabels: { app: ollama }
+  template:
+    metadata:
+      labels: { app: ollama }
+    spec:
+      serviceAccountName: ollama
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          ports:
+            - { containerPort: 11434 }
+          readinessProbe:
+            exec: { command: [ollama, list] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /root/.ollama }
+          resources:
+            requests: { cpu: 500m, memory: 4Gi }
+          securityContext: { allowPrivilegeEscalation: false }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }

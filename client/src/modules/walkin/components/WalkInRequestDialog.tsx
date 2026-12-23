@@ -4,7 +4,7 @@ import { Select } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import type { Car } from "../../car/services/car.service";
-import type { Station } from "../../map/types/map.types";
+import type { Station } from "../../../lib/map/map.types";
 import type { WalkIn } from "../constants/walkIn.types";
 import { requestWalkIn } from "../services/walkIn.service";
 

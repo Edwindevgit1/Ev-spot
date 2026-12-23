@@ -40,7 +40,8 @@ const { base, notifyMock, getBookings, payBooking, getWallet } = vi.hoisted(() =
 
 vi.mock("../../../lib/notify", () => ({ notify: notifyMock }));
 vi.mock("../services/booking.service", async (orig) => ({ ...(await orig<typeof import("../services/booking.service")>()), getBookings, payBooking, cancelBooking: vi.fn() }));
-vi.mock("../../wallet/services/wallet.service", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}`, getWallet }));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
+vi.mock("../../wallet/services/wallet.service", () => ({ getWallet }));
 
 const apiError = (status: number, code: string, message: string) => new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, { status, data: { message, code } } as never);
 const show = () =>

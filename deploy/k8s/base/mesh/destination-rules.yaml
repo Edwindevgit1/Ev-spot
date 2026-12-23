@@ -1,0 +1,365 @@
+# Always mutual TLS, and a circuit breaker for each destination.
+#
+# The breaker opens on failures to reach a service (refused, reset, timed out), not on its own 5xx answers: a service that
+# answers 503 because something behind it is down is itself fine. While it is open, callers get an answer at once instead of
+# waiting, and it is tried again after baseEjectionTime. Every copy may be put out, also the only one.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: api-gateway
+spec:
+  host: api-gateway.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        # A live stream holds a connection for as long as the page is open.
+        maxConnections: 10000
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 1000
+        http2MaxRequests: 10000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: web
+spec:
+  host: web.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: auth
+spec:
+  host: auth.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: user
+spec:
+  host: user.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: notification
+spec:
+  host: notification.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        # A live stream holds a connection for as long as the page is open.
+        maxConnections: 10000
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 1000
+        http2MaxRequests: 10000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: station
+spec:
+  host: station.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: booking
+spec:
+  host: booking.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: charging
+spec:
+  host: charging.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: wallet
+spec:
+  host: wallet.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: payment
+spec:
+  host: payment.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: subscription
+spec:
+  host: subscription.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: chat
+spec:
+  host: chat.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        # A live stream holds a connection for as long as the page is open.
+        maxConnections: 10000
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 1000
+        http2MaxRequests: 10000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: agent
+spec:
+  host: agent.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp:
+        maxConnections: 200
+        connectTimeout: 2s
+      http:
+        http1MaxPendingRequests: 200
+        http2MaxRequests: 1000
+        maxRetries: 10
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutiveLocalOriginFailures: 5
+      consecutive5xxErrors: 0
+      consecutiveGatewayErrors: 0
+      interval: 5s
+      baseEjectionTime: 10s
+      maxEjectionPercent: 100
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: mongo
+spec:
+  host: mongo.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp: { maxConnections: 1000, connectTimeout: 5s }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: postgres
+spec:
+  host: postgres.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp: { maxConnections: 1000, connectTimeout: 5s }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: ollama
+spec:
+  host: ollama.evspot.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp: { maxConnections: 1000, connectTimeout: 5s }

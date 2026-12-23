@@ -6,7 +6,7 @@ import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { listCars, type Car } from "../../car/services/car.service";
-import { activeCarOf, readSelectedCarId, saveSelectedCarId } from "../../car/selectedCar";
+import { activeCarOf, readSelectedCarId, saveSelectedCarId } from "../../car/utils/selectedCar";
 import { AgentLauncher, AgentPanel, boundsOfPositions, useActiveRecommendations, useAgent, withRecommendations, type AgentMapLink } from "../../agent";
 import { UserSidebar } from "../../user";
 import { CarChip } from "../components/CarChip";
@@ -28,13 +28,13 @@ import { getWallet } from "../../wallet/services/wallet.service";
 import type { WalkIn } from "../../walkin/constants/walkIn.types";
 import { useRoute } from "../hooks/useRoute";
 import { useFavorites } from "../hooks/useFavorites";
-import { useGeolocation } from "../hooks/useGeolocation";
+import { useGeolocation } from "../../../lib/map/useGeolocation";
 import { useGoogleTiles } from "../hooks/useGoogleTiles";
-import { useResolvedTheme } from "../hooks/useResolvedTheme";
+import { useResolvedTheme } from "../../../lib/map/useResolvedTheme";
 import { useStations } from "../hooks/useStations";
-import { distanceMeters, formatDistance, formatDuration } from "../lib/geo";
+import { distanceMeters, formatDistance, formatDuration } from "../../../lib/map/geo";
 import { googleMapsDirectionsToUrl } from "../services/googleTiles.service";
-import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, TravelMode, Viewport } from "../types/map.types";
+import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, TravelMode, Viewport } from "../../../lib/map/map.types";
 
 /** Below this zoom an empty result is expected (the whole world is on screen), so no "none here" message. */
 const EMPTY_NOTE_MIN_ZOOM = 6;

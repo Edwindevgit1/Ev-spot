@@ -1,0 +1,21 @@
+# What every proxy in the mesh reports, the ingress gateway included. It is in istio-system for that reason, and so not part of
+# base/, whose files all go to evspot. ./deploy.sh applies it.
+#   metrics  every call (rate, errors, duration, by caller and destination), read by Prometheus (base/observability.yaml)
+#   traces   a share of the requests, each with the calls it caused, sent to Jaeger. The ingress decides which, and the others
+#            follow it, by the x-request-id and traceparent headers. The services pass those on (traceContext.ts,
+#            trace_context.py): without that, every call would look like one of its own.
+#   a log    line for each call that failed. The others are not logged twice: the API gateway logs every request.
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: default
+  namespace: istio-system
+spec:
+  metrics:
+    - providers: [{ name: prometheus }]
+  tracing:
+    - providers: [{ name: jaeger }]
+      randomSamplingPercentage: 5
+  accessLogging:
+    - providers: [{ name: envoy }]
+      filter: { expression: "response.code >= 400" }

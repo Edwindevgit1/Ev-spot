@@ -6,6 +6,7 @@ import type { IAccountDTO, ICreateAccountDTO } from "@/dtos/account.dto";
 import { AppError } from "@/errors/AppError";
 import type { IUserServiceClient } from "@/interfaces/service/user/IUserServiceClient";
 import { Logger } from "@/utils/logger";
+import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 3_000;
 
@@ -32,7 +33,7 @@ export class UserServiceClient implements IUserServiceClient {
     try {
       res = await fetch(this._baseUrl + path, {
         ...init,
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {

@@ -1,0 +1,88 @@
+# What chargers report, and live progress.
+# One copy, stopped before its successor starts: two versions never run against one database at once.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: charging
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: charging
+  labels: { app: charging }
+spec:
+  selector: { app: charging }
+  ports:
+    - { name: http, port: 4008, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: charging
+  labels: { app: charging }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: charging }
+  template:
+    metadata:
+      labels: { app: charging }
+    spec:
+      serviceAccountName: charging
+      automountServiceAccountToken: false
+      # Kubernetes would otherwise add variables such as USER_SERVICE_PORT, next to the services' own settings.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: ghcr.io/edwindevgit1/ev-spot-charging:latest
+          ports:
+            - { name: http, containerPort: 4008 }
+          env:
+            # Kubernetes sets HOSTNAME to the pod's name, over the image's own value, and Next.js listens on what it says.
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            # Longer than the proxy keeps an unused connection (mesh/sidecars.yaml), so it never uses one that is being closed.
+            - name: KEEP_ALIVE_TIMEOUT
+              value: "65000"
+            - name: APP_ENV
+              value: "production"
+            - name: JWT_ACCESS_SECRET
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: JWT_ACCESS_SECRET } }
+            - name: INTERNAL_SERVICE_KEY
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: INTERNAL_SERVICE_KEY } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: POSTGRES_PASSWORD } }
+            - name: DATABASE_URL
+              value: "postgresql://evspot:$(POSTGRES_PASSWORD)@postgres:5432/charging_db"
+            - name: USER_SERVICE_URL
+              value: "http://user:4004"
+            - name: BOOKING_SERVICE_URL
+              value: "http://booking:4007"
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          lifecycle:
+            # New requests stop coming before the service is told to stop.
+            preStop: { sleep: { seconds: 5 } }
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }

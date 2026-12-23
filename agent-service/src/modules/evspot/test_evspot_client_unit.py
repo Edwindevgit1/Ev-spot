@@ -1,8 +1,11 @@
+import asyncio
+
 import httpx
 import pytest
 
 from src.modules.evspot.errors import EvSpotApiError, EvSpotUnavailableError
 from src.modules.evspot.evspot_client import EvSpotClient
+from src.shared.utils.trace_context import remember_trace
 from src.test.evspot_mock import AGENT_KEY, CREDS, client_answering
 from src.test.stub_server import DRIVER_ID, TOKEN
 
@@ -14,6 +17,21 @@ async def test_returns_data_and_sends_the_drivers_cookie_and_session_header():
     h = sent[0].headers
     assert h["cookie"] == f"ev_{DRIVER_ID}_access={TOKEN}" and h["x-session-role"] == DRIVER_ID
     assert h["x-request-id"] == "rid-12345678" and h["x-evspot-agent-key"] == AGENT_KEY
+
+
+async def test_passes_on_the_trace_of_the_request_it_works_for():
+    trace = {"traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "tracestate": "a=1"}
+
+    async def one_request(headers):
+        remember_trace(headers)
+        client, sent = client_answering(httpx.Response(200, json={"success": True, "message": "live"}))
+        await asyncio.sleep(0)
+        await client.health()
+        return sent[0].headers
+
+    traced, other = await asyncio.gather(*(asyncio.create_task(one_request(h)) for h in ({**trace, "cookie": "secret"}, {})))
+    assert {name: traced[name] for name in trace} == trace and "cookie" not in traced
+    assert "traceparent" not in other
 
 
 async def test_refuses_redirects():

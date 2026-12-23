@@ -12,6 +12,7 @@ import mongoose from "mongoose";
 import { AppError } from "../../errors/AppError";
 import { SERVICE_KEY_HEADER, WALLET_ROUTES } from "../../constants/routes";
 import type { IPlanWallet } from "../../interfaces/service/clients/IPlanWallet";
+import { traceHeaders } from "../../utils/traceContext";
 
 const { EJSON } = mongoose.mongo.BSON;
 const TIMEOUT_MS = 10_000;
@@ -41,7 +42,7 @@ export class WalletClient implements IPlanWallet {
     try {
       const res = await fetch(this._baseUrl + WALLET_ROUTES.operation(operation), {
         method: "POST",
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         // Numbered, not a list, and undefined left out: an argument not given stays not given, and keeps its default there.
         body: EJSON.stringify({ count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) }, { relaxed: true, ignoreUndefined: true }),
         signal: AbortSignal.timeout(TIMEOUT_MS),

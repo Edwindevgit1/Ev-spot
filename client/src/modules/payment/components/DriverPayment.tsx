@@ -2,8 +2,8 @@ import { Link } from "react-router";
 import { Button } from "../../../components/ui/button";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import type { ChargingInfo, PaymentInfo } from "../../../types/sessionStatus.types";
-import { istDateTime } from "../../booking/constants/format";
-import { chargingView, displayedDue, formatRupees, NO_LIVE_DATA, resolvePayment } from "../energyPayment";
+import { istDateTime } from "../../../utils/dates";
+import { chargingView, displayedDue, formatRupees, NO_LIVE_DATA, resolvePayment } from "../utils/energyPayment";
 
 /** The driver's energy payment for one booking or walk-in. Shows the server's status and amounts; the Pay button exists only when the server says a payment is due. */
 export interface DriverPaymentProps {

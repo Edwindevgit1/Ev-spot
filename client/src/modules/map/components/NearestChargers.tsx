@@ -1,9 +1,9 @@
 import { LoaderCircle, MapPinOff, X } from "lucide-react";
 import { Card } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
-import { formatDistance } from "../lib/geo";
+import { formatDistance } from "../../../lib/map/geo";
 import type { NearestCharger } from "../lib/nearest";
-import type { GeoStatus, LatLng, Station } from "../types/map.types";
+import type { GeoStatus, LatLng, Station } from "../../../lib/map/map.types";
 import { NEAREST_RADIUS_METERS } from "../lib/nearest";
 
 interface Props {

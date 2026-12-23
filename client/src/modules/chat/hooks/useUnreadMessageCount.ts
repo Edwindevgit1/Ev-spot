@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { onLiveNotification } from "../../../utils/liveEvents";
-import { CHAT_READ_EVENT } from "../chatEvents";
+import { CHAT_READ_EVENT } from "../utils/chatEvents";
 import { getUnreadMessageCount } from "../services/chat.service";
 
 const POLL_MS = 60_000;

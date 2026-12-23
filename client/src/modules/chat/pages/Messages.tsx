@@ -8,7 +8,7 @@ import { cn } from "../../../lib/utils";
 import { notifyError, parseApiError } from "../../../utils/apiError";
 import { ConversationList } from "../components/ConversationList";
 import { MessageThread } from "../components/MessageThread";
-import type { Conversation } from "../chat.types";
+import type { Conversation } from "../types/chat.types";
 import { getConversations, openConversation } from "../services/chat.service";
 
 /** The signed-in person's conversations, and the one that is open. On a phone, one of the two at a time. */

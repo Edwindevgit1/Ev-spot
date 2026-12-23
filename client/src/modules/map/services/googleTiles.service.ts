@@ -1,4 +1,4 @@
-import type { TravelMode } from "../types/map.types";
+import type { TravelMode } from "../../../lib/map/map.types";
 
 /** Google Map Tiles API: one session token per page load, then tiles are fetched with it. */
 export async function createGoogleTileSession(apiKey: string, signal?: AbortSignal): Promise<string> {

@@ -1,8 +1,8 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { describe, expect, it, vi } from "vitest";
-import type { Station } from "../types/map.types";
+import type { Station } from "../../../lib/map/map.types";
 import { CLICKABLE_LAYERS, installOverlays, LAYER, stationFeatures } from "./overlays";
-import { PALETTES } from "./palette";
+import { PALETTES } from "../../../lib/map/palette";
 import { agentBadgeLabel, agentPinImageId } from "./pins";
 
 vi.mock("./pins", async (orig) => ({ ...(await orig<typeof import("./pins")>()), drawPin: () => ({ image: {} as ImageData, pixelRatio: 2 }) }));

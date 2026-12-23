@@ -1,18 +1,60 @@
 # The whole of EV Spot on one host. Settings come from .env beside this file (see .env.example and README.md).
-# Only the web container is reachable from outside; everything else stays on the internal network.
+# Only the edge container is reachable from outside; everything else stays on the internal network.
+# There is no service mesh here. That is the Kubernetes deployment, in k8s/ (./k8s/deploy.sh): the two share the images and nothing
+# else, and neither reads the other's files.
 name: evspot
 
 services:
-  web:
-    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-web:${IMAGE_TAG:-latest}
+  # The only container that can be reached from outside. It holds the certificate, sends /api to the gateway and everything
+  # else to the web app.
+  edge:
+    image: caddy:2-alpine
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     volumes:
       - caddy-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      gateway:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+  # The web app's pages. It calls no service.
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  # Every call from outside to a service goes through here: routes, sessions, roles, limits. The services call each other
+  # directly.
+  gateway:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-api-gateway:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    # Longer than the time it gives requests to finish (SHUTDOWN_TIMEOUT_MS).
+    stop_grace_period: 30s
+    environment:
+      APP_ENV: production
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      AUTH_SERVICE_URL: http://auth:4003
+      USER_SERVICE_URL: http://user:4004
+      NOTIFICATION_SERVICE_URL: http://notification:4005
+      STATION_SERVICE_URL: http://station:4006
+      BOOKING_SERVICE_URL: http://booking:4007
+      CHARGING_SERVICE_URL: http://charging:4008
+      WALLET_SERVICE_URL: http://wallet:4009
+      PAYMENT_SERVICE_URL: http://payment:4010
+      SUBSCRIPTION_SERVICE_URL: http://subscription:4011
+      CHAT_SERVICE_URL: http://chat:4012
+      AGENT_SERVICE_URL: http://agent:4002
     depends_on:
       auth:
         condition: service_healthy
@@ -294,6 +336,21 @@ services:
       retries: 12
 
 configs:
+  # SITE_ADDRESS is a domain (evspot.example.com: Caddy gets an HTTPS certificate by itself) or ":80" for plain HTTP.
+  # Production session cookies are Secure, so signing in from another machine needs HTTPS, which needs a domain.
+  caddyfile:
+    content: |
+      ${SITE_ADDRESS:-:80} {
+        # Everything is compressed but the live streams (notifications and messages), which must reach the browser as they are written.
+        @compressible not path /api/user/notifications/stream /api/chat/stream
+        encode @compressible zstd gzip
+        handle /api/* {
+          reverse_proxy gateway:4000
+        }
+        handle {
+          reverse_proxy web:3000
+        }
+      }
   # Run by PostgreSQL when its data volume is empty.
   postgres-databases:
     content: |

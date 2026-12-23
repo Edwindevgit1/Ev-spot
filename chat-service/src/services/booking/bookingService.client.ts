@@ -6,6 +6,7 @@ import { AppError } from "@/errors/AppError";
 import type { ChatSession, IBookingServiceClient } from "@/interfaces/service/booking/IBookingServiceClient";
 import type { SessionKind } from "@/models/conversation.model";
 import { Logger } from "@/utils/logger";
+import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 3_000;
 
@@ -19,7 +20,7 @@ export class BookingServiceClient implements IBookingServiceClient {
   async session(kind: SessionKind, id: string): Promise<ChatSession | null> {
     let res: Response;
     try {
-      res = await fetch(this._baseUrl + BOOKING_ROUTES.chatSession(kind, id), { headers: { [SERVICE_KEY_HEADER]: this._serviceKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await fetch(this._baseUrl + BOOKING_ROUTES.chatSession(kind, id), { headers: { ...traceHeaders(), [SERVICE_KEY_HEADER]: this._serviceKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (e) {
       throw this.unavailable((e as Error).name);
     }

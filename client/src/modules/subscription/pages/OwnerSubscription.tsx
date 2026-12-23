@@ -10,7 +10,8 @@ import { PageHeading } from "../../../components/ui/page-heading";
 import { notify } from "../../../lib/notify";
 import { cn } from "../../../lib/utils";
 import { parseApiError } from "../../../utils/apiError";
-import { formatRupees, getOwnerWallet } from "../../wallet/services/wallet.service";
+import { formatRupees } from "../../../utils/money";
+import { getOwnerWallet } from "../../wallet/services/wallet.service";
 import { OwnerAccessCard } from "../components/OwnerAccess";
 import { SubscriptionStatusBadge } from "../components/SubscriptionStatusBadge";
 import {

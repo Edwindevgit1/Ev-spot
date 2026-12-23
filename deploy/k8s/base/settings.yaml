@@ -1,0 +1,10 @@
+# Settings that are not secret. The secrets are in evspot-secrets, made from ../secrets.env (see ../secrets.example.env).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: evspot-settings
+data:
+  # "none" on a new installation. Empty while data of the old EV Spot server still has to be imported.
+  LEGACY_DATA: none
+  OLLAMA_URL: http://ollama:11434
+  OLLAMA_MODEL: llama3.2:latest

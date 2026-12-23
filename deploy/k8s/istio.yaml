@@ -1,0 +1,34 @@
+# The mesh itself, installed by ./deploy.sh with istioctl 1.32 (istioctl install -f istio.yaml).
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+metadata:
+  name: evspot
+  namespace: istio-system
+spec:
+  profile: default
+  meshConfig:
+    # A path is tidied up (%2e, //, ..) before a policy looks at it, so /internal cannot be spelled another way.
+    pathNormalization: { normalization: DECODE_AND_MERGE_SLASHES }
+    # Istio retries any failed request twice by default. Here a route says so itself, or nothing is retried.
+    defaultHttpRetryPolicy: { attempts: 0 }
+    defaultConfig:
+      # A service starts once its proxy can carry its calls.
+      holdApplicationUntilProxyStarts: true
+      terminationDrainDuration: 30s
+      # Beside Istio's usual metrics: open circuit breakers, retries and full connection pools.
+      proxyStatsMatcher:
+        inclusionRegexps: [".*outlier_detection.*", ".*upstream_rq_retry.*", ".*upstream_cx_overflow.*", ".*upstream_rq_pending_overflow.*"]
+    # Where traces go (OpenTelemetry). Which requests are traced is said in telemetry.yaml.
+    extensionProviders:
+      - name: jaeger
+        opentelemetry: { service: jaeger.evspot.svc.cluster.local, port: 4317 }
+  values:
+    gateways:
+      istio-ingressgateway:
+        # Keeps the client's own address, which the API gateway counts requests by.
+        externalTrafficPolicy: Local
+    global:
+      proxy:
+        resources:
+          requests: { cpu: 20m, memory: 64Mi }
+          limits: { cpu: "1", memory: 256Mi }

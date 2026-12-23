@@ -38,10 +38,8 @@ vi.mock("../../booking/services/booking.service", async (orig) => ({
   getBookings: vi.fn().mockResolvedValue([booking]),
 }));
 vi.mock("../../walkin/services/walkIn.service", () => ({ listWalkIns: vi.fn().mockResolvedValue([]) }));
-vi.mock("../../wallet/services/wallet.service", () => ({
-  formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}`,
-  getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }),
-}));
+vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${(p / 100).toFixed(2)}` }));
+vi.mock("../../wallet/services/wallet.service", () => ({ getWallet: vi.fn().mockResolvedValue({ balancePaise: 50000 }) }));
 
 describe("profile bookings tab", () => {
   it("shows the awaiting-payment booking inside the profile's bookings tab", async () => {

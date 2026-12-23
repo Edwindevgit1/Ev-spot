@@ -1,12 +1,12 @@
 import { Map as MapLibreMap, Marker, NavigationControl, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_CENTER } from "../../map/config/map.config";
-import { toLngLat } from "../../map/lib/geo";
-import "../../map/lib/workerSetup";
-import { useResolvedTheme } from "../../map/hooks/useResolvedTheme";
-import { buildStyle } from "../../map/services/mapStyle.service";
-import type { LatLng } from "../../map/types/map.types";
+import { DEFAULT_CENTER } from "../../../lib/map/map.config";
+import { toLngLat } from "../../../lib/map/geo";
+import "../../../lib/map/workerSetup";
+import { useResolvedTheme } from "../../../lib/map/useResolvedTheme";
+import { buildStyle } from "../../../lib/map/mapStyle.service";
+import type { LatLng } from "../../../lib/map/map.types";
 
 /** Used until the real style arrives, so the map can exist straight away. */
 const BLANK_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [] };

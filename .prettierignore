@@ -27,4 +27,5 @@ client/public/
 
 # Next.js (generated)
 **/.next/
+**/.next-*/
 **/next-env.d.ts

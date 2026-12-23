@@ -8,6 +8,7 @@ import { errorMiddleware } from "../middlewares/error.middleware";
 import type { RateLimit } from "../middlewares/rateLimit.middleware";
 import { validateRequest } from "../middlewares/validate.middleware";
 import { toHttpRequest } from "./httpRequest";
+import { withTrace } from "./traceContext";
 
 export interface RouteOptions {
   /** Only another EV Spot service may call this: it must send the internal service key. */
@@ -32,20 +33,21 @@ type RouteContext = { params?: Promise<Record<string, string | string[]>> };
  */
 export const route =
   (pick: (deps: Dependencies) => Controller, options: RouteOptions = {}) =>
-  async (request: Request, context?: RouteContext): Promise<Response> => {
-    try {
-      const deps = getDependencies();
-      const raw = (await context?.params) ?? {};
-      const params = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v.join("/") : v]));
-      const req = await toHttpRequest(request, getEnv().TRUST_PROXY_HOPS, params);
-      if (options.internal) deps.internalServiceMiddleware.verify(req);
-      if (options.auth) await deps.authMiddleware.authenticate(req);
-      if (typeof options.auth === "string") deps.authMiddleware.authorize(req, options.auth);
-      if (options.rateLimit) deps.rateLimitMiddleware.check(req, options.rateLimit);
-      if (options.schema) await validateRequest(req, options.schema);
-      if (options.wallets) await deps.importGate.assertReady();
-      return await pick(deps)(req);
-    } catch (error) {
-      return errorMiddleware(error);
-    }
-  };
+  (request: Request, context?: RouteContext): Promise<Response> =>
+    withTrace(request.headers, async () => {
+      try {
+        const deps = getDependencies();
+        const raw = (await context?.params) ?? {};
+        const params = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v.join("/") : v]));
+        const req = await toHttpRequest(request, getEnv().TRUST_PROXY_HOPS, params);
+        if (options.internal) deps.internalServiceMiddleware.verify(req);
+        if (options.auth) await deps.authMiddleware.authenticate(req);
+        if (typeof options.auth === "string") deps.authMiddleware.authorize(req, options.auth);
+        if (options.rateLimit) deps.rateLimitMiddleware.check(req, options.rateLimit);
+        if (options.schema) await validateRequest(req, options.schema);
+        if (options.wallets) await deps.importGate.assertReady();
+        return await pick(deps)(req);
+      } catch (error) {
+        return errorMiddleware(error);
+      }
+    });

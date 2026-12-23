@@ -7,7 +7,7 @@ import { useAppSelector } from "../../../hooks/reduxHooks";
 import { cn } from "../../../lib/utils";
 import { ThemeToggle } from "../../../theme/ThemeToggle";
 import { useTheme, type ThemeChoice } from "../../../theme/ThemeContext";
-import { useNotifications } from "../hooks/useNotifications";
+import { useNotifications } from "../../notification/hooks/useNotifications";
 import { usePendingBookingCount } from "../../booking/hooks/usePendingBookingCount";
 import { usePendingWalkInCount } from "../../walkin/hooks/usePendingWalkInCount";
 import { useUnreadMessageCount } from "../../chat/hooks/useUnreadMessageCount";

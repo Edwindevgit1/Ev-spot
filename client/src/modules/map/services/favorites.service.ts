@@ -1,8 +1,8 @@
 import { API_ROUTES } from "../../../constants/apiRoutes";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
-import type { Station } from "../types/map.types";
-import { isValidStation, toStation, type StationDto } from "./stations.service";
+import type { Station } from "../../../lib/map/map.types";
+import { isValidStation, toStation, type StationDto } from "../../../lib/map/stations";
 
 /** The signed-in driver's saved stations: every saved id, and the details of those still bookable, newest first. */
 export interface FavoriteList {

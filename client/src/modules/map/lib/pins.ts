@@ -1,5 +1,5 @@
 import type { ChargerStatus } from "../../../components/ui/status-badge";
-import type { MapPalette } from "./palette";
+import type { MapPalette } from "../../../lib/map/palette";
 
 const W = 44;
 const H = 56;

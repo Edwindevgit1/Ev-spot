@@ -1,7 +1,7 @@
 import { API_ROUTES } from "../../../constants/apiRoutes";
 import api from "../../../services/api";
 import type { ApiEnvelope } from "../../../types/auth.types";
-import type { ChatMessage, ChatSessionKind, Conversation, ConversationPage } from "../chat.types";
+import type { ChatMessage, ChatSessionKind, Conversation, ConversationPage } from "../types/chat.types";
 
 export async function getConversations(): Promise<{ conversations: Conversation[]; unread: number }> {
   const res = await api.get<ApiEnvelope<{ conversations: Conversation[]; unread: number }>>(API_ROUTES.CHAT.CONVERSATIONS);

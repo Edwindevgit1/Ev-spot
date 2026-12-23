@@ -1,0 +1,102 @@
+# The API gateway: the only way from outside to the services. It holds no state but its rate limits, which each copy counts for itself.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api-gateway
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  labels: { app: api-gateway }
+spec:
+  selector: { app: api-gateway }
+  ports:
+    - { name: http, port: 4000, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  labels: { app: api-gateway }
+spec:
+  replicas: 2
+  strategy: { type: RollingUpdate }
+  selector:
+    matchLabels: { app: api-gateway }
+  template:
+    metadata:
+      labels: { app: api-gateway }
+    spec:
+      serviceAccountName: api-gateway
+      automountServiceAccountToken: false
+      # Kubernetes would otherwise add variables such as USER_SERVICE_PORT, next to the services' own settings.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: ghcr.io/edwindevgit1/ev-spot-api-gateway:latest
+          ports:
+            - { name: http, containerPort: 4000 }
+          env:
+            - name: APP_ENV
+              value: "production"
+            - name: JWT_ACCESS_SECRET
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: JWT_ACCESS_SECRET } }
+            - name: AUTH_SERVICE_URL
+              value: "http://auth:4003"
+            - name: USER_SERVICE_URL
+              value: "http://user:4004"
+            - name: NOTIFICATION_SERVICE_URL
+              value: "http://notification:4005"
+            - name: STATION_SERVICE_URL
+              value: "http://station:4006"
+            - name: BOOKING_SERVICE_URL
+              value: "http://booking:4007"
+            - name: CHARGING_SERVICE_URL
+              value: "http://charging:4008"
+            - name: WALLET_SERVICE_URL
+              value: "http://wallet:4009"
+            - name: PAYMENT_SERVICE_URL
+              value: "http://payment:4010"
+            - name: SUBSCRIPTION_SERVICE_URL
+              value: "http://subscription:4011"
+            - name: CHAT_SERVICE_URL
+              value: "http://chat:4012"
+            - name: AGENT_SERVICE_URL
+              value: "http://agent:4002"
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          lifecycle:
+            # New requests stop coming before the service is told to stop.
+            preStop: { sleep: { seconds: 5 } }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-gateway
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: api-gateway }

@@ -1,0 +1,7 @@
+# Every pod started here gets a mesh proxy beside it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: evspot
+  labels:
+    istio-injection: enabled

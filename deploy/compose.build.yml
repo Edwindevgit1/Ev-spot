@@ -3,6 +3,8 @@
 services:
   web:
     build: ../client
+  gateway:
+    build: ../api-gateway
   auth:
     build: ../auth-service
   user:

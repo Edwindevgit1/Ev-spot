@@ -1,5 +1,6 @@
 import { SERVICE_KEY_HEADER } from "@/constants/routes";
 import type { IMailer, MailMessage } from "@/interfaces/service/email/IMailer";
+import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 10_000;
 
@@ -17,7 +18,7 @@ export class NotificationServiceMailer implements IMailer {
   async send(message: MailMessage): Promise<void> {
     const res = await fetch(`${this._baseUrl}/internal/emails`, {
       method: "POST",
-      headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+      headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
       body: JSON.stringify(message),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

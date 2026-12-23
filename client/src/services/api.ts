@@ -1,4 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
+import { API_BASE_URL } from "../config/env";
 import { notify } from "../lib/notify";
 import { AUTH_MESSAGES } from "../constants/messages";
 import { API_ROUTES } from "../constants/apiRoutes";
@@ -16,10 +17,10 @@ declare module "axios" {
 
 /*
  * The one HTTP client. `withCredentials` sends the httpOnly session cookies.
- * In dev, /api/auth/* is proxied to the monolithic server (vite.config.ts).
+ * Every call goes to the API gateway, which passes it to the service that owns it.
  */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_BASE_URL || "/api",
+  baseURL: API_BASE_URL,
   withCredentials: true,
 });
 

@@ -12,6 +12,7 @@ import mongoose from "mongoose";
 import { AppError } from "../../errors/AppError";
 import { SERVICE_KEY_HEADER, SUBSCRIPTION_ROUTES } from "../../constants/routes";
 import type { ISubscriptionPlans } from "../../interfaces/service/clients/ISubscriptionPlans";
+import { traceHeaders } from "../../utils/traceContext";
 
 const { EJSON } = mongoose.mongo.BSON;
 const TIMEOUT_MS = 10_000;
@@ -41,7 +42,7 @@ export class SubscriptionClient implements ISubscriptionPlans {
     try {
       const res = await fetch(this._baseUrl + SUBSCRIPTION_ROUTES.operation(`subscriptions.${operation}`), {
         method: "POST",
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         body: EJSON.stringify({ count: args.length, args: Object.fromEntries(args.map((a, i) => [String(i), a])) }, { relaxed: true, ignoreUndefined: true }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

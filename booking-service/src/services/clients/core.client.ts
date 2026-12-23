@@ -20,6 +20,7 @@ import type { ICommission, IEnergyMarker, IWalletHolds, IWalletLedger } from "@/
 import type { ICarSource, IStationSource } from "@/interfaces/core/sources";
 import type { IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
 import type { IStation } from "@/modules/station/station.types";
+import { traceHeaders } from "@/utils/traceContext";
 
 const { EJSON } = BSON;
 const TIMEOUT_MS = 10_000;
@@ -65,7 +66,7 @@ export class CoreClient {
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         // Without ignoreUndefined an argument left undefined would arrive as null, and skip its default.
         body: EJSON.stringify(body as Record<string, unknown>, { relaxed: true, ignoreUndefined: true }),
         signal: AbortSignal.timeout(TIMEOUT_MS),

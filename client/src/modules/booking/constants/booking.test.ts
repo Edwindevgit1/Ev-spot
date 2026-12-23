@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chargerCurrent, chargerLabel } from "./chargers";
-import { istDay } from "./format";
+import { istDay } from "../../../utils/dates";
 import { addDaysIst, istMs, todayIst, toIst } from "./slots";
 
 describe("chargerCurrent (must match the server)", () => {

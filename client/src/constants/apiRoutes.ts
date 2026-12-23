@@ -67,7 +67,7 @@ export const API_ROUTES = {
   ownerWalkIn: (id: string) => `/owner/walk-ins/${id}`,
   ownerWalkInAction: (id: string, action: "accept" | "reject" | "cancel" | "start" | "finish") => `/owner/walk-ins/${id}/${action}`,
   favoriteStation: (id: string) => `/favorites/${id}`,
-  /** The charging assistant: its own service (agent-service), reached through the same-origin /api/agent proxy. */
+  /** The charging assistant: its own service (agent-service), reached through the gateway like the rest. */
   AGENT: {
     CONVERSATIONS: "/agent/conversations",
     conversation: (id: string) => `/agent/conversations/${encodeURIComponent(id)}`,
@@ -125,6 +125,7 @@ export const API_ROUTES = {
   USER: {
     PROFILE: "/user/profile",
     NOTIFICATIONS: "/user/notifications",
+    NOTIFICATIONS_STREAM: "/user/notifications/stream",
     NOTIFICATIONS_READ_ALL: "/user/notifications/read-all",
     notificationRead: (id: string) => `/user/notifications/${id}/read`,
   },

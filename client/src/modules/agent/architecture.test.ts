@@ -21,7 +21,7 @@ describe("the agent module's booking boundary", () => {
     ["EV Spot's booking calls", /booking\/services\/booking\.service/],
     ["EV Spot's booking or wallet routes", /API_ROUTES\.(BOOKINGS|WALLET|WALLET_TOPUP)\b/],
     ["a direct booking call", /\bcreateBooking\s*\(/],
-    ["wallet calls (only its rupee formatter is used)", /import\s*\{[^}]*\b(getWallet|topUp\w*|payBooking)\b[^}]*\}\s*from\s*"[^"]*wallet/],
+    ["the wallet module", /from\s*"[^"]*\/wallet\//],
   ])("never uses %s", (_l, pattern) => {
     const offenders = Object.entries(sources)
       .filter(([, text]) => pattern.test(text))

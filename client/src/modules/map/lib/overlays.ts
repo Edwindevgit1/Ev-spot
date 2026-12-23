@@ -1,9 +1,9 @@
 import type { FeatureCollection } from "geojson";
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap, SymbolLayerSpecification } from "maplibre-gl";
 import type { ChargerStatus } from "../../../components/ui/status-badge";
-import type { DrivingRoute, Station, UserPosition } from "../types/map.types";
-import { toLngLat } from "./geo";
-import type { MapPalette } from "./palette";
+import type { DrivingRoute, Station, UserPosition } from "../../../lib/map/map.types";
+import { toLngLat } from "../../../lib/map/geo";
+import type { MapPalette } from "../../../lib/map/palette";
 import { AGENT_BADGE_MAX, agentBadgeLabel, agentPinImageId, drawPin, pinImageId } from "./pins";
 
 /*

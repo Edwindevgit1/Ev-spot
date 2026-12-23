@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError } from "axios";
 import { describe, expect, it, vi } from "vitest";
-import type { EnergyCorrectionInfo } from "../payment.types";
+import type { EnergyCorrectionInfo } from "../types/payment.types";
 import { EnergyCorrection, type EnergyCorrectionProps } from "./EnergyCorrection";
 
 const { notifyMock } = vi.hoisted(() => ({ notifyMock: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));

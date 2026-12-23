@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { Card } from "../../../../components/ui/card";
 import { APP_ROUTES } from "../../../../constants/appRoutes";
-import { formatRupees } from "../../../wallet/services/wallet.service";
+import { formatRupees } from "../../../../utils/money";
 import type { AdminDashboard } from "../../types/dashboard.types";
 import { formatWhen } from "./format";
 

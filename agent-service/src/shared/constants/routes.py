@@ -1,6 +1,6 @@
 """
-The agent's routes. The web app reaches them as /api/agent/<route>: the Vite dev proxy (and the production reverse
-proxy) strips /api/agent. And the EV Spot endpoints this service calls.
+The agent's routes. The web app reaches them as /api/agent/<route>: the API gateway strips /api/agent. And the EV Spot
+endpoints this service calls.
 """
 
 from urllib.parse import quote

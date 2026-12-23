@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setCredentials } from "../../../redux/authSlice";
 import { ChatLink } from "../components/ChatLink";
-import type { ChatMessage, ConversationPage } from "../chat.types";
+import type { ChatMessage, ConversationPage } from "../types/chat.types";
 import Messages from "./Messages";
 
 const service = vi.hoisted(() => ({

@@ -1,4 +1,4 @@
-import { IST_DATE_TIME } from "../../../booking/constants/format";
+import { IST_DATE_TIME } from "../../../../utils/dates";
 
 /*
  * Display formatting only. Nothing here works a value out: it writes down what the server sent. Rounding a distance to one

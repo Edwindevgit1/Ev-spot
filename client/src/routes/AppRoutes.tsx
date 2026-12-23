@@ -1,17 +1,17 @@
 import { BrowserRouter, Route, Routes } from "react-router";
-import AdminLayout from "../components/layouts/AdminLayout";
+import AdminLayout from "../modules/admin/components/AdminLayout";
 import MainLayout from "../components/layouts/MainLayout";
 import { APP_ROUTES } from "../constants/appRoutes";
-import AdminDashboard from "../pages/admin/AdminDashboard";
-import StationOwners from "../pages/admin/StationOwners";
-import StationReviews from "../pages/admin/StationReviews";
-import PaymentsAttention from "../pages/admin/PaymentsAttention";
-import StationReviewDetail from "../pages/admin/StationReviewDetail";
-import StationOwnerDetail from "../pages/admin/StationOwnerDetail";
-import AdminUsers from "../pages/admin/AdminUsers";
-import AdminSubscriptions from "../pages/admin/AdminSubscriptions";
+import AdminDashboard from "../modules/admin/pages/AdminDashboard";
+import StationOwners from "../modules/admin/pages/StationOwners";
+import StationReviews from "../modules/admin/pages/StationReviews";
+import PaymentsAttention from "../modules/admin/pages/PaymentsAttention";
+import StationReviewDetail from "../modules/admin/pages/StationReviewDetail";
+import StationOwnerDetail from "../modules/admin/pages/StationOwnerDetail";
+import AdminUsers from "../modules/admin/pages/AdminUsers";
+import AdminSubscriptions from "../modules/admin/pages/AdminSubscriptions";
 import OwnerSubscription from "../modules/subscription/pages/OwnerSubscription";
-import AdminUserDetail from "../pages/admin/AdminUserDetail";
+import AdminUserDetail from "../modules/admin/pages/AdminUserDetail";
 import OwnerRoute from "./OwnerRoute";
 import Messages from "../modules/chat/pages/Messages";
 import FavoriteStations from "../modules/map/pages/FavoriteStations";
@@ -21,14 +21,16 @@ import OwnerWalkInDetail from "../modules/walkin/pages/OwnerWalkInDetail";
 import OwnerBookingDetail from "../modules/booking/pages/OwnerBookingDetail";
 import OwnerWallet from "../modules/wallet/pages/OwnerWallet";
 import HomeRoute from "./HomeRoute";
-import NotFound from "../pages/NotFound";
-import { Notifications, Profile } from "../modules/user";
-import AdminLogin from "../pages/auth/AdminLogin";
-import ForgotPassword from "../pages/auth/ForgotPassword";
-import Login from "../pages/auth/Login";
-import ResetPassword from "../pages/auth/ResetPassword";
-import Signup from "../pages/auth/Signup";
-import VerifyEmail from "../pages/auth/VerifyEmail";
+import NotFound from "../components/common/NotFound";
+import { Notifications } from "../modules/notification";
+import { PayoutNotice } from "../modules/subscription/components/PayoutNotice";
+import { Profile } from "../modules/user";
+import AdminLogin from "../modules/auth/pages/AdminLogin";
+import ForgotPassword from "../modules/auth/pages/ForgotPassword";
+import Login from "../modules/auth/pages/Login";
+import ResetPassword from "../modules/auth/pages/ResetPassword";
+import Signup from "../modules/auth/pages/Signup";
+import VerifyEmail from "../modules/auth/pages/VerifyEmail";
 import AdminPublicRoute from "./AdminPublicRoute";
 import AdminRoute from "./AdminRoute";
 import ProtectedRoute from "./ProtectedRoute";
@@ -65,7 +67,7 @@ export default function AppRoutes() {
               <Route path={APP_ROUTES.USER.OWNER_WALK_INS} element={<OwnerWalkIns />} />
               <Route path={APP_ROUTES.USER.OWNER_WALK_IN_DETAIL} element={<OwnerWalkInDetail />} />
               <Route path={APP_ROUTES.USER.OWNER_BOOKING_DETAIL} element={<OwnerBookingDetail />} />
-              <Route path={APP_ROUTES.USER.OWNER_WALLET} element={<OwnerWallet />} />
+              <Route path={APP_ROUTES.USER.OWNER_WALLET} element={<OwnerWallet notice={<PayoutNotice />} />} />
               <Route path={APP_ROUTES.USER.OWNER_SUBSCRIPTION} element={<OwnerSubscription />} />
             </Route>
             <Route path={APP_ROUTES.USER.NOTIFICATIONS} element={<Notifications />} />

@@ -1,0 +1,38 @@
+# The way in: HTTPS at the mesh's ingress gateway, then the API gateway for /api and the web app for the rest. No service has
+# a route of its own here. The certificate is the secret evspot-tls in istio-system (kubectl create secret tls).
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: evspot
+spec:
+  selector: { istio: ingressgateway }
+  servers:
+    - port: { number: 80, name: http, protocol: HTTP }
+      hosts: ["*"]
+      tls: { httpsRedirect: true }
+    - port: { number: 443, name: https, protocol: HTTPS }
+      hosts: ["*"]
+      tls: { mode: SIMPLE, credentialName: evspot-tls, minProtocolVersion: TLSV1_2 }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: ingress
+spec:
+  hosts: ["*"]
+  gateways: [evspot]
+  http:
+    # No time limit and no retries: both are the API gateway's, and live streams stay open for minutes.
+    - name: api
+      match: [{ uri: { prefix: /api/ } }]
+      route: [{ destination: { host: api-gateway.evspot.svc.cluster.local, port: { number: 4000 } } }]
+      # Orders to a proxy. The API gateway drops them as well.
+      headers:
+        request:
+          remove: [x-envoy-retry-on, x-envoy-retry-grpc-on, x-envoy-max-retries, x-envoy-retriable-status-codes, x-envoy-upstream-rq-timeout-ms, x-envoy-upstream-rq-per-try-timeout-ms]
+      timeout: 0s
+      retries: { attempts: 0 }
+    - name: web
+      route: [{ destination: { host: web.evspot.svc.cluster.local, port: { number: 3000 } } }]
+      timeout: 30s
+      retries: { attempts: 2, retryOn: "connect-failure,refused-stream" }

@@ -5,6 +5,7 @@ import { StatusCode } from "@/constants/statusCode";
 import { AppError } from "@/errors/AppError";
 import type { IAccount, ICar, IUserServiceClient } from "@/interfaces/service/clients/IUserServiceClient";
 import { Logger } from "@/utils/logger";
+import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 3_000;
 /** The user service takes at most this many ids in one call. */
@@ -52,7 +53,7 @@ export class UserServiceClient implements IUserServiceClient {
 
   private async call(path: string): Promise<Response> {
     try {
-      return await fetch(this._baseUrl + path, { headers: { [SERVICE_KEY_HEADER]: this._serviceKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return await fetch(this._baseUrl + path, { headers: { ...traceHeaders(), [SERVICE_KEY_HEADER]: this._serviceKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (e) {
       throw this.unavailable((e as Error).name);
     }

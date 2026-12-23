@@ -1,4 +1,4 @@
-import type { LatLng, Station } from "../types/map.types";
+import type { LatLng, Station } from "../../../lib/map/map.types";
 
 /** How many chargers the list shows. */
 export const NEAREST_LIMIT = 5;

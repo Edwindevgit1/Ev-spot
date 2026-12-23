@@ -1,0 +1,91 @@
+# The charging assistant.
+# Ready when it answers: whether the model is there is its own GET /ready, and conversations can be read without one.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent
+  labels: { app: agent }
+spec:
+  selector: { app: agent }
+  ports:
+    - { name: http, port: 4002, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+  labels: { app: agent }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: agent }
+  template:
+    metadata:
+      labels: { app: agent }
+    spec:
+      serviceAccountName: agent
+      automountServiceAccountToken: false
+      # Kubernetes would otherwise add variables such as USER_SERVICE_PORT, next to the services' own settings.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: ghcr.io/edwindevgit1/ev-spot-agent:latest
+          ports:
+            - { name: http, containerPort: 4002 }
+          # Optional settings, as in agent.env beside the Compose file. The values below win.
+          envFrom:
+            - secretRef: { name: agent-settings, optional: true }
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: AGENT_SERVICE_KEY
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: AGENT_SERVICE_KEY } }
+            - name: MONGODB_URI
+              value: "mongodb://mongo:27017/evspot_agent"
+            - name: USER_SERVICE_URL
+              value: "http://user:4004"
+            - name: STATION_SERVICE_URL
+              value: "http://station:4006"
+            - name: AUTH_SERVICE_URL
+              value: "http://auth:4003"
+            - name: BOOKING_SERVICE_URL
+              value: "http://booking:4007"
+            - name: WALLET_SERVICE_URL
+              value: "http://wallet:4009"
+            - name: OLLAMA_URL
+              valueFrom: { configMapKeyRef: { name: evspot-settings, key: OLLAMA_URL } }
+            - name: OLLAMA_MODEL
+              valueFrom: { configMapKeyRef: { name: evspot-settings, key: OLLAMA_MODEL } }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          lifecycle:
+            # New requests stop coming before the service is told to stop.
+            preStop: { sleep: { seconds: 5 } }
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }

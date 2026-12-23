@@ -1,6 +1,6 @@
 import { Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { istTime } from "../../booking/constants/format";
+import { istTime } from "../../../utils/dates";
 import { type ChargingRecord, getChargingRecord, type SessionKind } from "../services/charging.service";
 
 const POLL_MS = 5_000;

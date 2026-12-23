@@ -1,0 +1,30 @@
+# EV Spot on Kubernetes, inside an Istio service mesh. Applied by ../deploy.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: evspot
+resources:
+  - namespace.yaml
+  - settings.yaml
+  - data/mongo.yaml
+  - data/ollama.yaml
+  - data/postgres.yaml
+  - mesh/authorization.yaml
+  - mesh/destination-rules.yaml
+  - mesh/ingress.yaml
+  - mesh/mtls.yaml
+  - mesh/sidecars.yaml
+  - mesh/virtual-services.yaml
+  - observability.yaml
+  - services/agent.yaml
+  - services/api-gateway.yaml
+  - services/auth.yaml
+  - services/booking.yaml
+  - services/charging.yaml
+  - services/chat.yaml
+  - services/notification.yaml
+  - services/payment.yaml
+  - services/station.yaml
+  - services/subscription.yaml
+  - services/user.yaml
+  - services/wallet.yaml
+  - services/web.yaml

@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
-import { istDateTime } from "../../booking/constants/format";
+import { istDateTime } from "../../../utils/dates";
 import type { OwnerWalkInDetail } from "../constants/walkIn.types";
 
 /** A label and a value, stacked. Used inside dialogs. */

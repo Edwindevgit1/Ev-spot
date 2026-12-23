@@ -1,9 +1,9 @@
 import { LoaderCircle, LocateFixed, MapPin, Search, Zap, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { cn } from "../../../lib/utils";
-import { CURRENT_LOCATION_ID, isCurrentLocationQuery, parseCoordinates } from "../lib/geo";
-import { searchPlaces } from "../services/geocode.service";
-import type { GeoStatus, LatLng, Place, Station } from "../types/map.types";
+import { CURRENT_LOCATION_ID, isCurrentLocationQuery, parseCoordinates } from "../../../lib/map/geo";
+import { searchPlaces } from "../../../lib/map/geocode.service";
+import type { GeoStatus, LatLng, Place, Station } from "../../../lib/map/map.types";
 
 type Result = { kind: "results"; stations: Station[]; places: Place[] } | { kind: "error"; message: string } | { kind: "current" };
 

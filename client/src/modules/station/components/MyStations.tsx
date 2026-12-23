@@ -8,7 +8,7 @@ import { parseApiError } from "../../../utils/apiError";
 import { deleteMyStation, listMyStations, resubmitMyStation, type OwnerStation } from "../services/station.service";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { notify } from "../../../lib/notify";
-import { PROVIDER_LABEL } from "../labels";
+import { PROVIDER_LABEL } from "../constants/labels";
 import { ReviewStatusBadge } from "./ReviewStatusBadge";
 import { StationForm } from "./StationForm";
 

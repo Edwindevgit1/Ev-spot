@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Card } from "../../../../components/ui/card";
 import { cn } from "../../../../lib/utils";
-import { formatRupees } from "../../../wallet/services/wallet.service";
+import { formatRupees } from "../../../../utils/money";
 import type { AdminDashboard, DashboardPeriod, DashboardSeriesPoint } from "../../types/dashboard.types";
 import { bucketLabel, formatCount, PERIOD_NAME } from "./format";
 

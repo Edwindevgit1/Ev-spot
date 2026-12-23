@@ -1,0 +1,296 @@
+# What each workload can reach at all: the services it depends on, its own database, and where traces go. Its proxy refuses the
+# rest and is not told about it, which keeps it small. This is not what protects a service (its own policy in
+# authorization.yaml is): it keeps a service that was broken into from looking around. Besides ollama, only three may also
+# talk to the internet: auth (Google sign-in), notification (the mail server) and station (directions).
+#
+# inboundConnectionPool is the last hop, from the proxy to the service beside it. idleTimeout has to be shorter than the
+# service keeps an unused connection (65 seconds; the agent's server 5), or now and then a request is sent on one that is just
+# being closed and fails.
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: auth
+spec:
+  workloadSelector:
+    labels: { app: auth }
+  outboundTrafficPolicy: { mode: ALLOW_ANY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: user
+spec:
+  workloadSelector:
+    labels: { app: user }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./auth.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: notification
+spec:
+  workloadSelector:
+    labels: { app: notification }
+  outboundTrafficPolicy: { mode: ALLOW_ANY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 10000 }
+    http: { http1MaxPendingRequests: 1000, http2MaxRequests: 10000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: station
+spec:
+  workloadSelector:
+    labels: { app: station }
+  outboundTrafficPolicy: { mode: ALLOW_ANY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./subscription.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: booking
+spec:
+  workloadSelector:
+    labels: { app: booking }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./wallet.evspot.svc.cluster.local"
+        - "./payment.evspot.svc.cluster.local"
+        - "./subscription.evspot.svc.cluster.local"
+        - "./station.evspot.svc.cluster.local"
+        - "./user.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./postgres.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: charging
+spec:
+  workloadSelector:
+    labels: { app: charging }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./booking.evspot.svc.cluster.local"
+        - "./postgres.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: wallet
+spec:
+  workloadSelector:
+    labels: { app: wallet }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./postgres.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: payment
+spec:
+  workloadSelector:
+    labels: { app: payment }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./wallet.evspot.svc.cluster.local"
+        - "./subscription.evspot.svc.cluster.local"
+        - "./station.evspot.svc.cluster.local"
+        - "./booking.evspot.svc.cluster.local"
+        - "./user.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: subscription
+spec:
+  workloadSelector:
+    labels: { app: subscription }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./payment.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./postgres.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: chat
+spec:
+  workloadSelector:
+    labels: { app: chat }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 10000 }
+    http: { http1MaxPendingRequests: 1000, http2MaxRequests: 10000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./booking.evspot.svc.cluster.local"
+        - "./user.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: agent
+spec:
+  workloadSelector:
+    labels: { app: agent }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 3s }
+  egress:
+    - hosts:
+        - "./user.evspot.svc.cluster.local"
+        - "./station.evspot.svc.cluster.local"
+        - "./auth.evspot.svc.cluster.local"
+        - "./booking.evspot.svc.cluster.local"
+        - "./wallet.evspot.svc.cluster.local"
+        - "./mongo.evspot.svc.cluster.local"
+        - "./ollama.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: api-gateway
+spec:
+  workloadSelector:
+    labels: { app: api-gateway }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 10000 }
+    http: { http1MaxPendingRequests: 1000, http2MaxRequests: 10000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./auth.evspot.svc.cluster.local"
+        - "./user.evspot.svc.cluster.local"
+        - "./notification.evspot.svc.cluster.local"
+        - "./station.evspot.svc.cluster.local"
+        - "./booking.evspot.svc.cluster.local"
+        - "./charging.evspot.svc.cluster.local"
+        - "./wallet.evspot.svc.cluster.local"
+        - "./payment.evspot.svc.cluster.local"
+        - "./subscription.evspot.svc.cluster.local"
+        - "./chat.evspot.svc.cluster.local"
+        - "./agent.evspot.svc.cluster.local"
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: web
+spec:
+  workloadSelector:
+    labels: { app: web }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  inboundConnectionPool:
+    tcp: { maxConnections: 200 }
+    http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
+  egress:
+    - hosts:
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: mongo
+spec:
+  workloadSelector:
+    labels: { app: mongo }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  egress:
+    - hosts:
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: postgres
+spec:
+  workloadSelector:
+    labels: { app: postgres }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  egress:
+    - hosts:
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: ollama
+spec:
+  workloadSelector:
+    labels: { app: ollama }
+  # To download the model.
+  outboundTrafficPolicy: { mode: ALLOW_ANY }
+  egress:
+    - hosts:
+        - "./jaeger.evspot.svc.cluster.local"

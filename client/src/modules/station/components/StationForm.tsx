@@ -4,8 +4,8 @@ import { Button } from "../../../components/ui/button";
 import { Form, FormControl, FormDescription, FormItem, FormLabel, FormMessage, Input, Select } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
-import { searchPlaces } from "../../map/services/geocode.service";
-import type { LatLng } from "../../map/types/map.types";
+import { searchPlaces } from "../../../lib/map/geocode.service";
+import type { LatLng } from "../../../lib/map/map.types";
 import { addMyStation, CONNECTOR_TYPES, updateMyStation, type ConnectorType, type NewStation, type OwnerStation, type ProviderType, type StationStatus } from "../services/station.service";
 
 /** The map is loaded only when the form is open. */

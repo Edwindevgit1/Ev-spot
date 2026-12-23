@@ -1,0 +1,412 @@
+# Who may call whom. Everything is refused unless it is allowed here, by the caller's certificate (its service account), so an
+# address or a header proves nothing. The services keep their own checks: the session, the role and INTERNAL_SERVICE_KEY.
+# `npm run check:mesh` compares this file with the calls in the services' code.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-by-default
+spec: {}
+---
+# Refusals are looked at first, so this holds whatever is allowed below: what faces the outside never gets to an address that is
+# for the services among themselves.
+# Not for anything that uses a database: a database speaks no HTTP, so there a refusal by address refuses every connection.
+# (The assistant does. Its rules below name each address it may ask for, and /internal is not among them.)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: internal-is-internal
+spec:
+  action: DENY
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"
+              - "cluster.local/ns/evspot/sa/api-gateway"
+              - "cluster.local/ns/evspot/sa/web"
+      to:
+        - operation: { paths: ["/internal", "/internal/*"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: web
+spec:
+  selector:
+    matchLabels: { app: web }
+  action: ALLOW
+  rules:
+    - from:
+        - source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: api-gateway
+spec:
+  selector:
+    matchLabels: { app: api-gateway }
+  action: ALLOW
+  rules:
+    - from:
+        - source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: auth
+spec:
+  selector:
+    matchLabels: { app: auth }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    # The assistant acts for the driver, with the driver's own session.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/agent"] }
+      to:
+        - operation: { paths: ["/auth/me"], methods: ["GET"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/user"] }
+      to:
+        - operation: { paths: ["/internal/credentials/{*}"], methods: ["GET"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/user"] }
+      to:
+        - operation: { paths: ["/internal/sessions/revoke"], methods: ["POST"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: user
+spec:
+  selector:
+    matchLabels: { app: user }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    # The assistant acts for the driver, with the driver's own session.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/agent"] }
+      to:
+        - operation: { paths: ["/health", "/cars"], methods: ["GET"] }
+    # Signing up makes the account.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/auth"] }
+      to:
+        - operation: { paths: ["/internal/users"], methods: ["POST"] }
+    # Who an account is: everyone who checks a session asks.
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/auth"
+              - "cluster.local/ns/evspot/sa/notification"
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/charging"
+              - "cluster.local/ns/evspot/sa/wallet"
+              - "cluster.local/ns/evspot/sa/payment"
+              - "cluster.local/ns/evspot/sa/subscription"
+              - "cluster.local/ns/evspot/sa/chat"
+      to:
+        - operation: { paths: ["/internal/users/{*}"], notPaths: ["/internal/users/overview"], methods: ["GET"] }
+    # Several accounts at once, for lists.
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/charging"
+              - "cluster.local/ns/evspot/sa/wallet"
+              - "cluster.local/ns/evspot/sa/payment"
+              - "cluster.local/ns/evspot/sa/subscription"
+      to:
+        - operation: { paths: ["/internal/users"], methods: ["GET"] }
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/booking"
+      to:
+        - operation: { paths: ["/internal/users/{*}/cars/{*}"], methods: ["GET"] }
+    # The admin's dashboard.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/payment"] }
+      to:
+        - operation: { paths: ["/internal/users/overview"], methods: ["GET"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: notification
+spec:
+  selector:
+    matchLabels: { app: notification }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/auth"] }
+      to:
+        - operation: { paths: ["/internal/emails"], methods: ["POST"] }
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/user"
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/payment"
+              - "cluster.local/ns/evspot/sa/subscription"
+              - "cluster.local/ns/evspot/sa/chat"
+      to:
+        - operation: { paths: ["/internal/notifications"], methods: ["POST"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: station
+spec:
+  selector:
+    matchLabels: { app: station }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    # The assistant acts for the driver, with the driver's own session.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/agent"] }
+      to:
+        - operation: { paths: ["/map/route", "/cars/{*}/nearby-stations"], methods: ["GET"] }
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/payment"
+      to:
+        - operation: { paths: ["/internal/station/{*}"], methods: ["POST"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: booking
+spec:
+  selector:
+    matchLabels: { app: booking }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    # The assistant acts for the driver, with the driver's own session.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/agent"] }
+      to:
+        - operation: { paths: ["/bookings", "/bookings/slots", "/bookings/quote", "/walk-ins", "/map/stations/availability"], methods: ["GET"] }
+        - operation: { paths: ["/bookings", "/bookings/requests/{*}/close", "/walk-ins"], methods: ["POST"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/payment"] }
+      to:
+        - operation: { paths: ["/internal/booking/{*}"], methods: ["POST"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/charging"] }
+      to:
+        - operation: { paths: ["/internal/charging/session"], methods: ["GET"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/charging"] }
+      to:
+        - operation: { paths: ["/internal/charging/energy"], methods: ["POST"] }
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/chat"] }
+      to:
+        - operation: { paths: ["/internal/chat/session"], methods: ["GET"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: charging
+spec:
+  selector:
+    matchLabels: { app: charging }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: wallet
+spec:
+  selector:
+    matchLabels: { app: wallet }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    # The assistant acts for the driver, with the driver's own session.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/agent"] }
+      to:
+        - operation: { paths: ["/wallet"], methods: ["GET"] }
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/payment"
+      to:
+        - operation: { paths: ["/internal/wallet/{*}"], methods: ["POST"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: payment
+spec:
+  selector:
+    matchLabels: { app: payment }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/subscription"
+      to:
+        - operation: { paths: ["/internal/payment/{*}"], methods: ["POST"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: subscription
+spec:
+  selector:
+    matchLabels: { app: subscription }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/payment"
+      to:
+        - operation: { paths: ["/internal/subscription/{*}"], methods: ["POST"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: chat
+spec:
+  selector:
+    matchLabels: { app: chat }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: agent
+spec:
+  selector:
+    matchLabels: { app: agent }
+  action: ALLOW
+  rules:
+    # What the browser may reach, through the gateway. Never what is for the services among themselves.
+    - from:
+        - source: { principals: ["cluster.local/ns/evspot/sa/api-gateway"] }
+      to:
+        - operation: { notPaths: ["/internal", "/internal/*"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mongo
+spec:
+  selector:
+    matchLabels: { app: mongo }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/auth"
+              - "cluster.local/ns/evspot/sa/user"
+              - "cluster.local/ns/evspot/sa/notification"
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/payment"
+              - "cluster.local/ns/evspot/sa/chat"
+              - "cluster.local/ns/evspot/sa/agent"
+      to:
+        - operation: { ports: ["27017"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: postgres
+spec:
+  selector:
+    matchLabels: { app: postgres }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/wallet"
+              - "cluster.local/ns/evspot/sa/subscription"
+              - "cluster.local/ns/evspot/sa/charging"
+              - "cluster.local/ns/evspot/sa/booking"
+      to:
+        - operation: { ports: ["5432"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ollama
+spec:
+  selector:
+    matchLabels: { app: ollama }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/agent"
+      to:
+        - operation: { ports: ["11434"] }

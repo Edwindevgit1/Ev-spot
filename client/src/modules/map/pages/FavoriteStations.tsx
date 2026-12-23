@@ -14,10 +14,10 @@ import { APP_ROUTES } from "../../../constants/appRoutes";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { notify } from "../../../lib/notify";
 import { cn } from "../../../lib/utils";
-import { formatRupees } from "../../wallet/services/wallet.service";
+import { formatRupees } from "../../../utils/money";
 import { googleMapsDirectionsToUrl } from "../services/googleTiles.service";
 import { listFavorites, removeFavoriteStation } from "../services/favorites.service";
-import type { Station } from "../types/map.types";
+import type { Station } from "../../../lib/map/map.types";
 
 type LoadStatus = "loading" | "ready" | "unavailable";
 

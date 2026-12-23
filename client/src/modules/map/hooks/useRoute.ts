@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchRoute } from "../services/route.service";
-import type { DrivingRoute, LatLng, TravelMode } from "../types/map.types";
+import type { DrivingRoute, LatLng, TravelMode } from "../../../lib/map/map.types";
 
 type Result = { key: string; route: DrivingRoute | null; error: string | null };
 

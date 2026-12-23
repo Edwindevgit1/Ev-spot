@@ -6,7 +6,7 @@ import { Button } from "../../../components/ui/button";
 import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
-import { formatRupees } from "../../wallet/services/wallet.service";
+import { formatRupees } from "../../../utils/money";
 import { ACTIVE_STATUSES, type WalkIn } from "../constants/walkIn.types";
 
 interface Props {

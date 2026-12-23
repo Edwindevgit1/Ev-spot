@@ -3,7 +3,7 @@ import { Outlet } from "react-router";
 import { useAppSelector } from "../../hooks/reduxHooks";
 import { UserSidebar } from "../../modules/user";
 import { cn } from "../../lib/utils";
-import { DockNav } from "../common/DockNav";
+import { DockNav } from "./DockNav";
 import { SiteFooter } from "../common/SiteFooter";
 
 /** Floating dock navbar and page frame. Signed-in users also get the sidebar, so content leaves room for its rail on desktop. */

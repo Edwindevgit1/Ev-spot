@@ -7,7 +7,7 @@ import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { useAppSelector } from "../../../hooks/reduxHooks";
-import { useLogout } from "../../../hooks/useLogout";
+import { useLogout } from "../../auth/hooks/useLogout";
 import { ChangePasswordCard } from "../components/ChangePasswordCard";
 import { SetPasswordCard } from "../components/SetPasswordCard";
 import { ROLE_LABEL } from "../constants/roles";

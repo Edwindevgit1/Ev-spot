@@ -1,0 +1,7 @@
+# Every workload accepts mutual TLS only: a caller without a certificate from this mesh cannot even connect.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls: { mode: STRICT }

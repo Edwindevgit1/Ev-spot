@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import MainLayout from "../components/layouts/MainLayout";
 import { useAppSelector } from "../hooks/reduxHooks";
-import Home from "../pages/Home";
+import Home from "../modules/home/pages/Home";
 
 // The map library (MapLibre) only loads for signed-in users.
 const MapHome = lazy(() => import("../modules/map").then((m) => ({ default: m.MapHome })));

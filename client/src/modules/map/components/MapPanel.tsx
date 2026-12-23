@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { ExternalLink, Footprints, Car, Layers, LoaderCircle, LocateFixed, MapPinOff, Navigation, X, Zap } from "lucide-react";
 import { Card } from "../../../components/ui/card";
 import { cn } from "../../../lib/utils";
-import { GOOGLE_MAPS_API_KEY } from "../config/map.config";
+import { GOOGLE_MAPS_API_KEY } from "../../../config/env";
 import { googleMapsDirectionsUrl } from "../services/googleTiles.service";
-import { formatDistance, formatDuration } from "../lib/geo";
-import type { Basemap, DrivingRoute, GeoStatus, LatLng, TravelMode } from "../types/map.types";
+import { formatDistance, formatDuration } from "../../../lib/map/geo";
+import type { Basemap, DrivingRoute, GeoStatus, LatLng, TravelMode } from "../../../lib/map/map.types";
 
 const GEO_NOTE: Partial<Record<GeoStatus, string>> = {
   locating: "Finding your location…",

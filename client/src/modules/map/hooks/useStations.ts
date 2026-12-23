@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { containsBounds, padBounds } from "../lib/geo";
+import { containsBounds, padBounds } from "../../../lib/map/geo";
 import { fetchStations } from "../services/stations.service";
-import type { MapBounds, Station, StationsStatus, Viewport } from "../types/map.types";
+import type { MapBounds, Station, StationsStatus, Viewport } from "../../../lib/map/map.types";
 
 const DEBOUNCE_MS = 350;
 const PAD = 0.5;

@@ -5,7 +5,7 @@ import { Card } from "../../../components/ui/card";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { StatusBadge, type StationDisplayStatus } from "../../../components/ui/status-badge";
 import { notify } from "../../../lib/notify";
-import { useGeolocation } from "../../map/hooks/useGeolocation";
+import { useGeolocation } from "../../../lib/map/useGeolocation";
 import { parseApiError } from "../../../utils/apiError";
 import { findNearbyStations, listCars, removeCar, type Car, type NearbyStation } from "../services/car.service";
 import { CarForm } from "./CarForm";

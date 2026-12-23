@@ -1,6 +1,7 @@
 import { NOTIFICATION_ROUTES, SERVICE_KEY_HEADER } from "@/constants/routes";
 import type { INotice, INotificationServiceClient } from "@/interfaces/service/clients/INotificationServiceClient";
 import { Logger } from "@/utils/logger";
+import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 3_000;
 
@@ -15,7 +16,7 @@ export class NotificationClient implements INotificationServiceClient {
     try {
       const res = await fetch(this._baseUrl + NOTIFICATION_ROUTES.NOTIFICATIONS, {
         method: "POST",
-        headers: { "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
+        headers: { ...traceHeaders(), "content-type": "application/json", [SERVICE_KEY_HEADER]: this._serviceKey },
         body: JSON.stringify({ ...notice, createdAt: notice.createdAt.toISOString() }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
