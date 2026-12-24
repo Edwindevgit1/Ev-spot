@@ -8,8 +8,8 @@ import mongoose from "mongoose";
 import { Connection } from "rabbitmq-client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { setupIntegration } from "@/test/integration";
-import { NOTICE_QUEUE, NoticeConsumer, type NoticeQueue } from "./noticeConsumer";
-import type { NotificationService } from "./notification.service";
+import { NOTICE_QUEUE, NoticeConsumer, type NoticeQueue } from "@/services/notification/noticeConsumer";
+import type { NotificationService } from "@/services/notification/notification.service";
 
 const RABBITMQ = process.env.RABBITMQ_TEST_URL ?? "";
 if (process.env.CI && !RABBITMQ && process.env.GITHUB_JOB === "integration") throw new Error("RABBITMQ_TEST_URL is not set");
@@ -17,7 +17,7 @@ if (process.env.CI && !RABBITMQ && process.env.GITHUB_JOB === "integration") thr
 const { signedIn } = await setupIntegration("evspot_notification_consumer_test");
 const { Notification, NOTIFICATION_TTL_SECONDS } = await import("@/models/notification/notification.model");
 const { NotificationRepository } = await import("@/repositories/notification/notification.repository");
-const { NotificationService: Service } = await import("./notification.service");
+const { NotificationService: Service } = await import("@/services/notification/notification.service");
 const { LiveHub } = await import("@/services/live/liveHub");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
