@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowUpRight, Info, Plus, Wallet } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
@@ -32,7 +32,14 @@ const bookingRef = (id: string) => `BKG-${id.slice(-8).toUpperCase()}`;
  * A wallet. A driver's wallet pays for bookings: balance, credits, debits, adding money and refunds.
  * A station owner's wallet holds what they earn from bookings, and pays for their plan.
  */
-export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner" }) {
+export function WalletCard({
+  variant = "driver",
+  due,
+}: {
+  variant?: "driver" | "owner";
+  /** Shown above the balance: what waits to be paid from this wallet. Given the balance, and how to read the wallet again. */
+  due?: (balancePaise: number | null, reload: () => void) => ReactNode;
+}) {
   const isOwner = variant === "owner";
   const [wallet, setWallet] = useState<WalletInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,6 +95,8 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
           {loadError}
         </p>
       )}
+
+      {due?.(wallet?.balancePaise ?? null, load)}
 
       <Card className="grid gap-5">
         <div className="flex items-center gap-3">

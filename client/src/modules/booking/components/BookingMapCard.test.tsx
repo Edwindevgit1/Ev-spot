@@ -16,4 +16,27 @@ describe("booking on the map", () => {
     );
     expect(screen.getByRole("button", { name: /Pay ₹130.00 from wallet/ })).toBeTruthy();
   });
+
+  const card = (status: string) =>
+    render(
+      <MemoryRouter>
+        <BookingMapCard
+          booking={{ id: "b1", stationName: "City Hub", status, startsAt: "2026-12-25T05:00:00.000Z" } as Booking}
+          onPay={async () => {}}
+          onRefresh={() => {}}
+          onDismiss={() => {}}
+          balancePaise={0}
+        />
+      </MemoryRouter>,
+    );
+
+  it("offers a message to the station once the owner has accepted", () => {
+    card("confirmed");
+    expect(screen.getByRole("link", { name: "Message station" })).toHaveAttribute("href", "/messages?kind=booking&session=b1");
+  });
+
+  it.each(["completed", "rejected", "cancelled"])("offers no message once the booking is %s", (status) => {
+    card(status);
+    expect(screen.queryByRole("link", { name: "Message station" })).toBeNull();
+  });
 });

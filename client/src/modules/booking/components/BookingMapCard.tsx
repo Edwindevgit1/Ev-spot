@@ -1,6 +1,7 @@
 import { RefreshCw, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ChargingProgress } from "../../charging/components/ChargingProgress";
+import { ChatLink } from "../../chat/components/ChatLink";
 import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { Card } from "../../../components/ui/card";
 import { formatRupees } from "../../../utils/money";
@@ -62,6 +63,7 @@ export function BookingMapCard({ booking: b, onPay, onRefresh, onDismiss, balanc
 
       <ChargingInfoPanel charging={b.charging} />
       <DriverPayment sessionStatus={b.status} payment={b.payment} legacyDuePaise={b.energyDuePaise} balancePaise={balancePaise} paying={busy} locked={busy} onPay={pay} />
+      <ChatLink kind="booking" sessionId={b.id} status={b.status} label="Message station" />
     </Card>
   );
 }

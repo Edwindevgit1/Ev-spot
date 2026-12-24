@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { useLogout } from "../../auth/hooks/useLogout";
 import { ChangePasswordCard } from "../components/ChangePasswordCard";
+import { PaymentRequests } from "../components/PaymentRequests";
 import { SetPasswordCard } from "../components/SetPasswordCard";
 import { ROLE_LABEL } from "../constants/roles";
 import { UserAvatar } from "../components/UserAvatar";
@@ -144,7 +145,7 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
       )}
 
       {section === "cars" && user.role === "user" && <MyCars />}
-      {section === "wallet" && user.role === "user" && <WalletCard />}
+      {section === "wallet" && user.role === "user" && <WalletCard due={(balancePaise, reload) => <PaymentRequests balancePaise={balancePaise} onSettled={reload} />} />}
       {section === "bookings" && user.role === "user" && <MyBookings />}
       {section === "walkins" && user.role === "user" && <MyWalkIns />}
       {section === "stations" && <MyStations />}
