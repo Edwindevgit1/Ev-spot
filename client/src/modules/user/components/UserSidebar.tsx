@@ -11,6 +11,7 @@ import { useNotifications } from "../../notification/hooks/useNotifications";
 import { usePendingBookingCount } from "../../booking/hooks/usePendingBookingCount";
 import { usePendingWalkInCount } from "../../walkin/hooks/usePendingWalkInCount";
 import { useUnreadMessageCount } from "../../chat/hooks/useUnreadMessageCount";
+import { useNeedsPlan } from "../../subscription/hooks/useNeedsPlan";
 
 const SPRING = { mass: 0.1, stiffness: 150, damping: 12 };
 const ring = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]";
@@ -55,6 +56,8 @@ export function UserSidebar() {
   const pendingWalkIns = usePendingWalkInCount(isOwner);
   /** Messages from the other side of a booking or walk-in that have not been read. */
   const unreadMessages = useUnreadMessageCount(isOwner || isDriver);
+  /** A dot on Subscription while an owner has no live plan. */
+  const needsPlan = useNeedsPlan(isOwner);
   const { theme, setTheme } = useTheme();
   const ThemeIcon = THEME_ICON[theme];
   const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length]!;
@@ -76,6 +79,9 @@ export function UserSidebar() {
     return 0;
   };
 
+  const dotFor = (to: string) => needsPlan && to === APP_ROUTES.USER.OWNER_SUBSCRIPTION;
+  const nameFor = (to: string, label: string) => (dotFor(to) ? `${label}, no active plan` : label);
+
   return (
     <>
       {/* Desktop: vertical dock */}
@@ -86,9 +92,9 @@ export function UserSidebar() {
         className="dock-bar fixed left-4 top-1/2 z-40 hidden w-16 -translate-y-1/2 flex-col items-start gap-4 px-3 py-4 md:flex"
       >
         {items.map(({ to, label, Icon, end }) => (
-          <NavLink key={to} to={to} end={end} aria-label={label} className={cn("rounded-full", ring)}>
+          <NavLink key={to} to={to} end={end} aria-label={nameFor(to, label)} className={cn("rounded-full", ring)}>
             {({ isActive }) => (
-              <Bubble mouseY={mouseY} active={isActive} label={label} badge={badgeFor(to)}>
+              <Bubble mouseY={mouseY} active={isActive} label={label} badge={badgeFor(to)} dot={dotFor(to)}>
                 <Icon className="size-full" strokeWidth={1.75} />
               </Bubble>
             )}
@@ -110,7 +116,7 @@ export function UserSidebar() {
         className={cn("dock-bar fixed left-3 top-3 z-40 grid size-11 place-items-center text-[var(--cream)] md:hidden", ring)}
       >
         <Menu className="size-5" />
-        {(unreadCount > 0 || unreadMessages > 0 || pendingBookings > 0 || pendingWalkIns > 0) && (
+        {(unreadCount > 0 || unreadMessages > 0 || pendingBookings > 0 || pendingWalkIns > 0 || needsPlan) && (
           <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />
         )}
       </button>
@@ -144,6 +150,7 @@ export function UserSidebar() {
                     key={to}
                     to={to}
                     end={end}
+                    aria-label={dotFor(to) ? nameFor(to, label) : undefined}
                     className={({ isActive }) =>
                       cn(
                         "flex h-12 items-center gap-3 rounded-full px-4 text-[11px] font-bold uppercase tracking-[0.18em] transition-colors",
@@ -154,6 +161,7 @@ export function UserSidebar() {
                   >
                     <Icon className="size-4" strokeWidth={1.75} />
                     {label}
+                    {dotFor(to) && <span data-testid="plan-dot" className="ml-auto size-2.5 rounded-full bg-[var(--earth)]" aria-hidden />}
                     {badgeFor(to) > 0 && (
                       <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] leading-5 text-[var(--cream)]">
                         {badgeFor(to) > 9 ? "9+" : badgeFor(to)}
@@ -175,7 +183,7 @@ export function UserSidebar() {
 }
 
 /** Round icon that grows from 40px to 64px as the pointer comes within 150px (vertical version of the top dock). */
-function Bubble({ mouseY, active, label, badge = 0, children }: { mouseY: MotionValue<number>; active?: boolean; label: string; badge?: number; children: React.ReactNode }) {
+function Bubble({ mouseY, active, label, badge = 0, dot, children }: { mouseY: MotionValue<number>; active?: boolean; label: string; badge?: number; dot?: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState(false);
   const distance = useTransform(mouseY, (y) => {
@@ -210,6 +218,7 @@ function Bubble({ mouseY, active, label, badge = 0, children }: { mouseY: Motion
       <motion.div style={{ width: iconSize, height: iconSize }} className="flex items-center justify-center">
         {children}
       </motion.div>
+      {dot && <span data-testid="plan-dot" className="absolute right-0 top-0 z-10 size-3 rounded-full bg-[var(--earth)] ring-2 ring-[var(--forest)]" aria-hidden />}
       {badge > 0 && (
         <span
           className="absolute -right-1 -top-1 z-10 grid min-w-5 place-items-center rounded-full bg-[var(--earth)] px-1 text-[10px] font-bold leading-5 text-[var(--cream)] ring-2 ring-[var(--forest)]"

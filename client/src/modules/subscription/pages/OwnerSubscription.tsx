@@ -34,6 +34,7 @@ import {
   type Subscription,
   type SubscriptionPayment,
 } from "../services/subscription.service";
+import { announcePlanChanged } from "../planEvents";
 
 type Flow = { step: "confirm"; model: PlanModel };
 type HistoryTab = "payments" | "commissions";
@@ -81,6 +82,7 @@ export default function OwnerSubscription() {
   const refresh = async () => {
     await load();
     setCurrent(await getCurrentSubscription());
+    announcePlanChanged();
   };
 
   const open = (model: PlanModel) => {
