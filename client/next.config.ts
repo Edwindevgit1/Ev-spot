@@ -12,6 +12,8 @@ const gateway = process.env.API_GATEWAY_URL || (standalone ? undefined : "http:/
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // No floating Next.js badge over the app in development. Errors are still shown.
+  devIndicators: false,
   // This folder is a project of its own, whatever lock files the folders above it hold.
   outputFileTracingRoot: process.cwd(),
   turbopack: { root: process.cwd() },
