@@ -1,6 +1,7 @@
 import { NOTIFICATION_ROUTES, SERVICE_KEY_HEADER } from "@/constants/routes";
 import type { INotificationServiceClient, Notice } from "@/interfaces/service/notification/INotificationServiceClient";
 import { Logger } from "@/utils/logger";
+import type { INoticePublisher } from "@/utils/noticePublisher";
 import { traceHeaders } from "@/utils/traceContext";
 
 const TIMEOUT_MS = 3_000;
@@ -10,9 +11,12 @@ export class NotificationServiceClient implements INotificationServiceClient {
   constructor(
     private _baseUrl: string,
     private _serviceKey: string,
+    /** RabbitMQ, when there is one. What it cannot take goes over HTTP. */
+    private _publisher?: INoticePublisher,
   ) {}
 
   async deliver(notice: Notice): Promise<void> {
+    if (await this._publisher?.publish(notice)) return;
     try {
       const res = await fetch(this._baseUrl + NOTIFICATION_ROUTES.NOTIFICATIONS, {
         method: "POST",

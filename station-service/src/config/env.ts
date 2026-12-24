@@ -22,6 +22,8 @@ const schema = z
     SUBSCRIPTION_SERVICE_URL: url,
     /** The notification service, which tells owners about reviews and blocks. Required in production. */
     NOTIFICATION_SERVICE_URL: url,
+    /** RabbitMQ, which keeps the notices until the notification service has stored them. Unset, they go over HTTP. Holds a password. */
+    RABBITMQ_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^amqps?$/, error: "RABBITMQ_URL must be an amqp:// or amqps:// address" }).optional()),
     /** OSRM routing server for driving directions. The public demo is for light use only; host your own in production. */
     OSRM_URL: z.url().default("https://router.project-osrm.org"),
     /** OSRM server with the foot (walking) profile. Unset: OSRM_URL, which must then serve foot too. The public demo serves driving only. */

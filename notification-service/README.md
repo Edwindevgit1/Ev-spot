@@ -33,9 +33,12 @@ In development without `SMTP_HOST`, every email (with its code) is printed to th
 
 ## How it works with the other services
 
-- **Server.** Saves every notice (booking confirmed, charging started, account blocked, ...) to its own outbox first, then
-  hands it here. One that does not get here (this service was down) is handed over again later, waiting longer after each
-  failure. The outbox id is the `key`, so a repeat is stored once.
+- **The services that send notices** (user, station, booking, payment, subscription). Each saves every notice (booking confirmed,
+  charging started, account blocked, ...) to its own outbox first, then hands it over: through RabbitMQ when `RABBITMQ_URL` is
+  set, otherwise over HTTP. One that could not be handed over is tried again later, waiting longer after each failure. The outbox
+  id is the `key`, so a repeat is stored once. The chat service hands its notices over the same way, once, without an outbox.
+- **RabbitMQ** (optional). `src/services/notification/noticeConsumer.ts` takes the notices off its queue and stores them. See
+  [rabbitmq/README.md](../rabbitmq/README.md).
 - **Auth service.** Writes its emails and sends them through here, so only this service has the mail server's settings.
 - **User service.** Asked on every signed-in request whether the account still exists and is not blocked.
 

@@ -21,6 +21,8 @@ const schema = z
     PAYMENT_SERVICE_URL: url,
     /** The notification service, which stores and shows notices. Required in production. */
     NOTIFICATION_SERVICE_URL: url,
+    /** RabbitMQ, which keeps the notices until the notification service has stored them. Unset, they go over HTTP. Holds a password. */
+    RABBITMQ_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^amqps?$/, error: "RABBITMQ_URL must be an amqp:// or amqps:// address" }).optional()),
     /** "none": there was never an older database to import. Otherwise no plan is served until the import has run. */
     LEGACY_DATA: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["none"], { error: 'LEGACY_DATA can only be "none"' }).optional()),
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */

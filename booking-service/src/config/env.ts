@@ -30,6 +30,8 @@ const schema = z
     USER_SERVICE_URL: url,
     /** The notification service, which stores and shows notices. Required in production. */
     NOTIFICATION_SERVICE_URL: url,
+    /** RabbitMQ, which keeps the notices until the notification service has stored them. Unset, they go over HTTP. Holds a password. */
+    RABBITMQ_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^amqps?$/, error: "RABBITMQ_URL must be an amqp:// or amqps:// address" }).optional()),
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess(blankIsUnset, z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
     /** The agent service's key: its calls are rate-limited per driver. The same value as there. */

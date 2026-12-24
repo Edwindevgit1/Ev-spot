@@ -40,6 +40,7 @@ spec:
         - "./auth.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -57,6 +58,7 @@ spec:
     - hosts:
         - "./user.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -76,6 +78,7 @@ spec:
         - "./subscription.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -98,6 +101,7 @@ spec:
         - "./user.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./postgres.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -155,6 +159,7 @@ spec:
         - "./user.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -174,6 +179,7 @@ spec:
         - "./payment.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./postgres.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -193,6 +199,7 @@ spec:
         - "./user.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
+        - "./rabbitmq.evspot.svc.cluster.local"
         - "./jaeger.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
@@ -290,6 +297,18 @@ metadata:
 spec:
   workloadSelector:
     labels: { app: redis }
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  egress:
+    - hosts:
+        - "./jaeger.evspot.svc.cluster.local"
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: rabbitmq
+spec:
+  workloadSelector:
+    labels: { app: rabbitmq }
   outboundTrafficPolicy: { mode: REGISTRY_ONLY }
   egress:
     - hosts:

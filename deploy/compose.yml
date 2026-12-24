@@ -110,8 +110,12 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       AUTH_SERVICE_URL: http://auth:4003
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       mongo:
         condition: service_healthy
 
@@ -129,9 +133,13 @@ services:
       MONGODB_URI: mongodb://mongo:27017/notification_db
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       USER_SERVICE_URL: http://user:4004
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       mongo:
         condition: service_healthy
 
@@ -151,9 +159,13 @@ services:
       USER_SERVICE_URL: http://user:4004
       SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       mongo:
         condition: service_healthy
 
@@ -185,9 +197,13 @@ services:
       USER_SERVICE_URL: http://user:4004
       PAYMENT_SERVICE_URL: http://payment:4010
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       postgres:
         condition: service_healthy
 
@@ -208,11 +224,15 @@ services:
       WALLET_SERVICE_URL: http://wallet:4009
       SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       STATION_SERVICE_URL: http://station:4006
       BOOKING_SERVICE_URL: http://booking:4007
       LEGACY_DATA: ${LEGACY_DATA:-}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       mongo:
         condition: service_healthy
 
@@ -232,9 +252,13 @@ services:
       SUBSCRIPTION_SERVICE_URL: http://subscription:4011
       USER_SERVICE_URL: http://user:4004
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
       AGENT_SERVICE_KEY: ${AGENT_SERVICE_KEY:?set AGENT_SERVICE_KEY in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       postgres:
         condition: service_healthy
 
@@ -266,8 +290,12 @@ services:
       USER_SERVICE_URL: http://user:4004
       BOOKING_SERVICE_URL: http://booking:4007
       NOTIFICATION_SERVICE_URL: http://notification:4005
+      RABBITMQ_URL: amqp://evspot:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY in .env}
     depends_on:
+      # Not waited for: notices go over HTTP until it answers.
+      rabbitmq:
+        condition: service_started
       mongo:
         condition: service_healthy
 
@@ -339,6 +367,20 @@ services:
       timeout: 5s
       retries: 20
 
+  # Keeps the services' notices until the notification service has stored them. Its settings are in the image (../rabbitmq).
+  # Without it, or while it is away, notices go over HTTP.
+  rabbitmq:
+    image: ${IMAGE_PREFIX:-ghcr.io/edwindevgit1/ev-spot}-rabbitmq:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    # Its data is kept under this name.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: evspot
+      # As with PostgreSQL: letters and digits only, and read when the data volume is first made.
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
@@ -379,4 +421,5 @@ volumes:
   caddy-data:
   mongo-data:
   postgres-data:
+  rabbitmq-data:
   ollama-data:

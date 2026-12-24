@@ -44,15 +44,17 @@ import { ReportingController } from "@/modules/reporting/reporting.controller";
 import { reportingOperations } from "@/modules/reporting/reporting.operations";
 import { UserBookingsController } from "@/modules/reporting/userBookings.controller";
 import { Logger } from "@/shared/utils/logger";
+import { NoticePublisher } from "@/utils/noticePublisher";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
+  const noticePublisher = env.RABBITMQ_URL ? new NoticePublisher(env.RABBITMQ_URL, "booking", Logger) : undefined;
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const core = new CoreClient(env.INTERNAL_SERVICE_KEY, env.WALLET_SERVICE_URL, env.PAYMENT_SERVICE_URL, env.SUBSCRIPTION_SERVICE_URL, env.STATION_SERVICE_URL, users);
   const importGate = new ImportGate(env.LEGACY_DATA === "none");
   const customers = new CustomerDirectory(users);
-  const notificationService = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
+  const notificationService = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher));
   const notify = (id: string, title: string, body: string) => notificationService.notify(id, title, body);
   const ownerSubscribed = (ownerId: unknown) => core.ownerSubscribed(String(ownerId));
 

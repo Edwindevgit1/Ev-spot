@@ -20,13 +20,16 @@ import { CarService } from "@/services/car/car.service";
 import { AccountNotices } from "@/services/notice/accountNotices";
 import { AccountService } from "@/services/user/account.service";
 import { ProfileService } from "@/services/user/profile.service";
+import { Logger } from "@/utils/logger";
+import { NoticePublisher } from "@/utils/noticePublisher";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
+  const noticePublisher = env.RABBITMQ_URL ? new NoticePublisher(env.RABBITMQ_URL, "user", Logger) : undefined;
   const users = new UserRepository();
   const authService = new AuthServiceClient(env.AUTH_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
-  const accountNotices = new AccountNotices(users, new NotificationClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
+  const accountNotices = new AccountNotices(users, new NotificationClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher));
   const accounts = new AccountService(users, accountNotices);
 
   return {

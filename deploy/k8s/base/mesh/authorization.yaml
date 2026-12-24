@@ -428,3 +428,25 @@ spec:
               - "cluster.local/ns/evspot/sa/api-gateway"
       to:
         - operation: { ports: ["6379"] }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: rabbitmq
+spec:
+  selector:
+    matchLabels: { app: rabbitmq }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/evspot/sa/user"
+              - "cluster.local/ns/evspot/sa/station"
+              - "cluster.local/ns/evspot/sa/booking"
+              - "cluster.local/ns/evspot/sa/payment"
+              - "cluster.local/ns/evspot/sa/subscription"
+              - "cluster.local/ns/evspot/sa/chat"
+              - "cluster.local/ns/evspot/sa/notification"
+      to:
+        - operation: { ports: ["5672"] }

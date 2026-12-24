@@ -8,6 +8,7 @@ resources:
   - data/mongo.yaml
   - data/ollama.yaml
   - data/postgres.yaml
+  - data/rabbitmq.yaml
   - data/redis.yaml
   - mesh/authorization.yaml
   - mesh/destination-rules.yaml

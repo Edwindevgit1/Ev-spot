@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import http from "node:http";
-import { AGENT_CALLS, CALLERS, DATABASE_OF, dependencies, INTERNAL_CALLS, INTERNAL_ROUTES, SERVICES } from "./calls.mjs";
+import { AGENT_CALLS, CALLERS, DATABASE_OF, dependencies, INTERNAL_CALLS, INTERNAL_ROUTES, SERVICES, USES_RABBITMQ } from "./calls.mjs";
 
 const NS = "evspot";
 const OUTSIDE = "mesh-outside";
@@ -49,6 +49,8 @@ if (!currentContext.startsWith("kind-")) {
 // From here on this cluster, also when somebody switches kubectl to another one meanwhile.
 context = ["--context", currentContext];
 
+/** What keeps data, and is not spoken to over HTTP. */
+const DATABASES = ["mongo", "postgres", "redis", "rabbitmq"];
 const PORTS = Object.fromEntries((await getJson("-n", NS, "services")).items.map((s) => [s.metadata.name, s.spec.ports[0].port]));
 const address = (to) => `http://${to}.${NS}.svc.cluster.local:${PORTS[to]}`;
 // The gateway's image is on the node already, and has Node.js.
@@ -223,7 +225,7 @@ async function identity() {
       missing.map((p) => p.metadata.name),
     );
     const apps = new Set(pods.map((p) => p.metadata.labels.app));
-    for (const name of [...CALLERS, "mongo", "postgres", "redis"]) must(apps.has(name), `no pod of ${name}`);
+    for (const name of [...CALLERS, ...DATABASES]) must(apps.has(name), `no pod of ${name}`);
     return `${pods.length} pods, ${apps.size - 1} workloads`;
   });
 
@@ -232,14 +234,14 @@ async function identity() {
   const web = [...CALLERS];
   await check("without a certificate nothing answers, by name or by the pod's own address", async () => {
     const calls = web.flatMap((to) => [`${address(to)}/health`, `http://${ipOf(to)}:${PORTS[to]}/health`].map((url) => ({ url, timeoutMs: 5_000 })));
-    const databases = ["mongo", "postgres", "redis"].flatMap((db) => [`${db}.${NS}.svc.cluster.local`, ipOf(db)].map((host) => ({ database: db, host, port: PORTS[db] })));
+    const databases = DATABASES.flatMap((db) => [`${db}.${NS}.svc.cluster.local`, ipOf(db)].map((host) => ({ database: db, host, port: PORTS[db] })));
     // The same pod does reach what is not in the mesh, so it is the mesh that refuses it and not the network.
     const control = { url: `http://${ipOf("jaeger")}:16686/` };
     const answers = await callFrom("outsider", [...calls, ...databases, control], { namespace: OUTSIDE });
     must(answers.at(-1).status === 200, "the control call failed", answers.at(-1));
     calls.forEach((c, i) => must(answers[i].status === 0, `${c.url} answered`, brief(answers[i])));
     databases.forEach((c, i) => must(answers[calls.length + i].status === "refused", `${c.database} at ${c.host}`, answers[calls.length + i]));
-    return `${calls.length + databases.length} plain connections cut off: ${web.length} workloads and 3 databases`;
+    return `${calls.length + databases.length} plain connections cut off: ${web.length} workloads and ${DATABASES.length} databases`;
   });
   await check("a service of the same name in another namespace is somebody else", async () => {
     const wanted = INTERNAL_CALLS.filter((c) => c.from === "booking");
@@ -345,20 +347,20 @@ async function authorization() {
     const wrong = [];
     await Promise.all(
       CALLERS.map(async (from) => {
-        const kinds = ["mongo", "postgres", "redis"];
+        const kinds = DATABASES;
         const answers = await callFrom(
           probe(from),
           kinds.map((database) => ({ database, host: `${database}.${NS}.svc.cluster.local`, port: PORTS[database] })),
         );
         kinds.forEach((kind, i) => {
-          const may = DATABASE_OF[from] === kind;
+          const may = DATABASE_OF[from] === kind || (kind === "rabbitmq" && USES_RABBITMQ.includes(from));
           if ((answers[i].status === "answered") !== may) wrong.push(`${from} ${kind}: ${answers[i].status}`);
-          if (may) matrix.push({ from, to: kind, what: "its own database", ok: answers[i].status === "answered" });
+          if (may) matrix.push({ from, to: kind, what: kind === "rabbitmq" ? "notices" : "its own database", ok: answers[i].status === "answered" });
         });
       }),
     );
     must(wrong.length === 0, "wrong", wrong);
-    return `${CALLERS.length * 3} pairs`;
+    return `${CALLERS.length * DATABASES.length} pairs`;
   });
   await check("every copy of the gateway counts its clients in Redis", async () => {
     const pods = (await getJson("-n", NS, "pods", "-l", "app=api-gateway")).items.map((p) => p.metadata.name);
@@ -416,18 +418,22 @@ print("fine")`;
 }
 
 let driver;
+/** Makes an account, of which the user service tells the person with a notice. */
+const newDriver = async () => {
+  const made = await as("auth", {
+    method: "POST",
+    url: `${address("user")}/internal/users`,
+    key: true,
+    body: { name: "Mesh Check", email: `mesh-${randomUUID()}@example.com`, phone: "+919876543210", role: "user" },
+  });
+  must(made.status === 201, "not made", brief(made));
+  return session(JSON.parse(made.body).data.account.id, "user");
+};
 const walletOf = async () => data(await browse("/api/wallet", { who: driver }));
 async function application() {
   begin("The application, through the ingress and the API gateway");
   await check("an account is made (auth to user) and signs in", async () => {
-    const made = await as("auth", {
-      method: "POST",
-      url: `${address("user")}/internal/users`,
-      key: true,
-      body: { name: "Mesh Check", email: `mesh-${randomUUID()}@example.com`, phone: "+919876543210", role: "user" },
-    });
-    must(made.status === 201, "not made", brief(made));
-    driver = session(JSON.parse(made.body).data.account.id, "user");
+    driver = await newDriver();
     const profile = await browse("/api/user/profile", { who: driver });
     must(profile.status === 200, "profile", brief(profile));
   });
@@ -513,15 +519,60 @@ async function streams() {
   await idle;
 }
 
+/** How many notices a person has, once there are any. */
+const noticesOf = async (who) => data(await browse("/api/user/notifications", { who }))?.notifications.length;
+const log = async (service) => await kubectl(["-n", NS, "logs", `deploy/${service}`, "-c", "app"]);
+const THROUGH = "Notices go through RabbitMQ";
+
+async function notices() {
+  begin("Notices through RabbitMQ");
+  await check("an account's welcome goes through RabbitMQ and reaches the person", async () => {
+    await until("a notice through RabbitMQ", 60, async () => {
+      const who = await newDriver();
+      await until("the welcome", 20, () => noticesOf(who));
+      return (await log("user")).includes(THROUGH);
+    });
+    must((await log("notification")).includes("Notices arrive through RabbitMQ"), "the notification service does not listen");
+  });
+  await check("while the notification service is away RabbitMQ keeps the notice, and it arrives once", async () => {
+    const who = await without("notification", async () => {
+      const made = await newDriver();
+      await until("the notice in the queue", 30, async () => {
+        const queues = await kubectl(["-n", NS, "exec", "statefulset/rabbitmq", "-c", "rabbitmq", "--", "rabbitmqctl", "-q", "list_queues", "--no-table-headers", "name", "messages"]);
+        return /^notification\.notices\s+[1-9]/m.test(queues);
+      });
+      return made;
+    });
+    await until("the welcome", 60, () => noticesOf(who));
+    must((await noticesOf(who)) === 1, "more than once");
+  });
+  await check("without RabbitMQ the notices go over HTTP, and through it again when it is back", async () => {
+    const times = async () => (await log("user")).split(THROUGH).length;
+    const before = await times();
+    await without(
+      "rabbitmq",
+      async () => {
+        const who = await newDriver();
+        await until("the welcome", 30, () => noticesOf(who));
+      },
+      "statefulset",
+    );
+    await until("a notice through RabbitMQ again", 90, async () => {
+      await newDriver();
+      return (await times()) > before;
+    });
+  });
+}
+
 /** A service taken away, and put back however it ends. */
-const without = async (service, run) => {
-  await kubectl(["-n", NS, "scale", `deploy/${service}`, "--replicas=0"]);
+const without = async (service, run, kind = "deploy") => {
+  await kubectl(["-n", NS, "scale", `${kind}/${service}`, "--replicas=0"]);
   try {
     await kubectl(["-n", NS, "wait", "--for=delete", "pod", "-l", `app=${service}`, "--timeout=120s"], { timeoutMs: 130_000 });
     return await run();
   } finally {
-    await kubectl(["-n", NS, "scale", `deploy/${service}`, "--replicas=1"]);
-    await kubectl(["-n", NS, "rollout", "status", `deploy/${service}`, "--timeout=180s"], { timeoutMs: 190_000 });
+    await kubectl(["-n", NS, "scale", `${kind}/${service}`, "--replicas=1"]);
+    await kubectl(["-n", NS, "rollout", "status", `${kind}/${service}`, "--timeout=180s"], { timeoutMs: 190_000 });
   }
 };
 const standInName = (service) => `stand-in-${service}`;
@@ -829,7 +880,7 @@ function report() {
 try {
   console.log(`Cluster ${currentContext}, ingress ${BASE.origin}`);
   await prepare();
-  for (const part of [identity, authorization, application, streams, failures, observing])
+  for (const part of [identity, authorization, application, streams, notices, failures, observing])
     await part().catch((e) => {
       results.push({ section, name: "this part could not be finished", ok: false, seen: short(e.message) });
       console.log(`  FAIL ${section}: ${e.message}`);

@@ -71,7 +71,7 @@ figures, and the bookings and walk-ins its reconciliation report compares (`src/
 - **Station service.** Says which stations can be booked, and whose they are (`POST /internal/station/<operation>`).
 - **User service.** Asked who is signed in (so a block applies at once), for customers' names and phone numbers, and for a
   driver's car.
-- **Notification service.** Notices are kept in an outbox here until it has taken them.
+- **Notification service.** Notices are kept in an outbox here until it, or RabbitMQ, has taken them.
 
 ## Bookings made before this service existed
 

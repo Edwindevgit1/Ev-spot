@@ -39,6 +39,8 @@ const API_URL = "http://localhost:4101";
 const AUTH_URL = "http://localhost:4105";
 const USER_URL = "http://localhost:4107";
 const NOTIFICATION_URL = "http://localhost:4108";
+/** A throwaway RabbitMQ. Without one the notices go over HTTP, and never through the one in a service's own .env. */
+const RABBITMQ_URL = process.env.RABBITMQ_TEST_URL ?? "";
 const STATION_URL = "http://localhost:4109";
 const BOOKING_URL = "http://localhost:4110";
 const CHARGING_URL = "http://localhost:4111";
@@ -118,6 +120,7 @@ export default defineConfig({
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_notification_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         USER_SERVICE_URL: USER_URL,
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         SMTP_HOST: "127.0.0.1",
         SMTP_PORT: "4106",
@@ -140,6 +143,7 @@ export default defineConfig({
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
         AUTH_SERVICE_URL: AUTH_URL,
         NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         SYNC_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
@@ -161,6 +165,7 @@ export default defineConfig({
         USER_SERVICE_URL: USER_URL,
         SUBSCRIPTION_SERVICE_URL: SUBSCRIPTION_URL,
         NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         AGENT_SERVICE_KEY: "",
         SYNC_INTERVAL_MS: "1000",
@@ -187,6 +192,7 @@ export default defineConfig({
         SUBSCRIPTION_SERVICE_URL: SUBSCRIPTION_URL,
         USER_SERVICE_URL: USER_URL,
         NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         AGENT_SERVICE_KEY: "",
         // No sweeps: each test drives the steps itself.
@@ -211,6 +217,7 @@ export default defineConfig({
         USER_SERVICE_URL: USER_URL,
         BOOKING_SERVICE_URL: BOOKING_URL,
         NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         LOG_LEVEL: "warn",
         NEXT_TELEMETRY_DISABLED: "1",
@@ -276,6 +283,7 @@ export default defineConfig({
         STATION_SERVICE_URL: STATION_URL,
         BOOKING_SERVICE_URL: BOOKING_URL,
         LEGACY_DATA: "none",
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         PAYMENTS_SIMULATED: "true",
         NOTIFICATION_RELAY_INTERVAL_MS: "1000",
@@ -299,6 +307,7 @@ export default defineConfig({
         PAYMENT_SERVICE_URL: PAYMENT_URL,
         NOTIFICATION_SERVICE_URL: NOTIFICATION_URL,
         LEGACY_DATA: "none",
+        RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         NOTIFICATION_RELAY_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",

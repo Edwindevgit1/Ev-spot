@@ -8,6 +8,6 @@ export interface INotice {
 }
 
 export interface INotificationServiceClient {
-  /** True when the notification service has it. */
+  /** True when the notification service has it, or RabbitMQ keeps it for it. */
   deliver(notice: INotice): Promise<boolean>;
 }

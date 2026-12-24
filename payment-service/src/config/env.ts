@@ -28,6 +28,8 @@ const schema = z
     SUBSCRIPTION_SERVICE_URL: url,
     /** The notification service, which stores and shows notices. Required in production. */
     NOTIFICATION_SERVICE_URL: url,
+    /** RabbitMQ, which keeps the notices until the notification service has stored them. Unset, they go over HTTP. Holds a password. */
+    RABBITMQ_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^amqps?$/, error: "RABBITMQ_URL must be an amqp:// or amqps:// address" }).optional()),
     /** The station and booking services: what the admin dashboard shows of stations and bookings. Required in production. */
     STATION_SERVICE_URL: url,
     BOOKING_SERVICE_URL: url,

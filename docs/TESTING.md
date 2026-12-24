@@ -15,6 +15,9 @@ Integration and end-to-end tests need **separate** database servers for tests (d
 - MongoDB on `127.0.0.1:27018`
 - PostgreSQL on `127.0.0.1:5433`, user `postgres`, for the wallet, subscription, charging and booking services
   (`TEST_DATABASE_URL` names another local server)
+- Optional: a throwaway RabbitMQ, named in `RABBITMQ_TEST_URL`, such as `amqp://guest:guest@127.0.0.1:5673`. Without it, the
+  booking and notification services skip their RabbitMQ tests, and in the end-to-end tests notices go over HTTP. CI has one. Do
+  not use the one for development: the end-to-end tests use the same queue names.
 
 ```bash
 mongod --port 27018 --dbpath /tmp/evspot-test-db   # or any throwaway data folder
@@ -34,6 +37,7 @@ npm run test:coverage     # report in client/coverage/index.html
 
 # Auth, user and notification services (cd into that service's folder)
 npm test                  # unit + integration (needs the test MongoDB on 27018)
+npm run test:production   # notification service only: builds it and starts it with production settings
 
 # Station service (cd station-service)
 npm test                  # unit + integration (needs the test MongoDB on 27018)

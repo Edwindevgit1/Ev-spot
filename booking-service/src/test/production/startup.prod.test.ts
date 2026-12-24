@@ -81,6 +81,7 @@ beforeAll(async () => {
       PAYMENT_SERVICE_URL: AWAY,
       SUBSCRIPTION_SERVICE_URL: AWAY,
       NOTIFICATION_SERVICE_URL: AWAY,
+      RABBITMQ_URL: "",
       USER_SERVICE_URL: `http://127.0.0.1:${usersPort}`,
       INTERNAL_SERVICE_KEY: "production-test-internal-key-000000",
       AGENT_SERVICE_KEY: "production-test-agent-key-000000000",

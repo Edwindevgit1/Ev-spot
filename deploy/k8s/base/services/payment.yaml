@@ -74,6 +74,10 @@ spec:
               value: "http://user:4004"
             - name: NOTIFICATION_SERVICE_URL
               value: "http://notification:4005"
+            - name: RABBITMQ_PASSWORD
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: RABBITMQ_PASSWORD } }
+            - name: RABBITMQ_URL
+              value: "amqp://evspot:$(RABBITMQ_PASSWORD)@rabbitmq:5672"
             - name: LEGACY_DATA
               valueFrom: { configMapKeyRef: { name: evspot-settings, key: LEGACY_DATA } }
           startupProbe:

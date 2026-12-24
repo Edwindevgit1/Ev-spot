@@ -70,6 +70,10 @@ spec:
               value: "mongodb://mongo:27017/notification_db"
             - name: USER_SERVICE_URL
               value: "http://user:4004"
+            - name: RABBITMQ_PASSWORD
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: RABBITMQ_PASSWORD } }
+            - name: RABBITMQ_URL
+              value: "amqp://evspot:$(RABBITMQ_PASSWORD)@rabbitmq:5672"
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2

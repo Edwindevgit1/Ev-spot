@@ -21,14 +21,16 @@ import { NotificationServiceClient } from "../services/notification/notification
 import { PlanPaymentsService } from "../services/subscription/planPayments.service";
 import { SubscriptionService } from "../services/subscription/subscription.service";
 import { Logger } from "../utils/logger";
+import { NoticePublisher } from "../utils/noticePublisher";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
+  const noticePublisher = env.RABBITMQ_URL ? new NoticePublisher(env.RABBITMQ_URL, "subscription", Logger) : undefined;
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const payments = new PaymentClient(env.PAYMENT_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   const importGate = new ImportGate(env.LEGACY_DATA === "none", payments);
-  const notifications = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
+  const notifications = new NotificationService(new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher));
 
   const repository = new SubscriptionRepository();
   const subscriptionService = new SubscriptionService(repository, (id, title, body) => notifications.notify(id, title, body), new OwnerDirectory(users), payments);

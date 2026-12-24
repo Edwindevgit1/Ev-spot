@@ -1,0 +1,69 @@
+# Keeps the services' notices until the notification service has stored them (see rabbitmq/README.md). Without it they go over
+# HTTP. Its settings are in the image, which is made from rabbitmq/.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rabbitmq
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  labels: { app: rabbitmq }
+spec:
+  selector: { app: rabbitmq }
+  ports:
+    - { name: tcp-amqp, port: 5672, targetPort: 5672 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  labels: { app: rabbitmq }
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels: { app: rabbitmq }
+  template:
+    metadata:
+      labels: { app: rabbitmq }
+    spec:
+      serviceAccountName: rabbitmq
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: rabbitmq
+          image: ghcr.io/edwindevgit1/ev-spot-rabbitmq:latest
+          ports:
+            - { containerPort: 5672 }
+          env:
+            # Read only when the volume is first made: changing the password later does not change it there.
+            - name: RABBITMQ_DEFAULT_USER
+              value: evspot
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom: { secretKeyRef: { name: evspot-secrets, key: RABBITMQ_PASSWORD } }
+          startupProbe:
+            exec: { command: [nc, -z, 127.0.0.1, "5672"] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: { command: [nc, -z, 127.0.0.1, "5672"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/rabbitmq }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            # Above the limit in rabbitmq.conf, past which it takes nothing more.
+            limits: { memory: 768Mi }
+          securityContext: { allowPrivilegeEscalation: false }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 5Gi } }

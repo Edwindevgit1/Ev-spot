@@ -15,16 +15,19 @@ import { ChatService } from "@/services/chat/chat.service";
 import { LiveHub } from "@/services/live/liveHub";
 import { NotificationServiceClient } from "@/services/notification/notificationService.client";
 import { UserServiceClient } from "@/services/user/userService.client";
+import { Logger } from "@/utils/logger";
+import { NoticePublisher } from "@/utils/noticePublisher";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
+  const noticePublisher = env.RABBITMQ_URL ? new NoticePublisher(env.RABBITMQ_URL, "chat", Logger) : undefined;
   const liveHub = new LiveHub();
   const chat = new ChatService(
     new ConversationRepository(),
     new MessageRepository(),
     new BookingServiceClient(env.BOOKING_SERVICE_URL, env.INTERNAL_SERVICE_KEY),
-    new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY),
+    new NotificationServiceClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher),
     liveHub,
   );
   return {

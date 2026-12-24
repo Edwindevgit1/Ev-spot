@@ -108,6 +108,9 @@ export const AGENT_CALLS = (() => {
   return [...new Map(calls.map((c) => [JSON.stringify(c), c])).values()];
 })();
 
+/** The services that send notices through RabbitMQ, and the one that stores them. */
+export const USES_RABBITMQ = SERVICES.filter((s) => s !== "agent" && /RABBITMQ_URL/.test(read(`${s}-service/src/config/env.ts`)));
+
 /** Which database each service is given, and the gateway its Redis. */
 export const DATABASE_OF = Object.fromEntries([
   ["api-gateway", "redis"],

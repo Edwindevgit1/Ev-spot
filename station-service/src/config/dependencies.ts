@@ -24,13 +24,16 @@ import { stationOperations } from "@/services/internal/stationOperations";
 import { NearbyStationsService } from "@/services/map/nearbyStations.service";
 import { OsrmRoutingService } from "@/services/map/osrmRouting.service";
 import { StationNotices } from "@/services/notice/stationNotices";
+import { Logger } from "@/utils/logger";
+import { NoticePublisher } from "@/utils/noticePublisher";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
 function build(env: Env) {
+  const noticePublisher = env.RABBITMQ_URL ? new NoticePublisher(env.RABBITMQ_URL, "station", Logger) : undefined;
   const stations = new StationRepository();
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
-  const stationNotices = new StationNotices(stations, new NotificationClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY));
+  const stationNotices = new StationNotices(stations, new NotificationClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher));
   const subscriptions = new SubscriptionClient(env.SUBSCRIPTION_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
   // What drivers can see and book.
   const directory = new StationDirectory(new OwnerStanding(subscriptions, users));

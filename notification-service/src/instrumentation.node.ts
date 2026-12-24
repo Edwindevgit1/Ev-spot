@@ -1,4 +1,5 @@
 import ConnectDB from "@/config/db";
+import { getDependencies } from "@/config/dependencies";
 import { getEnv } from "@/config/env";
 import { Notification } from "@/models/notification/notification.model";
 import { Logger } from "@/utils/logger";
@@ -21,4 +22,5 @@ export async function start(): Promise<void> {
     setTimeout(() => process.exit(1), 200);
     throw e;
   }
+  getDependencies().noticeConsumer?.start();
 }

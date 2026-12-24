@@ -39,6 +39,7 @@ Stop with `docker compose down`. The database, the model and Caddy's certificate
 2. **A deploy key.** `ssh-keygen -t ed25519 -f evspot_deploy -N ""`, and append `evspot_deploy.pub` to that user's
    `~/.ssh/authorized_keys`.
 3. **Settings on the server.** Create `~/evspot/.env` from [.env.example](.env.example), then `chmod 600 ~/evspot/.env`.
+   A server that was set up before RabbitMQ was added needs `RABBITMQ_PASSWORD` in it before the next deployment.
    On a new installation set `LEGACY_DATA=none`: without it the wallet, payment and subscription services wait for an import
    and answer "unavailable" (503).
 4. **In GitHub**, Settings → Environments → `production`, add the secrets:
@@ -153,7 +154,7 @@ Actions → Release → Run workflow, with the full SHA of an earlier published 
 ## Limits
 
 - One host: a deployment has a few seconds of downtime.
-- MongoDB runs without a password; it and PostgreSQL are reachable only from the containers. For more isolation, or for backups that leave the
+- MongoDB runs without a password; it, PostgreSQL and RabbitMQ are reachable only from the containers. For more isolation, or for backups that leave the
   machine, use a managed database.
 - Backups are written to `~/evspot/backups` on the same server (the newest 10 of each database
   server are kept).

@@ -68,6 +68,7 @@ beforeAll(async () => {
       USER_SERVICE_URL: othersUrl,
       BOOKING_SERVICE_URL: othersUrl,
       NOTIFICATION_SERVICE_URL: othersUrl,
+      RABBITMQ_URL: "",
       INTERNAL_SERVICE_KEY: SERVICE_KEY,
       LOG_LEVEL: "warn",
     },

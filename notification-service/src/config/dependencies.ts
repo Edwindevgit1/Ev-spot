@@ -17,8 +17,10 @@ import { EmailService } from "@/services/email/email.service";
 import { MemoryMailer } from "@/services/email/memory.mailer";
 import { SmtpMailer } from "@/services/email/smtp.mailer";
 import { LiveHub } from "@/services/live/liveHub";
+import { NoticeConsumer } from "@/services/notification/noticeConsumer";
 import { NotificationService } from "@/services/notification/notification.service";
 import { UserServiceClient } from "@/services/user/userService.client";
+import { Logger } from "@/utils/logger";
 import ConnectDB from "./db";
 import { type Env, getEnv } from "./env";
 
@@ -37,6 +39,8 @@ function build(env: Env) {
   return {
     mailer,
     liveHub,
+    /** Started once the database answers: see instrumentation.node.ts. */
+    noticeConsumer: env.RABBITMQ_URL ? new NoticeConsumer(env.RABBITMQ_URL, notifications, Logger) : undefined,
     streamController: new StreamController(liveHub),
     notificationController: new NotificationController(notifications),
     internalController: new InternalController(notifications, new EmailService(mailer)),

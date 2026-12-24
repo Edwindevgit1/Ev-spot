@@ -38,7 +38,8 @@ const call = ({ method = "GET", url, path, key, body, timeoutMs = 10_000 }) =>
     req.end(payload);
   });
 
-/** What each database answers to anyone who is let through: PostgreSQL to "may I use TLS?", MongoDB to "hello", Redis to PING. */
+/** What each database answers to anyone who is let through: PostgreSQL to "may I use TLS?", MongoDB to "hello", Redis to PING, RabbitMQ
+ * to the name of its protocol. */
 const hello = () => {
   const doc = Buffer.concat([
     Buffer.from([0, 0, 0, 0, 0x10]),
@@ -54,7 +55,7 @@ const hello = () => {
   [21 + doc.length, 1, 0, 2013, 0].forEach((n, i) => head.writeInt32LE(n, i * 4));
   return Buffer.concat([head, doc]);
 };
-const GREETING = { postgres: () => Buffer.from([0, 0, 0, 8, 4, 210, 22, 47]), mongo: hello, redis: () => "PING\r\n" };
+const GREETING = { postgres: () => Buffer.from([0, 0, 0, 8, 4, 210, 22, 47]), mongo: hello, redis: () => "PING\r\n", rabbitmq: () => "AMQP\0\0\x09\x01" };
 const database = ({ database: kind, host, port }) =>
   new Promise((resolve) => {
     const socket = net.connect(port, host, () => socket.write(GREETING[kind]()));

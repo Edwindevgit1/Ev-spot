@@ -3,7 +3,7 @@
 // files say is verify.mjs's question, on a running cluster.
 import { globSync, readFileSync } from "node:fs";
 import { parseAllDocuments } from "yaml";
-import { AGENT_CALLS, CALLERS, dependencies, INTERNAL_CALLS, INTERNAL_ROUTES, internalPaths, outgoingCalls, ROOT, routesFor, SERVICES } from "./calls.mjs";
+import { AGENT_CALLS, CALLERS, dependencies, INTERNAL_CALLS, INTERNAL_ROUTES, internalPaths, outgoingCalls, ROOT, routesFor, SERVICES, USES_RABBITMQ } from "./calls.mjs";
 
 const read = (path) => readFileSync(ROOT + path, "utf8");
 const docs = globSync("deploy/k8s/base/**/*.yaml", { cwd: ROOT }).flatMap((file) =>
@@ -16,7 +16,7 @@ const errors = [];
 const get = (kind, name) => docs.find((d) => d.kind === kind && d.metadata.name === name);
 const problem = (ok, message) => ok || errors.push(message);
 
-const DATABASES = ["mongo", "postgres", "redis", "ollama"];
+const DATABASES = ["mongo", "postgres", "redis", "rabbitmq", "ollama"];
 /** Beside the mesh, not in it. */
 const OBSERVERS = ["prometheus", "jaeger"];
 const host = (name) => `${name}.evspot.svc.cluster.local`;
@@ -98,12 +98,14 @@ for (const [db, variable] of [
   ["mongo", "MONGODB_URI"],
   ["postgres", "DATABASE_URL"],
   ["redis", "REDIS_URL"],
+  ["rabbitmq", "RABBITMQ_URL"],
 ]) {
   const uses = CALLERS.filter((n) => env(n)[variable]).sort();
   const may = get("AuthorizationPolicy", db)
     .spec.rules[0].from[0].source.principals.map((p) => p.split("/").at(-1))
     .sort();
   problem(JSON.stringify(uses) === JSON.stringify(may), `${db} is used by ${uses} but lets in ${may}`);
+  for (const from of uses) problem(JSON.stringify(get("Sidecar", from).spec.egress).includes(`"./${host(db)}"`), `${from} is given ${db}, but its Sidecar does not let it reach it`);
 }
 // The proxies retry by themselves only what cannot have arrived. Anything more is for reads.
 for (const vs of docs.filter((d) => d.kind === "VirtualService"))
@@ -117,6 +119,11 @@ for (const vs of docs.filter((d) => d.kind === "VirtualService"))
 for (const { file, traced } of outgoingCalls) problem(traced, `${file} calls a service without traceHeaders()`);
 const copies = new Set(globSync("*-service/src/utils/traceContext.ts", { cwd: ROOT }).map(read));
 problem(copies.size === 1, "the services' traceContext.ts files differ");
+// Every service whose code can use RabbitMQ is given it, and all send their notices the same way.
+problem(JSON.stringify(USES_RABBITMQ) === JSON.stringify(SERVICES.filter((s) => env(s).RABBITMQ_URL)), `${USES_RABBITMQ} can use RabbitMQ, but others are given it`);
+const publishers = globSync("*-service/src/utils/noticePublisher.ts", { cwd: ROOT });
+problem(publishers.length === USES_RABBITMQ.length - 1, "a service that uses RabbitMQ has no noticePublisher.ts");
+problem(new Set(publishers.map(read)).size === 1, "the services' noticePublisher.ts files differ");
 
 const listed = parseAllDocuments(read("deploy/k8s/base/kustomization.yaml"))[0].toJS().resources;
 const present = globSync("deploy/k8s/base/**/*.yaml", { cwd: ROOT }).map((f) => f.slice("deploy/k8s/base/".length));

@@ -76,6 +76,7 @@ beforeAll(async () => {
       WALLET_SERVICE_URL: othersUrl,
       SUBSCRIPTION_SERVICE_URL: othersUrl,
       NOTIFICATION_SERVICE_URL: othersUrl,
+      RABBITMQ_URL: "",
       INTERNAL_SERVICE_KEY: SERVICE_KEY,
       PAYMENT_GATEWAY_SECRET: GATEWAY_SECRET,
       LOG_LEVEL: "warn",

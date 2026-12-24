@@ -24,6 +24,8 @@ flowchart TB
   gateway --> mongoServices["auth, user, notification, station, payment, chat, agent"]
   gateway --> pgServices["booking, charging, wallet, subscription"]
   mongoServices <--> pgServices
+  mongoServices & pgServices -->|notices| rabbitmq[[RabbitMQ]]
+  rabbitmq --> mongoServices
   mongoServices --> mongo[(MongoDB)]
   pgServices --> postgres[(PostgreSQL)]
   mongoServices -->|agent only| ollama["Ollama (language model)"]
@@ -33,6 +35,8 @@ flowchart TB
   service that owns it. An address that is not in its table is a 404.
 - **Every service owns its database.** No service reads another's. They call each other over HTTP, under `/internal`, with a shared
   key. The gateway never exposes those addresses.
+- **Notices go through RabbitMQ**, which keeps each one until the notification service has stored it. Without RabbitMQ they go over
+  HTTP. See [rabbitmq/README.md](rabbitmq/README.md).
 - **Live updates** (notifications and messages) are server-sent events.
 - **On Kubernetes**, Istio adds mutual TLS, rules for who may call whom, retries for reads, timeouts and circuit breakers.
 
@@ -51,6 +55,7 @@ flowchart TB
 | [`payment-service`](payment-service/README.md)           | Plan payments, revenue, commission                      | 4010 | MongoDB    |
 | [`subscription-service`](subscription-service/README.md) | Owners' plans                                           | 4011 | PostgreSQL |
 | [`chat-service`](chat-service/README.md)                 | Messages between drivers and owners                     | 4012 | MongoDB    |
+| [`rabbitmq`](rabbitmq/README.md)                         | Message broker: settings and image                      | 5672 |            |
 | `e2e`                                                    | Browser tests                                           |      |            |
 | [`deploy`](deploy/README.md)                             | Docker Compose, Kubernetes and Istio                    |      |            |
 
@@ -71,7 +76,7 @@ Open <http://localhost>. Stop with `docker compose down`. More in [deploy/README
 ## Run it for development
 
 Needs Node.js 24 (20.19 or later works), Python 3.12, MongoDB, PostgreSQL and, for the assistant, [Ollama](https://ollama.com).
-Redis is optional.
+Redis and RabbitMQ are optional.
 
 1. **Install.** Every folder is a project of its own.
 
@@ -108,14 +113,15 @@ Open <http://localhost:5173>. To make the first administrator, see [deploy/READM
 
 Each `.env.example` explains every setting of its project. These matter most:
 
-| Setting                | Where                                   | Notes                                                                                       |
-| ---------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `JWT_ACCESS_SECRET`    | gateway and every service but the agent | Required. The same value everywhere, at least 32 characters                                 |
-| `INTERNAL_SERVICE_KEY` | every service but the agent             | Required in production. The same value everywhere, at least 32 characters                   |
-| `LEGACY_DATA`          | wallet, payment, subscription, booking  | `none` on a new installation. Until it is set or older data is imported, no money is served |
-| `REDIS_URL`            | gateway                                 | Shares the rate limits between copies of the gateway. Empty: each copy counts for itself    |
-| `SMTP_*`               | notification                            | The mail server that sends verification codes                                               |
-| `PAYMENTS_SIMULATED`   | wallet and payment                      | `true` allows test payments. Production refuses it                                          |
+| Setting                | Where                                                             | Notes                                                                                       |
+| ---------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `JWT_ACCESS_SECRET`    | gateway and every service but the agent                           | Required. The same value everywhere, at least 32 characters                                 |
+| `INTERNAL_SERVICE_KEY` | every service but the agent                                       | Required in production. The same value everywhere, at least 32 characters                   |
+| `LEGACY_DATA`          | wallet, payment, subscription, booking                            | `none` on a new installation. Until it is set or older data is imported, no money is served |
+| `REDIS_URL`            | gateway                                                           | Shares the rate limits between copies of the gateway. Empty: each copy counts for itself    |
+| `RABBITMQ_URL`         | user, station, booking, payment, subscription, chat, notification | Sends notices through RabbitMQ. Empty: they go over HTTP                                    |
+| `SMTP_*`               | notification                                                      | The mail server that sends verification codes                                               |
+| `PAYMENTS_SIMULATED`   | wallet and payment                                                | `true` allows test payments. Production refuses it                                          |
 
 Make a secret with:
 
@@ -140,7 +146,7 @@ Integration and browser tests use their own database servers, never the developm
 ## Deployment
 
 1. **CI** runs on every push and pull request: checks, all tests, the Docker stack, and the service mesh on a throwaway cluster.
-2. **Release** runs when CI passes on `main`. It publishes an image for the web app, the gateway and each service to
+2. **Release** runs when CI passes on `main`. It publishes an image for the web app, the gateway, RabbitMQ and each service to
    `ghcr.io`, tagged with the commit and `latest`.
 3. **Deployment to a server** is off until the repository variable `DEPLOY_ENABLED` is `true`.
 

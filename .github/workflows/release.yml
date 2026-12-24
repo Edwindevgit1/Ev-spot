@@ -1,4 +1,4 @@
-# Continuous delivery. After CI passes for a push to main, publishes the thirteen images to GitHub's container registry,
+# Continuous delivery. After CI passes for a push to main, publishes the fourteen images to GitHub's container registry,
 # then (only if switched on) deploys that exact commit to the server. Setup: deploy/README.md.
 #
 # "Run workflow" redeploys an already published commit, for example to roll back.
@@ -66,6 +66,8 @@ jobs:
             context: api-gateway
           - image: web
             context: client
+          - image: rabbitmq
+            context: rabbitmq
     steps:
       - uses: actions/checkout@v7
         with:

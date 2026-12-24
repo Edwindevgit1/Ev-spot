@@ -20,6 +20,8 @@ const schema = z
     BOOKING_SERVICE_URL: optionalUrl,
     /** The notification service: tells a person about a message they have not read. Required in production. */
     NOTIFICATION_SERVICE_URL: optionalUrl,
+    /** RabbitMQ, which keeps the notices until the notification service has stored them. Unset, they go over HTTP. Holds a password. */
+    RABBITMQ_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^amqps?$/, error: "RABBITMQ_URL must be an amqp:// or amqps:// address" }).optional()),
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(5).default(1),

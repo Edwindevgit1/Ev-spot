@@ -4,7 +4,7 @@
 #   unit ─────┼──> e2e        (the slow browser tests only start when the fast checks are green)
 #   integration ┘
 #   coverage                  (independent; uploads the HTML reports)
-#   quality ──> stack         (builds the thirteen images, starts them together and checks they answer)
+#   quality ──> stack         (builds the fourteen images, starts them together and checks they answer)
 #   quality ──> mesh          (the same images on a throwaway Kubernetes cluster, inside the Istio mesh)
 #
 # Everything runs against throwaway data: a MongoDB service container that disappears with the job, and the
@@ -94,7 +94,7 @@ jobs:
         run: ${{ matrix.command }}
 
   integration:
-    name: Integration tests (the services + MongoDB + PostgreSQL + Redis)
+    name: Integration tests (the services + MongoDB + PostgreSQL + Redis + RabbitMQ)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -131,6 +131,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # The notices' way to the notification service. Its "guest" may come from outside in this image.
+      rabbitmq:
+        image: rabbitmq:4.4-alpine
+        ports:
+          - 5673:5672
+        options: >-
+          --health-cmd "nc -z 127.0.0.1 5672"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -153,13 +163,22 @@ jobs:
         run: npm run test:integration
       - name: Run integration tests (notification-service)
         working-directory: notification-service
+        env:
+          RABBITMQ_TEST_URL: amqp://guest:guest@127.0.0.1:5673
         run: npm run test:integration
+      - name: Start the built notification service (notification-service)
+        working-directory: notification-service
+        env:
+          RABBITMQ_TEST_URL: amqp://guest:guest@127.0.0.1:5673
+        run: npm run test:production
       - name: Run integration tests (station-service)
         working-directory: station-service
         run: npm run test:integration
       # Runs the wallet, payment and subscription services beside the booking service (all installed above).
       - name: Run integration tests (booking-service)
         working-directory: booking-service
+        env:
+          RABBITMQ_TEST_URL: amqp://guest:guest@127.0.0.1:5673
         run: npm run test:integration
       # Builds it and starts it with production settings: what the tests above cannot see, loading each module once.
       - name: Start the built booking service (booking-service)
@@ -265,6 +284,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # The notices' way to the notification service. Its "guest" may come from outside in this image.
+      rabbitmq:
+        image: rabbitmq:4.4-alpine
+        ports:
+          - 5673:5672
+        options: >-
+          --health-cmd "nc -z 127.0.0.1 5672"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -277,6 +306,8 @@ jobs:
       # (ports 4102-4104), the API gateway (port 4116) and the web app (port 5273) itself.
       - name: Run end-to-end tests
         working-directory: e2e
+        env:
+          RABBITMQ_TEST_URL: amqp://guest:guest@127.0.0.1:5673
         run: npm test
       - name: Upload the Playwright report and failure traces
         if: ${{ !cancelled() }}
@@ -303,6 +334,7 @@ jobs:
       AGENT_SERVICE_KEY: ci-only-agent-key-not-used-anywhere-else
       INTERNAL_SERVICE_KEY: ci-only-internal-key-not-used-anywhere-else
       POSTGRES_PASSWORD: cionlypostgrespassword
+      RABBITMQ_PASSWORD: cionlyrabbitmqpassword
       SMTP_HOST: smtp.invalid
       COMPOSE: docker compose -f deploy/compose.yml -f deploy/compose.build.yml
     steps:
@@ -315,7 +347,7 @@ jobs:
         run: docker build --tag evspot-agent:ci agent-service
       # No Ollama here: the services must start and answer without a model.
       - name: Build and start
-        run: $COMPOSE up -d --build --wait --wait-timeout 180 edge gateway web auth user notification station booking charging wallet payment subscription chat agent mongo postgres redis
+        run: $COMPOSE up -d --build --wait --wait-timeout 180 edge gateway web auth user notification station booking charging wallet payment subscription chat agent mongo postgres redis rabbitmq
       - name: Check the web app and the APIs through the edge and the gateway
         run: |
           # Nothing under /api is left without an owner: an unknown path is refused, not answered with the web app.
@@ -360,6 +392,26 @@ jobs:
           # Its rate limits are counted in Redis.
           $COMPOSE logs --no-log-prefix gateway | grep -q 'Rate limits are shared through Redis'
           $COMPOSE exec -T redis redis-cli --scan --pattern 'evspot:gateway:rate:*' | grep -q .
+          # The notification service listens to RabbitMQ, and a new account's welcome goes that way.
+          $COMPOSE logs --no-log-prefix notification | grep -q 'Notices arrive through RabbitMQ'
+          for n in $(seq 15); do
+            $COMPOSE exec -T auth node -e '
+              fetch("http://user:4004/internal/users", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-evspot-service-key": process.env.INTERNAL_SERVICE_KEY },
+                body: JSON.stringify({ name: "Ci Check", email: `ci-${process.argv[1]}@example.test`, phone: "+919876543210", role: "user" }),
+              }).then((r) => process.exit(r.status === 201 ? 0 : 1))' "$n"
+            $COMPOSE logs --no-log-prefix user | grep -q 'Notices go through RabbitMQ' && break
+            sleep 2
+          done
+          $COMPOSE logs --no-log-prefix user | grep -q 'Notices go through RabbitMQ'
+          for _ in $(seq 15); do
+            stored="$($COMPOSE exec -T mongo mongosh --quiet notification_db --eval 'db.notifications.countDocuments()')"
+            [ "$stored" = "$n" ] && break
+            sleep 1
+          done
+          test "$stored" = "$n"
+          $COMPOSE exec -T rabbitmq rabbitmqctl -q list_queues --no-table-headers name messages | grep -qP '^notification\.notices\.dead\t0$'
           curl -sI -H 'x-request-id: ci-check-12345678' http://localhost/api/auth/me | grep -qi 'x-request-id: ci-check-12345678'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/auth/../internal/sessions/revoke --path-as-is)" != 200
           curl -fsS http://localhost/api/agent/health
@@ -439,6 +491,7 @@ jobs:
           AGENT_SERVICE_KEY=$(random)
           INTERNAL_SERVICE_KEY=$(random)
           POSTGRES_PASSWORD=$(random)
+          RABBITMQ_PASSWORD=$(random)
           SMTP_HOST=smtp.invalid
           EOF
           deploy/k8s/deploy.sh ci
@@ -459,6 +512,6 @@ jobs:
           for app in api-gateway web auth user notification station booking charging wallet payment subscription chat agent redis; do
             echo "::group::$app"; kubectl -n evspot logs "deploy/$app" --all-containers --prefix --tail 60 || true; echo "::endgroup::"
           done
-          for app in mongo postgres; do echo "::group::$app"; kubectl -n evspot logs "statefulset/$app" --all-containers --prefix --tail 30 || true; echo "::endgroup::"; done
+          for app in mongo postgres rabbitmq; do echo "::group::$app"; kubectl -n evspot logs "statefulset/$app" --all-containers --prefix --tail 30 || true; echo "::endgroup::"; done
           echo "::group::istiod"; kubectl -n istio-system logs deploy/istiod --tail 80 || true; echo "::endgroup::"
           echo "::group::ingress"; kubectl -n istio-system logs deploy/istio-ingressgateway --tail 80 || true; echo "::endgroup::"

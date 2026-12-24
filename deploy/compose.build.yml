@@ -27,3 +27,5 @@ services:
     build: ../chat-service
   agent:
     build: ../agent-service
+  rabbitmq:
+    build: ../rabbitmq

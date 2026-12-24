@@ -18,6 +18,8 @@ const schema = z
     USER_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
     /** Proves that a call between EV Spot services comes from one of them. At least 32 characters. */
     INTERNAL_SERVICE_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "INTERNAL_SERVICE_KEY must be at least 32 characters").optional()),
+    /** RabbitMQ, which keeps the other services' notices until they are stored here. Unset, they arrive over HTTP only. Holds a password. */
+    RABBITMQ_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^amqps?$/, error: "RABBITMQ_URL must be an amqp:// or amqps:// address" }).optional()),
     /** Sends the emails (sign-up and password codes). Required in production. Without it, development prints them to the terminal. */
     SMTP_HOST: optional,
     SMTP_PORT: z.coerce.number().int().positive().default(587),
