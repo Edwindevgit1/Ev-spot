@@ -103,21 +103,20 @@ test("the admin prices the fixed subscription plan and makes it available to own
   await page.goto("/admin/subscriptions");
   await expect(page.getByRole("heading", { name: "Subscriptions" })).toBeVisible();
 
-  // The fixed plan's own card: the smallest block holding both its heading and its on/off switch.
-  const fixedPlan = page
-    .locator("div")
-    .filter({ has: page.getByRole("heading", { name: "Fixed monthly plan" }) })
-    .filter({ has: page.getByRole("switch") })
-    .last();
-  const enabled = fixedPlan.getByRole("switch");
+  const edit = page.getByRole("button", { name: "Edit Fixed monthly plan" });
+  const popup = page.getByRole("alertdialog");
+  await edit.click();
   // A plan with no price cannot be offered.
-  await expect(enabled).toBeDisabled();
+  await expect(popup.getByRole("switch")).toBeDisabled();
 
-  await fixedPlan.getByRole("textbox", { name: "Monthly amount (₹)" }).fill("499");
-  await fixedPlan.getByRole("button", { name: "Save price" }).click();
-  await expect(enabled).toBeEnabled();
-  await enabled.click();
-  await expect(enabled).toHaveAttribute("aria-checked", "true");
+  await popup.getByRole("textbox", { name: "Monthly amount (₹)" }).fill("499");
+  await popup.getByRole("switch").click();
+  await popup.getByRole("button", { name: "Save" }).click();
+  await expect(popup).toBeHidden();
+
+  await edit.click();
+  await expect(popup.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  await popup.getByRole("button", { name: "Cancel" }).click();
 });
 
 test("the owner now sees the fixed plan at the admin's price", async ({ page }) => {

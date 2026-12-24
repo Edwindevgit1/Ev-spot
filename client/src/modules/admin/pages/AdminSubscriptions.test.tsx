@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RevenueWallet, SubscriptionSummary } from "../../subscription/services/subscription.service";
 import AdminSubscriptions from "./AdminSubscriptions";
 
-const api = vi.hoisted(() => ({ plans: vi.fn(), summary: vi.fn(), owners: vi.fn(), payments: vi.fn(), commissions: vi.fn(), revenue: vi.fn() }));
+const api = vi.hoisted(() => ({ plans: vi.fn(), summary: vi.fn(), owners: vi.fn(), payments: vi.fn(), commissions: vi.fn(), revenue: vi.fn(), price: vi.fn(), enable: vi.fn() }));
 vi.mock("../../subscription/services/subscription.service", async (original) => ({
   ...(await original<typeof import("../../subscription/services/subscription.service")>()),
   getAdminPlans: api.plans,
@@ -12,6 +12,8 @@ vi.mock("../../subscription/services/subscription.service", async (original) => 
   getAdminPayments: api.payments,
   getAdminCommissions: api.commissions,
   getAdminRevenue: api.revenue,
+  savePlanPrice: api.price,
+  setPlanEnabled: api.enable,
 }));
 vi.mock("../../../utils/money", () => ({ formatRupees: (p: number) => `₹${p / 100}` }));
 
@@ -104,5 +106,53 @@ describe("admin subscriptions: real and simulated revenue", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Commission transactions" }));
     expect((await screen.findByText(/^Pretend Station ·/)).closest("li")).toHaveTextContent("Simulated");
     expect(screen.getByText(/^Old Station ·/).closest("li")).toHaveTextContent("Unclassified");
+  });
+});
+
+describe("admin subscriptions: editing a plan", () => {
+  const plan = { model: "fixed", enabled: false, monthlyAmountPaise: null, commissionPercent: null, version: 1 };
+
+  beforeEach(() => {
+    for (const fn of [api.owners, api.payments, api.commissions]) fn.mockResolvedValue([]);
+    api.plans.mockResolvedValue([plan]);
+    api.summary.mockResolvedValue(summary);
+    api.revenue.mockResolvedValue(revenue);
+    api.price.mockReset().mockResolvedValue(plan);
+    api.enable.mockReset().mockResolvedValue(plan);
+  });
+
+  const openEditor = async () => {
+    render(<AdminSubscriptions />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Fixed monthly plan" }));
+    return screen.getByRole("alertdialog");
+  };
+
+  it("shows no price field until Edit is pressed, then saves price and availability together", async () => {
+    render(<AdminSubscriptions />);
+    await screen.findByRole("button", { name: "Edit Fixed monthly plan" });
+    expect(screen.queryByRole("textbox", { name: "Monthly amount (₹)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Fixed monthly plan" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("switch")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Monthly amount (₹)" }), { target: { value: "499" } });
+    fireEvent.click(within(dialog).getByRole("switch"));
+    expect(api.price).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(api.enable).toHaveBeenCalledWith("fixed", true));
+    expect(api.price).toHaveBeenCalledWith("fixed", { monthlyAmountRupees: 499 });
+  });
+
+  it("saves nothing when the popup is cancelled", async () => {
+    const dialog = await openEditor();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Monthly amount (₹)" }), { target: { value: "499" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(api.price).not.toHaveBeenCalled();
+    expect(api.enable).not.toHaveBeenCalled();
   });
 });

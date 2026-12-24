@@ -1,7 +1,8 @@
-import { CreditCard, Percent } from "lucide-react";
+import { CreditCard, Percent, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Input, Switch } from "../../../components/ui/form";
 import { PageHeading } from "../../../components/ui/page-heading";
 import { notify } from "../../../lib/notify";
@@ -320,119 +321,140 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-/** One plan: its on/off switch and its price. Changing the price never touches what owners already agreed to. */
+/** One plan as it stands, with an Edit button. Its price and availability are changed in a popup and saved together. */
 function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
   const [text, setText] = useState(stored(plan));
+  const [enabled, setEnabled] = useState(plan.enabled);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [toggling, setToggling] = useState(false);
   const isFixed = plan.model === "fixed";
-  const unchanged = text.trim() === stored(plan);
+  const id = `plan-${plan.model}`;
+  const priceChanged = text.trim() !== stored(plan);
+  const unchanged = !priceChanged && enabled === plan.enabled;
+  /** A plan with no price cannot be offered. */
+  const unpriced = stored(plan) === "" && !!validate(plan.model, text).error;
+  const price = stored(plan) === "" ? "Not set" : isFixed ? `${formatRupees(plan.monthlyAmountPaise ?? 0)} / month` : `${plan.commissionPercent}%`;
+
+  const open = () => {
+    setText(stored(plan));
+    setEnabled(plan.enabled);
+    setError(null);
+    setEditing(true);
+  };
 
   const save = async () => {
+    if (unchanged) return;
     const check = validate(plan.model, text);
-    if (check.error) return setError(check.error);
+    if (priceChanged && check.error) return setError(check.error);
     setError(null);
     setSaving(true);
+    let priceSaved = false;
     try {
-      await savePlanPrice(plan.model, isFixed ? { monthlyAmountRupees: check.value } : { commissionPercent: check.value });
-      notify.success("Price saved. Owners who already agreed to a price keep it.");
+      if (priceChanged) {
+        await savePlanPrice(plan.model, isFixed ? { monthlyAmountRupees: check.value } : { commissionPercent: check.value });
+        priceSaved = true;
+        notify.success("Price saved. Owners who already agreed to a price keep it.");
+      }
+      if (enabled !== plan.enabled) {
+        await setPlanEnabled(plan.model, enabled);
+        notify.success(enabled ? "Plan enabled. Owners can now choose it." : "Plan disabled. No new owners can choose it.");
+      }
+      setEditing(false);
       await onSaved();
     } catch (e) {
       const parsed = parseApiError(e);
-      setError(Object.values(parsed.errors ?? {})[0] ?? parsed.message);
+      const message = Object.values(parsed.errors ?? {})[0] ?? parsed.message;
+      // With the price already saved, what is left is the switch: say so, and show the plan as it now is.
+      if (priceSaved) {
+        notify.error(message);
+        setEditing(false);
+        await onSaved();
+      } else setError(message);
     } finally {
       setSaving(false);
     }
   };
 
-  const toggle = async (enabled: boolean) => {
-    setToggling(true);
-    try {
-      await setPlanEnabled(plan.model, enabled);
-      notify.success(enabled ? "Plan enabled. Owners can now choose it." : "Plan disabled. No new owners can choose it.");
-      await onSaved();
-    } catch (e) {
-      notify.error(parseApiError(e).message);
-    } finally {
-      setToggling(false);
-    }
-  };
-
-  const id = `plan-${plan.model}`;
-  const unpriced = stored(plan) === "";
   return (
     <Card className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-primary text-on-primary" aria-hidden>
+      {/* One line: the title takes what is left and wraps inside it, so the status and Edit stay beside it. */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-primary text-on-primary sm:grid" aria-hidden>
             {isFixed ? <CreditCard className="size-5" /> : <Percent className="size-5" />}
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-xl">{MODEL_LABEL[plan.model]}</h2>
             <p className="text-xs text-ink-muted">Price version {plan.version}</p>
           </div>
         </div>
-        <SubscriptionStatusBadge status={plan.enabled ? "active" : "disabled"} />
+        <div className="flex shrink-0 items-center gap-2">
+          <SubscriptionStatusBadge status={plan.enabled ? "active" : "disabled"} />
+          <Button variant="ghost" size="icon" onClick={open} aria-label={`Edit ${MODEL_LABEL[plan.model]}`} title="Edit plan">
+            <SquarePen className="size-5" aria-hidden />
+          </Button>
+        </div>
       </div>
 
       <p className="text-sm text-ink-secondary">
         {isFixed ? "Owners pay this amount each month and pay no commission on charging payments." : "Owners pay no monthly fee. The platform keeps this percentage of each paid charging transaction."}
       </p>
 
-      <form
-        className="grid gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        noValidate
+      <dl className="mt-auto flex items-baseline justify-between gap-3 border-t border-line pt-4">
+        <dt className="text-sm font-semibold">{isFixed ? "Monthly amount" : "Commission"}</dt>
+        <dd className="whitespace-nowrap text-xl font-semibold">{price}</dd>
+      </dl>
+
+      <ConfirmDialog
+        open={editing}
+        title={`Edit ${MODEL_LABEL[plan.model].toLowerCase()}`}
+        confirmLabel="Save"
+        busy={saving}
+        confirmDisabled={unchanged}
+        onConfirm={save}
+        onCancel={() => setEditing(false)}
       >
         <label htmlFor={id} className="text-sm font-semibold">
           {isFixed ? "Monthly amount (₹)" : "Commission (%)"}
         </label>
-        <div className="flex flex-wrap items-start gap-3">
-          <div className="min-w-[10rem] flex-1">
-            <Input
-              id={id}
-              inputMode="decimal"
-              value={text}
-              error={!!error}
-              aria-invalid={!!error}
-              aria-describedby={error ? `${id}-error` : undefined}
-              onChange={(e) => {
-                setText(e.target.value.replace(/[^\d.]/g, ""));
-                setError(null);
-              }}
-              placeholder={isFixed ? "e.g. 999" : "e.g. 10"}
-            />
-            {error && (
-              <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[var(--status-offline)]">
-                {error}
-              </p>
-            )}
-          </div>
-          <Button type="submit" isLoading={saving} disabled={saving || unchanged}>
-            Save price
-          </Button>
-        </div>
-      </form>
-
-      <div className="mt-auto border-t border-line pt-4">
-        <Switch
-          checked={plan.enabled}
-          disabled={toggling || (!plan.enabled && unpriced)}
-          onChange={toggle}
-          label={plan.enabled ? "Available to owners" : "Disabled"}
-          description={
-            unpriced && !plan.enabled
-              ? "Save a price first to enable this plan."
-              : plan.enabled
-                ? "Turn off to stop new owners from choosing it. Owners already on it keep it."
-                : "Turn on to let owners choose it."
-          }
+        <Input
+          id={id}
+          inputMode="decimal"
+          value={text}
+          error={!!error}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(e) => {
+            setText(e.target.value.replace(/[^\d.]/g, ""));
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void save();
+          }}
+          placeholder={isFixed ? "e.g. 999" : "e.g. 10"}
         />
-      </div>
+        {error && (
+          <p id={`${id}-error`} role="alert" className="text-xs text-[var(--status-offline)]">
+            {error}
+          </p>
+        )}
+        <div className="mt-2 border-t border-line pt-4">
+          <Switch
+            checked={enabled}
+            disabled={saving || (!enabled && unpriced)}
+            onChange={setEnabled}
+            label={enabled ? "Available to owners" : "Disabled"}
+            description={
+              unpriced && !enabled
+                ? "Enter a price first to enable this plan."
+                : enabled
+                  ? "Turn off to stop new owners from choosing it. Owners already on it keep it."
+                  : "Turn on to let owners choose it."
+            }
+          />
+        </div>
+      </ConfirmDialog>
     </Card>
   );
 }
