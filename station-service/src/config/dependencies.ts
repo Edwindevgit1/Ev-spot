@@ -33,8 +33,8 @@ function build(env: Env) {
   const noticePublisher = env.RABBITMQ_URL ? new NoticePublisher(env.RABBITMQ_URL, "station", Logger) : undefined;
   const stations = new StationRepository();
   const users = new UserServiceClient(env.USER_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
-  const stationNotices = new StationNotices(stations, new NotificationClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher));
   const subscriptions = new SubscriptionClient(env.SUBSCRIPTION_SERVICE_URL, env.INTERNAL_SERVICE_KEY);
+  const stationNotices = new StationNotices(stations, new NotificationClient(env.NOTIFICATION_SERVICE_URL, env.INTERNAL_SERVICE_KEY, noticePublisher), subscriptions);
   // What drivers can see and book.
   const directory = new StationDirectory(new OwnerStanding(subscriptions, users));
   const routing = new OsrmRoutingService(env.OSRM_URL, env.OSRM_WALKING_URL);

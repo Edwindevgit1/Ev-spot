@@ -2,15 +2,15 @@
 import { describe, expect, it } from "vitest";
 import { setupIntegration } from "./integration";
 
-const { env, told, noticesTo, signedIn } = await setupIntegration("evspot_station_notice_test");
+const { env, plans, told, noticesTo, signedIn } = await setupIntegration("evspot_station_notice_test");
 const { Station } = await import("@/models/station/station.model");
 const { getDependencies } = await import("@/config/dependencies");
 const { prepareStations } = await import("@/services/migration/prepareStations");
 
 const admin = signedIn({ role: "admin" });
 const body = { name: "Notice Charger", address: "Marine Drive, Ernakulam", latitude: 9.98, longitude: 76.28, connectors: [{ type: "CCS2" }], providerType: "station_owner" };
-const newStation = async () => {
-  const owner = signedIn({ role: "owner" });
+const newStation = async (subscribed = true) => {
+  const owner = signedIn({ role: "owner", subscribed });
   const id = (await owner.agent.post("/stations").send(body)).body.data.station.id as string;
   return { owner, id, titles: () => noticesTo(owner.account.id).map((n) => n.title) };
 };
@@ -28,6 +28,25 @@ describe("station notices", () => {
     await admin.agent.patch(`/admin/stations/${s.id}/unblock`);
     expect(s.titles().at(-1)).toBe("Station unblocked");
     expect(told.keys.at(-1)).toBe(env.INTERNAL_SERVICE_KEY);
+  });
+
+  it("tell an owner with a plan that drivers see the station, and one without that a plan is still needed", async () => {
+    const subscribed = await newStation();
+    await review(subscribed.id, "approved");
+    expect(noticesTo(subscribed.owner.account.id).at(-1)!.body).toBe("Your charging station is approved and now visible to drivers.");
+    const without = await newStation(false);
+    await review(without.id, "approved");
+    expect(noticesTo(without.owner.account.id).at(-1)!.body).toBe("Your charging station is approved. Drivers will see it once you purchase a subscription plan.");
+  });
+
+  it("wait to tell of an approval until the subscription service says whether there is a plan", async () => {
+    const s = await newStation(false);
+    plans.down = true;
+    expect((await review(s.id, "approved")).status).toBe(200);
+    expect(s.titles()).toEqual([]);
+    plans.down = false;
+    await getDependencies().stationNotices.sweep();
+    expect(noticesTo(s.owner.account.id).map((n) => n.body)).toEqual(["Your charging station is approved. Drivers will see it once you purchase a subscription plan."]);
   });
 
   it("are not repeated by the owner's own changes", async () => {

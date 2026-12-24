@@ -40,6 +40,7 @@ export const STATION_MESSAGES = {
 export const STATION_NOTICES = {
   REVIEW_APPROVED_TITLE: "Station approved",
   REVIEW_APPROVED_BODY: "Your charging station is approved and now visible to drivers.",
+  REVIEW_APPROVED_NO_PLAN_BODY: "Your charging station is approved. Drivers will see it once you purchase a subscription plan.",
   REVIEW_REJECTED_TITLE: "Station rejected",
   REVIEW_REJECTED_BODY: "An admin rejected your charging station. Open My stations to see the reason.",
   REVIEW_CORRECTION_TITLE: "Station needs correction",

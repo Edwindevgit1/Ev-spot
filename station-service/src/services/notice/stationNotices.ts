@@ -2,24 +2,27 @@ import type { IStationRepository } from "@/interfaces/repository/IStationReposit
 import { STATION_NOTICES } from "@/constants/messages";
 import type { IStation } from "@/models/station/station.model";
 import type { INotificationClient, INotice } from "@/services/clients/notification.client";
+import type { SubscriptionClient } from "@/services/clients/subscription.client";
 import { Logger } from "@/utils/logger";
 
 const BATCH = 100;
 
-/** What the owner has not been told about this station yet. */
-export function stationNoticesFor(station: IStation): INotice[] {
+/** A new decision has a new review time, also when it is the same decision again. */
+const newDecision = (station: IStation) => station.reviewedAt !== undefined && station.reviewedAt?.getTime() !== station.noticed?.reviewedAt?.getTime();
+
+/** What the owner has not been told about this station yet. Without a live plan, an approved station is not shown yet. */
+export function stationNoticesFor(station: IStation, hasLivePlan: boolean): INotice[] {
   const m = STATION_NOTICES;
   const before = station.noticed;
   const id = station._id.toString();
   const userId = station.ownerId.toString();
   const notices: INotice[] = [];
-  // A new decision has a new review time, also when it is the same decision again. An owner's edit sets it back to
-  // pending and keeps the time, so it tells nobody.
-  const at = station.reviewedAt?.getTime();
-  if (at !== undefined && at !== before?.reviewedAt?.getTime()) {
+  // An owner's edit sets the review back to pending and keeps the time, so it tells nobody.
+  if (newDecision(station)) {
+    const at = station.reviewedAt!.getTime();
     const words =
       station.reviewStatus === "approved"
-        ? [m.REVIEW_APPROVED_TITLE, m.REVIEW_APPROVED_BODY]
+        ? [m.REVIEW_APPROVED_TITLE, hasLivePlan ? m.REVIEW_APPROVED_BODY : m.REVIEW_APPROVED_NO_PLAN_BODY]
         : station.reviewStatus === "rejected"
           ? [m.REVIEW_REJECTED_TITLE, m.REVIEW_REJECTED_BODY]
           : station.reviewStatus === "needs_correction"
@@ -45,15 +48,19 @@ export class StationNotices {
   constructor(
     private _stations: IStationRepository,
     private _notifications: INotificationClient,
+    private _subscriptions: Pick<SubscriptionClient, "ownerHasLiveSubscription">,
   ) {}
 
   /** Sends what this version of the station calls for. Never throws: on failure the timer sends it again. */
   async deliver(station: IStation): Promise<void> {
     try {
-      for (const notice of stationNoticesFor(station)) if (!(await this._notifications.deliver(notice))) return;
+      // Asked only for an approval, so that other notices do not wait for the subscription service.
+      const approval = newDecision(station) && station.reviewStatus === "approved";
+      const hasLivePlan = !approval || (await this._subscriptions.ownerHasLiveSubscription(station.ownerId.toString()));
+      for (const notice of stationNoticesFor(station, hasLivePlan)) if (!(await this._notifications.deliver(notice))) return;
       await this._stations.markNoticed(station);
     } catch (e) {
-      Logger.error("Could not record a station notice as delivered", e);
+      Logger.error("Could not send or record a station notice", e);
     }
   }
 
