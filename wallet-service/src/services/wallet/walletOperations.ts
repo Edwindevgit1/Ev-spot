@@ -38,6 +38,7 @@ export function walletOperations(wallet: WalletService, repository: WalletReposi
     "debitBlocked",
     "debitPlanOnce",
     "recordPlanDebit",
+    "topUpOnce",
   ] as const;
   /** Read only. */
   const reads = ["totalsByType", "listTransactions"] as const;

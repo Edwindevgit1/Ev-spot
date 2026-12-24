@@ -6,6 +6,22 @@ export const AUTH_MESSAGES = {
   SERVICE_KEY_INVALID: "This call is only for EV Spot services.",
 } as const;
 
+export const TOP_UP_MESSAGES = {
+  OPTIONS_FETCHED: "Payment options fetched.",
+  STARTED: "Payment started.",
+  CREDITED: "Money added to your wallet.",
+  ON_ITS_WAY: "Payment received. The money will be in your wallet in a few minutes.",
+  ADDED_TITLE: "Money added",
+  added: (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")} was added to your wallet.`,
+  AMOUNT_INVALID: "Enter a whole amount from ₹10 to ₹10,000.",
+  NOT_FOUND: "Payment not found.",
+  NOT_CONFIGURED: "Adding money is not available yet.",
+  UNAVAILABLE: "The payment could not be started. Try again in a moment.",
+  INVALID_SIGNATURE: "This payment could not be verified.",
+  NO_WALLET: "Only drivers and station owners have a wallet.",
+  WEBHOOK_BAD: "Webhook not accepted.",
+} as const;
+
 export const SUBSCRIPTION_MESSAGES = {
   NOT_FOUND: "Subscription not found.",
   NOT_PENDING: "This selection is no longer waiting to be activated. Choose a plan again.",

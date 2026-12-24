@@ -473,6 +473,35 @@ export class WalletRepository {
     return id;
   }
 
+  /**
+   * Adds money and its history line together, at most once per account, type and request key. History is never trimmed, so the
+   * line itself is the proof that the money was added, however much later the call is repeated. Returns the balance after the
+   * line, and whether this call added it; null when the key was used for another amount.
+   */
+  async creditOnce(data: { userId: string; type: WalletTxnType; amountPaise: number; note: string; requestKey: string }): Promise<{ added: boolean; balanceAfterPaise: number } | null> {
+    return await transaction(async (client) => {
+      const now = new Date();
+      await client.query("INSERT INTO wallets (id, user_id) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING", [newId(), data.userId]);
+      // The lock comes first: of two calls with one key, the second sees the first one's line.
+      const { rows } = await client.query<Pick<WalletRow, "id" | "balance_paise">>("SELECT id, balance_paise FROM wallets WHERE user_id = $1 FOR UPDATE", [data.userId]);
+      const wallet = rows[0]!;
+      const earlier = await client.query<Pick<LineRow, "amount_paise" | "balance_after_paise">>(
+        "SELECT amount_paise, balance_after_paise FROM wallet_transactions WHERE user_id = $1 AND type = $2 AND request_key = $3",
+        [data.userId, data.type, data.requestKey],
+      );
+      const line = earlier.rows[0];
+      if (line) return line.amount_paise === data.amountPaise ? { added: false, balanceAfterPaise: line.balance_after_paise } : null;
+      const balanceAfterPaise = wallet.balance_paise + data.amountPaise;
+      await client.query("UPDATE wallets SET balance_paise = $2, updated_at = $3 WHERE id = $1", [wallet.id, balanceAfterPaise, now]);
+      await client.query(
+        `INSERT INTO wallet_transactions (id, user_id, type, direction, amount_paise, balance_after_paise, note, request_key, created_at, updated_at)
+         VALUES ($1, $2, $3, 'credit', $4, $5, $6, $7, $8, $8)`,
+        [newId(), data.userId, data.type, data.amountPaise, balanceAfterPaise, data.note, data.requestKey, now],
+      );
+      return { added: true, balanceAfterPaise };
+    });
+  }
+
   async listTransactions(userId: string, limit = 50): Promise<IWalletTransaction[]> {
     return await this.lines("SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2", [userId, limit]);
   }

@@ -22,6 +22,7 @@ const DB = "mongodb://127.0.0.1:27018/evspot_payment_production_test";
 const SECRET = "production-test-secret-production-test-secret";
 const SERVICE_KEY = "production-test-internal-key-000000";
 const GATEWAY_SECRET = "production-test-gateway-secret";
+const RAZORPAY_WEBHOOK_SECRET = "production-test-webhook-secret";
 const OWNER = "0123456789abcdef01234567";
 
 /** Just what a shell gives a deployed service: none of the test runner's own variables. */
@@ -79,6 +80,10 @@ beforeAll(async () => {
       RABBITMQ_URL: "",
       INTERNAL_SERVICE_KEY: SERVICE_KEY,
       PAYMENT_GATEWAY_SECRET: GATEWAY_SECRET,
+      // Not a real key, and nothing here makes the service call Razorpay.
+      RAZORPAY_KEY_ID: "rzp_live_productiontest",
+      RAZORPAY_KEY_SECRET: "production-test-key-secret",
+      RAZORPAY_WEBHOOK_SECRET,
       LOG_LEVEL: "warn",
     },
   });
@@ -127,6 +132,7 @@ describe("the built service", () => {
     const unique = async (name: string) => (await db.collection(name).indexes()).filter((i) => i.unique).map((i) => i.name);
     expect(await unique("revenue_entries")).toEqual(["paymentId_1"]);
     expect(await unique("commission_transactions")).toEqual(["bookingId_1"]);
+    expect((await unique("wallet_top_ups")).sort()).toEqual(["orderId_1", "providerPaymentId_1"]);
   });
 
   it("refuses the signed-out, and a call without the service key", async () => {
@@ -137,6 +143,8 @@ describe("the built service", () => {
       ["GET", "/admin/subscriptions/payments"],
       ["POST", "/internal/payment/figures.totals"],
       ["GET", "/admin/dashboard"],
+      ["GET", "/payments/topups"],
+      ["POST", "/payments/topups"],
     ] as const) {
       expect((await fetch(url + path, { method })).status, `${method} ${path}`).toBe(401);
     }
@@ -165,6 +173,19 @@ describe("the built service", () => {
     expect((await send("0".repeat(64))).status).toBe(401);
     expect((await send(createHmac("sha256", GATEWAY_SECRET).update(body).digest("hex"))).status).toBe(200);
     expect(await mongoose.connection.db!.collection("gateway_capture_reviews").countDocuments({ orderId: "order_nowhere" })).toBe(1);
+  });
+
+  it("adds money to a wallet on Razorpay's signed report, and only then", async () => {
+    expect(await (await fetch(`${url}/payments/topups`, { headers: signedIn() })).json()).toMatchObject({ data: { enabled: true, testMode: false } });
+    const topUps = mongoose.connection.db!.collection("wallet_top_ups");
+    await topUps.insertOne({ userId: new mongoose.Types.ObjectId(OWNER), amountPaise: 4200, currency: "INR", status: "created", orderId: "order_prod", mode: "live", checks: 0 });
+    const entity = { id: "pay_prod", order_id: "order_prod", amount: 4200, currency: "INR", status: "captured" };
+    const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity } } }, null, 1);
+    const send = (signature: string) => fetch(`${url}/webhooks/topups`, { method: "POST", headers: { "content-type": "application/json", "x-razorpay-signature": signature }, body });
+    expect((await send("0".repeat(64))).status).toBe(401);
+    expect(await topUps.findOne({ orderId: "order_prod" })).toMatchObject({ status: "created" });
+    expect((await send(createHmac("sha256", RAZORPAY_WEBHOOK_SECRET).update(body).digest("hex"))).status).toBe(200);
+    expect(await topUps.findOne({ orderId: "order_prod" })).toMatchObject({ status: "credited", providerPaymentId: "pay_prod" });
   });
 
   it("logged no model registered twice and no unhandled error", () => {

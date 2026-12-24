@@ -74,6 +74,36 @@ describe("an account's own wallet", () => {
   });
 });
 
+describe("money added through the payment provider", () => {
+  const lines = async (userId: string) => await WalletTransaction.countDocuments({ userId, type: "topup" });
+
+  it("is added once per payment, with its history line, however many ask at once", async () => {
+    const userId = objectId();
+    const answers = await Promise.all(Array.from({ length: 12 }, () => internal("topUpOnce", [userId, 50_000, "topup:a"])));
+    expect(answers.map((a) => a.answer!.result.added).filter(Boolean)).toHaveLength(1);
+    for (const a of answers) expect(a.answer).toMatchObject({ ok: true, result: { balancePaise: 50_000 } });
+    expect((await internal("topUpOnce", [userId, 10_000, "topup:b"])).answer).toMatchObject({ result: { added: true, balancePaise: 60_000 } });
+    expect(await balanceOf(userId)).toBe(60_000);
+    expect(await lines(userId)).toBe(2);
+  });
+
+  it("refuses the same payment with another amount, and an amount that is none", async () => {
+    const userId = objectId();
+    await internal("topUpOnce", [userId, 50_000, "topup:a"]);
+    expect((await internal("topUpOnce", [userId, 60_000, "topup:a"])).answer).toMatchObject({ ok: false, error: { status: 409 } });
+    for (const args of [
+      [userId, 0, "k"],
+      [userId, -5, "k"],
+      [userId, 1.5, "k"],
+      [userId, "100", "k"],
+      [userId, 100, ""],
+    ])
+      expect((await internal("topUpOnce", args)).answer, JSON.stringify(args)).toMatchObject({ ok: false, error: { status: 400 } });
+    expect(await balanceOf(userId)).toBe(50_000);
+    expect(await lines(userId)).toBe(1);
+  });
+});
+
 describe("the operations for the other services", () => {
   it("need the service key", async () => {
     for (const key of ["", "wrong-key-wrong-key-wrong-key-wrong-key"]) expect(await internal("balanceOf", [objectId()], key)).toMatchObject({ status: 401, code: "SERVICE_KEY_INVALID" });

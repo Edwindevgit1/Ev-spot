@@ -12,6 +12,7 @@ import mongoose from "mongoose";
 import { AppError } from "../../errors/AppError";
 import { SERVICE_KEY_HEADER, WALLET_ROUTES } from "../../constants/routes";
 import type { IPlanWallet } from "../../interfaces/service/clients/IPlanWallet";
+import type { ITopUpWallet } from "../../interfaces/service/clients/ITopUpWallet";
 import { traceHeaders } from "../../utils/traceContext";
 
 const { EJSON } = mongoose.mongo.BSON;
@@ -31,7 +32,7 @@ interface Answer {
   fault?: { name: string; codeName?: string; code?: number; message: string };
 }
 
-export class WalletClient implements IPlanWallet {
+export class WalletClient implements IPlanWallet, ITopUpWallet {
   constructor(
     private _baseUrl: string,
     private _serviceKey: string,
@@ -86,6 +87,9 @@ export class WalletClient implements IPlanWallet {
   }
   refundOnce(...a: Parameters<IPlanWallet["refundOnce"]>): ReturnType<IPlanWallet["refundOnce"]> {
     return this.call("refundOnce", ...a);
+  }
+  topUpOnce(...a: Parameters<ITopUpWallet["topUpOnce"]>): ReturnType<ITopUpWallet["topUpOnce"]> {
+    return this.call("topUpOnce", ...a);
   }
   async settleEnergyMarker(...a: Parameters<IPlanWallet["settleEnergyMarker"]>): Promise<void> {
     await this.call("settleEnergyMarker", ...a);

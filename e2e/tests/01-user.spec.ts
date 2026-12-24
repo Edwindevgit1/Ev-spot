@@ -77,6 +77,8 @@ test("the driver manages their profile: personal details, a new car and money in
   await expect(page.getByText("Meera's Tiago")).toBeVisible();
   await page.getByRole("button", { name: "Back to profile" }).click();
 
+  // Without Razorpay's keys, as on a new development machine: test money. Paying through Razorpay is in 18-razorpay.
+  await page.route("**/api/payments/topups", (route) => route.fulfill({ json: { success: true, message: "", data: { enabled: false, testMode: false } } }));
   await page.getByRole("button", { name: /Wallet/ }).click();
   const balance = page.getByText("Wallet balance").locator("xpath=following-sibling::p[1]");
   await expect(balance).toHaveText("₹0.00");

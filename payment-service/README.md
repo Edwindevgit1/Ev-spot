@@ -30,23 +30,26 @@ SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/evspot npm run import:server       
 SOURCE_MONGODB_URI=mongodb://127.0.0.1:27017/evspot npm run import:server -- --apply   # does it
 ```
 
-It copies the five collections below with their ids, changes and removes nothing on the old side, and writes nothing if a
+It copies the first five collections below with their ids, changes and removes nothing on the old side, and writes nothing if a
 document here disagrees with it. The plans themselves are copied by the subscription service.
 
 ## API
 
 A browser signs in with the same cookies as everywhere else.
 
-| Method | Path                                                  | Who    |                                       |
-| ------ | ----------------------------------------------------- | ------ | ------------------------------------- |
-| GET    | `/owner/subscription/commissions`                     | owner  | what the platform took                |
-| POST   | `/owner/subscription/fixed/{pay,renew}/wallet`        | owner  | pay the month from the wallet         |
-| POST   | `/owner/subscription/fixed/{pay,renew}`               | owner  | open a gateway order for the month    |
-| POST   | `/owner/subscription/payments/:id/{verify,test}`      | owner  | after the checkout; the test payment  |
-| GET    | `/admin/subscriptions/{payments,revenue,commissions}` | admin  | figures and lists                     |
-| POST   | `/webhooks/payments`                                  | signed | the payment gateway's report          |
-| GET    | `/admin/dashboard`                                    | admin  | the platform's figures, in one read   |
-| GET    | `/health`, `/ready`                                   | anyone | alive; alive and the database answers |
+| Method | Path                                                  | Who              |                                       |
+| ------ | ----------------------------------------------------- | ---------------- | ------------------------------------- |
+| GET    | `/owner/subscription/commissions`                     | owner            | what the platform took                |
+| POST   | `/owner/subscription/fixed/{pay,renew}/wallet`        | owner            | pay the month from the wallet         |
+| POST   | `/owner/subscription/fixed/{pay,renew}`               | owner            | open a gateway order for the month    |
+| POST   | `/owner/subscription/payments/:id/{verify,test}`      | owner            | after the checkout; the test payment  |
+| GET    | `/admin/subscriptions/{payments,revenue,commissions}` | admin            | figures and lists                     |
+| POST   | `/webhooks/payments`                                  | signed           | the payment gateway's report          |
+| GET    | `/payments/topups`                                    | anyone signed in | whether Razorpay is set up            |
+| POST   | `/payments/topups`, `/payments/topups/:id/confirm`    | driver, owner    | add money to the wallet               |
+| POST   | `/webhooks/topups`                                    | signed           | Razorpay's report                     |
+| GET    | `/admin/dashboard`                                    | admin            | the platform's figures, in one read   |
+| GET    | `/health`, `/ready`                                   | anyone           | alive; alive and the database answers |
 
 `POST /internal/payment/:operation` is for the other services only (header `x-evspot-service-key`). The operations are the
 fixed list in `src/services/internal/paymentOperations.ts`: commission for the booking service, and a plan's payments and the
@@ -72,8 +75,27 @@ How a payment survives a crash, and what happens to a capture that buys nothing,
 [PAYMENT-DESIGN.md](../PAYMENT-DESIGN.md#plan-payments-wallet-and-gateway). In short: each step can be repeated without
 moving money twice, and a payment left half way is finished by the owner's next request or by the sweep (`SWEEP_INTERVAL_MS`).
 
-There is no real payment gateway yet. `PAYMENTS_SIMULATED=true` allows test payments and marks what they bring in as
-simulated; production refuses it. Set it the same here and in the wallet service.
+Plans are paid from the owner's wallet. The gateway orders for a plan (`fixed/pay`, `payments/:id/verify`) have no real gateway
+behind them. `PAYMENTS_SIMULATED=true` allows test payments and marks what they bring in as simulated; production refuses it.
+Set it the same here and in the wallet service.
+
+### Adding money with Razorpay
+
+Drivers and owners add money to their wallet in Razorpay's own window, so card and UPI details never reach EV Spot.
+
+1. In the [Razorpay dashboard](https://dashboard.razorpay.com), switch to **Test Mode** and make a key under API Keys.
+2. Put `RAZORPAY_KEY_ID` (`rzp_test_…`) and `RAZORPAY_KEY_SECRET` in this service's `.env`, and restart it.
+3. Open the wallet and add money with one of
+   [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
+
+Production takes only live keys, and everything else only test keys. On a server, also add a webhook in the dashboard: the
+address `https://<your address>/api/webhooks/topups`, the event `payment.captured`, and a secret that you also set as
+`RAZORPAY_WEBHOOK_SECRET`. Razorpay cannot reach your own machine, and it is not needed there.
+
+The wallet is credited only when Razorpay itself says that it took the money, for that order and amount: asked when the browser
+reports a payment, told by the webhook, or asked by the sweep 2 minutes later and then less and less often for about 4 days.
+Whichever comes first adds the money, once (`topup:<id>` in the wallet's history). A payment that fits no top-up moves nothing:
+it is logged as an error and kept in `gateway_capture_reviews`. Top-ups are in the collection `wallet_top_ups`.
 
 `npm run revenue:recover` lists paid payments with no revenue line; with `-- --apply` it adds the ones that can be proven.
 
@@ -86,6 +108,7 @@ simulated; production refuses it. Set it the same here and in the wallet service
 | `commission_transactions` | `bookingId`                                     |
 | `gateway_capture_reviews` | `orderId, providerPaymentId, reason`            |
 | `gateway_payment_claims`  | `providerPaymentId`                             |
+| `wallet_top_ups`          | `orderId`; `providerPaymentId` (sparse)         |
 
 They are built at start-up. The service **serves nothing** if one cannot be built as declared, which is what existing
 duplicates cause. To look for them, per index:

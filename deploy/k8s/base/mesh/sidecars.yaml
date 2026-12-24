@@ -1,7 +1,7 @@
 # What each workload can reach at all: the services it depends on, its own database, and where traces go. Its proxy refuses the
 # rest and is not told about it, which keeps it small. This is not what protects a service (its own policy in
-# authorization.yaml is): it keeps a service that was broken into from looking around. Besides ollama, only three may also
-# talk to the internet: auth (Google sign-in), notification (the mail server) and station (directions).
+# authorization.yaml is): it keeps a service that was broken into from looking around. Besides ollama, only four may also
+# talk to the internet: auth (Google sign-in), notification (the mail server), station (directions) and payment (Razorpay).
 #
 # inboundConnectionPool is the last hop, from the proxy to the service beside it. idleTimeout has to be shorter than the
 # service keeps an unused connection (65 seconds; the agent's server 5), or now and then a request is sent on one that is just
@@ -146,7 +146,7 @@ metadata:
 spec:
   workloadSelector:
     labels: { app: payment }
-  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+  outboundTrafficPolicy: { mode: ALLOW_ANY }
   inboundConnectionPool:
     tcp: { maxConnections: 200 }
     http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }

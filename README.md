@@ -104,8 +104,9 @@ Redis and RabbitMQ are optional.
 
    Then set the values under [Configuration](#configuration).
 
-4. **Start** the services you need, each in its own terminal, with `npm run dev` in its folder. Signing in needs `client`,
-   `api-gateway`, `auth-service`, `user-service` and `notification-service`.
+4. **Start** everything with `npm run dev` in the root folder, and stop it with `Ctrl+C`. To start only what you need, run
+   `npm run dev` in each folder, in its own terminal. Signing in needs `client`, `api-gateway`, `auth-service`, `user-service`
+   and `notification-service`.
 
 Open <http://localhost:5173>. To make the first administrator, see [deploy/README.md](deploy/README.md#after-the-first-deployment).
 
@@ -121,6 +122,7 @@ Each `.env.example` explains every setting of its project. These matter most:
 | `REDIS_URL`            | gateway                                                           | Shares the rate limits between copies of the gateway. Empty: each copy counts for itself    |
 | `RABBITMQ_URL`         | user, station, booking, payment, subscription, chat, notification | Sends notices through RabbitMQ. Empty: they go over HTTP                                    |
 | `SMTP_*`               | notification                                                      | The mail server that sends verification codes                                               |
+| `RAZORPAY_*`           | payment                                                           | Adding money to a wallet. Test keys outside production, live keys in it. Empty: off         |
 | `PAYMENTS_SIMULATED`   | wallet and payment                                                | `true` allows test payments. Production refuses it                                          |
 
 Make a secret with:
@@ -158,8 +160,10 @@ The gateway and the services answer on `/health` (running) and `/ready` (able to
 
 ## Known limits
 
-- **No real payment provider yet.** Outside production, payments can be simulated. Production refuses that, so wallets cannot be
-  topped up there.
+- **Money comes in through Razorpay, into wallets only.** Outside production it works with Razorpay's test keys. Production needs
+  live keys, which have never been tried here, and there is no refund to a card or bank account from EV Spot: use Razorpay's
+  dashboard, and note that it does not take the money out of the wallet. See
+  [payment-service/README.md](payment-service/README.md#adding-money-with-razorpay).
 - **Live updates and the services' own rate limits are kept in memory**, so run one copy of each service. The gateway and the web
   app can run in several.
 - **The Docker Compose deployment uses one server** and is down for a few seconds during an update.

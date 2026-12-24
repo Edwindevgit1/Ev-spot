@@ -50,7 +50,8 @@ A browser signs in with the same cookies as everywhere else.
 fixed list in `src/services/wallet/walletOperations.ts`. Each takes the key that makes it safe to send twice; none adds
 money that nothing paid for.
 
-`PAYMENTS_SIMULATED=true` allows test top-ups. There is no payment gateway for wallets, and production refuses the setting.
+`PAYMENTS_SIMULATED=true` allows test top-ups, and production refuses the setting. Money paid through Razorpay is added by the
+payment service (`topUpOnce`): see [its README](../payment-service/README.md#adding-money-with-razorpay).
 
 ## Tests
 

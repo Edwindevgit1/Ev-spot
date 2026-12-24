@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 export const PAYMENT_PROVIDER = "evspot-signed";
 export const WALLET_PROVIDER = "wallet";
+/** The history line of money added through Razorpay: one per top-up. */
+export const topUpKey = (topUpId: string): string => `topup:${topUpId}`;
 /** The wallet marker of a plan payment's debit, and of the refund when the plan could not take it. */
 export const planPaymentKey = (paymentId: string): string => `plan:${paymentId}`;
 export const planRefundKey = (paymentId: string): string => `${planPaymentKey(paymentId)}#refund`;
@@ -13,7 +15,8 @@ export const gatewayRefundKey = (paymentId: string, extra?: string): string => `
 /** A wallet payment's reference without its attempt number. `period` is "initial", or the expiry a renewal adds to. */
 export const walletReference = (ownerId: string, subscriptionId: string, period: string): string => `wallet:${ownerId}:${subscriptionId}:${period}:`;
 /**
- * Whether a payment's money was real. "live" is for a payment collected by a real gateway, and nothing writes it yet.
+ * Whether a payment's money was real. "live" is for a payment collected by a real gateway: so far only a top-up with live Razorpay
+ * keys has it.
  * A record without a mode predates this field: it is neither, and is never counted as real.
  */
 export const PAYMENT_MODES = ["simulated", "live"] as const;

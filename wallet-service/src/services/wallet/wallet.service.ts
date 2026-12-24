@@ -31,7 +31,7 @@ const REQUEST_HOLDS_UNCHECKED = 200;
 export class WalletService {
   constructor(
     private _wallet: WalletRepository,
-    /** Adding money is a test top-up for now (no payment gateway). Only while payments are simulated. */
+    /** Test top-ups, with no payment behind them. Only while payments are simulated. Paid ones come from the payment service: topUpOnce. */
     private _topUpEnabled: boolean,
   ) {}
 
@@ -51,6 +51,14 @@ export class WalletService {
     const wallet = await this._wallet.credit(userId, amountPaise);
     await this._wallet.record({ userId, type: "topup", direction: "credit", amountPaise, balanceAfterPaise: wallet.balancePaise, note: WALLET_MESSAGES.TOPUP_NOTE });
     return wallet;
+  }
+
+  /** Adds money that the payment provider collected, at most once for the payment's key. The payment service calls it, and repeats it after a lost answer. */
+  async topUpOnce(userId: string, amountPaise: number, key: string): Promise<{ added: boolean; balancePaise: number }> {
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || !key) throw new AppError(WALLET_MESSAGES.AMOUNT_INVALID, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    const credited = await this._wallet.creditOnce({ userId, type: "topup", amountPaise, note: WALLET_MESSAGES.TOPUP_NOTE, requestKey: key });
+    if (!credited) throw new AppError(WALLET_MESSAGES.TOPUP_KEY_USED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION);
+    return { added: credited.added, balancePaise: credited.balanceAfterPaise };
   }
 
   /** Takes money for a booking. Refuses, and takes nothing, when the balance is short. */

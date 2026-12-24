@@ -8,7 +8,19 @@ import { Input } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { formatRupees } from "../../../utils/money";
-import { getOwnerWallet, getWallet, topUpOwnerWallet, topUpWallet, type WalletInfo, type WalletTransaction } from "../services/wallet.service";
+import { payWithRazorpay } from "../services/razorpay";
+import {
+  confirmTopUp,
+  getOwnerWallet,
+  getTopUpOptions,
+  getWallet,
+  startTopUp,
+  topUpOwnerWallet,
+  topUpWallet,
+  type TopUpOptions,
+  type WalletInfo,
+  type WalletTransaction,
+} from "../services/wallet.service";
 
 const QUICK_AMOUNTS = [100, 200, 500];
 const DATE_TIME: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" };
@@ -18,7 +30,7 @@ const bookingRef = (id: string) => `BKG-${id.slice(-8).toUpperCase()}`;
 
 /**
  * A wallet. A driver's wallet pays for bookings: balance, credits, debits, adding money and refunds.
- * A station owner's wallet holds what they earn from bookings. Owners cannot add money.
+ * A station owner's wallet holds what they earn from bookings, and pays for their plan.
  */
 export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner" }) {
   const isOwner = variant === "owner";
@@ -26,19 +38,35 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
   const [loadError, setLoadError] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Adding money through Razorpay. Null until known; the rest of the wallet does not wait for it. */
+  const [topUps, setTopUps] = useState<TopUpOptions | null>(null);
 
   const load = () => (isOwner ? getOwnerWallet() : getWallet()).then(setWallet).catch((e) => setLoadError(parseApiError(e).message));
 
   useEffect(() => {
     load();
+    getTopUpOptions()
+      .then(setTopUps)
+      .catch(() => setTopUps({ enabled: false, testMode: false }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOwner]);
 
   const addMoney = async (rupees: number) => {
     setBusy(true);
     try {
-      await (isOwner ? topUpOwnerWallet(rupees) : topUpWallet(rupees));
-      notify.success(`${formatRupees(rupees * 100)} added to your wallet.`);
+      if (topUps?.enabled) {
+        const order = await startTopUp(rupees);
+        const paid = await payWithRazorpay(order);
+        // Closed without paying: nothing was taken, so there is nothing to say.
+        if (!paid) return;
+        // Paid. If the report does not get through, the payment service finds the payment by itself.
+        const credited = await confirmTopUp(order.id, paid).catch(() => false);
+        if (credited) notify.success(`${formatRupees(order.amountPaise)} added to your wallet.`);
+        else notify.success("Payment received. The money will be in your wallet in a few minutes.");
+      } else {
+        await (isOwner ? topUpOwnerWallet(rupees) : topUpWallet(rupees));
+        notify.success(`${formatRupees(rupees * 100)} added to your wallet.`);
+      }
       setAmount("");
       await load();
     } catch (e) {
@@ -48,6 +76,8 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
     }
   };
 
+  // Not before Razorpay's part is known, so that nobody is offered test money for a moment.
+  const canAdd = !!topUps && (topUps.enabled || !!wallet?.topUpEnabled);
   const typed = Number(amount);
   const typedValid = amount.trim() !== "" && Number.isInteger(typed) && typed >= 10 && typed <= 10000;
 
@@ -118,13 +148,13 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
           </p>
         )}
 
-        {!isOwner && wallet && !wallet.topUpEnabled && (
+        {!isOwner && wallet && topUps && !canAdd && (
           <p className="flex items-start gap-2 rounded-xl bg-accent-tint p-3 text-sm text-ink-secondary">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> Adding money is not available yet. Your wallet pays the booking fee, and then the energy you use after charging.
           </p>
         )}
 
-        {wallet?.topUpEnabled && (
+        {wallet && canAdd && (
           <div className="grid gap-3">
             <p className="text-sm font-semibold">Add money</p>
             <div className="flex flex-wrap gap-2">
@@ -151,7 +181,13 @@ export function WalletCard({ variant = "driver" }: { variant?: "driver" | "owner
                 Add money
               </Button>
             </form>
-            <p className="text-xs text-ink-muted">Test mode: money is added straight away, with no payment taken.</p>
+            <p className="text-xs text-ink-muted">
+              {!topUps?.enabled
+                ? "Test mode: money is added straight away, with no payment taken."
+                : topUps.testMode
+                  ? "You pay in Razorpay's window. Test mode: use one of Razorpay's test cards, no real money is taken."
+                  : "You pay in Razorpay's window. EV Spot never sees your card or UPI details."}
+            </p>
           </div>
         )}
       </Card>

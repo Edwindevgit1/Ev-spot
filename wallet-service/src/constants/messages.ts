@@ -13,6 +13,7 @@ export const WALLET_MESSAGES = {
   AMOUNT_INVALID: "Enter a whole amount from ₹10 to ₹10,000.",
   INSUFFICIENT: "Not enough money in your wallet. Add money and try again.",
   TOPUP_NOTE: "Money added",
+  TOPUP_KEY_USED: "This payment was already added with another amount.",
   BOOKING_PAID_NOTE: "Booking fee",
   ENERGY_CHARGE_NOTE: "Energy used",
   BOOKING_REFUND_NOTE: "Booking refunded",

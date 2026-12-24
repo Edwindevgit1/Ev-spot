@@ -34,8 +34,11 @@ describe("the addresses it answers", () => {
       "/owner/subscription/fixed/renew/wallet",
       "/owner/subscription/payments/[id]/test",
       "/owner/subscription/payments/[id]/verify",
+      "/payments/topups",
+      "/payments/topups/[id]/confirm",
       "/ready",
       "/webhooks/payments",
+      "/webhooks/topups",
     ]);
   });
 

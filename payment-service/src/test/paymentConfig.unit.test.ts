@@ -44,3 +44,28 @@ describe("payment simulation configuration", () => {
     }
   });
 });
+
+describe("Razorpay configuration", () => {
+  const parse = (vars: Record<string, string>) => parseEnv({ JWT_ACCESS_SECRET: "config-test-secret-config-test-secret", ...vars });
+  const test = { RAZORPAY_KEY_ID: "rzp_test_abc", RAZORPAY_KEY_SECRET: "key-secret" };
+  const live = { ...test, RAZORPAY_KEY_ID: "rzp_live_abc" };
+
+  it("is off until both keys are set, and then talks to Razorpay itself", () => {
+    expect(parse({ RAZORPAY_KEY_ID: "", RAZORPAY_KEY_SECRET: "" }).razorpay).toBeUndefined();
+    for (const key of ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"]) expect(() => parse({ ...test, [key]: "" }), key).toThrow("must be set together");
+    expect(parse(test)).toMatchObject({ razorpay: { keyId: "rzp_test_abc", keySecret: "key-secret" }, RAZORPAY_API_URL: "https://api.razorpay.com" });
+  });
+
+  it("takes test keys only outside production, and live keys only in it", () => {
+    expect(() => parse({ ...production, ...test })).toThrow("RAZORPAY_KEY_ID is a test key");
+    expect(() => parse(live)).toThrow("RAZORPAY_KEY_ID is a live key");
+    expect(() => parse({ APP_ENV: "test", ...live })).toThrow("RAZORPAY_KEY_ID is a live key");
+    expect(parse({ ...production, ...live }).razorpay).toMatchObject({ keyId: "rzp_live_abc" });
+  });
+
+  it("sends the key secret nowhere else, and never says a value", () => {
+    for (const vars of [{}, production]) expect(() => parse({ ...vars, RAZORPAY_API_URL: "http://127.0.0.1:1" })).toThrow("RAZORPAY_API_URL is only for tests");
+    expect(parse({ APP_ENV: "test", RAZORPAY_API_URL: "http://127.0.0.1:1/" }).RAZORPAY_API_URL).toBe("http://127.0.0.1:1");
+    expect(() => parse({ RAZORPAY_KEY_ID: "my-secret-by-mistake", RAZORPAY_KEY_SECRET: "x" })).toThrow(/^(?!.*my-secret).*rzp_test_/);
+  });
+});

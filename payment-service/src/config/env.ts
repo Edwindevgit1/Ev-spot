@@ -44,6 +44,23 @@ const schema = z
     PAYMENTS_SIMULATED: z.enum(["true", "false"]).default("false"),
     /** Signs and verifies gateway payments and webhooks. At least 16 characters. Without it, gateway payments are refused unless payments are simulated. */
     PAYMENT_GATEWAY_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(16, "PAYMENT_GATEWAY_SECRET must be at least 16 characters").optional()),
+    /**
+     * Razorpay, for adding money to a wallet. Both or neither: without them nobody can add money (except test money, see
+     * PAYMENTS_SIMULATED). Test keys (rzp_test_) are refused in production, whose wallets pay for real charging, and live keys
+     * (rzp_live_) everywhere else, so that a development machine never takes real money.
+     */
+    RAZORPAY_KEY_ID: z.preprocess(
+      (v) => (v === "" ? undefined : v),
+      z
+        .string()
+        .regex(/^rzp_(test|live)_\w+$/, "RAZORPAY_KEY_ID must start with rzp_test_ or rzp_live_")
+        .optional(),
+    ),
+    RAZORPAY_KEY_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(8, "RAZORPAY_KEY_SECRET is too short").optional()),
+    /** Verifies Razorpay's reports to /webhooks/topups. Unset, they are refused, and Razorpay is asked every few minutes instead. */
+    RAZORPAY_WEBHOOK_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(16, "RAZORPAY_WEBHOOK_SECRET must be at least 16 characters").optional()),
+    /** A stand-in for Razorpay in tests. The key secret is sent there, so anything but a test refuses it. */
+    RAZORPAY_API_URL: url,
     /** How often plan payments that stopped half way are finished. 0 turns it off. */
     SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(60_000),
     /** How often notices that did not reach the notification service are sent again. 0 turns it off. */
@@ -54,7 +71,12 @@ const schema = z
   .superRefine((e, ctx) => {
     if (e.PAYMENTS_SIMULATED !== "true" && e.PAYMENT_GATEWAY_SECRET === DEV_PAYMENT_SECRET)
       ctx.addIssue({ code: "custom", path: ["PAYMENT_GATEWAY_SECRET"], message: "PAYMENT_GATEWAY_SECRET is the public development secret, which is only allowed while payments are simulated" });
+    if (!e.RAZORPAY_KEY_ID !== !e.RAZORPAY_KEY_SECRET) ctx.addIssue({ code: "custom", path: ["RAZORPAY_KEY_SECRET"], message: "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be set together" });
+    if (e.RAZORPAY_API_URL && e.APP_ENV !== "test") ctx.addIssue({ code: "custom", path: ["RAZORPAY_API_URL"], message: "RAZORPAY_API_URL is only for tests" });
+    if (e.APP_ENV !== "production" && e.RAZORPAY_KEY_ID?.startsWith("rzp_live_"))
+      ctx.addIssue({ code: "custom", path: ["RAZORPAY_KEY_ID"], message: "RAZORPAY_KEY_ID is a live key, which takes real money: use a test key (rzp_test_) outside production" });
     if (e.APP_ENV !== "production") return;
+    if (e.RAZORPAY_KEY_ID?.startsWith("rzp_test_")) ctx.addIssue({ code: "custom", path: ["RAZORPAY_KEY_ID"], message: "RAZORPAY_KEY_ID is a test key, which cannot be used in production" });
     if (e.PAYMENTS_SIMULATED === "true") ctx.addIssue({ code: "custom", path: ["PAYMENTS_SIMULATED"], message: "PAYMENTS_SIMULATED cannot be true in production" });
     for (const key of [
       "USER_SERVICE_URL",
@@ -89,6 +111,8 @@ export function parseEnv(source: Record<string, string | undefined>) {
     isProd: e.APP_ENV === "production",
     isTest: e.APP_ENV === "test",
     paymentsSimulated: e.PAYMENTS_SIMULATED === "true",
+    razorpay: e.RAZORPAY_KEY_ID && e.RAZORPAY_KEY_SECRET ? { keyId: e.RAZORPAY_KEY_ID, keySecret: e.RAZORPAY_KEY_SECRET, webhookSecret: e.RAZORPAY_WEBHOOK_SECRET } : undefined,
+    RAZORPAY_API_URL: (e.RAZORPAY_API_URL ?? "https://api.razorpay.com").replace(/\/$/, ""),
     paymentSecret: e.PAYMENT_GATEWAY_SECRET ?? (e.PAYMENTS_SIMULATED === "true" ? DEV_PAYMENT_SECRET : undefined),
   };
 }

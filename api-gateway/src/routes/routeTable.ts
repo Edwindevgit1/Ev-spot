@@ -85,6 +85,8 @@ export const ROUTES: readonly Route[] = [
   { service: "payment", path: "/admin/subscriptions/(payments|revenue|commissions)", access: "admin" },
   { service: "payment", path: "/admin/dashboard", access: "admin" },
   { service: "payment", path: "/webhooks/*", access: "public" },
+  // Adding money to a wallet, a driver's or an owner's, through the payment provider.
+  { service: "payment", path: "/payments/topups/*", access: "session" },
 
   // Messages between drivers and station owners, and their live stream.
   { service: "chat", path: "/chat/*", access: "session" },

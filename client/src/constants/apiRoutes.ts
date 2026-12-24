@@ -13,6 +13,9 @@ export const API_ROUTES = {
   CARS: "/cars",
   WALLET: "/wallet",
   WALLET_TOPUP: "/wallet/topup",
+  /** Adding money through Razorpay, for a driver's or an owner's wallet. */
+  TOPUPS: "/payments/topups",
+  topupConfirm: (id: string) => `/payments/topups/${id}/confirm`,
   BOOKINGS: "/bookings",
   /** Station owners: bookings at their own stations. */
   OWNER_BOOKINGS: "/owner/bookings",

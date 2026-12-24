@@ -13,6 +13,9 @@ describe("passing requests on", () => {
     ["charging", "POST", "/api/charger/meter", "/charger/meter", {}],
     ["wallet", "GET", "/api/owner/wallet", "/owner/wallet", asOwner()],
     ["payment", "GET", "/api/admin/dashboard", "/admin/dashboard", asAdmin()],
+    ["payment", "POST", "/api/payments/topups", "/payments/topups", asDriver()],
+    ["payment", "POST", "/api/payments/topups/x/confirm", "/payments/topups/x/confirm", asOwner()],
+    ["payment", "POST", "/api/webhooks/topups", "/webhooks/topups", {}],
     ["subscription", "PUT", "/api/admin/subscriptions/plans/fixed", "/admin/subscriptions/plans/fixed", asAdmin()],
     ["chat", "GET", "/api/chat/conversations", "/chat/conversations", asOwner()],
     ["agent", "DELETE", "/api/agent/conversations/x", "/conversations/x", asDriver()],
@@ -31,9 +34,11 @@ describe("passing requests on", () => {
   it("keeps the body byte for byte, with its type and the payment provider's signature", async () => {
     const { url } = await gateway();
     const body = '{ "id":"evt_1",  "note":"₹" }\n';
-    const echo = await seen(await fetch(`${url}/api/webhooks/payments`, { method: "POST", body, headers: { "content-type": "application/json", "x-signature": "abc" } }));
+    const echo = await seen(
+      await fetch(`${url}/api/webhooks/payments`, { method: "POST", body, headers: { "content-type": "application/json", "x-signature": "abc", "x-razorpay-signature": "def" } }),
+    );
     expect(Buffer.from(echo.body, "latin1").toString()).toBe(body);
-    expect(echo.headers).toMatchObject({ "content-type": "application/json", "x-signature": "abc", "content-length": String(Buffer.byteLength(body)) });
+    expect(echo.headers).toMatchObject({ "content-type": "application/json", "x-signature": "abc", "x-razorpay-signature": "def", "content-length": String(Buffer.byteLength(body)) });
   });
 
   it.each(["/api", "/api/", "/api/health", "/api/ready", "/api/services", "/api/internal/wallet/pay", "/api/nothing", "/nothing", "/internal/emails"])(

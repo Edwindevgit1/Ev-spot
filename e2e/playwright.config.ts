@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { RAZORPAY_TEST_KEYS } from "./support/razorpayKeys";
 import "./support/testDay";
 
 /**
@@ -30,6 +31,8 @@ import "./support/testDay";
  *                                   booking answer), and a scripted model that speaks the Ollama API. No real model is used.
  *   Agent    http://localhost:4102  the real, unchanged agent service (agent-service/src/server.py) on its throwaway database
  *                                   evspot_agent_e2e_test, calling EV Spot through the proxy and the scripted model.
+ *   Razorpay http://localhost:4117  support/razorpayServer.ts: a stand-in for the payment provider. The payment service opens its
+ *                                   orders there. No real payment is made.
  *   Gateway  http://localhost:4116  the real API gateway (api-gateway/), built: every /api call of the browser goes through it.
  *   Web      http://localhost:5273  the real client (Next.js), built, which passes /api on to the gateway.
  *
@@ -50,6 +53,7 @@ const SUBSCRIPTION_URL = "http://localhost:4114";
 const CHAT_URL = "http://localhost:4115";
 const AGENT_URL = "http://localhost:4102";
 const GATEWAY_URL = "http://localhost:4116";
+const RAZORPAY_URL = "http://localhost:4117";
 const DOUBLES_URL = "http://localhost:4103";
 const WEB_URL = "http://localhost:5273";
 // The agent service's interpreter: its virtual environment, or AGENT_PYTHON (CI installs into the runner's Python).
@@ -265,7 +269,14 @@ export default defineConfig({
       },
     },
     {
-      // The real payment service, as it runs in production, with test plan payments on.
+      command: "node --experimental-strip-types support/razorpayServer.ts",
+      port: 4117,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: "pipe",
+    },
+    {
+      // The real payment service, as it runs in production, with test plan payments on, and wallets filled through Razorpay's stand-in.
       command: "npm run build && npx next start --port 4113",
       cwd: "../payment-service",
       url: `${PAYMENT_URL}/ready`,
@@ -286,6 +297,8 @@ export default defineConfig({
         RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         PAYMENTS_SIMULATED: "true",
+        RAZORPAY_API_URL: RAZORPAY_URL,
+        ...RAZORPAY_TEST_KEYS,
         NOTIFICATION_RELAY_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
         NEXT_TELEMETRY_DISABLED: "1",
