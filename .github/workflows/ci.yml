@@ -480,7 +480,7 @@ jobs:
             docker rmi "evspot-$name:ci" >/dev/null
           }
           export -f build
-          { echo web:client; echo api-gateway:api-gateway; for folder in *-service; do echo "${folder%-service}:$folder"; done; } |
+          { echo web:client; echo api-gateway:api-gateway; echo rabbitmq:rabbitmq; for folder in *-service; do echo "${folder%-service}:$folder"; done; } |
             xargs -P 3 -I{} bash -euo pipefail -c 'build {}'
       - name: Deploy with the mesh
         run: |
