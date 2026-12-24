@@ -240,7 +240,9 @@ describe.each(KINDS)("a request %s", (_name, extra) => {
     const drivers = await Promise.all([driver(), driver(), driver()]);
     for (const d of drivers) await dieAfterDebit(d, request(d, extra()));
     const passes = await Promise.all(Array.from({ length: 8 }, () => sweep()));
-    expect(passes.reduce((n, p) => n + p.released, 0)).toBe(3);
+    // At least one per fee: a pass that finds the fee back but its history not yet written finishes it, and counts it too.
+    // That it came back once is checked on the wallets below.
+    expect(passes.reduce((n, p) => n + p.released, 0)).toBeGreaterThanOrEqual(3);
     expect(passes.reduce((n, p) => n + p.failed, 0)).toBe(0);
     for (const d of drivers) expect([await balance(d), await lines(d)]).toEqual([START, [1, 1]]);
   });
