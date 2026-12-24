@@ -8,6 +8,7 @@ import type { AuthUser, Role } from "../types/auth.types";
 import AdminRoute from "./AdminRoute";
 import OwnerRoute from "./OwnerRoute";
 import ProtectedRoute from "./ProtectedRoute";
+import PublicRoute from "./PublicRoute";
 
 /** Shows which page we ended up on, and where it would send us back to after signing in. */
 function Landing({ name }: { name: string }) {
@@ -29,6 +30,11 @@ function renderAt(path: string, role?: Role, options: { loggedOut?: boolean } = 
         <Routes>
           <Route path="/" element={<Landing name="Home" />} />
           <Route path="/login" element={<Landing name="Login" />} />
+          <Route element={<PublicRoute />}>
+            <Route path="/signup" element={<Landing name="Sign up" />} />
+            <Route path="/verify-email" element={<Landing name="Enter the code" />} />
+            <Route path="/reset-password" element={<Landing name="New password" />} />
+          </Route>
           <Route path="/admin/login" element={<Landing name="Admin login" />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/profile/bookings" element={<Landing name="My bookings" />} />
@@ -54,6 +60,15 @@ describe("route guards: who sees which page", () => {
   it("does not remember the page after an explicit log out", () => {
     renderAt("/profile/bookings", undefined, { loggedOut: true });
     expect(screen.getByText("Login")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/signup", "Sign up"],
+    ["/verify-email", "Enter the code"],
+    ["/reset-password", "New password"],
+  ])("keeps %s open to someone already signed in, so they can finish with another account", (path, name) => {
+    renderAt(path, "user");
+    expect(screen.getByText(name)).toBeInTheDocument();
   });
 
   it("lets a signed-in driver into their own pages", () => {
