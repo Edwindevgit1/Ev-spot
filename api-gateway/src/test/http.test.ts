@@ -79,6 +79,15 @@ describe("request ids, headers and the log", () => {
     expect(JSON.stringify(logs)).not.toMatch(/secret|_access|eyJ/);
   });
 
+  it("logs the id of the trace the request is recorded under, when there is one", async () => {
+    const { url, logs } = await gateway();
+    await fetch(`${url}/api/wallet`, { headers: { ...asDriver(), "x-request-id": "web-traced-1", traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" } });
+    await fetch(`${url}/api/wallet`, { headers: { ...asDriver(), "x-request-id": "web-traced-2", traceparent: "not one" } });
+    await vi.waitFor(() => expect(logs.filter((l) => l.msg === "Request")).toHaveLength(2));
+    expect(logs.find((l) => l.requestId === "web-traced-1")).toMatchObject({ traceId: "0af7651916cd43dd8448eb211c80319c" });
+    expect(logs.find((l) => l.requestId === "web-traced-2")).not.toHaveProperty("traceId");
+  });
+
   it("tells the service one client address, whatever stands in front", async () => {
     const { url } = await gateway({ TRUST_PROXY_HOPS: "1" });
     const echo = await seen(await fetch(`${url}/api/wallet`, { headers: { ...asDriver(), "x-forwarded-for": "6.6.6.6, 1.2.3.4", "x-forwarded-proto": "https" } }));

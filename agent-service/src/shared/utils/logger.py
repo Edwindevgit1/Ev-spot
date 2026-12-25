@@ -10,6 +10,7 @@ import traceback
 from typing import Any, Protocol
 
 from src.shared.utils.js import iso, now_utc
+from src.shared.utils.trace_context import trace_fields
 
 _REDACT = {"token", "accessToken", "refreshToken", "cookie", "authorization"}
 _LEVELS = {"fatal": 50, "error": 40, "warn": 30, "info": 20, "debug": 10, "trace": 5, "silent": 100}
@@ -50,7 +51,7 @@ class StructuredLogger:
     def _write(self, level: str, message: str, data: Any) -> None:
         if _LEVELS[level] < self._level:
             return
-        fields = _redact(_fields(data))
+        fields = {**trace_fields(), **_redact(_fields(data))}
         if self._pretty:
             line = f"[{iso(now_utc())}] {level.upper()}: {message}"
             if fields:

@@ -5,7 +5,7 @@ import pytest
 
 from src.modules.evspot.errors import EvSpotApiError, EvSpotUnavailableError
 from src.modules.evspot.evspot_client import EvSpotClient
-from src.shared.utils.trace_context import remember_trace
+from src.shared.utils.trace_context import remember_trace, trace_fields
 from src.test.evspot_mock import AGENT_KEY, CREDS, client_answering
 from src.test.stub_server import DRIVER_ID, TOKEN
 
@@ -32,6 +32,13 @@ async def test_passes_on_the_trace_of_the_request_it_works_for():
     traced, other = await asyncio.gather(*(asyncio.create_task(one_request(h)) for h in ({**trace, "cookie": "secret"}, {})))
     assert {name: traced[name] for name in trace} == trace and "cookie" not in traced
     assert "traceparent" not in other
+
+
+async def test_names_the_request_and_its_trace_for_the_log_lines():
+    remember_trace({})
+    assert trace_fields() == {}
+    remember_trace({"x-request-id": "rid-12345678", "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"})
+    assert trace_fields() == {"requestId": "rid-12345678", "traceId": "0af7651916cd43dd8448eb211c80319c"}
 
 
 async def test_refuses_redirects():

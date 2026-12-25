@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserServiceClient } from "@/services/clients/userService.client";
-import { traceHeaders, withTrace } from "./traceContext";
+import { traceFields, traceHeaders, withTrace } from "./traceContext";
 
 const TRACE = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
 const later = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -15,6 +15,12 @@ describe("trace context", () => {
   it("holds the request's trace and id, and nothing else of it", () => {
     const headers = new Headers({ traceparent: TRACE, tracestate: "a=1", "x-request-id": "r-1", cookie: "secret", "x-evspot-service-key": "secret" });
     expect(withTrace(headers, traceHeaders)).toEqual({ traceparent: TRACE, tracestate: "a=1", "x-request-id": "r-1" });
+  });
+
+  it("names the request and its trace for the log lines", () => {
+    expect(withTrace(new Headers({ traceparent: TRACE, "x-request-id": "r-1" }), traceFields)).toEqual({ requestId: "r-1", traceId: "0af7651916cd43dd8448eb211c80319c" });
+    expect(withTrace(new Headers(), traceFields)).toEqual({});
+    expect(traceFields()).toEqual({});
   });
 
   it("keeps requests that run at the same time apart", async () => {

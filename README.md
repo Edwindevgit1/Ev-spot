@@ -39,6 +39,7 @@ flowchart TB
   HTTP. See [rabbitmq/README.md](rabbitmq/README.md).
 - **Live updates** (notifications and messages) are server-sent events.
 - **On Kubernetes**, Istio adds mutual TLS, rules for who may call whom, retries for reads, timeouts and circuit breakers.
+- **Watching it** (Kubernetes): metrics in Prometheus, logs in Loki, traces in Tempo, alerts, and Grafana to see them. See [deploy](deploy/README.md#watching-a-kubernetes-deployment).
 
 | Folder                                                   | Purpose                                                 | Port | Database   |
 | -------------------------------------------------------- | ------------------------------------------------------- | ---- | ---------- |

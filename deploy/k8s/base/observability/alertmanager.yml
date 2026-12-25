@@ -1,0 +1,20 @@
+# Where alerts are sent. As it is, nowhere: they are only listed, in Alertmanager and in Grafana. To have them sent to the
+# team, copy this file to deploy/k8s/alertmanager.yml (never committed: it holds passwords), fill in one of the receivers
+# below, name it under route.receiver, and run deploy.sh again.
+route:
+  receiver: nobody
+  group_by: [alertname]
+  repeat_interval: 4h
+receivers:
+  - name: nobody
+  # - name: team
+  #   email_configs:
+  #     - to: team@example.com
+  #       from: alerts@example.com
+  #       smarthost: smtp.example.com:587
+  #       auth_username: alerts@example.com
+  #       auth_password: ""
+  # - name: team
+  #   slack_configs:
+  #     - api_url: "https://hooks.slack.com/services/..."
+  #       channel: "#alerts"

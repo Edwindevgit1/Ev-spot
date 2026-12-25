@@ -30,6 +30,8 @@ deploy/user.env
 deploy/notification.env
 deploy/k8s/*.env
 !deploy/k8s/secrets.example.env
+# Where alerts are sent, with its passwords.
+/deploy/k8s/alertmanager.yml
 
 # Claude configuration
 .claude/

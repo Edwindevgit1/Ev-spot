@@ -146,6 +146,37 @@ cd charging-service && npm ci
 DATABASE_URL=postgresql://evspot:<password>@127.0.0.1:<postgres tunnel port>/charging_db npm run charger -- register <stationId> <chargerIndex>
 ```
 
+## Watching a Kubernetes deployment
+
+`k8s/deploy.sh` also installs what watches the services. It is on Kubernetes only: the Docker Compose stack has none of it.
+
+| What    | Tool                                                                          | Kept   |
+| ------- | ----------------------------------------------------------------------------- | ------ |
+| Metrics | Prometheus, fed by the mesh's proxies and kube-state-metrics                  | 7 days |
+| Logs    | Loki, fed by Alloy                                                            | 7 days |
+| Traces  | Tempo, fed by the mesh's proxies (5% of requests, `TRACE_PERCENT` changes it) | 7 days |
+| Alerts  | Raised by Prometheus and Loki, sent on by Alertmanager                        |        |
+
+To look, run `kubectl -n evspot port-forward deploy/grafana 3000` and open http://localhost:3000. The **EV Spot** dashboard
+shows traffic, errors and response times, and searches the logs. Every log line written while a request is handled carries
+its `requestId` (the `x-request-id` of the response) and, in the cluster, its `traceId`: paste either into the dashboard's
+search box. A trace id in a log line opens the trace, and a span opens its log lines.
+
+| Alert                                              | Means                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `ServiceDown`, `DatabaseDown`, `ServiceRestarting` | A service or database has no ready pod, or keeps restarting                     |
+| `ErrorsRising`                                     | More than 1 in 20 answers of a service is a server error                        |
+| `ServiceUnreachable`, `CircuitBreakerOpen`         | Calls between services do not arrive                                            |
+| `PaymentStuck`, `PaymentSweepFailing`              | Money could not be moved: run `npm run obligations:report` in `booking-service` |
+| `DeadLetter`                                       | A notice was set aside: see [rabbitmq/README.md](../rabbitmq/README.md)         |
+| `MonitoringBlind`                                  | Prometheus cannot see which pods are ready                                      |
+
+**Alerts are sent nowhere until you say where.** Copy `k8s/base/observability/alertmanager.yml` to `k8s/alertmanager.yml`,
+fill in an email or Slack receiver, and run `deploy.sh` again. Until then they are only listed, in Grafana under Alerting.
+
+Grafana has no password, and Loki, Tempo and Prometheus have none either. None is reachable from outside the cluster, but
+whatever runs inside it can read them. Logs, traces and metrics are lost when their pod is replaced.
+
 ## Rolling back
 
 Actions → Release → Run workflow, with the full SHA of an earlier published commit. Read "Rolling out" in

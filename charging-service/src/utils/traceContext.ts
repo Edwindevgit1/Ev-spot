@@ -13,3 +13,10 @@ export const withTrace = <T>(headers: Headers, run: () => T): T => current.run(O
 
 /** For a call to another EV Spot service. Empty outside a request, such as in a timer: that call starts a trace of its own. */
 export const traceHeaders = (): Trace => current.getStore() ?? {};
+
+/** What a log line says about the request it belongs to: the id the caller was given, and the trace the proxies record. */
+export const traceFields = (): { requestId?: string; traceId?: string } => {
+  const { "x-request-id": requestId, traceparent } = traceHeaders();
+  const traceId = traceparent?.split("-")[1];
+  return { ...(requestId && { requestId }), ...(traceId && { traceId }) };
+};

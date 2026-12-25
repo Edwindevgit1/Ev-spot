@@ -1,0 +1,18 @@
+# Alerts from log lines. check.mjs makes sure the services still write the words that are looked for here.
+groups:
+  - name: money
+    rules:
+      # A refund, payout or booking fee that failed five times or more (sweepFailure.ts). Tried again at least hourly.
+      - alert: PaymentStuck
+        expr: sum by (app) (count_over_time({namespace="evspot", container="app"} |= "Obligation stuck" [65m])) > 0
+        annotations: { summary: "{{ $labels.app }} has money it cannot move: see the pending obligations report" }
+      # A sweep that finishes plan payments, top-ups or energy payments keeps failing.
+      - alert: PaymentSweepFailing
+        expr: sum by (app) (count_over_time({namespace="evspot", app=~"booking|payment", container="app"} |~ `"failed":[1-9].*sweep"|sweep failed"` [15m])) > 2
+        for: 5m
+        annotations: { summary: "{{ $labels.app }} keeps failing to finish payments" }
+  - name: queues
+    rules:
+      - alert: DeadLetter
+        expr: sum(count_over_time({namespace="evspot", app="notification", container="app"} |= "set aside in the dead-letter queue" [1h])) > 0
+        annotations: { summary: "A notice was set aside in the dead-letter queue: see rabbitmq/README.md" }

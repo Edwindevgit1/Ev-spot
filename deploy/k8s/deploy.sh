@@ -25,6 +25,11 @@ kubectl apply -f base/namespace.yaml
 # Pods read it when they start: after a change, restart them (kubectl -n evspot rollout restart deployment).
 kubectl -n evspot create secret generic evspot-secrets --from-env-file=secrets.env --dry-run=client -o yaml | kubectl apply -f -
 
+# Where alerts are sent: your alertmanager.yml if there is one, else the one that sends them nowhere. It may hold passwords.
+alerts=alertmanager.yml
+[ -f "$alerts" ] || alerts=base/observability/alertmanager.yml
+kubectl -n evspot create secret generic alertmanager-config --from-file=alertmanager.yml="$alerts" --dry-run=client -o yaml | kubectl apply -f -
+
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
 manifests="$work/evspot.yaml"
@@ -35,6 +40,8 @@ kubectl kustomize "$FOLDER" | sed -E "s#ghcr\.io/edwindevgit1/ev-spot-([a-z-]+):
 # deployment behind.
 kubectl apply --dry-run=server -f "$manifests" >/dev/null
 kubectl apply -f "$manifests"
+# Alertmanager reads its settings only when it starts.
+kubectl -n evspot rollout restart deployment/alertmanager
 
 for kind in statefulset deployment; do
   for name in $(kubectl -n evspot get "$kind" -o name); do kubectl -n evspot rollout status "$name" --timeout=300s; done

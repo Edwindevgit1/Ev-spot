@@ -22,7 +22,7 @@ spec:
         - "./user.evspot.svc.cluster.local"
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -41,7 +41,7 @@ spec:
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -59,7 +59,7 @@ spec:
         - "./user.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -79,7 +79,7 @@ spec:
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -102,7 +102,7 @@ spec:
         - "./notification.evspot.svc.cluster.local"
         - "./postgres.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -120,7 +120,7 @@ spec:
         - "./user.evspot.svc.cluster.local"
         - "./booking.evspot.svc.cluster.local"
         - "./postgres.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -137,7 +137,7 @@ spec:
     - hosts:
         - "./user.evspot.svc.cluster.local"
         - "./postgres.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -160,7 +160,7 @@ spec:
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -180,7 +180,7 @@ spec:
         - "./notification.evspot.svc.cluster.local"
         - "./postgres.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -200,7 +200,7 @@ spec:
         - "./notification.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
         - "./rabbitmq.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -222,7 +222,7 @@ spec:
         - "./wallet.evspot.svc.cluster.local"
         - "./mongo.evspot.svc.cluster.local"
         - "./ollama.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -249,7 +249,7 @@ spec:
         - "./chat.evspot.svc.cluster.local"
         - "./agent.evspot.svc.cluster.local"
         - "./redis.evspot.svc.cluster.local"
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -264,7 +264,7 @@ spec:
     http: { http1MaxPendingRequests: 200, http2MaxRequests: 1000, idleTimeout: 30s }
   egress:
     - hosts:
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -276,7 +276,7 @@ spec:
   outboundTrafficPolicy: { mode: REGISTRY_ONLY }
   egress:
     - hosts:
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -288,7 +288,7 @@ spec:
   outboundTrafficPolicy: { mode: REGISTRY_ONLY }
   egress:
     - hosts:
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -300,7 +300,7 @@ spec:
   outboundTrafficPolicy: { mode: REGISTRY_ONLY }
   egress:
     - hosts:
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -312,7 +312,7 @@ spec:
   outboundTrafficPolicy: { mode: REGISTRY_ONLY }
   egress:
     - hosts:
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"
 ---
 apiVersion: networking.istio.io/v1
 kind: Sidecar
@@ -325,4 +325,4 @@ spec:
   outboundTrafficPolicy: { mode: ALLOW_ANY }
   egress:
     - hosts:
-        - "./jaeger.evspot.svc.cluster.local"
+        - "./tempo.evspot.svc.cluster.local"

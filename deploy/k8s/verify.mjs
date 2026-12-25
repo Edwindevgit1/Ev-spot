@@ -104,6 +104,8 @@ const inspect = async (app, port, path) => {
   const pod = (await getJson("-n", NS, "pods", "-l", `app=${app}`)).items[0].metadata.name;
   return JSON.parse(await kubectl(["get", "--raw", `/api/v1/namespaces/${NS}/pods/${pod}:${port}/proxy${path}`]));
 };
+/** Beside the mesh, not in it (observability.yaml). */
+const OBSERVERS = ["prometheus", "kube-state-metrics", "alertmanager", "loki", "alloy", "tempo", "grafana"];
 const metric = async (query) => (await inspect("prometheus", 9090, `/api/v1/query?query=${encodeURIComponent(query)}`)).data.result;
 
 // ---------------------------------------------------------------- the outside
@@ -212,7 +214,7 @@ const brief = ({ status, body, ms }) => ({ status, ms, body: body?.slice(0, 80) 
 async function identity() {
   begin("Sidecars and mutual TLS");
   await check("every pod of the application has its proxy, and it is ready", async () => {
-    const pods = (await getJson("-n", NS, "pods")).items.filter((p) => !["prometheus", "jaeger"].includes(p.metadata.labels?.app) && p.status.phase === "Running");
+    const pods = (await getJson("-n", NS, "pods")).items.filter((p) => !OBSERVERS.includes(p.metadata.labels?.app) && p.status.phase === "Running");
     const missing = pods.filter((p) => {
       // Kubernetes runs it as an init container that keeps running.
       const has = [...(p.spec.initContainers ?? []), ...p.spec.containers].some((c) => c.name === "istio-proxy");
@@ -236,7 +238,7 @@ async function identity() {
     const calls = web.flatMap((to) => [`${address(to)}/health`, `http://${ipOf(to)}:${PORTS[to]}/health`].map((url) => ({ url, timeoutMs: 5_000 })));
     const databases = DATABASES.flatMap((db) => [`${db}.${NS}.svc.cluster.local`, ipOf(db)].map((host) => ({ database: db, host, port: PORTS[db] })));
     // The same pod does reach what is not in the mesh, so it is the mesh that refuses it and not the network.
-    const control = { url: `http://${ipOf("jaeger")}:16686/` };
+    const control = { url: `http://${ipOf("grafana")}:3000/api/health` };
     const answers = await callFrom("outsider", [...calls, ...databases, control], { namespace: OUTSIDE });
     must(answers.at(-1).status === 200, "the control call failed", answers.at(-1));
     calls.forEach((c, i) => must(answers[i].status === 0, `${c.url} answered`, brief(answers[i])));
@@ -791,19 +793,85 @@ async function failures() {
   });
 }
 
+/** The names of the services in a trace, however deep Tempo puts them. */
+const serviceNames = (node) => {
+  if (!node || typeof node !== "object") return [];
+  if (node.key === "service.name") return [node.value.stringValue];
+  return Object.values(node).flatMap(serviceNames);
+};
+/** The lines Loki has from the last two hours, or what a sum over them gives. */
+const logged = async (query) => {
+  const now = Date.now();
+  const range = `start=${(now - 7_200_000) * 1e6}&end=${now * 1e6}&limit=100`;
+  return (await inspect("loki", 3100, `/loki/api/v1/query_range?query=${encodeURIComponent(query)}&${range}`)).data.result;
+};
+
 async function observing() {
-  begin("Metrics and traces");
+  begin("Metrics, logs, traces and alerts");
+  const trace = randomBytes(16).toString("hex");
+  let requestId;
   await check("one request is one trace: ingress, API gateway, booking, user", async () => {
-    const trace = randomBytes(16).toString("hex");
     const answer = await browse("/api/bookings", { who: driver, headers: { traceparent: `00-${trace}-${randomBytes(8).toString("hex")}-01` } });
     must(answer.status === 200, "the request", brief(answer));
+    requestId = answer.headers["x-request-id"];
     let services = [];
-    await until("the trace", 45, async () => {
-      const found = await inspect("jaeger", 16686, `/api/traces/${trace}`);
-      services = [...new Set(Object.values(found.data[0].processes).map((p) => p.serviceName))].sort();
+    await until("the trace", 60, async () => {
+      services = [...new Set(serviceNames(await inspect("tempo", 3200, `/api/traces/${trace}`)))].sort();
       return ["ingressgateway", "api-gateway", "booking", "user"].every((name) => services.some((s) => s.includes(name)));
     }).catch((e) => must(false, e.message, services));
     return services.join(", ");
+  });
+  await check("its log line is in Loki, found by the request's id, with the trace's id", async () => {
+    let lines = [];
+    await until("the log line", 60, async () => {
+      lines = (await logged(`{namespace="evspot", app="api-gateway", container="app"} |= "${requestId}"`)).flatMap((r) => r.values.map((v) => v[1]));
+      return lines.some((line) => line.includes(trace));
+    }).catch((e) => must(false, e.message, lines));
+    return `${lines.length} line(s)`;
+  });
+  await check("Loki has the logs of every service", async () => {
+    let missing = CALLERS;
+    await until("the logs", 60, async () => {
+      const seen = (await logged('sum by (app) (count_over_time({namespace="evspot", container="app"}[2h]))')).map((r) => r.metric.app);
+      missing = CALLERS.filter((name) => !seen.includes(name));
+      return missing.length === 0;
+    }).catch((e) => must(false, e.message, missing));
+    return `${CALLERS.length} services`;
+  });
+  await check("the alerts are loaded, and have somewhere to go", async () => {
+    const names = async (app, port, path) => (await inspect(app, port, path)).data.groups.flatMap((g) => g.rules.map((r) => r.name));
+    const numbers = await names("prometheus", 9090, "/api/v1/rules");
+    const lines = await names("loki", 3100, "/prometheus/api/v1/rules");
+    for (const name of ["ServiceDown", "ErrorsRising"]) must(numbers.includes(name), `Prometheus has no ${name}`, numbers);
+    for (const name of ["PaymentStuck", "PaymentSweepFailing", "DeadLetter"]) must(lines.includes(name), `Loki has no ${name}`, lines);
+    const alertmanagers = (await inspect("prometheus", 9090, "/api/v1/alertmanagers")).data.activeAlertmanagers;
+    must(alertmanagers.length === 1, "Prometheus knows no Alertmanager", alertmanagers);
+    return `${numbers.length + lines.length} alerts`;
+  });
+  await check("a service with no pod raises ServiceDown", async () => {
+    const patch = (spec) => kubectl(["-n", NS, "patch", "deployment/chat", "--type=merge", "-p", JSON.stringify({ spec })]);
+    // Its pod is replaced by one that no node can take. It is stopped first: chat's deployment recreates.
+    await patch({ template: { spec: { nodeSelector: { "evspot/nowhere": "true" } } } });
+    try {
+      await until("the alert", 90, async () => (await metric('ALERTS{alertname="ServiceDown", deployment="chat"}')).length > 0);
+    } finally {
+      await patch({ template: { spec: { nodeSelector: null } } });
+      await kubectl(["-n", NS, "rollout", "status", "deployment/chat", "--timeout=180s"], { timeoutMs: 200_000 });
+    }
+    return "raised, and chat is back";
+  });
+  await check("Grafana reaches the metrics, the logs and the traces, and has the dashboard", async () => {
+    for (const uid of ["prometheus", "loki", "tempo"]) {
+      const health = await inspect("grafana", 3000, `/api/datasources/uid/${uid}/health`);
+      must(health.status === "OK", uid, health);
+    }
+    const found = await inspect("grafana", 3000, "/api/search?type=dash-db");
+    must(
+      found.some((d) => d.uid === "evspot"),
+      "no dashboard",
+      found,
+    );
+    return "3 data sources, 1 dashboard";
   });
   await check("Prometheus has every workload's calls, all of them over mutual TLS", async () => {
     let policies = [];

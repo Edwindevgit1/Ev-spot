@@ -1,5 +1,6 @@
 import pino, { type Logger as PinoLogger } from "pino";
 import { getEnv } from "@/config/env";
+import { traceFields } from "./traceContext";
 
 export interface ILogger {
   info(message: string, data?: unknown): void;
@@ -18,6 +19,7 @@ const logger = (): PinoLogger => {
     level: env.LOG_LEVEL,
     base: { service: "ev-spot-station-service" },
     timestamp: pino.stdTimeFunctions.isoTime,
+    mixin: () => traceFields(),
     redact: { paths: REDACT_PATHS, censor: "[redacted]" },
     // Readable lines in development. Everywhere else JSON, one object per line, for log collectors.
     ...(env.APP_ENV === "development" ? { transport: { target: "pino-pretty", options: { colorize: true, translateTime: "SYS:standard", ignore: "pid,hostname,service" } } } : {}),

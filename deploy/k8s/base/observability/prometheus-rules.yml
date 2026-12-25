@@ -1,0 +1,38 @@
+# Alerts from numbers. Those that are read from log lines (payments stuck, dead letters) are in loki-rules.yml.
+groups:
+  - name: services
+    rules:
+      - alert: ServiceDown
+        expr: kube_deployment_status_replicas_available{namespace="evspot"} == 0 and kube_deployment_spec_replicas{namespace="evspot"} > 0
+        for: 2m
+        annotations: { summary: "{{ $labels.deployment }} has no pod that is ready" }
+      - alert: DatabaseDown
+        expr: kube_statefulset_status_replicas_ready{namespace="evspot"} == 0 and kube_statefulset_replicas{namespace="evspot"} > 0
+        for: 2m
+        annotations: { summary: "{{ $labels.statefulset }} has no pod that is ready" }
+      - alert: ServiceRestarting
+        expr: increase(kube_pod_container_status_restarts_total{namespace="evspot"}[15m]) > 3
+        annotations: { summary: "{{ $labels.pod }} keeps restarting" }
+      # More than 1 in 20 answers is a server error, and enough calls for that to mean something.
+      - alert: ErrorsRising
+        expr: |
+          sum by (destination_workload) (rate(istio_requests_total{reporter="destination", response_code=~"5.."}[5m]))
+            / sum by (destination_workload) (rate(istio_requests_total{reporter="destination"}[5m])) > 0.05
+          and sum by (destination_workload) (rate(istio_requests_total{reporter="destination"}[5m])) > 0.1
+        for: 5m
+        annotations: { summary: "{{ $labels.destination_workload }} answers many requests with a server error" }
+      # Without it, ServiceDown would stay silent.
+      - alert: MonitoringBlind
+        expr: up{job="kube-state-metrics"} == 0
+        for: 5m
+        annotations: { summary: "Prometheus cannot see which pods are ready" }
+  - name: mesh
+    rules:
+      - alert: ServiceUnreachable
+        expr: sum by (destination_workload) (rate(istio_requests_total{reporter="source", response_flags=~".*(UF|UH|UO|UT|URX).*"}[5m])) > 0.05
+        for: 5m
+        annotations: { summary: "Calls to {{ $labels.destination_workload }} do not arrive" }
+      - alert: CircuitBreakerOpen
+        expr: max by (app, cluster_name) (envoy_cluster_outlier_detection_ejections_active) > 0
+        for: 1m
+        annotations: { summary: "{{ $labels.app }} has given up on {{ $labels.cluster_name }} for now" }

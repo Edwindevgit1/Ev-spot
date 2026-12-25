@@ -20,8 +20,8 @@ spec:
         inclusionRegexps: [".*outlier_detection.*", ".*upstream_rq_retry.*", ".*upstream_cx_overflow.*", ".*upstream_rq_pending_overflow.*"]
     # Where traces go (OpenTelemetry). Which requests are traced is said in telemetry.yaml.
     extensionProviders:
-      - name: jaeger
-        opentelemetry: { service: jaeger.evspot.svc.cluster.local, port: 4317 }
+      - name: tempo
+        opentelemetry: { service: tempo.evspot.svc.cluster.local, port: 4317 }
   values:
     gateways:
       istio-ingressgateway:

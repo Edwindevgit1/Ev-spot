@@ -18,7 +18,7 @@ const problem = (ok, message) => ok || errors.push(message);
 
 const DATABASES = ["mongo", "postgres", "redis", "rabbitmq", "ollama"];
 /** Beside the mesh, not in it. */
-const OBSERVERS = ["prometheus", "jaeger"];
+const OBSERVERS = ["prometheus", "kube-state-metrics", "alertmanager", "loki", "alloy", "tempo", "grafana"];
 const host = (name) => `${name}.evspot.svc.cluster.local`;
 const principal = (name) => `cluster.local/ns/evspot/sa/${name}`;
 const env = (name) => Object.fromEntries((get("Deployment", name).spec.template.spec.containers[0].env ?? []).map((e) => [e.name, e.value]));
@@ -48,7 +48,7 @@ for (const from of CALLERS) {
   const reach = get("Sidecar", from)
     .spec.egress.flatMap((e) => e.hosts)
     .map((h) => /^\.\/([^.]+)\./.exec(h)?.[1])
-    .filter((name) => name !== "jaeger");
+    .filter((name) => name !== "tempo");
   const depends = dependencies(from);
   for (const to of depends) {
     problem(reach.includes(to), `${from} is configured to call ${to}, but its Sidecar does not let it`);
@@ -124,6 +124,16 @@ problem(JSON.stringify(USES_RABBITMQ) === JSON.stringify(SERVICES.filter((s) => 
 const publishers = globSync("*-service/src/utils/noticePublisher.ts", { cwd: ROOT });
 problem(publishers.length === USES_RABBITMQ.length - 1, "a service that uses RabbitMQ has no noticePublisher.ts");
 problem(new Set(publishers.map(read)).size === 1, "the services' noticePublisher.ts files differ");
+
+// The alerts that are read from log lines look for words the services write: were one reworded, its alert would never fire.
+for (const [words, file] of [
+  ["Obligation stuck", "booking-service/src/shared/utils/sweepFailure.ts"],
+  ["sweep failed", "payment-service/src/services/payment/walletPlanReconciler.ts"],
+  ["set aside in the dead-letter queue", "notification-service/src/services/notification/noticeConsumer.ts"],
+]) {
+  problem(read("deploy/k8s/base/observability/loki-rules.yml").includes(words), `no alert looks for "${words}"`);
+  problem(read(file).includes(words), `${file} no longer writes "${words}", which an alert looks for`);
+}
 
 const listed = parseAllDocuments(read("deploy/k8s/base/kustomization.yaml"))[0].toJS().resources;
 const present = globSync("deploy/k8s/base/**/*.yaml", { cwd: ROOT }).map((f) => f.slice("deploy/k8s/base/".length));

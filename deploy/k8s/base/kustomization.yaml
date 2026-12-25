@@ -30,3 +30,21 @@ resources:
   - services/user.yaml
   - services/wallet.yaml
   - services/web.yaml
+# The settings of what watches (observability.yaml). The name of each changes with its contents, so its pod starts afresh.
+configMapGenerator:
+  - name: prometheus
+    files: [prometheus.yml=observability/prometheus.yml, rules.yml=observability/prometheus-rules.yml]
+  - name: loki
+    files: [observability/loki.yml]
+  - name: loki-rules
+    files: [rules.yml=observability/loki-rules.yml]
+  - name: tempo
+    files: [observability/tempo.yml]
+  - name: alloy
+    files: [observability/config.alloy]
+  - name: grafana-datasources
+    files: [observability/grafana-datasources.yml]
+  - name: grafana-providers
+    files: [observability/grafana-dashboards.yml]
+  - name: grafana-dashboards
+    files: [evspot.json=observability/grafana-dashboard.json]

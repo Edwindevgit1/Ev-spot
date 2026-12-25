@@ -509,7 +509,7 @@ jobs:
           kubectl -n evspot get events --sort-by=.lastTimestamp | tail -40
           istioctl proxy-status || true
           istioctl analyze -n evspot || true
-          for app in api-gateway web auth user notification station booking charging wallet payment subscription chat agent redis; do
+          for app in api-gateway web auth user notification station booking charging wallet payment subscription chat agent redis prometheus kube-state-metrics alertmanager loki alloy tempo grafana; do
             echo "::group::$app"; kubectl -n evspot logs "deploy/$app" --all-containers --prefix --tail 60 || true; echo "::endgroup::"
           done
           for app in mongo postgres rabbitmq; do echo "::group::$app"; kubectl -n evspot logs "statefulset/$app" --all-containers --prefix --tail 30 || true; echo "::endgroup::"; done

@@ -1,0 +1,31 @@
+# Tempo: one process, its traces on the pod's own disk, kept for a week.
+stream_over_http_enabled: true
+usage_report:
+  reporting_enabled: false
+server:
+  http_listen_port: 3200
+  log_level: warn
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+metrics_generator:
+  storage:
+    path: /var/tempo/generator/wal
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 168h
+backend_worker:
+  compaction:
+    block_retention: 168h
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
