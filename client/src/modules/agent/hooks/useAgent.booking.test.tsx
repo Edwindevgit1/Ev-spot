@@ -22,6 +22,7 @@ vi.mock("../services/agent.service", async (importOriginal) => ({
 
 import * as service from "../services/agent.service";
 import { ACTION_CHECK_DELAYS_MS, useAgent } from "./useAgent";
+import { rememberOpenChat } from "../lib/openChat";
 
 const api = vi.mocked(service);
 const A = conv(1);
@@ -50,6 +51,7 @@ const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTi
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rememberOpenChat(A.id); // as after a reload with this chat open
   vi.useFakeTimers({ shouldAdvanceTime: false });
   context = { selectedCarId: CAR, location: null, selectedStationId: null };
   onBookingCreated = vi.fn();

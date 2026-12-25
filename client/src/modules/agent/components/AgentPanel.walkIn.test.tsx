@@ -26,6 +26,7 @@ vi.mock("../services/agent.service", async (importOriginal) => ({
 import * as service from "../services/agent.service";
 import { useAgent } from "../hooks/useAgent";
 import { AgentPanel } from "./AgentPanel";
+import { rememberOpenChat } from "../lib/openChat";
 
 const api = vi.mocked(service);
 const A = conv(1, { title: "Stations" });
@@ -61,6 +62,7 @@ const reviewButton = () => screen.getAllByRole("button", { name: /^Review a walk
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rememberOpenChat(A.id); // as after a reload with this chat open
   context = base;
   actionsOfA = [];
   api.listConversations.mockResolvedValue([A]);

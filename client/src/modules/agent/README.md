@@ -73,10 +73,12 @@ malformed rejects the read. Booking and walk-in requests have their own routes a
 
 ## How the conversation works
 
-- **State** lives in `useAgent` (a `useReducer`), nothing else: no Redux, no browser storage. `MapHome` calls the hook once, so
+- **State** lives in `useAgent` (a `useReducer`), nothing else: no Redux, and no browser storage but the open chat's id. `MapHome` calls the hook once, so
   closing the panel keeps the conversation, a half-written message and any message still being answered.
-- **Opening** the panel loads the list and, the first time, resumes the latest active conversation. A failed list load shows an
-  error with Reload; Reload also does the first-time resume it missed.
+- **Opening** the panel loads the list and, the first time, resumes the conversation this tab had open (its id is in
+  `sessionStorage`). After logging out, being blocked or the session ending there is none: the next sign-in starts a new
+  chat, and the earlier ones are in the history. A failed list load shows an error with Reload; Reload also does the
+  first-time resume it missed.
 - **Context.** Each new message carries the car in use, the driver's location and the selected station (an id, or an explicit
   `null` to clear it). It is read when the message is written and then frozen into the message's draft.
 - **Sending.** `createMessageDraft` makes an id (`clientMessageId`) and the frozen payload. The message shows at once as

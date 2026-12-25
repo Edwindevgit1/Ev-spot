@@ -51,6 +51,7 @@ vi.mock("../../agent/services/agent.service", async (importOriginal) => ({
 import * as agentService from "../../agent/services/agent.service";
 import { conv, turn } from "../../agent/test/data";
 import MapHome from "./MapHome";
+import { rememberOpenChat } from "../../agent/lib/openChat";
 
 const api = vi.mocked(agentService);
 const D1 = "64b0000000000000000000d1";
@@ -103,6 +104,7 @@ const setDesktop = (desktop: boolean) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rememberOpenChat(conv(1).id); // as after a reload with this chat open
   hoisted.role = "user";
   hoisted.canvas = null;
   hoisted.stations = [];

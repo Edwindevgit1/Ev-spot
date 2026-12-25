@@ -20,6 +20,7 @@ import * as service from "../services/agent.service";
 import { useAgent } from "../hooks/useAgent";
 import { AgentLauncher } from "./AgentLauncher";
 import { AgentPanel } from "./AgentPanel";
+import { rememberOpenChat } from "../lib/openChat";
 
 const api = vi.mocked(service);
 const A = conv(1, { title: "Cheapest charger" });
@@ -53,6 +54,7 @@ async function openPanel() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rememberOpenChat(A.id); // as after a reload with this chat open
   api.listConversations.mockResolvedValue([A, B]);
   api.getConversation.mockImplementation(async (id) => ({ conversation: id === B.id ? B : A, messages: id === B.id ? messages(2, 31) : messages(2), actions: [] }));
   api.createConversation.mockResolvedValue(A);

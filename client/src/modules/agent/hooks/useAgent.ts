@@ -14,6 +14,7 @@ import {
   sendMessage as sendMessageRequest,
 } from "../services/agent.service";
 import type { AgentContextInput, AgentConversation, BookingAction, BookingProposalInput, ChatAction, MessageDraft, WalkInAction } from "../types";
+import { openChat, rememberOpenChat } from "../lib/openChat";
 import { toAgentError, type AgentError } from "./agentErrors";
 import { agentReducer, canStartSend, createInitialState, selectActionsToCheck, selectActivePending, selectCurrentResults, selectLiveAction, selectVisibleMessages } from "./agentReducer";
 
@@ -62,7 +63,8 @@ export interface UseAgentOptions {
  * The charging assistant's conversation state for the driver's map page. Mount it where it outlives the panel (the map page):
  * closing the panel only hides it, and everything stays. It makes the calls, the reducer (agentReducer) keeps the state.
  *
- * - Opening loads the conversation list, and on the first open resumes the latest active conversation.
+ * - Opening loads the conversation list, and on the first open resumes the conversation this tab had open. After a
+ *   sign-in there is none, so the chat is new.
  * - A new chat makes no conversation until the first message is sent.
  * - One message at a time per conversation. A failed message keeps its clientMessageId: retrying sends the same one.
  * - Results of loads and sends are matched to what is on screen, so a late one cannot change another conversation.
@@ -150,26 +152,32 @@ export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRe
     }
   }, []);
 
+  // Not before that first choice is made: until then "nothing open" must not forget the chat to resume.
+  useEffect(() => {
+    if (state.resumeDecided) rememberOpenChat(state.activeId);
+  }, [state.resumeDecided, state.activeId]);
+
   /**
-   * The first time the list is loaded, resume the latest active conversation: but only if the driver has not chosen anything
-   * yet (no new chat, no conversation, no message written meanwhile).
+   * The first time the list is loaded, resume the conversation this tab had open, if it is still active: but only if the
+   * driver has not chosen anything yet (no new chat, no conversation, no message written meanwhile).
    */
-  const resumeLatest = useCallback(
+  const resumeOpenChat = useCallback(
     async (list: AgentConversation[] | null) => {
       const s = stateRef.current;
       if (list && !s.resumeDecided && s.activeId === null && selectActivePending(s) === null) {
-        const latest = list.find((c) => c.status === "active");
-        if (latest) await openConversation(latest.id);
+        const id = openChat();
+        const earlier = list.find((c) => c.id === id && c.status === "active");
+        if (earlier) await openConversation(earlier.id);
       }
     },
     [openConversation],
   );
 
-  /** Shows the panel and loads the conversation list. The first time, resumes the latest active conversation. */
+  /** Shows the panel and loads the conversation list. The first time, resumes the conversation this tab had open. */
   const open = useCallback(async () => {
     dispatch({ type: "OPENED" });
-    await resumeLatest(await refreshList());
-  }, [refreshList, resumeLatest]);
+    await resumeOpenChat(await refreshList());
+  }, [refreshList, resumeOpenChat]);
 
   const close = useCallback(() => dispatch({ type: "CLOSED" }), []);
   const toggle = useCallback(() => {
@@ -222,8 +230,8 @@ export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRe
   const reload = useCallback(async () => {
     const s = stateRef.current;
     if (s.activeId && s.messagesStatus === "error") await openConversation(s.activeId);
-    else await resumeLatest(await refreshList());
-  }, [openConversation, refreshList, resumeLatest]);
+    else await resumeOpenChat(await refreshList());
+  }, [openConversation, refreshList, resumeOpenChat]);
 
   /* ---------------- sending ---------------- */
 

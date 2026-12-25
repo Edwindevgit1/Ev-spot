@@ -84,6 +84,12 @@ async function pinPicture(page: Page): Promise<string> {
 }
 const card = (page: Page, i = 0) => page.getByRole("region", { name: "Suggested stations" }).nth(i);
 
+/** A new sign-in starts with a new chat: an earlier one is opened from the history. */
+async function openEarlierChat(page: Page, title: string) {
+  await page.getByRole("button", { name: "Chat history" }).click();
+  await page.getByRole("list", { name: "Your chats" }).getByRole("listitem").filter({ hasText: title }).getByRole("button").first().click();
+}
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("the assistant and the map (desktop 1280)", () => {
@@ -177,6 +183,7 @@ test.describe("the assistant and the map (desktop 1280)", () => {
     await openMapAt(page);
     const before = await pinPicture(page);
     await openAssistant(page);
+    await openEarlierChat(page, "Old results");
     // expired: shown as history with a note, no map actions, no pin
     await expect(card(page)).toHaveAttribute("data-staleness", "expired");
     await expect(card(page).getByText("These results have expired", { exact: false })).toBeVisible();
@@ -194,6 +201,33 @@ test.describe("the assistant and the map (desktop 1280)", () => {
     await shot(page, "1280-5-superseded");
   });
 
+  test("logging out and in again starts a new chat; a reload keeps the open one", async ({ page }) => {
+    const agent = new FakeAgent();
+    await agent.install(page);
+    await logIn(page, SEED.driver);
+    await openMapAt(page);
+    await openAssistant(page);
+    agent.queue({ kind: "text", text: "Here to help." });
+    await ask(page, "Remember me");
+    await expect(page.getByText("Here to help.")).toBeVisible();
+
+    await page.reload();
+    await openAssistant(page);
+    await expect(page.getByText("Here to help.")).toBeVisible();
+
+    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    await page.getByRole("button", { name: "Log out" }).click();
+    await page.getByRole("dialog").or(page.getByRole("alertdialog")).getByRole("button", { name: "Log out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await logIn(page, SEED.driver);
+    await openMapAt(page);
+    await openAssistant(page);
+    await expect(page.getByText("Find a charger for your car")).toBeVisible();
+    await expect(page.getByText("Here to help.")).toHaveCount(0);
+    await openEarlierChat(page, "Remember me");
+    await expect(page.getByText("Here to help.")).toBeVisible();
+  });
+
   test("states: loading history, failed history and reload, delete a chat, empty list", async ({ page }) => {
     const agent = new FakeAgent();
     await agent.install(page);
@@ -209,6 +243,7 @@ test.describe("the assistant and the map (desktop 1280)", () => {
     await expect(assistant(page).getByRole("button", { name: "Reload" })).toBeVisible();
     await assistant(page).getByRole("button", { name: "Reload" }).click();
     await expect(assistant(page).getByRole("alert")).toHaveCount(0);
+    await openEarlierChat(page, "Keep me");
     await expect(page.getByRole("region", { name: "Suggested stations" }).first()).toBeVisible();
 
     // delete asks first; Cancel keeps it, Delete removes it

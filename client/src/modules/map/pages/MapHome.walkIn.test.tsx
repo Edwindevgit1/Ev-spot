@@ -43,6 +43,7 @@ import * as walkInService from "../../walkin/services/walkIn.service";
 import { conv, sentWalkIn, turn, walkInAction } from "../../agent/test/data";
 import type { ChatAction } from "../../agent/types";
 import MapHome from "./MapHome";
+import { rememberOpenChat } from "../../agent/lib/openChat";
 
 const api = vi.mocked(agentService);
 const A = conv(1);
@@ -78,6 +79,7 @@ async function openAssistant() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rememberOpenChat(A.id); // as after a reload with this chat open
   hoisted.walkIns = [];
   hoisted.listWalkIns.mockImplementation(async () => hoisted.walkIns);
   actionsOfA = [proposed];

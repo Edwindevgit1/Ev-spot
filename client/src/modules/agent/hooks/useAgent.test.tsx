@@ -19,6 +19,7 @@ vi.mock("../services/agent.service", async (importOriginal) => ({
 
 import * as service from "../services/agent.service";
 import { useAgent } from "./useAgent";
+import { openChat, rememberOpenChat } from "../lib/openChat";
 
 const api = vi.mocked(service);
 const A = conv(1);
@@ -43,6 +44,7 @@ async function openPanel(h: Hook) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rememberOpenChat(A.id); // as after a reload with this chat open
   context = { selectedCarId: "64b0000000000000000000c1", location: { lat: 9.97, lng: 76.28 }, selectedStationId: null };
   clock = Date.UTC(2026, 11, 10, 6, 0, 0);
   api.listConversations.mockResolvedValue([A, B]);
@@ -52,7 +54,7 @@ beforeEach(() => {
 });
 
 describe("opening the panel", () => {
-  it("loads the list and resumes the latest active conversation with its messages", async () => {
+  it("loads the list and resumes the conversation this tab had open, with its messages", async () => {
     const h = mount();
     expect(h.result.current.isOpen).toBe(false);
     expect(api.listConversations).not.toHaveBeenCalled(); // nothing is loaded until the panel opens
@@ -65,11 +67,28 @@ describe("opening the panel", () => {
     expect(h.result.current.messagesStatus).toBe("ready");
   });
 
-  it("resumes the latest ACTIVE conversation, skipping a closed one", async () => {
-    api.listConversations.mockResolvedValue([closedConv, B, A]);
+  it("resumes the one that was open, not just the latest", async () => {
+    rememberOpenChat(B.id);
     const h = mount();
     await openPanel(h);
     expect(h.result.current.activeId).toBe(B.id);
+  });
+
+  it("after a sign-in (nothing was open) it starts with a new chat, keeping the earlier ones in the history", async () => {
+    rememberOpenChat(null);
+    const h = mount();
+    await openPanel(h);
+    expect([h.result.current.activeId, h.result.current.messages, h.result.current.conversations.length]).toEqual([null, [], 2]);
+    expect(api.getConversation).not.toHaveBeenCalled();
+  });
+
+  it("remembers the chat that is open, and forgets it when a new one is started", async () => {
+    const h = mount();
+    await openPanel(h);
+    await act(() => h.result.current.openConversation(B.id));
+    expect(openChat()).toBe(B.id);
+    act(() => h.result.current.startNewConversation());
+    expect(openChat()).toBeNull();
   });
 
   it("with no conversations (or only closed ones) it stays on an empty new chat and creates nothing", async () => {
@@ -587,13 +606,13 @@ describe("CONTEXT: captured when a message is written, frozen into it, never sto
     expect(payload(1)).toEqual(payload(0));
   });
 
-  it("nothing is written to browser storage", async () => {
+  it("nothing of it is written to browser storage: only which chat is open", async () => {
     const set = vi.spyOn(Storage.prototype, "setItem");
     const h = mount();
     await openPanel(h);
     api.sendMessage.mockResolvedValue(turn(A.id, 5));
     await act(() => h.result.current.sendMessage("Find charging stations for my car."));
-    expect(set).not.toHaveBeenCalled();
+    expect(set.mock.calls).toEqual([["evspot.agent.openChat", A.id]]);
     set.mockRestore();
   });
 });
@@ -916,5 +935,14 @@ describe("session expiry", () => {
     await act(() => h.result.current.retryMessage(id));
     expect(sentDrafts()[0]!.clientMessageId).toBe(sentDrafts()[1]!.clientMessageId);
     expect(h.result.current.messages.every((m) => m.delivery === "sent")).toBe(true);
+  });
+});
+
+describe("signing out", () => {
+  it("forgets the open chat, so the next sign-in starts a new one", async () => {
+    const { store } = await import("../../../redux/store");
+    const { userLoggedOut } = await import("../../../redux/authSlice");
+    store.dispatch(userLoggedOut());
+    expect(openChat()).toBeNull();
   });
 });
