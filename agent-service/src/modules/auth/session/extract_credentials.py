@@ -1,6 +1,6 @@
 """
 Picks the session this request is for and reads its access token, following the EV Spot API's own rules
-(auth-service/src/utils/sessionRole.ts) but stricter, because the token is about to be relayed:
+(auth-service/src/auth/session-key.ts) but stricter, because the token is about to be relayed:
 
 - X-Session-Role names the account: it must be an account id. "admin" is refused: the assistant is for drivers, and
   the admin session is never relayed.

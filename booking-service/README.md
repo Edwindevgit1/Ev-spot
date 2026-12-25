@@ -1,7 +1,7 @@
 # booking-service
 
-EV Spot bookings and walk-ins: who gets a charger, when, and the energy payment that follows. A Next.js app that serves
-only an API. Its own database: `booking_db`.
+EV Spot bookings and walk-ins: who gets a charger, when, and the energy payment that follows. A NestJS API with its own
+database, `booking_db` (PostgreSQL).
 
 ## Run it
 
@@ -14,6 +14,8 @@ npm run dev              # http://localhost:4007
 The user service (4004), the station service (4006), the wallet service (4009), the payment service (4010) and the subscription
 service (4011) must be running. Without any of them nothing can be booked or paid: requests answer 503, and what was already under way is finished by the sweeps once it is back.
 
+Outside production the API is described at <http://localhost:4007/docs>.
+
 | Command                              | What it does                                                               |
 | ------------------------------------ | -------------------------------------------------------------------------- |
 | `npm run build` then `npm start`     | the production server                                                      |
@@ -25,7 +27,36 @@ service (4011) must be running. Without any of them nothing can be booked or pai
 
 The tests need a throwaway PostgreSQL on port 5433 (or `TEST_DATABASE_URL`), for this service's, the wallet's and the plans' data, the throwaway MongoDB on port 27018 for the other services', and the packages of the user, station, wallet, payment and subscription
 services (`npm ci` in each). The integration tests run the real wallet, payment and subscription services beside this one;
-cars and bookable stations are answered from the user and station services' own models and rules (`src/test/directory.ts`).
+cars and bookable stations are answered from the user and station services' own models and rules (`test/utils/directory.ts`).
+
+## Layout
+
+```
+src/
+  main.ts, app.module.ts, app.setup.ts   start, the modules, and how every request is treated
+  bookings/                              bookings: controllers, services, the sweeps that finish what was interrupted
+    domain/                              what the service works with, without the database
+    dto/                                 what requests must look like, and what answers do
+    infrastructure/persistence/          the repositories: what they do (*.repository.ts), and how with PostgreSQL (relational/)
+  walk-ins/                              the same for drivers who arrive without a booking
+  energy-payments/                       the driver's payment, the owner's payout, corrections and write-offs, for both
+  availability/                          what is recorded on each charger right now
+  charging-link/, chat-link/, reporting/ what the charging, chat and payment services ask of this one
+  notifications/                         telling people things: the outbox, and sending again what did not arrive
+  notices/                               RabbitMQ, which takes notices when there is one
+  sweeps/, housekeeping/                 the timers: finishing what was interrupted, removing what has expired
+  legacy-import/                         bringing older bookings over, and the gate that waits for it
+  database/                              the connection pool, the tables (schema.ts), and reading and writing records (collection.ts)
+  auth/, roles/, rate-limit/, agent/     the guards: a session, its role, the internal service key, how often, the assistant's key
+  clients/                               the other services
+  config/, */config/                     settings, checked at startup
+  utils/                                 errors, validation, headers, tracing
+test/                                    integration tests (*.e2e-spec.ts), those with the other services (cross/), and the built
+                                         service (production/); unit tests (*.spec.ts) are beside the code
+```
+
+One booking per charger and hour, one record per repeated request and each payment made once rest on unique indexes and
+conditional updates, so the repositories use SQL through `pg`, without an ORM in between.
 
 ## API
 
@@ -47,7 +78,7 @@ cars and bookable stations are answered from the user and station services' own 
 | PATCH     | `/admin/{bookings,walk-ins}/:id/write-off`                          | an admin                   |
 | GET       | `/admin/payments/attention`                                         | an admin                   |
 | GET       | `/admin/users/:id/bookings`                                         | an admin                   |
-| GET       | `/map/stations/availability`                                        | anyone                     |
+| GET       | `/map/stations/availability`                                        | a driver                   |
 | GET       | `/health`, `/ready`                                                 | alive; alive and connected |
 
 Only for the charging service (the internal service key, never through the gateway):
@@ -58,7 +89,7 @@ Only for the charging service (the internal service key, never through the gatew
 | POST   | `/internal/charging/energy`  | finishes it with `{ kind, id, consumedKwh }`, as the owner's own entry would do |
 
 For the payment service (the internal service key): `POST /internal/booking/<operation>`, read only: the admin dashboard's
-figures, and the bookings and walk-ins its reconciliation report compares (`src/modules/reporting/reporting.operations.ts`).
+figures, and the bookings and walk-ins its reconciliation report compares (`src/reporting/reporting-operations.service.ts`).
 
 ## How it works with the other services
 

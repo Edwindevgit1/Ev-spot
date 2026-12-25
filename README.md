@@ -60,7 +60,9 @@ flowchart TB
 | `e2e`                                                    | Browser tests                                           |      |            |
 | [`deploy`](deploy/README.md)                             | Docker Compose, Kubernetes and Istio                    |      |            |
 
-The services other than the agent are Next.js apps in TypeScript that serve only an API.
+The services other than the agent are NestJS apps in TypeScript, all laid out alike: a folder for each feature, with its module,
+controller, service, `dto/`, `domain/` and `infrastructure/persistence/`. Each service's README has its layout. Outside
+production each describes its API at `/docs`.
 
 ## Run it with Docker
 

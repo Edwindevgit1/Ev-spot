@@ -13,7 +13,7 @@ export const DRIVER = "a".repeat(24);
 export const OWNER = "b".repeat(24);
 export const ADMIN = "c".repeat(24);
 
-/** A token as the auth service makes one (auth-service/src/services/auth/token.service.ts). */
+/** A token as the auth service makes one (auth-service/src/auth/token.service.ts). */
 export const token = (userId: string, role: string, options: SignOptions = {}, secret = SECRET) => jwt.sign({ role }, secret, { subject: userId, expiresIn: "15m", ...options });
 
 /** The headers of a tab that is signed in as this account. */

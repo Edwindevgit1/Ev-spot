@@ -1,8 +1,7 @@
 # notification-service
 
 EV Spot notifications and email: the notices a person sees in the app (stored 24 hours), and the emails other services
-write (sign-up and password codes). A Next.js app that serves only an API, with the same layers as the other services.
-Its own database: `notification_db`.
+write (sign-up and password codes). A NestJS API, laid out like the other services. Its own database: `notification_db`.
 
 ## Run it
 
@@ -19,6 +18,27 @@ In development without `SMTP_HOST`, every email (with its code) is printed to th
 | `npm run build` then `npm start`     | the production server                                                  |
 | `npm test`                           | unit and integration tests (needs the throwaway MongoDB on port 27018) |
 | `npm run typecheck` / `npm run lint` | types / ESLint                                                         |
+
+Outside production the API is described at <http://localhost:4005/docs>.
+
+## Layout
+
+```
+src/
+  main.ts, app.module.ts, app.setup.ts   start, the modules, and how every request is treated
+  notifications/                         the notices: controllers, service, module
+    domain/                              what the service works with, without the database
+    dto/                                 what requests must look like, and what answers do
+    infrastructure/persistence/          the repository: what it does (*.repository.ts), and how with MongoDB (document/)
+  notices/                               takes the other services' notices from RabbitMQ
+  mail/, mailer/                         the emails: the endpoint, and what sends them (SMTP, the terminal, memory in tests)
+  live/                                  the open live streams
+  auth/, rate-limit/                     the guards: a session, the internal service key, how often
+  clients/                               the user service
+  config/, */config/                     settings, checked at startup
+  utils/                                 errors, validation, headers, tracing
+test/                                    integration tests (*.e2e-spec.ts); unit tests (*.spec.ts) are beside the code
+```
 
 ## API
 
@@ -37,7 +57,7 @@ In development without `SMTP_HOST`, every email (with its code) is printed to th
   charging started, account blocked, ...) to its own outbox first, then hands it over: through RabbitMQ when `RABBITMQ_URL` is
   set, otherwise over HTTP. One that could not be handed over is tried again later, waiting longer after each failure. The outbox
   id is the `key`, so a repeat is stored once. The chat service hands its notices over the same way, once, without an outbox.
-- **RabbitMQ** (optional). `src/services/notification/noticeConsumer.ts` takes the notices off its queue and stores them. See
+- **RabbitMQ** (optional). `src/notices/notice.consumer.ts` takes the notices off its queue and stores them. See
   [rabbitmq/README.md](../rabbitmq/README.md).
 - **Auth service.** Writes its emails and sends them through here, so only this service has the mail server's settings.
 - **User service.** Asked on every signed-in request whether the account still exists and is not blocked.

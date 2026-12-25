@@ -1,7 +1,7 @@
 # wallet-service
 
-EV Spot's money at rest: every driver's and owner's balance, and the history of how it got there. A Next.js app that serves
-only an API. Its own database: `wallet_db`.
+EV Spot's money at rest: every driver's and owner's balance, and the history of how it got there. A NestJS
+API, laid out like the other services. Its own PostgreSQL database: `wallet_db`.
 
 The booking service and the payment service decide what is owed and why. This service moves the money, once, and keeps the
 line that says so.
@@ -14,7 +14,28 @@ cp .env.example .env     # JWT_ACCESS_SECRET must be the same as in the other se
 npm run dev              # http://localhost:4009
 ```
 
-The user service (4004) must be running. On a new installation set `LEGACY_DATA=none`.
+The user service (4004) must be running. On a new installation set `LEGACY_DATA=none`. Outside production the API is
+described at <http://localhost:4009/docs>.
+
+## Layout
+
+```
+src/
+  main.ts, app.module.ts, app.setup.ts   start, the modules, and how every request is treated
+  wallets/                               the wallets: controllers, services, module
+    domain/                              what the service works with, without the database
+    dto/                                 what requests must look like, and what answers do
+    infrastructure/persistence/          the repositories: what they do (*.repository.ts), and how with PostgreSQL (relational/)
+  legacy-import/                         bringing older wallets over, and the gate that waits for it
+  database/                              the connection pool, transactions, and the tables (schema.ts)
+  auth/, roles/, rate-limit/             the guards: a session, its role, the internal service key, how often
+  clients/                               the user service
+  config/, */config/                     settings, checked at startup
+  utils/                                 errors, validation, headers, tracing
+test/                                    integration tests (*.e2e-spec.ts); unit tests (*.spec.ts) are beside the code
+```
+
+The money rests on row locks and unique indexes, so the repositories use SQL through `pg`, without an ORM in between.
 
 ## Bringing the wallets over
 
@@ -47,7 +68,7 @@ A browser signs in with the same cookies as everywhere else.
 | GET    | `/health`, `/ready`             | anyone | alive; alive and the database answers                                       |
 
 `POST /internal/wallet/:operation` is for the other services only (header `x-evspot-service-key`). The operations are the
-fixed list in `src/services/wallet/walletOperations.ts`. Each takes the key that makes it safe to send twice; none adds
+fixed list in `src/wallets/wallet-operations.service.ts`. Each takes the key that makes it safe to send twice; none adds
 money that nothing paid for.
 
 `PAYMENTS_SIMULATED=true` allows test top-ups, and production refuses the setting. Money paid through Razorpay is added by the
@@ -61,4 +82,4 @@ npm run test:production   # builds it and starts it with production settings
 ```
 
 The booking and payment services' tests run this service beside theirs, so its packages have to be installed for
-them too. For the same reason it imports with relative paths only.
+them too (`test/utils/wallet-harness.ts`). For the same reason it imports with relative paths only.

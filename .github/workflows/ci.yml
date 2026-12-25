@@ -158,9 +158,15 @@ jobs:
       - name: Run integration tests (auth-service)
         working-directory: auth-service
         run: npm run test:integration
+      - name: Start the built auth service (auth-service)
+        working-directory: auth-service
+        run: npm run test:production
       - name: Run integration tests (user-service)
         working-directory: user-service
         run: npm run test:integration
+      - name: Start the built user service (user-service)
+        working-directory: user-service
+        run: npm run test:production
       - name: Run integration tests (notification-service)
         working-directory: notification-service
         env:
@@ -174,6 +180,9 @@ jobs:
       - name: Run integration tests (station-service)
         working-directory: station-service
         run: npm run test:integration
+      - name: Start the built station service (station-service)
+        working-directory: station-service
+        run: npm run test:production
       # Runs the wallet, payment and subscription services beside the booking service (all installed above).
       - name: Run integration tests (booking-service)
         working-directory: booking-service

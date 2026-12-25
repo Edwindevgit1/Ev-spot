@@ -1,7 +1,7 @@
 # chat-service
 
-Messages between a driver and a station owner about one booking or walk-in. A Next.js app that serves only an API. Its own
-database: `chat_db`.
+Messages between a driver and a station owner about one booking or walk-in. A NestJS API. Its own database:
+`chat_db`.
 
 Who the driver and the owner are, and whether the booking or walk-in is over, is the booking service's to say. Only those two
 can read or write its conversation; admins cannot. Once it is over (completed, cancelled, rejected or written off) the
@@ -36,6 +36,25 @@ Behind the gateway these are under `/api`. All need a signed-in driver or owner.
 | `GET /chat/stream`                      | The live stream; `?session=<account id>`                                   |
 
 `GET /health` and `GET /ready` are for the orchestrator.
+
+Outside production the API is described at <http://localhost:4012/docs>.
+
+## Layout
+
+```
+src/
+  main.ts, app.module.ts, app.setup.ts   start, the modules, and how every request is treated
+  chat/                                  one feature: controller, service, module
+    domain/                              what the service works with, without the database
+    dto/                                 what requests must look like, and what answers do
+    infrastructure/persistence/          the repositories: what they do (*.repository.ts), and how with MongoDB (document/)
+  live/                                  the open live streams
+  auth/, rate-limit/                     the guards
+  clients/, notices/                     the other services and RabbitMQ
+  config/, */config/                     settings, checked at startup
+  utils/                                 errors, validation, headers, tracing
+test/                                    integration tests (*.e2e-spec.ts); unit tests (*.spec.ts) are beside the code
+```
 
 ## Required indexes
 

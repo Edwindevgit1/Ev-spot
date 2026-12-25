@@ -2,11 +2,11 @@
 
 Three kinds of tests, each in its own place:
 
-| Kind        | What it checks                                                                                                                           | Tools                         | Where                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| Unit        | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest (pytest for the agent) | `*-service/src/**/*.unit.test.ts`, `client/src/**/*.test.ts(x)` |
-| Integration | A service over HTTP against a real, throwaway database: routes, status codes, response shapes, database changes.                         | Vitest (pytest for the agent) | `*-service/src/**/*.test.ts`                                    |
-| End-to-end  | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews.                          | Playwright                    | `e2e/tests/*.spec.ts`                                           |
+| Kind        | What it checks                                                                                                                           | Tools                         | Where                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------- |
+| Unit        | One function or service on its own: prices, slots, wallet rules, validation, tokens, roles. Repositories and outside services are mocks. | Vitest (pytest for the agent) | `*-service/src/**/*.spec.ts`, `client/src/**/*.test.ts(x)` |
+| Integration | A service over HTTP against a real, throwaway database: routes, status codes, response shapes, database changes.                         | Vitest (pytest for the agent) | `*-service/test/**/*.e2e-spec.ts`                          |
+| End-to-end  | Whole journeys in a real browser: a driver signs up and books, an owner confirms and charges, an admin reviews.                          | Playwright                    | `e2e/tests/*.spec.ts`                                      |
 
 ## Before you start
 
@@ -26,7 +26,7 @@ pg_ctl -D /tmp/evspot-test-pg -o "-p 5433" -l /tmp/evspot-test-pg.log start
 ```
 
 Tests empty or drop their databases. They refuse to run unless the database name ends in `_test` and the host is this
-machine (`src/test/testDatabase.ts` or `testPostgres.ts` in each service). No production credentials or data are ever needed.
+machine (`test/utils/test-database.ts` or `test-postgres.ts` in each service). No production credentials or data are ever needed.
 
 ## Commands
 
@@ -35,36 +35,14 @@ machine (`src/test/testDatabase.ts` or `testPostgres.ts` in each service). No pr
 npm test                  # unit and component tests, no server needed
 npm run test:coverage     # report in client/coverage/index.html
 
-# Auth, user and notification services (cd into that service's folder)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-npm run test:production   # notification service only: builds it and starts it with production settings
-
-# Station service (cd station-service)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-
-# Booking service (cd booking-service; run `npm ci` in ../user-service, ../station-service, ../wallet-service, ../payment-service and ../subscription-service first: its tests use them)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
+# The API gateway and the services (cd into that service's folder)
+npm test                  # unit + integration (needs the test databases above)
+npm run test:unit         # what needs no database
 npm run test:production   # builds it and starts it with production settings
 
-# Charging service (cd charging-service)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-npm run test:production   # builds it and starts it with production settings
-
-# Wallet service (cd wallet-service; the booking and payment tests run it beside them, so `npm ci` here before those)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-npm run test:production   # builds it and starts it with production settings
-
-# Payment service (cd payment-service; run `npm ci` in ../wallet-service and ../subscription-service first. The booking tests run it beside them)
-npm test                  # unit + integration (needs the test MongoDB on 27018); some tests kill a real server process
-npm run test:production   # builds it and starts it with production settings
-
-# Subscription service (cd subscription-service; the booking and payment tests run it beside them, so `npm ci` here before those)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-npm run test:production   # builds it and starts it with production settings
-
-# Chat service (cd chat-service)
-npm test                  # unit + integration (needs the test MongoDB on 27018)
-npm run test:production   # builds it and starts it with production settings
+# Two services' tests run other services beside them. Run `npm ci` in those first:
+#   booking-service: user-service, station-service, wallet-service, payment-service, subscription-service
+#   payment-service: wallet-service, subscription-service (some of its tests kill a real server process)
 
 # Agent service (cd agent-service)
 npm run setup             # first time only (Python 3.12)
@@ -121,10 +99,10 @@ fixed waits in `05` can run out. If a spec fails on a timeout, check the machine
 
 ## Payments and payouts (Phase 7)
 
-The suites under `booking-service/src/modules/payment/` run against throwaway databases: `energyPayment.test.ts` (the crash matrix,
-retries, concurrency, payouts and commission once), `stuckPayment.test.ts` (owner correction, admin write-off, races),
-`staleAttempt.test.ts` (an attempt that stalls past its lease and then resumes), `paymentViews.test.ts` (owner and admin reads and
-authorization) and `sessionStatus.test.ts` (the driver's payment and charging blocks). Crashes are simulated by throwing from the
+These suites in `booking-service/test/` run against throwaway databases: `energy-payment.e2e-spec.ts` (the crash matrix,
+retries, concurrency, payouts and commission once), `stuck-payment.e2e-spec.ts` (owner correction, admin write-off, races),
+`stale-attempt.e2e-spec.ts` (an attempt that stalls past its lease and then resumes), `payment-views.e2e-spec.ts` (owner and admin reads and
+authorization) and `session-status.e2e-spec.ts` (the driver's payment and charging blocks). Crashes are simulated by throwing from the
 engine's `afterStep` hook; "time passing" by giving the engine a later clock. No process is actually killed, and no test runs two
 server processes.
 

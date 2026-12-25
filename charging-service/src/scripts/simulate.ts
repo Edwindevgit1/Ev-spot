@@ -24,27 +24,32 @@ const number = (name: string, fallback: number) => {
   return value;
 };
 
-const key = process.env.CHARGER_KEY ?? args.get("key");
-if (!key) {
+const given = process.env.CHARGER_KEY ?? args.get("key");
+if (!given) {
   console.error("Set CHARGER_KEY to the key printed by `npm run charger -- register`.");
   process.exit(1);
 }
+const key: string = given;
 
 const stop = new AbortController();
 process.once("SIGINT", () => stop.abort());
 
-try {
-  await simulate({
-    url: args.get("url") || "http://localhost:4008",
-    key,
-    kwh: number("kwh", 5),
-    steps: Math.max(1, Math.round(number("steps", 10))),
-    intervalSeconds: number("interval", 2),
-    ...(args.has("soc") ? { socPercent: number("soc", 20), batteryKwh: number("battery", 40.5) } : {}),
-    log: (line) => console.log(line),
-    signal: stop.signal,
-  });
-} catch (e) {
-  console.error((e as Error).message);
-  process.exit(1);
+async function main(): Promise<void> {
+  try {
+    await simulate({
+      url: args.get("url") || "http://localhost:4008",
+      key,
+      kwh: number("kwh", 5),
+      steps: Math.max(1, Math.round(number("steps", 10))),
+      intervalSeconds: number("interval", 2),
+      ...(args.has("soc") ? { socPercent: number("soc", 20), batteryKwh: number("battery", 40.5) } : {}),
+      log: (line) => console.log(line),
+      signal: stop.signal,
+    });
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
 }
+
+void main();

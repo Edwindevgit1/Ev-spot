@@ -1,11 +1,10 @@
 /**
- * Calls this service makes. Its own addresses are the folders in src/app: the web app reaches /owner/subscription and
+ * Calls this service makes. Its own addresses are in the controllers: the web app reaches /owner/subscription and
  * /admin/subscriptions through the gateway (plan payments under them go to the payment service); /internal/subscription is
  * only for the other services.
  */
 export const USER_ROUTES = {
   account: (userId: string) => `/internal/users/${encodeURIComponent(userId)}`,
-  accounts: (userIds: string[]) => `/internal/users?ids=${userIds.join(",")}`,
   OWNERS: "/internal/users?role=owner",
 } as const;
 

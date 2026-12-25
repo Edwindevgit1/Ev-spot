@@ -1,7 +1,8 @@
 # payment-service
 
 The money side of station owners' plans: the payments for them, the payment gateway's reports, and the platform's revenue and
-commission. Also the admin's dashboard and the money reconciliation report, which put these beside what other services hold. A Next.js app that serves only an API. Its own database: `payment_db`.
+commission. Also the admin's dashboard and the money reconciliation report, which put these beside what other services hold. A NestJS API with its
+own database, `payment_db`.
 
 The plans themselves, and who is on which, are the [subscription service](../subscription-service/README.md)'s: this one asks
 it whether a month may be bought, takes the money, and asks it for the month. The money is in the owner's wallet, which the
@@ -17,6 +18,8 @@ npm run dev              # http://localhost:4010
 
 The user service (4004), the wallet service (4009) and the subscription service (4011) must be running; the dashboard also
 needs the station service (4006) and the booking service (4007). On a new installation set `LEGACY_DATA=none`.
+
+Outside production the API is described at <http://localhost:4010/docs>.
 
 ## Bringing the payments over
 
@@ -52,7 +55,7 @@ A browser signs in with the same cookies as everywhere else.
 | GET    | `/health`, `/ready`                                   | anyone           | alive; alive and the database answers |
 
 `POST /internal/payment/:operation` is for the other services only (header `x-evspot-service-key`). The operations are the
-fixed list in `src/services/internal/paymentOperations.ts`: commission for the booking service, and a plan's payments and the
+fixed list in `src/payments/payment-operations.service.ts`: commission for the booking service, and a plan's payments and the
 platform's totals for the subscription service.
 
 ## The reconciliation report
@@ -72,7 +75,7 @@ Exit code 2 means a confirmed discrepancy, 0 none, 1 that the report could not b
 ## Money
 
 How a payment survives a crash, and what happens to a capture that buys nothing, is in
-[PAYMENT-DESIGN.md](../PAYMENT-DESIGN.md#plan-payments-wallet-and-gateway). In short: each step can be repeated without
+[PAYMENT-DESIGN.md](../docs/design/PAYMENT-DESIGN.md#plan-payments-wallet-and-gateway). In short: each step can be repeated without
 moving money twice, and a payment left half way is finished by the owner's next request or by the sweep (`SWEEP_INTERVAL_MS`).
 
 Plans are paid from the owner's wallet. The gateway orders for a plan (`fixed/pay`, `payments/:id/verify`) have no real gateway
@@ -128,5 +131,5 @@ npm run test:production   # builds it and starts it with production settings
 
 They need the packages of the wallet and subscription services (`npm ci` in `../wallet-service` and
 `../subscription-service`): the real services run beside this one, and the money report is run over the result.
-`crash*.test.ts` kill a real server process after each write. The booking service's tests run this service beside theirs, so
-it imports with relative paths only.
+`test/crash-*.e2e-spec.ts` kill a real server process after each write. The booking service's tests run this service beside
+theirs (`test/utils/payment-harness.ts`).

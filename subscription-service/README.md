@@ -1,7 +1,7 @@
 # subscription-service
 
-Station owners' plans: the two plans and their prices, which owner is on which, and so which owners may operate. A Next.js app
-that serves only an API. Its own database: `subscription_db`.
+Station owners' plans: the two plans and their prices, which owner is on which, and so which owners may operate. A NestJS API,
+laid out like the other services. Its own PostgreSQL database: `subscription_db`.
 
 What a plan costs and buys is here. Taking the money is the [payment service](../payment-service/README.md)'s: it asks this one
 whether a month may be bought, takes the money, and asks here for the month. A month is given once however often it is asked
@@ -18,6 +18,31 @@ npm run dev              # http://localhost:4011
 The user service (4004) must be running. The payment service (4010) is needed to pay, and for payment history and the admin's
 summary; without it an owner still sees and cancels their plan. **While this service is down nobody can book**: an owner's
 stations can be booked only with a live plan, and that is asked here.
+
+Outside production the API is described at <http://localhost:4011/docs>.
+
+## Layout
+
+```
+src/
+  main.ts, app.module.ts, app.setup.ts   start, the modules, and how every request is treated
+  subscriptions/                         the plans: controllers, services, module
+    domain/                              what the service works with, without the database
+    dto/                                 what requests must look like, and what answers do
+    infrastructure/persistence/          the repositories: what they do (*.repository.ts), and how with PostgreSQL (relational/)
+  notifications/                         telling owners things: the outbox, and sending again what did not arrive
+  notices/                               RabbitMQ, which takes notices when there is one
+  legacy-import/                         bringing older plans over, and the gate that waits for it
+  database/                              the connection pool, transactions, and the tables (schema.ts)
+  auth/, roles/, rate-limit/             the guards: a session, its role, the internal service key, how often
+  clients/                               the user, payment and notification services
+  config/, */config/                     settings, checked at startup
+  utils/                                 errors, validation, headers, tracing
+test/                                    integration tests (*.e2e-spec.ts); unit tests (*.spec.ts) are beside the code
+```
+
+A month is given once because of row locks and unique indexes, so the repositories use SQL through `pg`, without an ORM in
+between.
 
 ## Bringing the plans over
 
@@ -51,7 +76,7 @@ A browser signs in with the same cookies as everywhere else.
 | GET        | `/health`, `/ready`                                     | anyone | alive; alive and the database answers |
 
 `POST /internal/subscription/:operation` is for the other services only (header `x-evspot-service-key`). The operations are the
-fixed list in `src/services/internal/subscriptionOperations.ts`: who is live, for the station and booking services; what may
+fixed list in `src/subscriptions/subscription-operations.service.ts`: who is live, for the station and booking services; what may
 be paid for, giving the month, and the records of the reconciliation report, for the payment service.
 
 ## Required indexes
@@ -71,5 +96,5 @@ npm test                  # unit + integration (needs a throwaway PostgreSQL on 
 npm run test:production   # builds it and starts it with production settings
 ```
 
-The booking and payment services' tests run this service beside theirs, so it imports with relative
-paths only.
+The booking and payment services' tests run this service beside theirs, so its packages have to be installed for
+them too (`test/utils/subscription-harness.ts`). For the same reason it imports with relative paths only.

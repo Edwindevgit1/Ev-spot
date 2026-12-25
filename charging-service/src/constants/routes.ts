@@ -1,5 +1,5 @@
 /**
- * Calls this service makes. Its own addresses are the folders in src/app; chargers reach /charger and the web app reaches
+ * Calls this service makes. Its own addresses are in the controllers; chargers reach /charger and the web app reaches
  * /charging and /owner/charging through the gateway.
  */
 export const USER_ROUTES = {

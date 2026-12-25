@@ -1,5 +1,5 @@
 /*
- * EV Spot's session cookies, as the auth service sets them (auth-service/src/constants/cookies.ts). Every signed-in account
+ * EV Spot's session cookies, as the auth service sets them (auth-service/src/auth/session-cookies.ts). Every signed-in account
  * has its own pair, named after its key: "admin", or a driver's or owner's account id.
  */
 export const ADMIN_SESSION_KEY = "admin";

@@ -91,13 +91,14 @@ export default defineConfig({
     },
     {
       // The real auth service, as it runs in production. APP_ENV=test: no rate limits, and cookies that work over http.
-      command: "npm run build && npx next start --port 4105",
+      command: "npm run build && node dist/main.js",
       cwd: "../auth-service",
       url: `${AUTH_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4105",
         APP_ENV: "test",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_auth_e2e_test",
         // The same on every service here.
@@ -108,18 +109,18 @@ export default defineConfig({
         INTERNAL_SERVICE_KEY: "",
         GOOGLE_CLIENT_ID: "",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real notification service, as it runs in production. Emails go to the test server's mail server on 4106.
-      command: "npm run build && npx next start --port 4108",
+      command: "npm run build && node dist/main.js",
       cwd: "../notification-service",
       url: `${NOTIFICATION_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4108",
         APP_ENV: "test",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_notification_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -130,18 +131,18 @@ export default defineConfig({
         SMTP_PORT: "4106",
         SMTP_USER: "",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real user service, as it runs in production.
-      command: "npm run build && npx next start --port 4107",
+      command: "npm run build && node dist/main.js",
       cwd: "../user-service",
       url: `${USER_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4107",
         APP_ENV: "test",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_user_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -151,18 +152,18 @@ export default defineConfig({
         INTERNAL_SERVICE_KEY: "",
         SYNC_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real station service, as it runs in production.
-      command: "npm run build && npx next start --port 4109",
+      command: "npm run build && node dist/main.js",
       cwd: "../station-service",
       url: `${STATION_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4109",
         APP_ENV: "test",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_station_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -174,18 +175,18 @@ export default defineConfig({
         AGENT_SERVICE_KEY: "",
         SYNC_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real booking service, as it runs in production.
-      command: "npm run build && npx next start --port 4110",
+      command: "npm run build && node dist/main.js",
       cwd: "../booking-service",
       url: `${BOOKING_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4110",
         APP_ENV: "test",
         DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_booking_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -203,18 +204,18 @@ export default defineConfig({
         SWEEP_INTERVAL_MS: "0",
         NOTIFICATION_RELAY_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real chat service, as it runs in production.
-      command: "npm run build && npx next start --port 4115",
+      command: "npm run build && node dist/main.js",
       cwd: "../chat-service",
       url: `${CHAT_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4115",
         APP_ENV: "test",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_chat_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -224,18 +225,18 @@ export default defineConfig({
         RABBITMQ_URL,
         INTERNAL_SERVICE_KEY: "",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real charging service, as it runs in production. The tests play the charger.
-      command: "npm run build && npx next start --port 4111",
+      command: "npm run build && node dist/main.js",
       cwd: "../charging-service",
       url: `${CHARGING_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4111",
         APP_ENV: "test",
         DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_charging_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -244,18 +245,18 @@ export default defineConfig({
         INTERNAL_SERVICE_KEY: "",
         REPORT_RETRY_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real wallet service, as it runs in production, with test top-ups on.
-      command: "npm run build && npx next start --port 4112",
+      command: "npm run build && node dist/main.js",
       cwd: "../wallet-service",
       url: `${WALLET_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4112",
         APP_ENV: "test",
         DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_wallet_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -265,7 +266,6 @@ export default defineConfig({
         INTERNAL_SERVICE_KEY: "",
         PAYMENTS_SIMULATED: "true",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
@@ -277,13 +277,14 @@ export default defineConfig({
     },
     {
       // The real payment service, as it runs in production, with test plan payments on, and wallets filled through Razorpay's stand-in.
-      command: "npm run build && npx next start --port 4113",
+      command: "npm run build && node dist/main.js",
       cwd: "../payment-service",
       url: `${PAYMENT_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4113",
         APP_ENV: "test",
         MONGODB_URI: "mongodb://127.0.0.1:27018/evspot_payment_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -301,18 +302,18 @@ export default defineConfig({
         ...RAZORPAY_TEST_KEYS,
         NOTIFICATION_RELAY_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {
       // The real subscription service, as it runs in production.
-      command: "npm run build && npx next start --port 4114",
+      command: "npm run build && node dist/main.js",
       cwd: "../subscription-service",
       url: `${SUBSCRIPTION_URL}/ready`,
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: "pipe",
       env: {
+        PORT: "4114",
         APP_ENV: "test",
         DATABASE_URL: "postgresql://postgres@127.0.0.1:5433/evspot_subscription_e2e_test",
         JWT_ACCESS_SECRET: "e2e-only-secret-e2e-only-secret-e2e-only",
@@ -324,7 +325,6 @@ export default defineConfig({
         INTERNAL_SERVICE_KEY: "",
         NOTIFICATION_RELAY_INTERVAL_MS: "1000",
         LOG_LEVEL: "warn",
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
     {

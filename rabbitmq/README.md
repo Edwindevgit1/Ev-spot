@@ -22,8 +22,8 @@ flowchart LR
 
 The exchange and the queues are not set up here. The services make them when they connect:
 
-- senders: `src/utils/noticePublisher.ts`, the same file in each (`npm run check:mesh` compares them)
-- receiver: `notification-service/src/services/notification/noticeConsumer.ts`
+- senders: `src/notices/rabbitmq-notice.publisher.ts`, the same file in each (`npm run check:mesh` compares them)
+- receiver: `notification-service/src/notices/notice.consumer.ts`
 
 ## What is guaranteed
 

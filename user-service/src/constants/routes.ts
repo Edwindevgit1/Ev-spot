@@ -1,5 +1,5 @@
 /**
- * Calls this service makes to the other services. Its own addresses are the folders in src/app; the web app reaches
+ * Calls this service makes to the other services. Its own addresses are in the controllers; the web app reaches
  * /user/profile, /cars and /admin/{users,owners,admins}/... through the gateway. /internal/* is for the other services only.
  */
 export const AUTH_ROUTES = {

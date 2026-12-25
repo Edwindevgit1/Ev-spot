@@ -1,8 +1,6 @@
-/**
- * Calls this service makes. Its own addresses are the folders in src/app; the web app reaches /stations,
- * /admin/stations, /admin/owners/:id, /map/stations, /map/route, /favorites and /cars/:id/nearby-stations through the
- * gateway. /internal/* is for the other services only.
- */
+/** The addresses this service asks. Its own are in the controllers; the web app reaches them through the gateway, all but /internal/*. */
+
+/** The user service, which owns accounts and drivers' cars. */
 export const USER_ROUTES = {
   account: (userId: string) => `/internal/users/${userId}`,
   accounts: (userIds: string[]) => `/internal/users?ids=${userIds.join(",")}`,

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { ServiceName } from "../constants/services.ts";
@@ -7,7 +7,7 @@ import { matchRoute, ROUTES, upstreamPath } from "./routeTable.ts";
 import { isSafePath } from "./safePath.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
-const NEXT_SERVICES: ServiceName[] = ["auth", "user", "notification", "station", "booking", "charging", "wallet", "payment", "subscription", "chat"];
+const SERVICES: ServiceName[] = ["auth", "user", "notification", "station", "booking", "charging", "wallet", "payment", "subscription", "chat"];
 
 interface Endpoint {
   service: ServiceName;
@@ -17,24 +17,42 @@ interface Endpoint {
   auth: string;
 }
 
-/** Every endpoint the services really have, read from their route files, so this table cannot drift from them. */
-const ENDPOINTS: Endpoint[] = NEXT_SERVICES.flatMap((service) => {
-  const app = join(REPOSITORY, `${service}-service/src/app`);
-  const files = readdirSync(app, { recursive: true, encoding: "utf8" }).filter((f) => /(^|\/)route\.ts$/.test(f));
-  return files.flatMap((file) => {
-    const path = `/${relative(app, dirname(join(app, file)))}`.replace(/\[(\w+)\]/g, "0123456789abcdef01234567");
-    if (path.includes("[...") || /^\/(health|ready|internal)(\/|$)/.test(path)) return [];
-    return readFileSync(join(app, file), "utf8")
-      .split(/^export const (?=GET|POST|PUT|PATCH|DELETE)/m)
-      .slice(1)
-      .map((text) => ({ service, method: /^\w+/.exec(text)![0], path, auth: /\bauth: "?(\w+)"?/.exec(text)?.[1] ?? "none" }));
-  });
-});
+const ID = "0123456789abcdef01234567";
+const isPublic = (path: string) => !/^\/(health|ready|internal)(\/|$)/.test(path);
+
+/** What the guards on a controller or on one of its endpoints ask of the caller. */
+const guard = (decorators: string) => (/@SuperAdmin\(\)/.test(decorators) ? "superAdmin" : (/@Roles\("(\w+)"\)/.exec(decorators)?.[1] ?? (/\bAuthGuard\b/.test(decorators) ? "true" : "none")));
+
+/** The endpoints of a service: @Get("...") and its like, in the classes marked @Controller("..."). */
+function controllerEndpoints(service: ServiceName): Endpoint[] {
+  const src = join(REPOSITORY, `${service}-service/src`);
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".controller.ts"));
+  return files.flatMap((file) =>
+    readFileSync(join(src, file), "utf8")
+      // Each piece: the decorators of one controller, and its class.
+      .split(/^}$/m)
+      .flatMap((piece) => {
+        const controller = /@Controller\((?:"([^"]*)")?\)/.exec(piece);
+        if (!controller) return [];
+        const [head = "", ...body] = piece.split(/^export class /m);
+        const ofController = guard(head.replace(/^import .*$/gm, ""));
+        // Each part ends where an endpoint's decorators end: at its @Get, @Post and so on.
+        return [...body.join("").matchAll(/((?:(?!^ {2}}$)[^])*?)@(Get|Post|Put|Patch|Delete)\((?:"([^"]*)")?\)/gm)].map(([, before = "", method = "", path = ""]) => {
+          const own = guard(before.split(/^ {2}}$/m).at(-1)!);
+          return { service, method: method.toUpperCase(), path: `/${[controller[1], path].filter(Boolean).join("/")}`.replace(/:\w+/g, ID), auth: own === "none" ? ofController : own };
+        });
+      })
+      .filter(({ path }) => isPublic(path)),
+  );
+}
+
+/** Every endpoint the services really have, read from their source, so this table cannot drift from them. */
+const ENDPOINTS: Endpoint[] = SERVICES.flatMap(controllerEndpoints);
 
 describe("the route table", () => {
   it("found the services' endpoints", () => {
     expect(ENDPOINTS.length).toBeGreaterThan(100);
-    expect(new Set(ENDPOINTS.map((e) => e.service)).size).toBe(NEXT_SERVICES.length);
+    expect(new Set(ENDPOINTS.map((e) => e.service)).size).toBe(SERVICES.length);
   });
 
   it.each(ENDPOINTS)("$method $path goes to the $service service, for the callers it takes ($auth)", ({ service, path, auth }) => {

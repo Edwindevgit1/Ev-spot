@@ -1,8 +1,8 @@
 # station-service
 
 EV Spot charging stations: owners add and manage their own, admins review, block and unblock them, and drivers find them on
-the map, get directions, save favorites and look for chargers that fit their car. A Next.js app that serves only an API,
-with the same layers as the other services. Its own database: `station_db`.
+the map, get directions, save favorites and look for chargers that fit their car. A NestJS
+API with its own database, `station_db`.
 
 ## Run it
 
@@ -19,7 +19,30 @@ while the subscription service (4011) says their owner has a live plan.
 | ------------------------------------ | ---------------------------------------------------------------------- |
 | `npm run build` then `npm start`     | the production server                                                  |
 | `npm test`                           | unit and integration tests (needs the throwaway MongoDB on port 27018) |
+| `npm run test:production`            | builds it and starts it with production settings (same MongoDB)        |
 | `npm run typecheck` / `npm run lint` | types / ESLint                                                         |
+
+In development the API is described at <http://localhost:4006/docs>.
+
+## Layout
+
+| Folder                               | What is in it                                                                                   |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `src/stations/`                      | owners' stations and the admin's review: controllers, service, DTOs, the domain and persistence |
+| `src/directory/`                     | which stations drivers can see and book, and the operations the other services ask for          |
+| `src/map/`                           | stations on the map, directions, and the chargers nearest a driver's car                        |
+| `src/favorites/`                     | drivers' saved stations                                                                         |
+| `src/station-notices/`               | telling owners about reviews and blocks, and the timer that sends again                         |
+| `src/clients/`                       | the user, subscription and notification services, and the routing server                        |
+| `src/notices/`                       | RabbitMQ, for the notices                                                                       |
+| `src/agent/`                         | recognises the assistant's calls, so that each driver has their own rate limit                  |
+| `src/auth/`, `roles/`                | who is signed in, their role, the service key                                                   |
+| `src/config/`, `*/config/`           | the environment, checked at startup                                                             |
+| `src/legacy-import/`, `src/scripts/` | the import from the old server, and its command                                                 |
+| `test/`                              | the whole app over HTTP                                                                         |
+
+A service class asks an abstract repository or client (`stations/infrastructure/persistence/station.repository.ts`); the
+module says which class answers. Only `infrastructure/persistence/document/` knows MongoDB.
 
 ## API
 

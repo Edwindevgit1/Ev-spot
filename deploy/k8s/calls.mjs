@@ -12,33 +12,43 @@ export const SERVICES = globSync("*-service/Dockerfile", { cwd: ROOT })
 /** What faces the outside. The gateway may ask every service for what a browser may; the web app calls nothing. */
 export const CALLERS = [...SERVICES, "api-gateway", "web"];
 
+/** The code that reads a service's settings: the agent's env.py, and every *.config.ts of the others. */
+const settings = (name) => (name === "agent" ? ["agent-service/src/shared/config/env.py"] : globSync(`${name}-service/src/**/config/*.config.ts`, { cwd: ROOT })).map(read).join("\n");
+
 /** The services whose addresses a workload's own settings know. */
 export function dependencies(name) {
   if (name === "web") return [];
   if (name === "api-gateway") return SERVICES;
-  const file = name === "agent" ? "agent-service/src/shared/config/env.py" : `${name}-service/src/config/env.ts`;
-  return [...new Set([...read(file).matchAll(/([A-Z]+)_SERVICE_URL/g)].map((m) => m[1].toLowerCase()))].sort();
+  return [...new Set([...settings(name).matchAll(/([A-Z]+)_SERVICE_URL/g)].map((m) => m[1].toLowerCase()))].sort();
 }
 
 /** The source that is deployed: no tests, no scripts. */
-const sources = (name) => globSync(`${name}-service/src/**/*.ts`, { cwd: ROOT }).filter((f) => !/\.test\.ts$|\/(test|scripts)\//.test(f));
+const sources = (name) => globSync(`${name}-service/src/**/*.ts`, { cwd: ROOT }).filter((f) => !/\.(test|spec)\.ts$|\/(test|scripts)\//.test(f));
+
+/** What a NestJS controller for /internal answers: { path: "/internal/chat/session", method: "GET" }. */
+const controllerRoutes = (file) =>
+  read(file)
+    // One piece for each class, with the decorators before it.
+    .split(/^}$/m)
+    .flatMap((piece) => {
+      const base = /@Controller\("(internal[^"]*)"\)/.exec(piece)?.[1];
+      return base
+        ? [...piece.matchAll(/@(Get|Post|Put|Patch|Delete)\((?:"([^"]*)")?\)/g)].map(([, method, path]) => ({ path: `/${[base, path].filter(Boolean).join("/")}`, method: method.toUpperCase() }))
+        : [];
+    });
 
 /** Every /internal address there is, and the service that answers it. */
-export const INTERNAL_ROUTES = SERVICES.flatMap((service) =>
-  globSync(`${service}-service/src/app/internal/**/route.ts`, { cwd: ROOT })
-    .sort()
-    .map((f) => {
-      const path = f.slice(`${service}-service/src/app`.length, -"/route.ts".length);
-      return {
-        service,
-        path,
-        methods: [...read(f).matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => m[1]),
-        /** An address of this kind, for trying it. */
-        sample: path.replace(/\[[^\]]+\]/g, "x"),
-        pattern: new RegExp(`^${path.replace(/\[[^\]]+\]/g, "[^/]+")}$`),
-      };
-    }),
-);
+export const INTERNAL_ROUTES = SERVICES.flatMap((service) => {
+  const found = globSync(`${service}-service/src/**/*.controller.ts`, { cwd: ROOT }).flatMap(controllerRoutes);
+  return [...new Set(found.map((r) => r.path))].sort().map((path) => ({
+    service,
+    path,
+    methods: found.filter((r) => r.path === path).map((r) => r.method),
+    /** An address of this kind, for trying it. */
+    sample: path.replace(/:\w+/g, "x"),
+    pattern: new RegExp(`^${path.replace(/:\w+/g, "[^/]+")}$`),
+  }));
+});
 
 /** The /internal addresses a service's code names, "x" where a value is filled in. */
 export const internalPaths = (name) =>
@@ -109,10 +119,7 @@ export const AGENT_CALLS = (() => {
 })();
 
 /** The services that send notices through RabbitMQ, and the one that stores them. */
-export const USES_RABBITMQ = SERVICES.filter((s) => s !== "agent" && /RABBITMQ_URL/.test(read(`${s}-service/src/config/env.ts`)));
+export const USES_RABBITMQ = SERVICES.filter((s) => s !== "agent" && /RABBITMQ_URL/.test(settings(s)));
 
 /** Which database each service is given, and the gateway its Redis. */
-export const DATABASE_OF = Object.fromEntries([
-  ["api-gateway", "redis"],
-  ...SERVICES.map((s) => [s, s === "agent" || /MONGODB_URI/.test(read(`${s}-service/src/config/env.ts`)) ? "mongo" : "postgres"]),
-]);
+export const DATABASE_OF = Object.fromEntries([["api-gateway", "redis"], ...SERVICES.map((s) => [s, s === "agent" || /MONGODB_URI/.test(settings(s)) ? "mongo" : "postgres"])]);

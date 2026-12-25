@@ -1,7 +1,7 @@
 # auth-service
 
 Sign-up, login, emailed codes, Google sign-in, passwords and sessions, as a service of its own. The first one split out of
-the old EV Spot server. A Next.js app that serves only an API: every address is a `route.ts` in `src/app`.
+the old EV Spot server. A NestJS API with its own database, `auth_db`.
 
 ## Run it
 
@@ -20,35 +20,27 @@ emailed codes) and `client/` (5173) must all run to sign in.
 | `npm run build` then `npm start`     | the production server                                                  |
 | `npm test`                           | unit and integration tests (needs the throwaway MongoDB on port 27018) |
 | `npm run test:unit`                  | unit tests only, no database                                           |
+| `npm run test:production`            | builds it and starts it with production settings (same MongoDB)        |
+| `npm run admin:create`               | creates an admin (needs the user service running)                      |
 | `npm run typecheck` / `npm run lint` | types / ESLint                                                         |
 
-## Structure
+In development the API is described at <http://localhost:4003/docs>.
 
-The layers of Save-Bite's server. Next.js folders take the place of its `routes/`.
+## Layout
 
-```
-src/
-  instrumentation.ts     runs once at startup: checks the environment, connects to MongoDB, builds the indexes
-  app/                   one folder per address, e.g. app/auth/login/route.ts
-  config/                env (validated), db, dependencies (composition root: the only place that wires classes together)
-  constants/             messages, error codes, status codes, cookies, routes
-  controllers/           HTTP only: read the request, call a service, shape the response
-  services/              business rules; they know nothing about HTTP
-  repositories/          database access only
-  interfaces/            contracts for repositories and services
-  models/                Mongoose schemas
-  dtos/ mappers/         request and response shapes; documents are never returned
-  validations/           Zod schemas
-  middlewares/           auth, internal service key, rate limit, validate, error
-  utils/                 routeHandler (runs the middlewares, then the controller), cookies, logger
-  test/                  tests and their setup
-```
+| Folder                                                  | What is in it                                                                                                                          |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/auth/`                                             | the controllers and their DTOs, `AuthService` (the rules), tokens, codes, password hashing, cookies, who is signed in, the service key |
+| `src/accounts/`                                         | an account: its credentials from this database, the person from the user service                                                       |
+| `src/pending-signups/`, `password-resets/`, `sessions/` | what waits for a code, and the signed-in devices: a domain class and its persistence                                                   |
+| `src/clients/`                                          | the user service, and Google                                                                                                           |
+| `src/mailer/`, `src/mail/`                              | sending through the notification service, and the emails themselves                                                                    |
+| `src/config/`, `*/config/`                              | the environment, checked at startup                                                                                                    |
+| `src/scripts/`                                          | the command that creates an admin                                                                                                      |
+| `test/`                                                 | the whole app over HTTP                                                                                                                |
 
-A route says which middlewares it needs, and which controller answers:
-
-```ts
-export const POST = route((d) => d.authController.login, { rateLimit: { name: "login", limit: 10, windowMs: 15 * 60_000 }, schema: loginSchema });
-```
+A service class asks an abstract repository or client (`sessions/infrastructure/persistence/session.repository.ts`); the
+module says which class answers. Only `infrastructure/persistence/document/` knows MongoDB.
 
 ## API
 
@@ -78,7 +70,6 @@ Every answer is `{ success, message, data? }`, errors `{ success: false, message
   `JWT_ACCESS_SECRET` and read the account on every request, so a block or a role change applies at once.
 - **Blocking an account.** The user service sets the block, then calls `/internal/sessions/revoke`. It also asks
   `/internal/credentials/:id` whether an account has a password.
-- `npm run admin:create` creates an admin (needs the user service running).
 
 ## What is not separate yet
 

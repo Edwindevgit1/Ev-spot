@@ -1,7 +1,7 @@
 # charging-service
 
-What EV Spot's chargers report: energy records, live progress, and the final kWh that goes on the bill. A Next.js app that
-serves only an API. Its own database: `charging_db`.
+What EV Spot's chargers report: energy records, live progress, and the final kWh that goes on the bill. A NestJS API,
+laid out like the other services. Its own PostgreSQL database: `charging_db`.
 
 It does not decide anything about a session. The booking service says who is on a charger, and prices and collects the
 energy; this service measures it. Station owners can still enter the energy by hand, as before, and whichever comes first
@@ -16,6 +16,30 @@ npm run dev              # http://localhost:4008
 ```
 
 The booking service (4007) and the user service (4004) must be running.
+
+Outside production the API is described at <http://localhost:4008/docs>.
+
+## Layout
+
+```
+src/
+  main.ts, app.module.ts, app.setup.ts   start, the modules, and how every request is treated
+  chargers/                              the registered chargers, their keys, and the guard that reads a key
+  charging/                              the energy records: controllers, services, module
+    domain/                              what the service works with, without the database
+    dto/                                 what requests must look like, and what answers do
+    infrastructure/persistence/          the repositories: what they do (*.repository.ts), and how with PostgreSQL (relational/)
+  database/                              the connection pool, transactions, and the tables (schema.ts)
+  auth/, roles/, rate-limit/             the guards: a session, its role, how often
+  clients/                               the user and booking services
+  config/, */config/                     settings, checked at startup
+  simulator/, scripts/                   the pretend charger, and registering real ones
+  utils/                                 errors, validation, headers, tracing
+test/                                    integration tests (*.e2e-spec.ts); unit tests (*.spec.ts) are beside the code
+```
+
+One session at a time on a charger rests on a unique index, and a waiting reading is claimed with a row lock, so the
+repositories use SQL through `pg`, without an ORM in between.
 
 ## Try it without a charger
 

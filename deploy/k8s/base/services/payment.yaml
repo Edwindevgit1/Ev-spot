@@ -48,9 +48,6 @@ spec:
           envFrom:
             - secretRef: { name: payment-settings, optional: true }
           env:
-            # Kubernetes sets HOSTNAME to the pod's name, over the image's own value, and Next.js listens on what it says.
-            - name: HOSTNAME
-              value: "0.0.0.0"
             # Longer than the proxy keeps an unused connection (mesh/sidecars.yaml), so it never uses one that is being closed.
             - name: KEEP_ALIVE_TIMEOUT
               value: "65000"

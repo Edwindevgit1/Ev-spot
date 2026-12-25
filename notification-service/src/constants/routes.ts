@@ -1,4 +1,4 @@
-/** Calls this service makes. Its own addresses are the folders in src/app. */
+/** Calls this service makes. Its own addresses are in its controllers. */
 export const USER_ROUTES = {
   account: (userId: string) => `/internal/users/${userId}`,
 } as const;

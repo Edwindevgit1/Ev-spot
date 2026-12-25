@@ -295,7 +295,7 @@ nothing the model can reach is able to book. Every answer is checked against its
 | 401                     |                          | Session expired. The browser refreshes it and the same request can be sent again.                    | No               |
 | 5xx / timeout / network |                          | **Outcome unknown.** Repeat the same `clientRequestId` to find out; the server never charges twice.  | Unknown          |
 
-**How idempotency works** (`BookingService.place`, `bookingRequest.repository.ts`, `wallet.repository.ts`):
+**How idempotency works** (`BookingsService.place` and `booking-request.repository.ts` in the booking service, `wallet.repository.ts` in the wallet service):
 
 A keyed request goes through these steps. After each one, a crash leaves a state that the same key repairs.
 

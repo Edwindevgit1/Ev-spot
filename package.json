@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "EV Spot repository root: shared code-quality tooling (ESLint, Prettier, Husky, lint-staged). The apps are client/ (the web app, Next.js), api-gateway/ (Express), auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, wallet-service/, payment-service/, subscription-service/ and chat-service/ (Next.js), agent-service/ (Python) and e2e/, each with its own package.json.",
+  "description": "EV Spot repository root: shared code-quality tooling (ESLint, Prettier, Husky, lint-staged). The apps are client/ (the web app, Next.js), api-gateway/ (Express), auth-service/, user-service/, notification-service/, station-service/, booking-service/, charging-service/, wallet-service/, payment-service/, subscription-service/ and chat-service/ (NestJS), agent-service/ (Python) and e2e/, each with its own package.json.",
   "scripts": {
     "prepare": "husky",
     "dev": "concurrently -c auto -n gateway,auth,user,notification,station,booking,charging,wallet,payment,subscription,chat,agent,client \"npm run dev --prefix api-gateway\" \"npm run dev --prefix auth-service\" \"npm run dev --prefix user-service\" \"npm run dev --prefix notification-service\" \"npm run dev --prefix station-service\" \"npm run dev --prefix booking-service\" \"npm run dev --prefix charging-service\" \"npm run dev --prefix wallet-service\" \"npm run dev --prefix payment-service\" \"npm run dev --prefix subscription-service\" \"npm run dev --prefix chat-service\" \"npm run dev --prefix agent-service\" \"npm run dev --prefix client\"",

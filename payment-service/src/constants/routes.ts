@@ -1,13 +1,7 @@
-/**
- * Calls this service makes. Its own addresses are the folders in src/app: the web app reaches the paying and money addresses
- * under /owner/subscription and /admin/subscriptions through the gateway (plans under them go to the subscription service), the
- * admin dashboard's /admin/dashboard, and
- * the payment gateway /webhooks/payments; adding money is /payments/topups, and Razorpay's reports /webhooks/topups; /internal/payment is only for the other services.
- */
+/** Calls this service makes. Its own addresses are in its controllers. */
 export const USER_ROUTES = {
   account: (userId: string) => `/internal/users/${encodeURIComponent(userId)}`,
   accounts: (userIds: string[]) => `/internal/users?ids=${userIds.join(",")}`,
-  OWNERS: "/internal/users?role=owner",
   overview: (since: Date) => `/internal/users/overview?since=${encodeURIComponent(since.toISOString())}`,
 } as const;
 

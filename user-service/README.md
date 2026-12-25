@@ -1,8 +1,8 @@
 # user-service
 
 EV Spot accounts: who a person is (name, email, phone), their role, a station owner's approval, blocking, and drivers'
-cars. Also the admin pages that list, block and approve accounts and grant admin rights. A Next.js app that serves only an API, with
-the same layers as `auth-service/`. Its own database: `user_db`.
+cars. Also the admin pages that list, block and approve accounts and grant admin rights. A NestJS
+API with its own database, `user_db`.
 
 ## Run it
 
@@ -19,10 +19,30 @@ To use the app, run the services and `client/` (5173). The web app reaches this 
 | --------------------------------------------- | ---------------------------------------------------------------------- |
 | `npm run build` then `npm start`              | the production server                                                  |
 | `npm test`                                    | unit and integration tests (needs the throwaway MongoDB on port 27018) |
+| `npm run test:production`                     | builds it and starts it with production settings (same MongoDB)        |
 | `npm run superadmin:grant -- you@example.com` | makes an admin a super admin (`--revoke` takes it away)                |
 | `npm run typecheck` / `npm run lint`          | types / ESLint                                                         |
 
 Admins are created with `npm run admin:create` in `auth-service/`, which needs this service running.
+
+In development the API is described at <http://localhost:4004/docs>.
+
+## Layout
+
+| Folder                               | What is in it                                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `src/users/`                         | accounts: profile, admin and internal controllers, their services, DTOs, the domain and persistence |
+| `src/cars/`                          | drivers' cars, in the same shape                                                                    |
+| `src/account-notices/`               | telling people about changes to their account, and the timer that sends again                       |
+| `src/clients/`                       | the auth and notification services                                                                  |
+| `src/notices/`                       | RabbitMQ, for the notices                                                                           |
+| `src/auth/`, `roles/`                | who is signed in, their role, super admins, the service key                                         |
+| `src/config/`, `*/config/`           | the environment, checked at startup                                                                 |
+| `src/legacy-import/`, `src/scripts/` | the import from the old server, and the commands                                                    |
+| `test/`                              | the whole app over HTTP                                                                             |
+
+A service class asks an abstract repository or client (`users/infrastructure/persistence/user.repository.ts`); the module
+says which class answers. Only `infrastructure/persistence/document/` knows MongoDB.
 
 ## API
 

@@ -1,8 +1,5 @@
-/**
- * The addresses this service answers. Next.js takes them from the folders in src/app (one route.ts each); they are listed
- * here for reference and for calls to the user service. The web app reaches /auth/* as /api/auth/* through the gateway.
- * /internal/* is for the other services only and is not exposed by the gateway.
- */
+/** The addresses this service asks. Its own are in the controllers; the web app reaches /auth/* as /api/auth/* through the gateway. */
+
 /** The user service, which owns accounts. */
 export const USER_ROUTES = {
   ACCOUNTS: "/internal/users",

@@ -1,9 +1,9 @@
 node_modules
-.next
+dist
 .env
 .env.*
 !.env.example
 *.log
-src/test
+test
+src/**/*.spec.ts
 *.tsbuildinfo
-next-env.d.ts

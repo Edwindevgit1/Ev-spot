@@ -117,19 +117,32 @@ for (const vs of docs.filter((d) => d.kind === "VirtualService"))
   }
 // Every internal call carries the trace on, the same way in each service.
 for (const { file, traced } of outgoingCalls) problem(traced, `${file} calls a service without traceHeaders()`);
-const copies = new Set(globSync("*-service/src/utils/traceContext.ts", { cwd: ROOT }).map(read));
-problem(copies.size === 1, "the services' traceContext.ts files differ");
+// What every NestJS service treats a request with is one set of files, kept the same: a fix made in one belongs in all.
+for (const file of [
+  "main.ts",
+  "agent/agent.guard.ts",
+  "auth/service-key.guard.ts",
+  "health/health.module.ts",
+  "logger/app-logger.ts",
+  "rate-limit/*.ts",
+  "roles/roles.{decorator,enum,guard}.ts",
+  "utils/{all-exceptions.filter,api-response,api-result.decorator,app-error,app-validation.pipe,environment,failure-reason,security-headers,trace-context,transformers,validate-config}.ts",
+  "utils/validators/*.ts",
+]) {
+  const byName = Map.groupBy(globSync(`*-service/src/${file}`, { cwd: ROOT }), (f) => f.split("/src/")[1]);
+  for (const [name, found] of byName) problem(new Set(found.map(read)).size === 1, `the services' ${name} files differ`);
+}
 // Every service whose code can use RabbitMQ is given it, and all send their notices the same way.
 problem(JSON.stringify(USES_RABBITMQ) === JSON.stringify(SERVICES.filter((s) => env(s).RABBITMQ_URL)), `${USES_RABBITMQ} can use RabbitMQ, but others are given it`);
-const publishers = globSync("*-service/src/utils/noticePublisher.ts", { cwd: ROOT });
-problem(publishers.length === USES_RABBITMQ.length - 1, "a service that uses RabbitMQ has no noticePublisher.ts");
-problem(new Set(publishers.map(read)).size === 1, "the services' noticePublisher.ts files differ");
+const publishers = globSync("*-service/src/notices/rabbitmq-notice.publisher.ts", { cwd: ROOT });
+problem(publishers.length === USES_RABBITMQ.length - 1, "a service that uses RabbitMQ has no notice publisher");
+for (const same of Map.groupBy(publishers, (f) => f.split("/").at(-1)).values()) problem(new Set(same.map(read)).size === 1, "the services' notice publishers differ");
 
 // The alerts that are read from log lines look for words the services write: were one reworded, its alert would never fire.
 for (const [words, file] of [
-  ["Obligation stuck", "booking-service/src/shared/utils/sweepFailure.ts"],
-  ["sweep failed", "payment-service/src/services/payment/walletPlanReconciler.ts"],
-  ["set aside in the dead-letter queue", "notification-service/src/services/notification/noticeConsumer.ts"],
+  ["Obligation stuck", "booking-service/src/sweeps/sweep-failure.ts"],
+  ["sweep failed", "payment-service/src/payments/wallet-plan-sweep.service.ts"],
+  ["set aside in the dead-letter queue", "notification-service/src/notices/notice.consumer.ts"],
 ]) {
   problem(read("deploy/k8s/base/observability/loki-rules.yml").includes(words), `no alert looks for "${words}"`);
   problem(read(file).includes(words), `${file} no longer writes "${words}", which an alert looks for`);

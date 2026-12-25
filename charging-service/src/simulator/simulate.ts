@@ -2,8 +2,8 @@
  * A pretend charger, for trying the whole flow without hardware: it reports a start, meter readings and a stop to the
  * charging service the way a real charger (or the adapter in front of one) would.
  */
-import { CHARGER_KEY_HEADER } from "@/constants/routes";
-import type { IChargingRecordDTO } from "@/dtos/charging.dto";
+import { CHARGER_KEY_HEADER } from "../constants/routes";
+import type { ChargingRecordDto } from "../charging/dto/charging-record.dto";
 
 export interface SimulationOptions {
   url: string;
@@ -37,15 +37,15 @@ const pause = (ms: number, signal?: AbortSignal) =>
   });
 
 /** The record as the charging service holds it after the stop. Throws with the service's message when it refuses. */
-export async function simulate(o: SimulationOptions): Promise<IChargingRecordDTO> {
+export async function simulate(o: SimulationOptions): Promise<ChargingRecordDto> {
   const log = o.log ?? (() => {});
-  const send = async (step: "start" | "meter" | "stop", body: object): Promise<IChargingRecordDTO> => {
+  const send = async (step: "start" | "meter" | "stop", body: object): Promise<ChargingRecordDto> => {
     const res = await fetch(`${o.url.replace(/\/$/, "")}/charger/${step}`, {
       method: "POST",
       headers: { "content-type": "application/json", [CHARGER_KEY_HEADER]: o.key },
       body: JSON.stringify(body),
     });
-    const answer = (await res.json().catch(() => ({}))) as { message?: string; data?: { record?: IChargingRecordDTO } };
+    const answer = (await res.json().catch(() => ({}))) as { message?: string; data?: { record?: ChargingRecordDto } };
     if (!res.ok || !answer.data?.record) throw new Error(`${step} refused (${res.status}): ${answer.message ?? "no answer"}`);
     return answer.data.record;
   };

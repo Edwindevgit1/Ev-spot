@@ -41,7 +41,7 @@ transactions anywhere in the server (it must run on a standalone mongod).
    nowhere in the ledger except as the driver's debit.
 2. **Credited to the owner in exactly two cases:**
    - **Completion.** `finishSession` (nothing due) or `payForEnergy` pays out `feePaise + consumedPaise` through `payOut`. Commission is
-     taken once, on that whole amount, because the booking's status is `completed` (`booking.service.ts`, `payOut`).
+     taken once, on that whole amount, because the booking's status is `completed` (`bookings.service.ts`, `payOut`).
    - **A late cancellation the owner does not approve** (`decideCancellation`, `keepPaise = feePaise`). The fee is paid in full with
      **no** commission (`payOut` only splits when the status is `completed`; the code comment says a kept fee on a cancellation pays out in full).
 3. **Refunded** on reject, cancel, expiry and approved late cancellation (through `refundObligation`).
@@ -63,7 +63,7 @@ to pay out (no fee, nothing debited).
   collide (a timestamp, a per-process random value and a counter). It is not enforced across the two collections, and nothing marks which kind
   of session a record belongs to.
 - **Gaps found:**
-  1. No test covers a commission on a walk-in (none in `walkIn.test.ts`, `walkIn.idempotency.test.ts` or the subscription tests).
+  1. No test covers a commission on a walk-in (none in `walk-in.e2e-spec.ts`, `walk-in-idempotency.e2e-spec.ts` or the subscription tests).
   2. `CommissionService.split` returns `alreadyProcessed: true` whenever a record exists. The record is created **before** the owner's wallet
      credit, so a retry after a crash between the two would see `alreadyProcessed` and never credit the owner. Recovery must read the record's
      `settlement` (`pending_owner_credit` means the credit is unfinished), not `alreadyProcessed`.
@@ -168,7 +168,7 @@ before rounding to 0.01 kWh**. The cap is the battery size recorded on the walk-
 needs some energy (more than 0 once rounded), as before; a booking still may end with none. The owner screen already limited the figure to the
 battery size; only the server was out of step. The walk-in message now says so ("It can't be more than the car's battery holds").
 
-Tests: `booking-service/src/modules/walkin/energyCap.test.ts` runs both flows against the same boundary figures: 0.01 and exactly the battery size
+Tests: `booking-service/test/energy-cap.e2e-spec.ts` runs both flows against the same boundary figures: 0.01 and exactly the battery size
 accepted; 40.004, 40.01, 41, 1000, 1000.01, negative, text and null refused; 0 and 0.004 refused for a walk-in and accepted, ending the session
 with nothing to pay, for a booking (existing behaviour, pinned). It also checks that nothing is saved on a refusal and that the cap is the
 recorded battery size.
@@ -181,7 +181,7 @@ changes to the booking fee, tariffs, commission rules or subscriptions; destruct
 
 ## Phase 7a: as implemented
 
-Code: `booking-service/src/modules/payment/` (engine, adapters, reconciler, index check). Key `energy:<sessionId>`; wallet lines `#debit` / `#earn`.
+Code: `booking-service/src/energy-payments/` (engine, adapters, reconciler). Key `energy:<sessionId>`; wallet lines `#debit` / `#earn`.
 
 **Payment:** `awaiting_payment` + payment missing/`due` → (S1 claim, `processing`, token, gen++) → (S2 atomic debit + wallet marker) → (S3 history line) → (S4 completion fenced by the claim token, which in the same update records `payout: pending`). Short balance: nothing moves, claim released to `due`. A claim older than 60 s is taken over by the next pay or the sweep; the sweep finishes it only if the debit marker (or history line) proves the money moved, otherwise it releases it and never takes money.
 
@@ -193,7 +193,7 @@ Code: `booking-service/src/modules/payment/` (engine, adapters, reconciler, inde
 
 ## Phase 7e: as implemented
 
-Code: `booking-service/src/modules/payment/stuckPayment.{service,controller,validations}.ts`; adapters in `energyPayment.adapters.ts`; the engine's pay and claim in `energyPayment.service.ts`.
+Code: `booking-service/src/energy-payments/stuck-payment.service.ts`, `admin-payments.controller.ts` and `dto/`; adapters in `session-adapters.ts`; the engine's pay and claim in `energy-payment.service.ts`.
 
 **API (all errors use the usual envelope; every change below is one atomic conditional update that also appends the audit entry):**
 
@@ -213,7 +213,7 @@ Code: `booking-service/src/modules/payment/stuckPayment.{service,controller,vali
 
 ## Phase 7b: as implemented
 
-Code: `booking-service/src/modules/payment/sessionStatus.{dto,mapper}.ts`, used by the driver mappers `toBookingDTO` and `toWalkInDTO`. The two blocks are added to every driver booking and walk-in response (the lists, the creation responses and the request-close response). Nothing existing was removed or renamed.
+Code: `booking-service/src/energy-payments/session-status.mapper.ts` and `dto/session-status.dto.ts`, used by the driver mappers `toBookingDTO` and `toWalkInDTO`. The two blocks are added to every driver booking and walk-in response (the lists, the creation responses and the request-close response). Nothing existing was removed or renamed.
 
 **`payment`** (derived on the server from the session and its payment record): `status` is one of `not_due`, `unpaid`, `processing`, `paid`, `written_off`; `amountDuePaise`; `amountPaidPaise`; `amountWrittenOffPaise` (only when written off); `revision`; `amountBasis: "owner_entered"`.
 
@@ -225,7 +225,7 @@ Code: `booking-service/src/modules/payment/sessionStatus.{dto,mapper}.ts`, used 
 | `completed` with an energy payment                                      | `paid`        | 0                | the amount (the claim's frozen amount)                |
 | `written_off`                                                           | `written_off` | 0                | 0                                                     |
 
-`revision` is a stored, monotonic counter (`payment.revision`, `booking-service/src/modules/payment/paymentRevision.ts`). It goes up by exactly one, in the same atomic update, whenever the authoritative amount changes: an owner correction, and an admin write-off (the amount due becomes "closed"). It never moves for a read, a payment attempt, retry, takeover or sweep, a payout step, the payment completing, or a refused action. A session never changed is at 0. A session from before the counter has no stored value and is read as its correction count (0 if never corrected), so the next change continues from there and the number never goes backwards. Each audit entry records the `revisionAfter` it produced. Every amount-changing update is pinned to the revision that was read (and a payment claim too), so concurrent changes apply one at a time and a stale one matches nothing. `paid` is reported only from the payment record, or (sessions from before payment records) a payment transaction; a charging state or a stray payment state never implies it.
+`revision` is a stored, monotonic counter (`payment.revision`, `booking-service/src/energy-payments/payment-revision.ts`). It goes up by exactly one, in the same atomic update, whenever the authoritative amount changes: an owner correction, and an admin write-off (the amount due becomes "closed"). It never moves for a read, a payment attempt, retry, takeover or sweep, a payout step, the payment completing, or a refused action. A session never changed is at 0. A session from before the counter has no stored value and is read as its correction count (0 if never corrected), so the next change continues from there and the number never goes backwards. Each audit entry records the `revisionAfter` it produced. Every amount-changing update is pinned to the revision that was read (and a payment claim too), so concurrent changes apply one at a time and a stale one matches nothing. `paid` is reported only from the payment record, or (sessions from before payment records) a payment transaction; a charging state or a stray payment state never implies it.
 
 **`charging`** (what the station recorded; there is no charger telemetry): `state` is `not_started`, `charging`, `finished`, `not_applicable` or `unknown`; `startedAt`; `finishedAt` (walk-ins record it; bookings do not); `estimate` once charging has started, with `startSocPercent`, `targetSocPercent`, `energyKwh` and `source`; `delivered` once finished, `{ energyKwh, source: "owner_entered" }`. No progress, percentage, power, remaining time or "current" figure exists anywhere in it.
 
@@ -257,7 +257,7 @@ The screens show what the server decides; they price nothing, decide no eligibil
 
 **Server (read only):**
 
-- `energyCorrection` on the owner booking and walk-in detail DTOs (`ownerPaymentView.ts`): `{canCorrect, blockedReason?, used, max: 3, currentKwh?, currentPaise?, history[]}`. `canCorrect` is the same condition the correction enforces (awaiting payment, nothing owed is not zero, no attempt holding the session, fewer than 3 used). History entries carry `at`, `by` (`owner` or `support`), `action`, the owner's own `reason` (never an admin's reason or identity), kWh and paise before and after. No actor ids, wallet markers, claims, keys or payout fields.
+- `energyCorrection` on the owner booking and walk-in detail DTOs (`owner-payment-view.ts`): `{canCorrect, blockedReason?, used, max: 3, currentKwh?, currentPaise?, history[]}`. `canCorrect` is the same condition the correction enforces (awaiting payment, nothing owed is not zero, no attempt holding the session, fewer than 3 used). History entries carry `at`, `by` (`owner` or `support`), `action`, the owner's own `reason` (never an admin's reason or identity), kWh and paise before and after. No actor ids, wallet markers, claims, keys or payout fields.
 - `GET /owner/{bookings,walk-ins}/:id/energy-correction/preview?consumedKwh=` returns `{currentKwh, currentPaise, proposedKwh, proposedPaise}`. It uses the same checks as the correction (`StuckPaymentService.priced`, shared so they cannot disagree), is owner-scoped (another owner's session is a 404), and writes nothing.
 - `GET /admin/payments/attention` (admin router only) lists bookings and walk-ins awaiting payment, oldest first, capped at 100 with a `truncated` flag: kind, id, booking reference, driver name, station name, `payment {status: unpaid|processing, amountDuePaise, revision, corrections}`, `awaitingSince`, `processingSince?`, and server-computed `canWriteOff` with `writeOffBlockedReason` (`payment_in_progress`, `prepaid_needs_review`). Only the driver's display name is read.
 
@@ -282,7 +282,7 @@ attempts of that generation (`payment.gen`) or older may no longer debit (`energ
 there is no debit marker. The debit's own filter refuses a fenced generation. So exactly one of the two happens: the money moves (the
 claim is then never released; the sweep completes it) or the claim is released (the stalled attempt takes nothing and answers 409).
 A later claim has a higher generation and is not fenced. The entry is removed when the payment is finished; for a session written off it
-stays. Additive field, no migration, no new business rule. Tests: `booking-service/src/modules/payment/staleAttempt.test.ts`.
+stays. Additive field, no migration, no new business rule. Tests: `booking-service/test/stale-attempt.e2e-spec.ts`.
 
 ### Dropping old markers
 
@@ -304,7 +304,7 @@ payout or refund owed for the next sweep. Both can happen without real danger wh
 wallet is settled and dropped while a worker is in flight. A marker settled before these fields existed is numbered by one write
 and dropped by a later one. The fields are optional; no migration. **An old server still drops markers without raising the floor**, so
 the protection is complete only when the last old server has stopped, and it does not repair a repeat that already happened.
-Tests: `booking-service/src/modules/payment/markerRetention.test.ts`.
+Tests: `booking-service/test/marker-retention.e2e-spec.ts`.
 
 ### Payment states (`payment.state` with the session status)
 
@@ -347,7 +347,7 @@ backlog with an in-memory cursor, which starts over after a restart.
 - `BookingService` still has its old inline pay path for when no engine is injected (unit tests only; production always injects it).
 - For energy payments and payouts, crashes and stalls are simulated in tests with the engine's step hook and clock; old and
   new servers side by side were checked by hand. Only the plan payment tests kill a real server process
-  (`payment-service/src/test/crash*.test.ts`).
+  (`payment-service/test/crash-*.e2e-spec.ts`).
 
 ### Closure and completion money (7f follow-up)
 
@@ -421,7 +421,7 @@ marked done because it failed.
 | Unanswered booking       | `expiryFailure`                                                            |
 
 A reason is the error's class and database code plus the first line of its message with documents, quoted values, URLs, emails, ids,
-tokens and long numbers removed (`shared/utils/sweepFailure.ts`). No amounts, names or credentials are logged.
+tokens and long numbers removed (`src/sweeps/sweep-failure.ts`). No amounts, names or credentials are logged.
 
 **Finding what is stuck** (needs database access; there is no admin screen for this):
 
@@ -478,7 +478,7 @@ collection; add one if that ever gets slow. No migration.
   (service call median on a local database: 1.5 ms empty, 32 ms at 10,000 entries, 175 ms at 50,000).
 - Entries an earlier server already dropped cannot be put back. A new fee for such a key counts its cycle on from the history
   lines. **An old server still drops entries**, so the protection is complete only when the last one has stopped.
-  Tests: `booking-service/src/modules/booking/holdRetention.test.ts`.
+  Tests: `booking-service/test/hold-retention.e2e-spec.ts`.
 
 **The reconciler** (`HoldReconciler`, every `ORPHAN_SWEEP_INTERVAL_MS`). For each hold `held` for 10 minutes or more:
 
@@ -646,7 +646,7 @@ one reading is reported as `payout_match_ambiguous`.
    ```
 
    `find` on the four collections the report reads there is enough, if a narrower custom role is wanted
-   (`reconcilePermissions.test.ts` lists them and runs the report that way).
+   (`reconcile-permissions.e2e-spec.ts` lists them and runs the report that way).
 
 2. Pass that user's URI as `MONGODB_URI` (the environment takes precedence over `payment-service/.env`) with
    `--require-read-only`, and give the addresses of the wallet, booking and subscription services with

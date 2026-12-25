@@ -1,5 +1,5 @@
 """
-EV Spot's session conventions, mirrored from auth-service/src/constants/cookies.ts. Each signed-in driver or
+EV Spot's session conventions, mirrored from auth-service/src/auth/session-cookies.ts. Each signed-in driver or
 owner has their own pair of httpOnly cookies named after their account id. The web app names the account a tab uses in
 X-Session-Role.
 """

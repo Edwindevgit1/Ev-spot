@@ -1,0 +1,168 @@
+/*
+ * What is this service's own, beside the plans themselves: its addresses, waiting for the older records, what the other
+ * services may ask, and what happens when one of them is down.
+ */
+import mongoose from "mongoose";
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { objectId, setupIntegration, planData } from "./utils/integration";
+import { ConfigService } from "@nestjs/config";
+import { ImportGateService } from "../src/legacy-import/import-gate.service";
+import { NotificationsService } from "../src/notifications/notifications.service";
+import { CommissionTransaction, NotificationOutbox, PaymentMeta, paymentFiguresRepository, paymentMetaRepository, RevenueEntry } from "./utils/payment-models";
+
+const { app, nest, addresses, signedIn, internal } = await setupIntegration("evspot_payment_service_test");
+const { SubscriptionPlan, OwnerSubscription } = planData();
+
+describe("the addresses it answers", () => {
+  it("serves exactly these", () => {
+    expect(addresses()).toEqual([
+      "/admin/dashboard",
+      "/admin/subscriptions/commissions",
+      "/admin/subscriptions/payments",
+      "/admin/subscriptions/revenue",
+      "/health",
+      "/internal/payment/:operation",
+      "/owner/subscription/commissions",
+      "/owner/subscription/fixed/pay",
+      "/owner/subscription/fixed/pay/wallet",
+      "/owner/subscription/fixed/renew",
+      "/owner/subscription/fixed/renew/wallet",
+      "/owner/subscription/payments/:id/test",
+      "/owner/subscription/payments/:id/verify",
+      "/payments/topups",
+      "/payments/topups/:id/confirm",
+      "/ready",
+      "/webhooks/payments",
+      "/webhooks/topups",
+    ]);
+  });
+
+  it("lets only an owner, only an admin, or only a service in", async () => {
+    const people = { user: await signedIn({ role: "user" }), owner: await signedIn({ role: "owner" }), admin: await signedIn({ role: "admin" }) };
+    for (const path of addresses().filter((p) => /^\/(owner|admin)\//.test(p))) {
+      const role = path.startsWith("/owner/") ? "owner" : "admin";
+      const url = path.replace(":id", objectId());
+      const method = /\/(commissions|revenue|payments|dashboard)$/.test(path) ? "get" : "post";
+      expect((await request(app)[method](url)).status, path).toBe(401);
+      for (const [who, { agent }] of Object.entries(people)) if (who !== role) expect((await agent[method](url)).status, `${who} ${path}`).toBe(403);
+    }
+    expect((await internal("commission.findFor", [objectId()], "wrong")).status).toBe(401);
+  });
+});
+
+describe("records from before this service", () => {
+  const fresh = async () => {
+    // As a new process on an empty database would start.
+    await PaymentMeta.deleteMany({});
+    nest.get(ImportGateService)["ready"] = false;
+  };
+
+  it("serves nothing, to anyone, until the import has run, unless there never was an older database", async () => {
+    await fresh();
+    const gate = new ImportGateService(paymentMetaRepository(), new ConfigService({ legacy: { noLegacyData: false } }));
+    expect(await gate.isReady()).toBe(false);
+    await expect(gate.assertReady()).rejects.toMatchObject({ statusCode: 503, code: "NOT_IMPORTED" });
+    await PaymentMeta.create({ _id: "payments-ready", source: "import", at: new Date() });
+    await gate.assertReady();
+    expect(await gate.isReady()).toBe(true);
+  });
+
+  it("takes the operator's word that there never was one", async () => {
+    await fresh();
+    const { agent } = await signedIn({ role: "owner" });
+    expect((await agent.get("/owner/subscription/commissions")).status).toBe(200);
+    expect(await PaymentMeta.findOne({}).lean()).toMatchObject({ source: "fresh" });
+  });
+});
+
+describe("what the other services ask", () => {
+  it("answers only its own list", async () => {
+    expect((await internal("commission.adjustForRefund", [])).status).toBe(404);
+    expect((await internal("constructor", [])).status).toBe(404);
+  });
+
+  it("tells the subscription service what a plan's pages show of money, and gives a selection's payments up", async () => {
+    const { agent, account } = await signedIn({ role: "owner", subscribed: false });
+    await SubscriptionPlan.updateOne({ planType: "fixed" }, { $set: { enabled: true, monthlyAmountPaise: 50_000, version: 1 } }, { upsert: true });
+    const subscriptionId = (await agent.post("/owner/subscription/select").send({ model: "fixed" })).body.data.subscription.id as string;
+    const paymentId = (await agent.post("/owner/subscription/fixed/pay").send({ subscriptionId })).body.data.payment.id as string;
+
+    expect((await internal("payments.view", [subscriptionId])).answer!.result).toMatchObject({ openPayment: { id: paymentId }, testPaymentsEnabled: true, paymentsConfigured: true });
+    expect((await internal("payments.view", [null])).answer!.result).toMatchObject({ openPayment: null });
+    expect((await internal("payments.list", [account.id])).answer!.result).toMatchObject([{ id: paymentId, status: "created" }]);
+
+    await internal("payments.abandon", [subscriptionId, "Plan selection cancelled"]);
+    expect((await internal("payments.view", [subscriptionId])).answer!.result).toMatchObject({ openPayment: null });
+    expect((await internal("payments.list", [account.id])).answer!.result).toMatchObject([{ status: "failed" }]);
+  });
+
+  it("gives the admin's totals, and counts the plan records that moved while they are still here", async () => {
+    await Promise.all([RevenueEntry.deleteMany({}), CommissionTransaction.deleteMany({})]);
+    expect((await internal("figures.totals")).answer!.result).toMatchObject({ revenue: { live: { totalPaise: 0, count: 0 } }, commission: { live: { count: 0 } } });
+    expect((await internal("plans.legacyCount")).answer!.result).toBe(0);
+    const db = mongoose.connection.db!;
+    await db.collection("subscription_plans").insertOne({ planType: "fixed" });
+    await db.collection("owner_subscriptions").insertOne({});
+    expect((await internal("plans.legacyCount")).answer!.result).toBe(2);
+    await db.collection("subscription_plans").deleteMany({});
+    await db.collection("owner_subscriptions").deleteMany({});
+  });
+
+  it("splits a session's money once, with ids that survive the call", async () => {
+    const oid = () => new mongoose.Types.ObjectId();
+    const ownerId = oid();
+    await OwnerSubscription.create({ ownerId, planType: "commission", status: "active", pricing: { planVersion: 1, commissionPercent: 10 }, paymentStatus: "not_required" });
+    const session = { _id: oid(), ownerId, stationId: oid(), userId: oid() };
+    const first = (await internal("commission.split", [session, 50_000])).answer!.result;
+    expect(first).toMatchObject({ netPaise: 45_000, alreadyProcessed: false });
+    expect(first.record._id).toBeInstanceOf(mongoose.Types.ObjectId);
+    expect((await internal("commission.split", [session, 50_000])).answer!.result).toMatchObject({ alreadyProcessed: true });
+    await internal("commission.markCredited", [first.record._id, "line-1"]);
+    expect((await internal("commission.findFor", [session._id])).answer!.result).toMatchObject({ settlement: "retained", ownerWalletTransactionId: "line-1" });
+  });
+
+  it("adds its own figures up for the dashboard, by mode and by Indian day", async () => {
+    await Promise.all([RevenueEntry.deleteMany({}), CommissionTransaction.deleteMany({})]);
+    const oid = () => new mongoose.Types.ObjectId();
+    const row = (amountPaise: number, at: string, mode?: string) => ({
+      ownerId: oid(),
+      subscriptionId: oid(),
+      paymentId: oid(),
+      planType: "fixed",
+      kind: "initial",
+      amountPaise,
+      createdAt: new Date(at),
+      ...(mode ? { mode } : {}),
+    });
+    // 19:00 UTC on the 1st is already the 2nd in India.
+    await RevenueEntry.collection.insertMany([row(100, "2026-03-01T10:00:00Z", "live"), row(200, "2026-03-01T19:00:00Z", "live"), row(400, "2026-03-01T10:00:00Z")]);
+    const figures = paymentFiguresRepository();
+    expect((await figures.revenueByMode()).sort((a, b) => String(a.mode).localeCompare(String(b.mode)))).toEqual([
+      { mode: "live", amountPaise: 300, count: 2 },
+      { mode: null, amountPaise: 400, count: 1 },
+    ]);
+    expect(await figures.dailyRevenue(new Date("2026-02-01T00:00:00Z"))).toContainEqual({ day: "2026-03-02", mode: "live", amountPaise: 200, count: 1 });
+    expect(await figures.recentRevenue(2)).toMatchObject([{ amountPaise: 200 }, { amountPaise: expect.any(Number) }]);
+    expect(await figures.commissionByMode()).toEqual([]);
+  });
+});
+
+describe("when another service is down", () => {
+  it("a plan is not paid without the wallet: 503, and the attempt stays open to be finished", async () => {
+    await SubscriptionPlan.updateOne({ planType: "fixed" }, { $set: { enabled: true, monthlyAmountPaise: 50_000, version: 1 } }, { upsert: true });
+    const { agent } = await signedIn({ role: "owner", subscribed: false });
+    const selected = await agent.post("/owner/subscription/select").send({ model: "fixed" });
+    const res = await agent.post("/owner/subscription/fixed/pay/wallet").send({ subscriptionId: selected.body.data.subscription.id });
+    expect([res.status, res.body.code]).toEqual([503, "UPSTREAM_UNAVAILABLE"]);
+    expect((await agent.get("/owner/subscription/current")).body.data.active).toBeNull();
+  });
+
+  it("a notice waits in the outbox for the notification service", async () => {
+    const account = { id: objectId() };
+    await nest.get(NotificationsService).notify(account.id, "Plan active", "Your fixed plan is paid.");
+    const waiting = await NotificationOutbox.find({ userId: account.id });
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting[0]!.deliveredAt).toBeUndefined();
+  });
+});
