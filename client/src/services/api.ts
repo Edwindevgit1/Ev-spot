@@ -20,8 +20,15 @@ declare module "axios" {
  * The one HTTP client. `withCredentials` sends the httpOnly session cookies.
  * Every call goes to the API gateway, which passes it to the service that owns it.
  */
+/**
+ * How long a call may take unless it says otherwise (`{ timeout }`, as a message to the assistant or a large upload does).
+ * Longer than the gateway waits for a service (30 s), so that its answer arrives first.
+ */
+export const REQUEST_TIMEOUT_MS = 35_000;
+
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: REQUEST_TIMEOUT_MS,
   withCredentials: true,
 });
 
