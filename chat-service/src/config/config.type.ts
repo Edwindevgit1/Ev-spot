@@ -2,6 +2,7 @@ import type { AuthConfig } from "../auth/config/auth-config.type";
 import type { ClientsConfig } from "../clients/config/clients-config.type";
 import type { DatabaseConfig } from "../database/config/database-config.type";
 import type { NoticesConfig } from "../notices/config/notices-config.type";
+import type { NotificationsConfig } from "../notifications/config/notifications-config.type";
 import type { AppConfig } from "./app-config.type";
 
 export type AllConfigType = {
@@ -10,4 +11,5 @@ export type AllConfigType = {
   clients: ClientsConfig;
   database: DatabaseConfig;
   notices: NoticesConfig;
+  notifications: NotificationsConfig;
 };

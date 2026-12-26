@@ -3,7 +3,7 @@ import { InjectModel } from "@nestjs/mongoose";
 import { isValidObjectId, type Model, Types } from "mongoose";
 import type { NullableType } from "../../../../../utils/types/nullable.type";
 import type { Message } from "../../../../domain/message";
-import { MessageRepository, type NewMessage } from "../../message.repository";
+import { type ClaimedNotice, MessageRepository, type NewMessage } from "../../message.repository";
 import { MessageSchemaClass } from "../entities/message.schema";
 import { MessageMapper } from "../mappers/message.mapper";
 
@@ -20,7 +20,7 @@ export class MessageDocumentRepository implements MessageRepository {
 
   async createOnce(data: NewMessage): Promise<Message> {
     try {
-      return MessageMapper.toDomain(await this.messageModel.create(data));
+      return MessageMapper.toDomain(await this.messageModel.create({ ...data, notice: {} }));
     } catch (e) {
       if (!isDuplicate(e)) throw e;
       return (await this.findSent(data.conversationId, data.senderId, data.clientMessageId))!;
@@ -61,5 +61,29 @@ export class MessageDocumentRepository implements MessageRepository {
 
   async markRead(conversationId: string, userId: string, now: Date): Promise<number> {
     return (await this.messageModel.updateMany({ recipientId: userId, readAt: null, conversationId }, { $set: { readAt: now } })).modifiedCount;
+  }
+
+  async claimNotice(now: Date, until: Date, messageId?: string): Promise<NullableType<ClaimedNotice>> {
+    const found = await this.messageModel
+      .findOneAndUpdate(
+        { ...(messageId ? { _id: messageId } : {}), "notice.nextAttemptAt": { $lte: now } },
+        { $set: { "notice.nextAttemptAt": until }, $inc: { "notice.attempts": 1 } },
+        { sort: { "notice.nextAttemptAt": 1 }, returnDocument: "after" },
+      )
+      .lean<MessageSchemaClass>();
+    return found ? { message: MessageMapper.toDomain(found), attempts: found.notice!.attempts } : null;
+  }
+
+  async noticeDelivered(messageId: string, at: Date): Promise<void> {
+    await this.messageModel.updateOne({ _id: messageId }, { $set: { notifiedAt: at }, $unset: { notice: 1 } });
+  }
+
+  async dropNotice(messageId: string): Promise<void> {
+    await this.messageModel.updateOne({ _id: messageId }, { $unset: { notice: 1 } });
+  }
+
+  async retryNotice(messageId: string, at: Date): Promise<void> {
+    // Not one that is gone meanwhile: setting a time would bring it back.
+    await this.messageModel.updateOne({ _id: messageId, notice: { $exists: true } }, { $set: { "notice.nextAttemptAt": at } });
   }
 }

@@ -4,11 +4,11 @@
  */
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { BookingClient } from "../clients/booking/booking.client";
-import { NotificationClient } from "../clients/notification/notification.client";
 import { ERROR_CODES } from "../constants/error-codes";
 import { CHAT_MESSAGES } from "../constants/messages";
 import { LiveHub } from "../live/live-hub.service";
 import { AppError } from "../utils/app-error";
+import { ChatNoticesService } from "./chat-notices.service";
 import { toConversationDto, toMessageDto } from "./chat.mapper";
 import type { Conversation, SessionKind } from "./domain/conversation";
 import type { Message } from "./domain/message";
@@ -27,7 +27,7 @@ export class ChatService {
     private readonly conversationRepository: ConversationRepository,
     private readonly messageRepository: MessageRepository,
     private readonly bookingClient: BookingClient,
-    private readonly notificationClient: NotificationClient,
+    private readonly chatNotices: ChatNoticesService,
     private readonly liveHub: LiveHub,
   ) {}
 
@@ -105,16 +105,8 @@ export class ChatService {
     const recipientId = message.recipientId;
     this.liveHub.publish(recipientId, event);
     this.liveHub.publish(message.senderId, event);
-    // One notice for a run of unread messages, not one for each. It never carries what was said.
-    if (message.readAt === null && (await this.messageRepository.isFirstUnread(message))) {
-      const from = recipientId === conversation.driverId ? conversation.stationName : conversation.driverName;
-      await this.notificationClient.deliver({
-        key: `chat:${message.id}`,
-        userId: recipientId,
-        title: "New message",
-        body: `${from} sent you a message. Open Messages to read it.`,
-      });
-    }
+    // The notice was saved with the message. This is its first try; it never fails the send.
+    await this.chatNotices.deliver(message.id);
   }
 
   private async mine(userId: string, conversationId: string): Promise<Conversation> {

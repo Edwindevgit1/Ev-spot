@@ -4,9 +4,12 @@ export interface Notice {
   userId: string;
   title: string;
   body: string;
+  /** When it happened, which a late delivery would otherwise not say. */
+  createdAt: Date;
 }
 
 /** What this service asks of the notification service. */
 export abstract class NotificationClient {
-  abstract deliver(notice: Notice): Promise<void>;
+  /** True when it was taken. Never throws. */
+  abstract deliver(notice: Notice): Promise<boolean>;
 }

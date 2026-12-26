@@ -25,6 +25,8 @@ export async function setupIntegration(dbName: string) {
   /** Bookings and walk-ins the stand-in booking service knows, by id. */
   const bookings = { sessions: new Map<string, ChatSession>(), down: false };
   const notices: Notice[] = [];
+  /** `down`: the stand-in notification service refuses what it is sent. */
+  const notifications = { down: false };
   const fake = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.test");
     const answer = (status: number, data?: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ success: status < 400, data }));
@@ -38,6 +40,7 @@ export async function setupIntegration(dbName: string) {
       let body = "";
       req.on("data", (d: Buffer) => (body += d.toString()));
       return void req.on("end", () => {
+        if (notifications.down) return answer(503);
         notices.push(JSON.parse(body) as Notice);
         answer(201);
       });
@@ -53,6 +56,8 @@ export async function setupIntegration(dbName: string) {
   process.env.BOOKING_SERVICE_URL = others;
   process.env.NOTIFICATION_SERVICE_URL = others;
   process.env.INTERNAL_SERVICE_KEY = SERVICE_KEY;
+  // No timer: a test that wants another try asks for it.
+  process.env.NOTIFICATION_RELAY_INTERVAL_MS ??= "0";
 
   // After the settings above: the configs read them when they are loaded.
   const { AppModule } = await import("../../src/app.module");
@@ -105,5 +110,5 @@ export async function setupIntegration(dbName: string) {
     return { driver, owner, found };
   }
 
-  return { app, nest, signedIn, session, bookings, notices };
+  return { app, nest, signedIn, session, bookings, notices, notifications };
 }

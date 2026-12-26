@@ -100,7 +100,9 @@ describe("sending and reading messages", () => {
     const toOwner = () => notices.filter((x) => x.userId === owner.id);
     await send(driver, conversation, "secret one").expect(201);
     await send(driver, conversation, "secret two").expect(201);
-    expect(toOwner()).toEqual([{ key: expect.stringMatching(/^chat:[a-f0-9]{24}$/), userId: owner.id, title: "New message", body: "Asha Nair sent you a message. Open Messages to read it." }]);
+    expect(toOwner()).toEqual([
+      { key: expect.stringMatching(/^chat:[a-f0-9]{24}$/), userId: owner.id, title: "New message", body: "Asha Nair sent you a message. Open Messages to read it.", createdAt: expect.any(String) },
+    ]);
     await owner.agent.patch(`/chat/conversations/${conversation}/read`).expect(200);
     await send(driver, conversation, "secret three").expect(201);
     expect(toOwner()).toHaveLength(2);
