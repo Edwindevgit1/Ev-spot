@@ -49,3 +49,36 @@ export function forgetSessionAccount(id: string): void {
     /* storage blocked: nothing was remembered */
   }
 }
+
+/*
+ * A copy of each signed-in account's details (never a token), so the pages can be shown while the server cannot be
+ * reached. It only decides what is drawn: every request is still checked by the server.
+ */
+const SAVED_ACCOUNT = "ev_account_";
+const savedKey = (user: AuthUser) => SAVED_ACCOUNT + (user.role === "admin" ? "admin" : user.id);
+
+export function saveAccount(user: AuthUser): void {
+  try {
+    localStorage.setItem(savedKey(user), JSON.stringify(user));
+  } catch {
+    /* storage blocked: nothing to show while the server is away */
+  }
+}
+
+export function forgetAccount(user: AuthUser): void {
+  try {
+    localStorage.removeItem(savedKey(user));
+  } catch {
+    /* storage blocked: nothing was saved */
+  }
+}
+
+/** The saved details for this tab's session, if it has signed in before. */
+export function savedAccount(): AuthUser | null {
+  try {
+    const text = localStorage.getItem(SAVED_ACCOUNT + getSessionKey());
+    return text ? (JSON.parse(text) as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}

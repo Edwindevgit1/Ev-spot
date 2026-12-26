@@ -65,7 +65,7 @@ export const logOut = async (): Promise<void> => {
 };
 
 /** The current user. A 401 is refreshed and retried by the interceptor before it ever reaches here. */
-export const getMe = async (): Promise<AuthUser> => {
-  const response = await api.get<ApiEnvelope<AuthResponseData>>(API_ROUTES.AUTH.ME);
+export const getMe = async ({ quiet = false } = {}): Promise<AuthUser> => {
+  const response = await api.get<ApiEnvelope<AuthResponseData>>(API_ROUTES.AUTH.ME, { quiet });
   return response.data.data!.user;
 };
