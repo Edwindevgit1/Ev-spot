@@ -5,8 +5,9 @@ import { AUTH_MESSAGES } from "../constants/messages";
 import { API_ROUTES } from "../constants/apiRoutes";
 import { clearCredentials, userLoggedOut } from "../redux/authSlice";
 import { store } from "../redux/store";
-import { markShown } from "../utils/apiError";
-import { getSessionKey } from "../utils/sessionRole";
+import { isServerUnavailable, markShown } from "../utils/apiError";
+import { forgetSessionAccount, getSessionKey, rememberSessionAccount } from "../utils/sessionRole";
+import type { ApiEnvelope, AuthResponseData } from "../types/auth.types";
 
 declare module "axios" {
   export interface AxiosRequestConfig {
@@ -59,8 +60,13 @@ let refreshing: Promise<void> | null = null;
 
 const refreshSession = (): Promise<void> => {
   refreshing ??= api
-    .post(API_ROUTES.AUTH.REFRESH)
-    .then(() => undefined)
+    .post<ApiEnvelope<AuthResponseData> | undefined>(API_ROUTES.AUTH.REFRESH)
+    .then((response) => {
+      // The retry must name the account that was just renewed. With no name the server picks by cookie order,
+      // which the renewal has changed, so it could look at a different account and answer 401.
+      const user = response.data?.data?.user;
+      if (user) rememberSessionAccount(user);
+    })
     .finally(() => {
       refreshing = null;
     });
@@ -91,7 +97,12 @@ api.interceptors.response.use(
       await refreshSession();
       return api(original!); // retry once with the fresh cookies
     } catch (refreshError) {
-      store.dispatch(clearCredentials());
+      // A server that is down or restarting has not ended the session, so the person stays signed in.
+      if (!isServerUnavailable(refreshError)) {
+        const key = getSessionKey();
+        if (key && key !== "admin") forgetSessionAccount(key);
+        store.dispatch(clearCredentials());
+      }
       return Promise.reject(refreshError);
     }
   },

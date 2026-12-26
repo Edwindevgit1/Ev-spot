@@ -27,6 +27,8 @@ export const APP_ROUTES = {
     /** One walk-in at a station. Replace :id with the walk-in id. */
     OWNER_WALK_IN_DETAIL: "/owner/walk-ins/:id",
     OWNER_BOOKINGS: "/owner/bookings",
+    /** A station owner's profile. Under /owner, so a reopened tab knows to use the owner's session. */
+    OWNER_PROFILE: "/owner/profile",
     OWNER_BOOKING_DETAIL: "/owner/bookings/:id",
     /** A station owner's wallet. */
     OWNER_WALLET: "/owner/wallet",

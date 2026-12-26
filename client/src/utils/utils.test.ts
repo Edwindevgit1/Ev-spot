@@ -17,7 +17,7 @@ const httpError = (status: number, data: unknown) =>
 describe("getHomeRoute: where each role lands after signing in", () => {
   it("sends admins to the dashboard, owners to their profile and drivers to the map", () => {
     expect(getHomeRoute(user({ role: "admin" }))).toBe(APP_ROUTES.ADMIN.DASHBOARD);
-    expect(getHomeRoute(user({ role: "owner" }))).toBe(APP_ROUTES.USER.PROFILE);
+    expect(getHomeRoute(user({ role: "owner" }))).toBe(APP_ROUTES.USER.OWNER_PROFILE);
     expect(getHomeRoute(user({ role: "user" }))).toBe(APP_ROUTES.PUBLIC.HOME);
   });
 });
@@ -36,6 +36,11 @@ describe("welcomeMessage", () => {
 
 describe("session key: which signed-in account this tab uses", () => {
   afterEach(() => window.history.replaceState(null, "", "/"));
+  // A tab also takes the account last used on the browser, so each test starts with nothing remembered.
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
 
   it("remembers a driver or owner per tab, but never an admin", () => {
     rememberSessionAccount(user({ id: "aaaaaaaaaaaaaaaaaaaaaaaa" }));
@@ -50,7 +55,7 @@ describe("session key: which signed-in account this tab uses", () => {
     expect(getSessionKey()).toBe("admin");
   });
 
-  it("has no session key in a tab that has not signed in", () => {
+  it("has no session key where nobody has signed in", () => {
     expect(getSessionKey()).toBeNull();
   });
 

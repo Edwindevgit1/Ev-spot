@@ -37,3 +37,10 @@ export function notifyError(error: unknown, fallback: string = AUTH_MESSAGES.GEN
   if (!wasShown(error)) notify.error(parsed.message);
   return parsed;
 }
+
+/** The server could not answer (down, restarting or busy). That says nothing about whether the person is signed in. */
+export function isServerUnavailable(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || axios.isCancel(error)) return false;
+  const status = error.response?.status;
+  return status === undefined || status >= 500 || status === 429;
+}

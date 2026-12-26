@@ -13,6 +13,7 @@ import AdminSubscriptions from "../modules/admin/pages/AdminSubscriptions";
 import OwnerSubscription from "../modules/subscription/pages/OwnerSubscription";
 import AdminUserDetail from "../modules/admin/pages/AdminUserDetail";
 import OwnerRoute from "./OwnerRoute";
+import ProfileRoute from "./ProfileRoute";
 import Messages from "../modules/chat/pages/Messages";
 import FavoriteStations from "../modules/map/pages/FavoriteStations";
 import OwnerBookings from "../modules/booking/pages/OwnerBookings";
@@ -56,13 +57,14 @@ export default function AppRoutes() {
         <Route element={<MainLayout />}>
           {/* Needs an account. */}
           <Route element={<ProtectedRoute />}>
-            <Route path={APP_ROUTES.USER.PROFILE} element={<Profile />} />
+            <Route path={APP_ROUTES.USER.PROFILE} element={<ProfileRoute />} />
             <Route path={APP_ROUTES.USER.CARS} element={<Profile initialSection="cars" />} />
             <Route path={APP_ROUTES.USER.WALLET} element={<Profile initialSection="wallet" />} />
             <Route path={APP_ROUTES.USER.BOOKINGS} element={<Profile initialSection="bookings" />} />
             <Route path={APP_ROUTES.USER.FAVORITES} element={<FavoriteStations />} />
             {/* Station owners manage the bookings at their stations. */}
             <Route element={<OwnerRoute />}>
+              <Route path={APP_ROUTES.USER.OWNER_PROFILE} element={<Profile />} />
               <Route path={APP_ROUTES.USER.OWNER_BOOKINGS} element={<OwnerBookings />} />
               <Route path={APP_ROUTES.USER.OWNER_WALK_INS} element={<OwnerWalkIns />} />
               <Route path={APP_ROUTES.USER.OWNER_WALK_IN_DETAIL} element={<OwnerWalkInDetail />} />

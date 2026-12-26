@@ -3,7 +3,7 @@ import notificationsReducer from "../modules/notification/redux/notificationsSli
 import authReducer from "./authSlice";
 import { rememberOpenChat } from "../modules/agent/lib/openChat";
 
-import { rememberSessionAccount } from "../utils/sessionRole";
+import { forgetSessionAccount, rememberSessionAccount } from "../utils/sessionRole";
 
 export const store = configureStore({
   reducer: {
@@ -19,6 +19,7 @@ store.subscribe(() => {
   const { user, initialized } = store.getState().auth;
   if (initialized && !user) rememberOpenChat(null);
   if (user && user.id !== lastUserId) rememberSessionAccount(user);
+  if (!user && lastUserId) forgetSessionAccount(lastUserId);
   lastUserId = user?.id ?? null;
 });
 

@@ -45,7 +45,9 @@ const OWNER_ITEMS: (typeof ITEMS)[number][] = [
 export function UserSidebar() {
   const isOwner = useAppSelector((s) => s.auth.user?.role === "owner");
   const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
-  const items = isOwner ? [...ITEMS.slice(0, 3), ...OWNER_ITEMS, ...ITEMS.slice(3)] : isDriver ? [ITEMS[0]!, FAVORITES_ITEM, WALLET_ITEM, ...ITEMS.slice(1)] : ITEMS;
+  // An owner's profile has its own address (see ProfileRoute).
+  const ownerItems = [...ITEMS.slice(0, 3), ...OWNER_ITEMS, { ...ITEMS[3]!, to: APP_ROUTES.USER.OWNER_PROFILE }];
+  const items = isOwner ? ownerItems : isDriver ? [ITEMS[0]!, FAVORITES_ITEM, WALLET_ITEM, ...ITEMS.slice(1)] : ITEMS;
   const [drawer, setDrawer] = useState(false);
   const mouseY = useMotionValue(Infinity);
   const { pathname } = useLocation();
