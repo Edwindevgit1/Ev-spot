@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_CENTER } from "../../../lib/map/map.config";
 import { toLngLat } from "../../../lib/map/geo";
 import "../../../lib/map/workerSetup";
+import { handleMapWarnings } from "../../../lib/map/mapWarnings";
 import { useResolvedTheme } from "../../../lib/map/useResolvedTheme";
 import { buildStyle } from "../../../lib/map/mapStyle.service";
 import type { LatLng } from "../../../lib/map/map.types";
@@ -49,6 +50,7 @@ export default function LocationPicker({ value, onPick }: Props) {
       attributionControl: false,
       canvasContextAttributes: { antialias: true },
     });
+    handleMapWarnings(map);
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     map.on("click", (e) => {
       const p: LatLng = [e.lngLat.lat, e.lngLat.lng];

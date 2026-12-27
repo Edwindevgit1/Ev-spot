@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CAMERA, DEFAULT_3D_BEARING, DEFAULT_CENTER, DEFAULT_ZOOM, MAX_PITCH_3D, MAX_ZOOM, MIN_ZOOM, MODE_TRANSITION_MS, TERRAIN_EXAGGERATION, USER_ZOOM } from "../../../lib/map/map.config";
 import { boundsFromMap, toLngLat } from "../../../lib/map/geo";
 import "../../../lib/map/workerSetup";
+import { handleMapWarnings } from "../../../lib/map/mapWarnings";
 import { CLICKABLE_LAYERS, installOverlays, setAccuracy, setRoute, setSelectedStation, setStations } from "../lib/overlays";
 import { PALETTES } from "../../../lib/map/palette";
 import { BUILDINGS_3D_LAYER, buildStyle, TERRAIN_SOURCE } from "../../../lib/map/mapStyle.service";
@@ -86,6 +87,7 @@ export function MapCanvas(props: Props) {
       canvasContextAttributes: { antialias: true },
     });
     mapRef.current = map;
+    handleMapWarnings(map);
     map.addControl(new AttributionControl({ compact: true }), "bottom-right");
     // MapLibre opens the credits on first load. On a phone that would sit on top of the trip card, so start
     // collapsed there; the (i) button still opens them, and they stay open on wider screens until the map is moved.
@@ -96,10 +98,9 @@ export function MapCanvas(props: Props) {
       installOverlays(map, PALETTES[styleTheme.current].overlay);
       setStyleVersion((v) => v + 1);
     });
-    map.on("error", (e) => {
-      // A failed tile is routine (offline, rate limit). Only a missing style is worth telling the user about.
+    map.on("error", () => {
+      // Only a missing style is worth telling the user about. handleMapWarnings logs every error.
       if (!map.isStyleLoaded() && !map.getStyle()?.layers?.length) setError("The map could not load. Check your connection and try again.");
-      console.warn("[map]", e.error?.message ?? e);
     });
     map.on("moveend", () => latest.current.onViewportChange({ bounds: boundsFromMap(map.getBounds()), zoom: map.getZoom() }));
 

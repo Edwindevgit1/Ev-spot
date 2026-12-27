@@ -42,6 +42,7 @@ class FakeMap {
   getBearing = () => 0;
   addControl = () => undefined;
   once = () => undefined;
+  setMissingStyleImageResolver = () => undefined;
   easeTo = () => undefined;
   setMaxPitch = () => undefined;
   remove = () => undefined;
