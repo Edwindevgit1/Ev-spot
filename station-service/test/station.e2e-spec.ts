@@ -42,6 +42,7 @@ describe("the addresses it answers", () => {
       "/admin/stations",
       "/admin/stations/:id",
       "/admin/stations/:id/block",
+      "/admin/stations/:id/changes",
       "/admin/stations/:id/review",
       "/admin/stations/:id/unblock",
       "/cars/:id/nearby-stations",
@@ -146,7 +147,7 @@ describe("owners edit their own", () => {
     }
   });
 
-  it("sends an approved station back to pending when its details change, but not for availability, price or the same details", async () => {
+  it("keeps an approved station as it is while changed details wait, but applies availability and price at once", async () => {
     const { id } = await add();
     await review(id, { decision: "approved" });
     const same = await owner.agent.patch(`/stations/${id}`).send({ address: station.address, connectors: station.connectors });
@@ -155,7 +156,56 @@ describe("owners edit their own", () => {
     expect(busy.body.data.station).toMatchObject({ status: "busy", tariffPaisePerKwh: 1200, reviewStatus: "approved" });
     for (const bad of [50, 10001, 12.5, "12"]) expect((await owner.agent.patch(`/stations/${id}`).send({ tariffPaisePerKwh: bad })).status, `rejects ${bad}`).toBe(400);
     const moved = await owner.agent.patch(`/stations/${id}`).send({ address: "Marine Drive, Ernakulam, Gate 2" });
-    expect(moved.body.data.station.reviewStatus).toBe("pending");
+    expect(moved.body.data.station).toMatchObject({ reviewStatus: "approved", address: station.address, pendingChange: { address: "Marine Drive, Ernakulam, Gate 2" } });
+  });
+});
+
+describe("changes to an approved station", () => {
+  const approved = async () => {
+    const { id } = await add();
+    await review(id, { decision: "approved" });
+    return id;
+  };
+  const decide = (id: string, body: object) => admin.agent.patch(`/admin/stations/${id}/changes`).send(body);
+  const edit = async (id: string, body: object) => (await owner.agent.patch(`/stations/${id}`).send(body)).body.data.station;
+
+  it("lists only what differs, keeps drivers on the old details, and applies them once approved", async () => {
+    const id = await approved();
+    const { pendingChange } = await edit(id, { ...station, name: "New Name" });
+    expect(pendingChange).toEqual({ name: "New Name", submittedAt: expect.any(String) });
+    const queue = (await admin.agent.get("/admin/stations?status=pending")).body.data.stations;
+    expect(queue.find((s: { id: string }) => s.id === id)).toMatchObject({ name: station.name, pendingChange });
+    const res = await decide(id, { decision: "approved", submittedAt: pendingChange.submittedAt });
+    expect(res.status).toBe(200);
+    expect(res.body.data.station).toMatchObject({ name: "New Name", reviewStatus: "approved" });
+    expect(res.body.data.station.pendingChange).toBeUndefined();
+    expect(res.body.data.station.reviewHistory[0]).toMatchObject({ decision: "approved", change: true });
+  });
+
+  it("keeps the old details when rejected, which needs a note", async () => {
+    const id = await approved();
+    const { pendingChange } = await edit(id, { latitude: 10.5 });
+    expect((await decide(id, { decision: "rejected", submittedAt: pendingChange.submittedAt })).status).toBe(400);
+    const res = await decide(id, { decision: "rejected", submittedAt: pendingChange.submittedAt, note: "Wrong spot" });
+    expect(res.body.data.station).toMatchObject({ latitude: station.latitude, reviewStatus: "approved", changeRejectionNote: "Wrong spot" });
+    expect(res.body.data.station.pendingChange).toBeUndefined();
+  });
+
+  it("refuses to approve what the owner has since replaced, and drops a change that is undone", async () => {
+    const id = await approved();
+    const first = (await edit(id, { name: "First" })).pendingChange;
+    await new Promise((r) => setTimeout(r, 5));
+    await edit(id, { name: "Second" });
+    expect((await decide(id, { decision: "approved", submittedAt: first.submittedAt })).status).toBe(409);
+    expect((await mine(id)).name).toBe(station.name);
+    expect((await review(id, { decision: "needs_correction", note: "x" })).status).toBe(409);
+    expect((await edit(id, { name: station.name })).pendingChange).toBeUndefined();
+  });
+
+  it("is for admins only", async () => {
+    const id = await approved();
+    const { pendingChange } = await edit(id, { name: "Mine" });
+    expect((await owner.agent.patch(`/admin/stations/${id}/changes`).send({ decision: "approved", submittedAt: pendingChange.submittedAt })).status).toBe(403);
   });
 });
 
@@ -171,7 +221,7 @@ describe("admins review each station", () => {
     const res = await admin.agent.get("/admin/stations?status=pending");
     expect(res.status).toBe(200);
     expect(res.body.data.stations.length).toBeGreaterThan(0);
-    expect(res.body.data.stations.every((s: { reviewStatus: string }) => s.reviewStatus === "pending")).toBe(true);
+    expect(res.body.data.stations.every((s: { reviewStatus: string; pendingChange?: object }) => s.reviewStatus === "pending" || !!s.pendingChange)).toBe(true);
     expect(res.body.data.stations[0].owner).toMatchObject({ email: "station-owner@example.test", phone: "9876543221", blocked: false });
     expect((await admin.agent.get("/admin/stations?status=bogus")).status).toBe(400);
   });

@@ -24,6 +24,11 @@ export function stationNoticesFor(station: Station, hasLivePlan: boolean): Notic
             : null;
     if (words) notices.push({ key: `s:${id}:r:${at}`, userId, title: words[0]!, body: words[1]! });
   }
+  const answer = station.changeDecision;
+  if (answer && answer.decidedAt.getTime() !== before?.changeDecidedAt?.getTime()) {
+    const [title, body] = answer.decision === "approved" ? [m.CHANGE_APPROVED_TITLE, m.CHANGE_APPROVED_BODY] : [m.CHANGE_REJECTED_TITLE, m.CHANGE_REJECTED_BODY];
+    notices.push({ key: `s:${id}:c:${answer.decidedAt.getTime()}`, userId, title, body });
+  }
   if (!!before?.blocked !== !!station.blocked) {
     const [title, body] = station.blocked ? [m.BLOCKED_TITLE, `${m.BLOCKED_BODY} Reason: ${station.blockReason}`] : [m.UNBLOCKED_TITLE, m.UNBLOCKED_BODY];
     notices.push({ key: `s:${id}:b:${station.syncVersion}`, userId, title, body });

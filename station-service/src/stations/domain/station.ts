@@ -22,11 +22,31 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 export const REVIEW_DECISIONS = ["approved", "rejected", "needs_correction"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 
+/** The details an admin has to approve. Availability and the price are not among them. */
+export const REVIEWED_FIELDS = ["name", "address", "latitude", "longitude", "connectors", "providerType"] as const;
+export type ReviewedDetails = Pick<Station, (typeof REVIEWED_FIELDS)[number]>;
+
+/** An edit to an approved station, waiting for an admin. Until it is approved, the station stays as it was. */
+export type PendingChange = Partial<ReviewedDetails> & { submittedAt: Date };
+
+/** What an admin can do with a pending change. */
+export const CHANGE_DECISIONS = ["approved", "rejected"] as const;
+export type ChangeDecisionKind = (typeof CHANGE_DECISIONS)[number];
+
+/** The latest answer to a pending change. */
+export interface ChangeDecision {
+  decision: ChangeDecisionKind;
+  note: string;
+  decidedAt: Date;
+}
+
 /** One past decision, with the note the owner was sent. Kept in order, so nothing is lost when a later decision is made. */
 export interface ReviewEntry {
   decision: ReviewDecision;
   note: string;
   reviewedAt: Date;
+  /** Set when the decision was about a change to an approved station. */
+  change?: boolean;
 }
 
 /** Public station code, e.g. EVS-000001. Numbers come from a counter, so a code is never handed out twice. */
@@ -65,6 +85,8 @@ export class Station {
   reviewedAt?: Date;
   /** Every decision made so far, oldest first. */
   reviewHistory: ReviewEntry[];
+  pendingChange?: PendingChange;
+  changeDecision?: ChangeDecision;
   /** Set by an admin. A blocked station is hidden from drivers until it is unblocked. */
   blocked: boolean;
   /**
@@ -74,7 +96,7 @@ export class Station {
    */
   syncVersion: number;
   syncedVersion: number;
-  noticed?: { blocked: boolean; reviewedAt?: Date };
+  noticed?: { blocked: boolean; reviewedAt?: Date; changeDecidedAt?: Date };
   createdAt: Date;
   updatedAt: Date;
 }

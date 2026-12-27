@@ -111,7 +111,8 @@ export function MyStations() {
               <Card className="grid gap-4">
                 <p className="text-lg font-semibold">Edit station</p>
                 <p className="text-sm text-ink-secondary">
-                  Changing the name, address, location, connectors or provider type sends this station back for review. Changing only its status or its price per kWh does not.
+                  Changes to the name, address, location, connectors or provider type need an admin's approval. Until then an approved station keeps its current details. Status and price per kWh
+                  change at once.
                 </p>
                 <StationForm
                   station={s}
@@ -153,6 +154,17 @@ export function MyStations() {
                   <p className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
                     <span className="font-semibold text-ink">Admin note: </span>
                     {s.reviewNote}
+                  </p>
+                )}
+                {s.pendingChange && (
+                  <p role="status" className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
+                    Your changes are waiting for an admin. Drivers see the details above until they are approved.
+                  </p>
+                )}
+                {s.changeRejectionNote && !s.pendingChange && (
+                  <p className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
+                    <span className="font-semibold text-ink">Your changes were rejected: </span>
+                    {s.changeRejectionNote}
                   </p>
                 )}
                 {s.reviewStatus === "rejected" && <p className="text-sm text-ink-secondary">This application was rejected. It cannot be edited or sent again, so you can only delete it.</p>}

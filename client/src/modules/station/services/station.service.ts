@@ -13,6 +13,9 @@ export type ProviderType = "house_owner" | "station_owner";
 /** The admin's decision on a station profile. Edited details go back to pending. */
 export type ReviewStatus = "pending" | "approved" | "rejected" | "needs_correction";
 
+/** An edit to an approved station that waits for an admin. Only the fields that differ are there. */
+export type PendingChange = Partial<Pick<NewStation, "name" | "address" | "latitude" | "longitude" | "connectors" | "providerType">> & { submittedAt: string };
+
 export interface OwnerStation {
   id: string;
   /** Public code, e.g. EVS-000001. */
@@ -29,6 +32,10 @@ export interface OwnerStation {
   reviewStatus: ReviewStatus;
   /** The admin's note. Shown when the station was rejected or needs correction. */
   reviewNote?: string;
+  /** While this is there, the station still shows the details above. */
+  pendingChange?: PendingChange;
+  /** Why the last edit was rejected. */
+  changeRejectionNote?: string;
   /** Hidden from drivers by an admin until unblocked. */
   blocked?: boolean;
   /** Why the admin blocked it. Shown while the station is blocked. */

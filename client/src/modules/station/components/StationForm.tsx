@@ -37,8 +37,10 @@ const STATUS_OPTIONS: { value: StationStatus; label: string }[] = [
 ];
 
 /** Add or edit a station. The server checks everything again; these messages just save a round trip. */
-export function StationForm({ station, onSaved, onCancel }: Props) {
-  const editing = station !== undefined;
+export function StationForm({ station: saved, onSaved, onCancel }: Props) {
+  const editing = saved !== undefined;
+  // The form starts from what the owner last asked for, so a waiting change is not lost by saving again.
+  const station = saved && { ...saved, ...saved.pendingChange };
   const [name, setName] = useState(station?.name ?? "");
   const [address, setAddress] = useState(station?.address ?? "");
   const [latitude, setLatitude] = useState(station ? String(station.latitude) : "");
@@ -129,9 +131,9 @@ export function StationForm({ station, onSaved, onCancel }: Props) {
     };
     setBusy(true);
     try {
-      const saved = station ? await updateMyStation(station.id, station.blocked ? payload : { ...payload, status }) : await addMyStation(payload);
-      notify.success(editing ? "Station updated." : "Station added.");
-      onSaved(saved);
+      const result = station ? await updateMyStation(station.id, station.blocked ? payload : { ...payload, status }) : await addMyStation(payload);
+      notify.success(result.pendingChange ? "Changes sent for admin approval." : editing ? "Station updated." : "Station added.");
+      onSaved(result);
     } catch (err) {
       const parsed = parseApiError(err);
       setErrors(parsed.errors ?? {});

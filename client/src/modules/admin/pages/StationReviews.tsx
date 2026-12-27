@@ -11,6 +11,7 @@ import { cn } from "../../../lib/utils";
 import { blockStation, getStationsForReview, reviewStation, unblockStation, type StationForReview } from "../services/admin.service";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { PROVIDER_LABEL } from "../../station/constants/labels";
+import { StationChangeDialog } from "../components/StationChangeDialog";
 import { ReviewStatusBadge } from "../../station/components/ReviewStatusBadge";
 import type { ReviewStatus } from "../../station/services/station.service";
 import { parseApiError } from "../../../utils/apiError";
@@ -44,6 +45,8 @@ export default function StationReviews() {
   const [confirmBlock, setConfirmBlock] = useState<{ station: StationForReview; action: "block" | "unblock" } | null>(null);
   const [blockReason, setBlockReason] = useState("");
   const [query, setQuery] = useState("");
+  /** The station whose requested changes are open. */
+  const [reviewing, setReviewing] = useState<StationForReview | null>(null);
 
   const term = query.trim().toLowerCase();
   // A search looks through every status, so a match is found even on another tab.
@@ -70,7 +73,7 @@ export default function StationReviews() {
     try {
       const updated = await reviewStation(id, decision, noteText);
       // Keep the station in view only while it still matches the filter.
-      setStations((list) => list?.map((s) => (s.id === updated.id ? updated : s)).filter((s) => listFilter === "all" || s.reviewStatus === listFilter) ?? null);
+      setStations((list) => list?.map((s) => (s.id === updated.id ? updated : s)).filter(matchesFilter) ?? null);
       notify.success(decision === "approved" ? "Station approved." : "Owner notified.");
       setNoting(null);
       setNote("");
@@ -80,6 +83,9 @@ export default function StationReviews() {
       setBusy(null);
     }
   };
+
+  /** Whether a station still belongs in the list on screen. A requested change counts as awaiting review. */
+  const matchesFilter = (s: StationForReview) => listFilter === "all" || s.reviewStatus === listFilter || (listFilter === "pending" && !!s.pendingChange);
 
   const toggleBlock = async () => {
     if (!confirmBlock) return;
@@ -142,6 +148,15 @@ export default function StationReviews() {
         ))}
       </div>
 
+      <StationChangeDialog
+        station={reviewing}
+        onClose={() => setReviewing(null)}
+        onDecided={(updated) => {
+          setStations((list) => list?.map((s) => (s.id === updated.id ? updated : s)).filter(matchesFilter) ?? null);
+          setReviewing(null);
+        }}
+      />
+
       {loadError && (
         <p role="alert" className="text-sm text-ink-secondary">
           {loadError}
@@ -184,6 +199,7 @@ export default function StationReviews() {
                       Blocked
                     </span>
                   )}
+                  {s.pendingChange && <span className="inline-flex items-center rounded-full border border-line bg-accent-tint px-3 py-1 text-xs font-semibold">Changes requested</span>}
                   <ReviewStatusBadge status={s.reviewStatus} />
                 </div>
               </div>
@@ -251,7 +267,12 @@ export default function StationReviews() {
                       {s.blocked ? "Unblock" : "Block"}
                     </Button>
                   )}
-                  {s.reviewStatus !== "needs_correction" && (
+                  {s.pendingChange && (
+                    <Button size="sm" disabled={busy !== null} onClick={() => setReviewing(s)}>
+                      Review changes
+                    </Button>
+                  )}
+                  {!s.pendingChange && s.reviewStatus !== "needs_correction" && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -264,7 +285,7 @@ export default function StationReviews() {
                       Ask for correction
                     </Button>
                   )}
-                  {s.reviewStatus !== "rejected" && s.reviewStatus !== "approved" && (
+                  {!s.pendingChange && s.reviewStatus !== "rejected" && s.reviewStatus !== "approved" && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -277,7 +298,7 @@ export default function StationReviews() {
                       Reject
                     </Button>
                   )}
-                  {s.reviewStatus !== "approved" && s.reviewStatus !== "rejected" && (
+                  {!s.pendingChange && s.reviewStatus !== "approved" && s.reviewStatus !== "rejected" && (
                     <Button size="sm" isLoading={busy === s.id} disabled={busy !== null} onClick={() => decide(s.id, "approved")}>
                       Approve
                     </Button>

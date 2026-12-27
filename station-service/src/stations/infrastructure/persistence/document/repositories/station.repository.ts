@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { isValidObjectId as valid, type Model, type UpdateQuery } from "mongoose";
-import { type ConnectorType, formatStationCode, type ReviewStatus, type Station } from "../../../../domain/station";
+import { type ChangeDecisionKind, type ConnectorType, formatStationCode, type PendingChange, REVIEWED_FIELDS, type ReviewStatus, type Station } from "../../../../domain/station";
 import type { BlockChange, Box, NewStation, ShownOwners, StationChange, StationRepository, StationsOverview, StationSummary } from "../../station.repository";
 import { StationCounterSchemaClass } from "../entities/station-counter.schema";
 import { StationSchemaClass } from "../entities/station.schema";
@@ -13,6 +13,10 @@ const found = (station: StationSchemaClass | null): Station | null => (station ?
 
 const SHOWN = { reviewStatus: "approved", blocked: { $ne: true } } as const;
 const BOOKABLE = { ...SHOWN, status: { $ne: "suspended" } } as const;
+/** A station with an edit waiting for an admin. */
+const HAS_CHANGE = { "pendingChange.submittedAt": { $exists: true } } as const;
+/** Waiting for an admin: a new or corrected station, or a change to an approved one. */
+const AWAITING = { $or: [{ reviewStatus: "pending" as const }, HAS_CHANGE] };
 const among = ({ live, blocked }: ShownOwners) => ({ $in: live, $nin: blocked });
 
 type SummaryRow = Pick<StationSchemaClass, "_id" | "name" | "code" | "ownerId" | "reviewStatus"> & Partial<Pick<StationSchemaClass, "createdAt" | "reviewedAt">>;
@@ -46,7 +50,8 @@ export class StationDocumentRepository implements StationRepository {
   }
 
   async findForReview(status?: ReviewStatus): Promise<Station[]> {
-    return (await this.stationModel.find(status ? { reviewStatus: status } : {}).sort({ createdAt: 1 })).map(StationMapper.toDomain);
+    const filter = status === "pending" ? AWAITING : status ? { reviewStatus: status } : {};
+    return (await this.stationModel.find(filter).sort({ createdAt: 1 })).map(StationMapper.toDomain);
   }
 
   /** Takes the next number from the counter, so two stations saved at once never get the same code. */
@@ -89,6 +94,34 @@ export class StationDocumentRepository implements StationRepository {
     return found(await this.stationModel.findOneAndUpdate({ _id: stationId }, changed({ $set: set }), { returnDocument: "after" }));
   }
 
+  async setPendingChange(ownerId: string, stationId: string, data: StationChange, change: PendingChange | null): Promise<Station | null> {
+    if (!valid(stationId)) return null;
+    const update: UpdateQuery<StationSchemaClass> = change ? { $set: { ...data, pendingChange: change }, $unset: { changeDecision: 1 } } : { $set: data, $unset: { pendingChange: 1 } };
+    return found(await this.stationModel.findOneAndUpdate({ _id: stationId, ownerId }, changed(update), { returnDocument: "after", runValidators: true }));
+  }
+
+  async decideChange(stationId: string, submittedAt: Date, decision: ChangeDecisionKind, note: string): Promise<Station | null> {
+    if (!valid(stationId)) return null;
+    const filter = { _id: stationId, "pendingChange.submittedAt": submittedAt };
+    const station = found(await this.stationModel.findOne(filter));
+    if (!station?.pendingChange) return null;
+    const set: Record<string, unknown> = {};
+    if (decision === "approved") for (const key of REVIEWED_FIELDS) if (station.pendingChange[key] !== undefined) set[key] = station.pendingChange[key];
+    const at = new Date();
+    // The time is in the filter, so a change the owner has replaced meanwhile is never applied.
+    return found(
+      await this.stationModel.findOneAndUpdate(
+        filter,
+        changed({
+          $set: { ...set, changeDecision: { decision, note, decidedAt: at } },
+          $unset: { pendingChange: 1 },
+          $push: { reviewHistory: { decision, note, reviewedAt: at, change: true } },
+        }),
+        { returnDocument: "after", runValidators: true },
+      ),
+    );
+  }
+
   async findShownById(stationId: string): Promise<Station | null> {
     return valid(stationId) ? found(await this.stationModel.findOne({ _id: stationId, ...BOOKABLE })) : null;
   }
@@ -113,14 +146,14 @@ export class StationDocumentRepository implements StationRepository {
   async overview(limit: number): Promise<StationsOverview> {
     const [approved, pending, reviewed] = await Promise.all([
       this.stationModel.countDocuments({ reviewStatus: "approved" }),
-      this.stationModel.find({ reviewStatus: "pending" }, { name: 1, code: 1, ownerId: 1, createdAt: 1, reviewStatus: 1 }).sort({ createdAt: 1 }).limit(limit).lean(),
+      this.stationModel.find(AWAITING, { name: 1, code: 1, ownerId: 1, createdAt: 1, reviewStatus: 1 }).sort({ createdAt: 1 }).limit(limit).lean(),
       this.stationModel
         .find({ reviewedAt: { $ne: null } }, { name: 1, code: 1, ownerId: 1, reviewStatus: 1, reviewedAt: 1 })
         .sort({ reviewedAt: -1 })
         .limit(limit)
         .lean(),
     ]);
-    return { approved, pending: pending.map(summary), reviewed: reviewed.map(summary) };
+    return { approved, pending: pending.map((row) => summary({ ...row, reviewStatus: "pending" })), reviewed: reviewed.map(summary) };
   }
 
   async findUnnoticed(limit: number): Promise<Station[]> {
@@ -132,7 +165,11 @@ export class StationDocumentRepository implements StationRepository {
   }
 
   async markNoticed(station: Station): Promise<void> {
-    const noticed = { blocked: !!station.blocked, ...(station.reviewedAt ? { reviewedAt: station.reviewedAt } : {}) };
+    const noticed = {
+      blocked: !!station.blocked,
+      ...(station.reviewedAt ? { reviewedAt: station.reviewedAt } : {}),
+      ...(station.changeDecision ? { changeDecidedAt: station.changeDecision.decidedAt } : {}),
+    };
     await this.stationModel.updateOne({ _id: station.id, syncedVersion: { $lt: station.syncVersion } }, { $set: { noticed, syncedVersion: station.syncVersion } }, { timestamps: false });
   }
 }

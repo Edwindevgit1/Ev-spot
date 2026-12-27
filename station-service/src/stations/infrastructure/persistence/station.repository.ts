@@ -1,4 +1,4 @@
-import type { ConnectorType, ReviewStatus, Station } from "../../domain/station";
+import type { ChangeDecisionKind, ConnectorType, PendingChange, ReviewStatus, Station } from "../../domain/station";
 
 export interface BlockChange {
   blocked: boolean;
@@ -51,6 +51,10 @@ export abstract class StationRepository {
   abstract deleteForOwner(ownerId: string, stationId: string): Promise<Station | null>;
   abstract setReview(stationId: string, reviewStatus: ReviewStatus, reviewNote: string): Promise<Station | null>;
   abstract setBlocked(stationId: string, change: BlockChange): Promise<Station | null>;
+  /** Saves the change waiting for an admin, or removes it when there is none. `data` is applied to the station at once. */
+  abstract setPendingChange(ownerId: string, stationId: string, data: StationChange, change: PendingChange | null): Promise<Station | null>;
+  /** Null when the change is no longer the one submitted at that time. Approving applies it to the station. */
+  abstract decideChange(stationId: string, submittedAt: Date, decision: ChangeDecisionKind, note: string): Promise<Station | null>;
 
   // ---- what drivers can see: approved and not blocked (see StationDirectoryService for their owners) ----
   abstract findShownById(stationId: string): Promise<Station | null>;

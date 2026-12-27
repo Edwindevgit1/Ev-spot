@@ -1,6 +1,8 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
 import { Schema as MongooseSchema, type Types } from "mongoose";
 import {
+  CHANGE_DECISIONS,
+  type ChangeDecisionKind,
   CONNECTOR_TYPES,
   type ConnectorType,
   MAX_TARIFF_PAISE_PER_KWH,
@@ -36,6 +38,46 @@ class ReviewEntrySchemaClass {
 
   @Prop({ type: Date, required: true })
   reviewedAt: Date;
+
+  @Prop({ type: Boolean })
+  change?: boolean;
+}
+
+/** Only the fields that differ are stored, so none of them has a default. */
+@Schema({ _id: false })
+class PendingChangeSchemaClass {
+  @Prop({ type: String, trim: true, maxlength: 80 })
+  name?: string;
+
+  @Prop({ type: String, trim: true, maxlength: 200 })
+  address?: string;
+
+  @Prop({ type: Number, min: -90, max: 90 })
+  latitude?: number;
+
+  @Prop({ type: Number, min: -180, max: 180 })
+  longitude?: number;
+
+  @Prop({ type: [SchemaFactory.createForClass(ConnectorSchemaClass)], default: undefined })
+  connectors?: ConnectorSchemaClass[];
+
+  @Prop({ type: String, enum: PROVIDER_TYPES })
+  providerType?: ProviderType;
+
+  @Prop({ type: Date, required: true })
+  submittedAt: Date;
+}
+
+@Schema({ _id: false })
+class ChangeDecisionSchemaClass {
+  @Prop({ type: String, enum: CHANGE_DECISIONS, required: true })
+  decision: ChangeDecisionKind;
+
+  @Prop({ type: String, default: "", maxlength: 500 })
+  note: string;
+
+  @Prop({ type: Date, required: true })
+  decidedAt: Date;
 }
 
 @Schema({ _id: false })
@@ -45,6 +87,9 @@ class NoticedSchemaClass {
 
   @Prop({ type: Date })
   reviewedAt?: Date;
+
+  @Prop({ type: Date })
+  changeDecidedAt?: Date;
 }
 
 /** Only this service's repositories touch the collection. What the fields mean is said in the domain class. */
@@ -99,6 +144,12 @@ export class StationSchemaClass {
 
   @Prop({ type: [SchemaFactory.createForClass(ReviewEntrySchemaClass)], default: [] })
   reviewHistory: ReviewEntrySchemaClass[];
+
+  @Prop({ type: SchemaFactory.createForClass(PendingChangeSchemaClass) })
+  pendingChange?: PendingChangeSchemaClass;
+
+  @Prop({ type: SchemaFactory.createForClass(ChangeDecisionSchemaClass) })
+  changeDecision?: ChangeDecisionSchemaClass;
 
   @Prop({ type: Boolean, default: false })
   blocked: boolean;

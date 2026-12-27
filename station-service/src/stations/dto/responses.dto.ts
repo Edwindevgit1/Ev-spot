@@ -33,6 +33,30 @@ export class PublicStationDto {
   status: StationStatus;
 }
 
+/** An edit waiting for an admin. Only the fields that differ are there. */
+export class PendingChangeDto {
+  @ApiPropertyOptional()
+  name?: string;
+
+  @ApiPropertyOptional()
+  address?: string;
+
+  @ApiPropertyOptional()
+  latitude?: number;
+
+  @ApiPropertyOptional()
+  longitude?: number;
+
+  @ApiPropertyOptional({ type: [ConnectorDto] })
+  connectors?: ConnectorDto[];
+
+  @ApiPropertyOptional({ enum: PROVIDER_TYPES })
+  providerType?: ProviderType;
+
+  @ApiProperty()
+  submittedAt: string;
+}
+
 /** The owner's view. */
 export class StationDto extends PublicStationDto {
   @ApiProperty({ enum: PROVIDER_TYPES })
@@ -43,6 +67,12 @@ export class StationDto extends PublicStationDto {
 
   @ApiPropertyOptional()
   reviewNote?: string;
+
+  @ApiPropertyOptional({ type: PendingChangeDto })
+  pendingChange?: PendingChangeDto;
+
+  @ApiPropertyOptional({ description: "Why the last edit was rejected" })
+  changeRejectionNote?: string;
 
   @ApiProperty()
   blocked: boolean;
@@ -70,6 +100,9 @@ export class ReviewEntryDto {
 
   @ApiProperty()
   reviewedAt: string;
+
+  @ApiPropertyOptional({ description: "The decision was about a change to an approved station" })
+  change?: boolean;
 }
 
 /** Who listed a station. */

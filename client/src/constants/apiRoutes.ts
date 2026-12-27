@@ -121,6 +121,7 @@ export const API_ROUTES = {
     /** Station profiles for review. ?status= filters them. */
     STATIONS: "/admin/stations",
     reviewStation: (id: string) => `/admin/stations/${id}/review`,
+    stationChanges: (id: string) => `/admin/stations/${id}/changes`,
     station: (id: string) => `/admin/stations/${id}`,
     blockStation: (id: string) => `/admin/stations/${id}/block`,
     unblockStation: (id: string) => `/admin/stations/${id}/unblock`,

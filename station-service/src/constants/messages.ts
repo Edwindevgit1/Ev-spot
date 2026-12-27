@@ -22,6 +22,10 @@ export const STATION_MESSAGES = {
   REVIEW_INVALID: "Choose Approved, Rejected or Needs correction.",
   NOTE_REQUIRED: "Add a note explaining what the owner needs to correct.",
   NOTE_INVALID: "The note must be 500 characters or fewer.",
+  CHANGE_DECISION_INVALID: "Choose Approve or Reject.",
+  CHANGE_NOTE_REQUIRED: "Add a note explaining why the changes are rejected.",
+  CHANGE_OUTDATED: "The owner has changed this request. Reload the page and review it again.",
+  CHANGE_WAITING: "Approve or reject the requested changes first.",
   REVIEW_QUEUE_FILTER_INVALID: "Choose a valid review status to filter by.",
   BLOCK_REASON_INVALID: "Add a reason for blocking (3 to 500 characters). The owner will see it.",
   BLOCKED: "Station blocked.",
@@ -38,6 +42,10 @@ export const STATION_MESSAGES = {
 
 /** What an owner is told when an admin decides about their station. */
 export const STATION_NOTICES = {
+  CHANGE_APPROVED_TITLE: "Station changes approved",
+  CHANGE_APPROVED_BODY: "An admin approved your changes. Your charging station now shows the new details.",
+  CHANGE_REJECTED_TITLE: "Station changes rejected",
+  CHANGE_REJECTED_BODY: "An admin rejected your changes. Your charging station keeps its earlier details. Open My stations to see why.",
   REVIEW_APPROVED_TITLE: "Station approved",
   REVIEW_APPROVED_BODY: "Your charging station is approved and now visible to drivers.",
   REVIEW_APPROVED_NO_PLAN_BODY: "Your charging station is approved. Drivers will see it once you purchase a subscription plan.",

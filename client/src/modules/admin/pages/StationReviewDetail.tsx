@@ -14,6 +14,7 @@ import StationLocationMap from "../../station/components/StationLocationMap";
 import { ReviewStatusBadge } from "../../station/components/ReviewStatusBadge";
 import { PROVIDER_LABEL } from "../../station/constants/labels";
 import { StatusBadge } from "../../../components/ui/status-badge";
+import { StationChangeDialog } from "../components/StationChangeDialog";
 import type { ReviewStatus } from "../../station/services/station.service";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { parseApiError } from "../../../utils/apiError";
@@ -56,10 +57,17 @@ export default function StationReviewDetail() {
   const [blockDialog, setBlockDialog] = useState<"block" | "unblock" | null>(null);
   const [blockReason, setBlockReason] = useState("");
 
+  const [showChanges, setShowChanges] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     getStationForReview(id)
-      .then((s) => !cancelled && setStation(s))
+      .then((s) => {
+        if (cancelled) return;
+        setStation(s);
+        // Requested changes are what the admin came for, so they open by themselves.
+        setShowChanges(!!s.pendingChange);
+      })
       .catch((e) => !cancelled && setLoadError(parseApiError(e).message));
     return () => {
       cancelled = true;
@@ -170,12 +178,17 @@ export default function StationReviewDetail() {
         <Card className="grid w-full content-start gap-4 lg:w-auto">
           <p className="text-lg font-semibold">Decision</p>
           <div className="flex flex-nowrap items-center gap-3">
-            {station.reviewStatus !== "approved" && station.reviewStatus !== "rejected" && (
+            {station.pendingChange && (
+              <Button size="sm" disabled={busy !== null} onClick={() => setShowChanges(true)}>
+                Review changes
+              </Button>
+            )}
+            {!station.pendingChange && station.reviewStatus !== "approved" && station.reviewStatus !== "rejected" && (
               <Button size="sm" isLoading={busy === "approved"} disabled={busy !== null} onClick={() => decide("approved")}>
                 Approve
               </Button>
             )}
-            {station.reviewStatus !== "needs_correction" && (
+            {!station.pendingChange && station.reviewStatus !== "needs_correction" && (
               <Button
                 variant="outline"
                 size="sm"
@@ -188,7 +201,7 @@ export default function StationReviewDetail() {
                 Ask for correction
               </Button>
             )}
-            {station.reviewStatus !== "rejected" && station.reviewStatus !== "approved" && (
+            {!station.pendingChange && station.reviewStatus !== "rejected" && station.reviewStatus !== "approved" && (
               <Button
                 variant="outline"
                 size="sm"
@@ -217,6 +230,15 @@ export default function StationReviewDetail() {
           </div>
         </Card>
       </div>
+
+      <StationChangeDialog
+        station={showChanges ? station : null}
+        onClose={() => setShowChanges(false)}
+        onDecided={(updated) => {
+          setStation(updated);
+          setShowChanges(false);
+        }}
+      />
 
       <ConfirmDialog
         open={blockDialog !== null}
@@ -283,7 +305,20 @@ export default function StationReviewDetail() {
         <div className="grid gap-6">
           <Card className="grid gap-4">
             <p className="text-lg font-semibold">Location</p>
-            <StationLocationMap position={[station.latitude, station.longitude]} label={`Map of ${station.name}`} />
+            <StationLocationMap
+              // The map reads its pins once, so it is made again when a requested move appears or is answered.
+              key={station.pendingChange?.submittedAt ?? "current"}
+              position={[station.latitude, station.longitude]}
+              requested={
+                station.pendingChange?.latitude !== undefined || station.pendingChange?.longitude !== undefined
+                  ? [station.pendingChange.latitude ?? station.latitude, station.pendingChange.longitude ?? station.longitude]
+                  : undefined
+              }
+              label={`Map of ${station.name}`}
+            />
+            {(station.pendingChange?.latitude !== undefined || station.pendingChange?.longitude !== undefined) && (
+              <p className="text-xs text-ink-secondary">Grey pin: current location. Green pin: requested location.</p>
+            )}
             <p className="flex items-start gap-2 break-words text-sm">
               <MapPin className="mt-0.5 size-4 shrink-0 text-ink-secondary" aria-hidden />
               {station.address}
@@ -376,7 +411,12 @@ export default function StationReviewDetail() {
         </div>
 
         {station.reviewHistory.length > 0 && (
-          <ol className="grid">
+          <ol
+            // About six notes fit. Older ones are scrolled to, by mouse or keyboard.
+            aria-label="Review history"
+            tabIndex={station.reviewHistory.length > 6 ? 0 : undefined}
+            className={cn("grid", station.reviewHistory.length > 6 && "focus-ring max-h-96 overflow-y-auto pr-2")}
+          >
             {station.reviewHistory.map((h, i) => {
               const last = i === station.reviewHistory.length - 1;
               return (
@@ -389,7 +429,7 @@ export default function StationReviewDetail() {
                     {!last && <span className="absolute bottom-0 top-4 w-px bg-line" aria-hidden />}
                   </div>
                   <div className={cn("grid min-w-0 gap-0.5", !last && "pb-6")}>
-                    <p className="font-semibold">{DECISION_LABEL[h.decision]}</p>
+                    <p className="font-semibold">{h.change ? `Changes ${h.decision}` : DECISION_LABEL[h.decision]}</p>
                     <p className="break-words text-ink-secondary">{h.note ? h.note : "No note."}</p>
                   </div>
                   {i === 0 ? <span className="rounded-full bg-[var(--status-available-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-available)]">Latest</span> : <span />}

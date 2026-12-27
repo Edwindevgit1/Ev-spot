@@ -9,6 +9,7 @@ import { RolesGuard } from "../roles/roles.guard";
 import { type ApiResponseBody, success } from "../utils/api-response";
 import { ApiResult } from "../utils/api-result.decorator";
 import { BlockStationDto } from "./dto/block-station.dto";
+import { DecideChangeDto } from "./dto/decide-change.dto";
 import { ReviewedStationDto, ReviewQueueDto } from "./dto/responses.dto";
 import { ReviewQueueQueryDto } from "./dto/review-queue-query.dto";
 import { ReviewStationDto } from "./dto/review-station.dto";
@@ -46,6 +47,14 @@ export class AdminStationsController {
   @Patch(":id/review")
   async review(@Param("id") id: string, @Body() data: ReviewStationDto) {
     return reviewed(STATION_MESSAGES.REVIEWED, await this.stationsService.reviewStation(id, data));
+  }
+
+  /** Approves or rejects an owner's edit to an approved station. */
+  @ApiResult(HttpStatus.OK, ReviewedStationDto)
+  @RateLimit(STATION_REVIEWS)
+  @Patch(":id/changes")
+  async decideChange(@Param("id") id: string, @Body() data: DecideChangeDto) {
+    return reviewed(STATION_MESSAGES.REVIEWED, await this.stationsService.decideChange(id, data));
   }
 
   @ApiResult(HttpStatus.OK, ReviewedStationDto)

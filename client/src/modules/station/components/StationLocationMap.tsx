@@ -1,8 +1,9 @@
-import { Map as MapLibreMap, Marker, NavigationControl, type StyleSpecification } from "maplibre-gl";
+import { LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { toLngLat } from "../../../lib/map/geo";
 import "../../../lib/map/workerSetup";
+import { handleMapWarnings } from "../../../lib/map/mapWarnings";
 import { useResolvedTheme } from "../../../lib/map/useResolvedTheme";
 import { buildStyle } from "../../../lib/map/mapStyle.service";
 import type { LatLng } from "../../../lib/map/map.types";
@@ -14,10 +15,12 @@ interface Props {
   /** The station's position, [lat, lng]. Shown as a fixed pin. */
   position: LatLng;
   label: string;
+  /** A second pin, for a position the owner asks to move to. The map then opens wide enough for both. */
+  requested?: LatLng;
 }
 
-/** A read-only map centred on one station. Used on the admin review detail page. */
-export default function StationLocationMap({ position, label }: Props) {
+/** A read-only map of where a station is, and of where it would move to. Used by the admin review screens. */
+export default function StationLocationMap({ position, label, requested }: Props) {
   const theme = useResolvedTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -25,27 +28,33 @@ export default function StationLocationMap({ position, label }: Props) {
 
   // The position the map opens on. Read once: the page shows one station at a time.
   const [start] = useState(position);
+  const [target] = useState(requested);
 
-  // Create the map once, centred on the station.
+  // Create the map once, centred on the station, or around both pins.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const map = new MapLibreMap({
       container,
       style: BLANK_STYLE,
-      center: toLngLat(start),
-      zoom: VIEW_ZOOM,
+      ...(target
+        ? { bounds: new LngLatBounds().extend(toLngLat(start)).extend(toLngLat(target)), fitBoundsOptions: { padding: 56, maxZoom: VIEW_ZOOM } }
+        : { center: toLngLat(start), zoom: VIEW_ZOOM }),
+      renderWorldCopies: false, // one world only, however far apart the two pins are
       attributionControl: false,
       canvasContextAttributes: { antialias: true },
     });
+    handleMapWarnings(map);
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-    new Marker({ color: "#2f6b4f" }).setLngLat(toLngLat(start)).addTo(map);
+    // With two pins the current one is grey, so the requested one stands out.
+    new Marker({ color: target ? "#6b7280" : "#2f6b4f" }).setLngLat(toLngLat(start)).addTo(map);
+    if (target) new Marker({ color: "#2f6b4f" }).setLngLat(toLngLat(target)).addTo(map);
     mapRef.current = map;
     return () => {
       map.remove();
       mapRef.current = null;
     };
-  }, [start]);
+  }, [start, target]);
 
   useEffect(() => {
     const map = mapRef.current;

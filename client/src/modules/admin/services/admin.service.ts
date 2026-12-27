@@ -142,6 +142,8 @@ export interface ReviewEntry {
   decision: ReviewStatus;
   note?: string;
   reviewedAt: string;
+  /** The decision was about an edit to an approved station. */
+  change?: boolean;
 }
 
 export interface StationForReview extends OwnerStation {
@@ -181,6 +183,16 @@ export const unblockStation = async (id: string): Promise<StationForReview> => {
 export const reviewStation = async (id: string, decision: "approved" | "rejected" | "needs_correction", note?: string): Promise<StationForReview> => {
   const response = await api.patch<ApiEnvelope<{ station: StationForReview }>>(API_ROUTES.ADMIN.reviewStation(id), {
     decision,
+    ...(note ? { note } : {}),
+  });
+  return response.data.data!.station;
+};
+
+/** Approves or rejects an owner's edit. `submittedAt` is that of the edit shown, so a newer one is never decided by mistake. */
+export const decideStationChange = async (id: string, decision: "approved" | "rejected", submittedAt: string, note?: string): Promise<StationForReview> => {
+  const response = await api.patch<ApiEnvelope<{ station: StationForReview }>>(API_ROUTES.ADMIN.stationChanges(id), {
+    decision,
+    submittedAt,
     ...(note ? { note } : {}),
   });
   return response.data.data!.station;

@@ -4,7 +4,8 @@ import { ERROR_CODES } from "../constants/error-codes";
 import { ADMIN_MESSAGES, STATION_MESSAGES } from "../constants/messages";
 import { StationNoticesService } from "../station-notices/station-notices.service";
 import { AppError } from "../utils/app-error";
-import { DEFAULT_TARIFF_PAISE_PER_KWH, type ReviewStatus, type Station } from "./domain/station";
+import { DEFAULT_TARIFF_PAISE_PER_KWH, type PendingChange, REVIEWED_FIELDS, type ReviewStatus, type Station } from "./domain/station";
+import type { DecideChangeDto } from "./dto/decide-change.dto";
 import type { CreateStationDto } from "./dto/create-station.dto";
 import type { ReviewStationDto } from "./dto/review-station.dto";
 import type { UpdateStationDto } from "./dto/update-station.dto";
@@ -16,9 +17,6 @@ export interface StationWithOwner {
   owner: Account | undefined;
 }
 
-/** Availability and the price per kWh can change without a new review. Everything else an owner edits goes back to pending. */
-const NO_REVIEW_FIELDS = ["status", "tariffPaisePerKwh"];
-
 const notFound = () => new AppError(STATION_MESSAGES.NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
 
 /** Comparable form of a field value, so saved and incoming values match even when key order differs. */
@@ -27,6 +25,21 @@ const comparable = (key: string, value: unknown): string => {
     return JSON.stringify((value as { type: string; powerKw?: number }[]).map((c) => [c.type, c.powerKw ?? null]));
   }
   return JSON.stringify(value);
+};
+
+/** The reviewed fields that would differ from the station once this edit is added to what already waits. Null when none would. */
+const proposedChange = (current: Station, data: UpdateStationDto): PendingChange | null => {
+  const change: Record<string, unknown> = {};
+  const before = current.pendingChange;
+  for (const key of REVIEWED_FIELDS) {
+    const value = data[key] ?? before?.[key];
+    if (value !== undefined && comparable(key, value) !== comparable(key, current[key])) change[key] = value;
+  }
+  const keys = Object.keys(change);
+  if (keys.length === 0) return null;
+  // The same proposal keeps its time, so an admin who is looking at it can still answer.
+  const same = before && REVIEWED_FIELDS.every((key) => key in change === (before[key] !== undefined) && (!(key in change) || comparable(key, change[key]) === comparable(key, before[key])));
+  return { ...change, submittedAt: same ? before.submittedAt : new Date() };
 };
 
 /** The owner is told about a review or a block (StationNoticesService) after the change is saved. */
@@ -64,18 +77,22 @@ export class StationsService {
     // A rejected application is closed. A fixed one is a new application, not an edit of this one.
     if (current.reviewStatus === "rejected") throw new AppError(STATION_MESSAGES.REJECTED_LOCKED, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
 
-    // Saving the same details again does not send the station back for review.
-    const detailsChanged = Object.entries(data).some(([key, value]) => {
-      if (NO_REVIEW_FIELDS.includes(key) || value === undefined) return false;
-      return comparable(key, value) !== comparable(key, (current as unknown as Record<string, unknown>)[key]);
-    });
     // While blocked the station shows as suspended, so a status the owner picks is kept for after the unblock.
     const { status, ...details } = data;
     const patch: StationChange = current.blocked ? { ...details } : { ...data };
     if (current.blocked && status !== undefined) patch.statusBeforeBlock = status;
-    const toSave = detailsChanged ? { ...patch, reviewStatus: "pending" as const, reviewNote: "" } : patch;
 
-    const station = await this.stationRepository.updateForOwner(ownerId, stationId, toSave);
+    let station: Station | null;
+    if (current.reviewStatus === "approved") {
+      // The station stays as approved. Reviewed details wait for an admin; the rest applies at once.
+      for (const key of REVIEWED_FIELDS) delete patch[key];
+      station = await this.stationRepository.setPendingChange(ownerId, stationId, patch, proposedChange(current, data));
+    } else {
+      // Not approved yet, so nothing is shown that could be kept. Saving the same details does not queue it again.
+      const detailsChanged = REVIEWED_FIELDS.some((key) => data[key] !== undefined && comparable(key, data[key]) !== comparable(key, current[key]));
+      const toSave = detailsChanged ? { ...patch, reviewStatus: "pending" as const, reviewNote: "" } : patch;
+      station = await this.stationRepository.updateForOwner(ownerId, stationId, toSave);
+    }
     if (!station) throw notFound();
     await this.stationNoticesService.deliver(station);
     return station;
@@ -150,8 +167,23 @@ export class StationsService {
 
   async reviewStation(stationId: string, data: ReviewStationDto): Promise<StationWithOwner> {
     const note = data.decision === "approved" ? "" : (data.note ?? "").trim();
+    const current = await this.stationRepository.findById(stationId);
+    if (!current) throw notFound();
+    // A decision on the station itself would leave the owner's edit unanswered.
+    if (current.pendingChange) throw new AppError(STATION_MESSAGES.CHANGE_WAITING, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
     const station = await this.stationRepository.setReview(stationId, data.decision, note);
     if (!station) throw notFound();
+    await this.stationNoticesService.deliver(station);
+    return await this.withOwner(station);
+  }
+
+  /** Approves or rejects the edit waiting on an approved station. `submittedAt` is the one the admin was shown. */
+  async decideChange(stationId: string, data: DecideChangeDto): Promise<StationWithOwner> {
+    const current = await this.stationRepository.findById(stationId);
+    if (!current) throw notFound();
+    const note = data.decision === "approved" ? "" : (data.note ?? "").trim();
+    const station = await this.stationRepository.decideChange(stationId, new Date(data.submittedAt), data.decision, note);
+    if (!station) throw new AppError(STATION_MESSAGES.CHANGE_OUTDATED, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
     await this.stationNoticesService.deliver(station);
     return await this.withOwner(station);
   }
