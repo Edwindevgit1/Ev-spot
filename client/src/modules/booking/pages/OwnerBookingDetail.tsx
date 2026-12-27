@@ -148,6 +148,9 @@ export default function OwnerBookingDetail() {
   const [issueKind, setIssueKind] = useState<IssueKind>("charger_malfunction");
   const [issueNote, setIssueNote] = useState("");
   const [consumed, setConsumed] = useState("");
+  /** The battery levels typed in when starting a booking that was made without them. */
+  const [socNow, setSocNow] = useState("");
+  const [socWanted, setSocWanted] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
 
   useEffect(() => {
@@ -205,6 +208,9 @@ export default function OwnerBookingDetail() {
   // The owner starts when the customer arrives, even before the slot begins. Only a slot that has ended is too late.
   const ended = now >= new Date(b.booking.endsAt).getTime();
   const canStart = !ended && !b.cancellationOpen;
+  const needsLevels = b.charging.socCurrent === undefined;
+  const levels = { socCurrent: Number(socNow), socTarget: Number(socWanted) };
+  const levelsValid = socNow.trim() !== "" && socWanted.trim() !== "" && levels.socCurrent >= 0 && levels.socCurrent < levels.socTarget && levels.socTarget <= 100;
 
   // What completing the session would do, from the energy typed in. The server works it out again.
   // The most the car can take is what its battery holds. The tariff is the one the driver booked at.
@@ -401,7 +407,7 @@ export default function OwnerBookingDetail() {
             <Row label="Booking fee">
               {formatRupees(p.bookingFeePaise)} <span className="font-normal text-ink-muted">· paid when booked</span>
             </Row>
-            {!feeOnly && (
+            {!feeOnly && (p.consumedPaise !== undefined || c.socCurrent !== undefined) && (
               <Row label={p.consumedPaise !== undefined ? "Charging cost" : "Charging cost (estimated)"}>
                 {p.consumedPaise !== undefined ? formatRupees(p.consumedPaise) : formatRupees(p.estimatedCostPaise)}
                 <span className="block text-xs font-normal text-ink-muted">
@@ -516,10 +522,10 @@ export default function OwnerBookingDetail() {
             </dl>
             <BatteryPlan from={c.socCurrent} to={c.socTarget} energyKwh={c.estimatedEnergyKwh} batteryKwh={c.batteryKwh} />
             <dl className="divide-y divide-line border-t border-line text-sm">
-              <Row label="Estimated energy">{c.estimatedEnergyKwh} kWh</Row>
+              <Row label="Estimated energy">{c.socCurrent === undefined ? "Set when charging starts" : `${c.estimatedEnergyKwh} kWh`}</Row>
               <Row label="Station tariff">{formatRupees(c.tariffPaisePerKwh)}/kWh</Row>
               <Row label="Estimated cost" strong>
-                {formatRupees(c.estimatedCostPaise)}
+                {c.socCurrent === undefined ? "—" : formatRupees(c.estimatedCostPaise)}
               </Row>
             </dl>
           </Card>
@@ -626,8 +632,9 @@ export default function OwnerBookingDetail() {
         confirmLabel="Start charging session"
         cancelLabel="Not yet"
         busy={busy}
+        confirmDisabled={needsLevels && !levelsValid}
         onConfirm={async () => {
-          if (await run(() => startOwnerBooking(b.id), "Charging started.")) setDialog(null);
+          if (await run(() => startOwnerBooking(b.id, needsLevels ? levels : undefined), "Charging started.")) setDialog(null);
         }}
         onCancel={() => setDialog(null)}
       >
@@ -647,16 +654,34 @@ export default function OwnerBookingDetail() {
               {b.booking.chargerPowerKw !== undefined && <span className="text-ink-muted"> · {b.booking.chargerPowerKw} kW</span>}
             </Field>
           </dl>
-          <div className="grid gap-2 rounded-xl border border-line p-3">
-            <p className="font-semibold">Charging requirements</p>
-            <dl className="grid gap-2 sm:grid-cols-2">
-              <Field label="Current battery level">{b.charging.socCurrent !== undefined ? `${b.charging.socCurrent}%` : "Not given"}</Field>
-              <Field label="Desired battery level">{b.charging.socTarget !== undefined ? `${b.charging.socTarget}%` : "Not given"}</Field>
-              <Field label="Estimated energy">{b.charging.estimatedEnergyKwh} kWh</Field>
-              <Field label="Station tariff">{formatRupees(b.charging.tariffPaisePerKwh)}/kWh</Field>
-              <Field label="Estimated charging cost">{formatRupees(b.charging.estimatedCostPaise)}</Field>
-            </dl>
-          </div>
+          {needsLevels ? (
+            <div className="grid gap-3 rounded-xl border border-line p-3">
+              <p className="font-semibold">Battery levels</p>
+              <p className="text-xs text-ink-muted">This booking was made without them. Ask the customer and enter both.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="grid gap-1">
+                  Current battery %
+                  <Input inputMode="numeric" value={socNow} onChange={(e) => setSocNow(e.target.value)} placeholder="20" />
+                </label>
+                <label className="grid gap-1">
+                  Desired battery %
+                  <Input inputMode="numeric" value={socWanted} onChange={(e) => setSocWanted(e.target.value)} placeholder="80" />
+                </label>
+              </div>
+              {socNow.trim() !== "" && socWanted.trim() !== "" && !levelsValid && <p role="alert">The desired level must be above the current one, up to 100%.</p>}
+            </div>
+          ) : (
+            <div className="grid gap-2 rounded-xl border border-line p-3">
+              <p className="font-semibold">Charging requirements</p>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                <Field label="Current battery level">{b.charging.socCurrent !== undefined ? `${b.charging.socCurrent}%` : "Not given"}</Field>
+                <Field label="Desired battery level">{b.charging.socTarget !== undefined ? `${b.charging.socTarget}%` : "Not given"}</Field>
+                <Field label="Estimated energy">{b.charging.estimatedEnergyKwh} kWh</Field>
+                <Field label="Station tariff">{formatRupees(b.charging.tariffPaisePerKwh)}/kWh</Field>
+                <Field label="Estimated charging cost">{formatRupees(b.charging.estimatedCostPaise)}</Field>
+              </dl>
+            </div>
+          )}
           <p className="text-xs text-ink-muted">When charging is finished, you enter the energy actually delivered. The final cost is worked out from it.</p>
         </div>
       </ConfirmDialog>

@@ -157,7 +157,9 @@ export function MyBookings() {
                 <p className="text-xs text-ink-muted">
                   {b.consumedKwh !== undefined
                     ? `Energy delivered ${b.consumedKwh} kWh at ${formatRupees(b.tariffPaisePerKwh)}/kWh = ${formatRupees(b.consumedPaise ?? 0)} final charging cost, charged to your wallet after charging.`
-                    : `Estimated charging cost ${formatRupees(b.estimatedCostPaise)}: ${b.energyKwh} kWh${b.socCurrent !== undefined && b.socTarget !== undefined ? ` (${b.socCurrent}% to ${b.socTarget}%)` : ""} at ${formatRupees(b.tariffPaisePerKwh)}/kWh. It is charged after charging, on the energy actually delivered.`}
+                    : b.energyKwh === 0
+                      ? "The station enters your battery level when charging starts. The energy is charged after charging, on what is delivered."
+                      : `Estimated charging cost ${formatRupees(b.estimatedCostPaise)}: ${b.energyKwh} kWh${b.socCurrent !== undefined && b.socTarget !== undefined ? ` (${b.socCurrent}% to ${b.socTarget}%)` : ""} at ${formatRupees(b.tariffPaisePerKwh)}/kWh. It is charged after charging, on the energy actually delivered.`}
                   {b.refundedPaise > 0 && ` Refunded ${formatRupees(b.refundedPaise)}.`}
                 </p>
 

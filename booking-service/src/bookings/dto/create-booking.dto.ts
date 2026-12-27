@@ -1,10 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { Matches } from "class-validator";
+import { Matches, ValidateIf } from "class-validator";
 import { BOOKING_MESSAGES as M } from "../../constants/messages";
 import { Optional } from "../../utils/validators/optional.decorator";
 import { Satisfies } from "../../utils/validators/satisfies.validator";
 import { Strict } from "../../utils/validators/strict.decorator";
 import { IsBatteryLevel, IsChargerIndex, IsMoment, IsRecordId, REQUEST_KEY } from "./booking-fields.decorator";
+
+/** One level without the other is refused, so both are checked as soon as either is sent. */
+const givesSoc = (o: { socCurrent?: number; socTarget?: number }) => o.socCurrent !== undefined || o.socTarget !== undefined;
 
 @Strict()
 export class CreateBookingDto {
@@ -20,14 +23,16 @@ export class CreateBookingDto {
   @IsMoment()
   startsAt: string;
 
-  @ApiProperty({ minimum: 0, maximum: 99, description: "Battery level now, in percent. The server works out the energy and cost." })
+  @ApiPropertyOptional({ minimum: 0, maximum: 99, description: "Battery level now, in percent. Sent with socTarget, or neither: the station then enters both when charging starts." })
   @IsBatteryLevel(99)
-  socCurrent: number;
+  @ValidateIf(givesSoc)
+  socCurrent?: number;
 
-  @ApiProperty({ minimum: 0, maximum: 100, description: "The level wanted, above the current one" })
+  @ApiPropertyOptional({ minimum: 0, maximum: 100, description: "The level wanted, above the current one" })
   @Satisfies<number>((target, { socCurrent }) => !(typeof socCurrent === "number" && socCurrent >= 0 && socCurrent <= 99) || target > socCurrent, M.SOC_INVALID)
   @IsBatteryLevel(100)
-  socTarget: number;
+  @ValidateIf(givesSoc)
+  socTarget?: number;
 
   @ApiPropertyOptional({ type: "integer", minimum: 0, maximum: 20, description: "Which charger of the station. Without it, the fastest one that fits the car." })
   @IsChargerIndex()

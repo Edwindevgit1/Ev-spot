@@ -14,6 +14,7 @@ import { BookingRepository } from "./infrastructure/persistence/booking.reposito
 const conflict = (message: string) => new AppError(message, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
 
 /** What a station owner does with the bookings at their own stations. Every call is checked against the owner's stations. */
+import { energyFromSoc } from "./charging-estimate";
 @Injectable()
 export class OwnerBookingsService {
   constructor(
@@ -79,7 +80,7 @@ export class OwnerBookingsService {
   }
 
   /** The car has arrived and charging begins. Allowed any time after confirmation until the slot ends, if the charger is free. */
-  async start(ownerId: string, bookingId: string): Promise<IBooking> {
+  async start(ownerId: string, bookingId: string, levels?: { current: number; target: number }): Promise<IBooking> {
     await this.assertLiveSubscription(ownerId);
     const booking = await this.get(ownerId, bookingId);
     if (booking.status !== "confirmed") throw conflict(BOOKING_MESSAGES.NOT_CONFIRMED);
@@ -90,7 +91,16 @@ export class OwnerBookingsService {
     if (booking.chargerIndex !== undefined && (await this.bookingRepository.hasOngoingOnCharger(booking.stationId, booking.chargerIndex, booking._id))) {
       throw conflict(BOOKING_MESSAGES.CHARGER_BUSY);
     }
-    const updated = await this.bookingRepository.transition(booking._id, ["confirmed"], { status: "ongoing", startedAt: new Date() });
+    // A booking made without the battery levels gets them here, from the station. Levels given when booking are kept.
+    let battery = {};
+    if (booking.socCurrent === undefined) {
+      const capacity = booking.car?.batteryKwh;
+      if (!levels || !(levels.current >= 0 && levels.current < levels.target && levels.target <= 100) || capacity === undefined) {
+        throw new AppError(BOOKING_MESSAGES.SOC_INVALID, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
+      }
+      battery = { socCurrent: levels.current, socTarget: levels.target, energyKwh: energyFromSoc(capacity, levels.current, levels.target) };
+    }
+    const updated = await this.bookingRepository.transition(booking._id, ["confirmed"], { status: "ongoing", startedAt: new Date(), ...battery });
     if (!updated) throw conflict(BOOKING_MESSAGES.NOT_CONFIRMED);
     await this.notificationsService.notify(customerIdOf(booking), BOOKING_MESSAGES.NOTIFY_STARTED_TITLE, `Charging has started at ${booking.stationName} (${booking.chargerId ?? "charger"}).`);
     return await this.get(ownerId, bookingId);

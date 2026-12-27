@@ -145,8 +145,8 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal((await callA()("/bookings", "POST", { ...SOC, stationId, carId: carA, startsAt: slot(-1, 10), chargerIndex: 0 })).status, 400);
     assert.equal((await callA()("/bookings", "POST", { ...SOC, stationId, carId: carA, startsAt: new Date(Date.parse(slot(3, 10)) + 15 * 60_000).toISOString(), chargerIndex: 0 })).status, 400);
     assert.equal((await callA()("/bookings", "POST", { ...SOC, stationId, carId: carA, startsAt: slot(3, 5), chargerIndex: 0 })).status, 400);
-    // The battery levels are required, and the target must be above the current level.
-    assert.equal((await callA()("/bookings", "POST", { stationId, carId: carA, startsAt: slot(3, 10), chargerIndex: 0 })).status, 400);
+    // The battery levels may both be left out, but not one of them, and the target must be above the current level.
+    assert.equal((await callA()("/bookings", "POST", { stationId, carId: carA, startsAt: slot(3, 10), chargerIndex: 0, socTarget: 80 })).status, 400);
     assert.equal((await callA()("/bookings", "POST", { stationId, carId: carA, startsAt: slot(3, 10), chargerIndex: 0, socCurrent: 80, socTarget: 30 })).status, 400);
     assert.equal(await balance(callA()), 100000 - 3000, "none of the refused bookings took money");
     assert.equal(await Notification.countDocuments({ userId: owner._id }), 2, "the owner is told about each request");
@@ -540,5 +540,21 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal(o.balancePaise, 25200 + FEE + 15000 + FEE, "earnings from the paid sessions, the kept fee, and the zero-energy session");
     assert.equal(o.totals.earningsPaise, o.balancePaise);
     assert.equal(o.balancePaise, o.totals.creditsPaise - o.totals.debitsPaise);
+  });
+
+  it("books without battery levels, and has the station enter them when charging starts", async () => {
+    await as(c.id, "user")("/wallet/topup", "POST", { amountRupees: 100 });
+    const request = { stationId, carId: carC, startsAt: slot(5, 15), chargerIndex: 0 };
+    assert.equal((await as(c.id, "user")("/bookings", "POST", { ...request, socCurrent: 30 })).status, 400, "one level alone");
+    const made = await as(c.id, "user")("/bookings", "POST", request);
+    assert.equal(made.status, 201);
+    const id = made.json.data.booking.id;
+    assert.deepEqual([made.json.data.booking.socCurrent, made.json.data.booking.energyKwh], [undefined, 0]);
+    await confirm(id);
+    assert.equal((await callOwner()(`/owner/bookings/${id}/start`, "PATCH")).status, 400, "the levels are needed now");
+    assert.equal((await callOwner()(`/owner/bookings/${id}/start`, "PATCH", { socCurrent: 80, socTarget: 30 })).status, 400);
+    const started = await callOwner()(`/owner/bookings/${id}/start`, "PATCH", SOC);
+    assert.equal(started.json.data.booking.status, "ongoing");
+    assert.deepEqual(started.json.data.booking.charging.estimatedEnergyKwh, 20.25);
   });
 });

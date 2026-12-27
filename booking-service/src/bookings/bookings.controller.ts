@@ -44,7 +44,7 @@ export class BookingsController {
   @RateLimit(BOOKING_CREATES)
   @Post()
   async create(@CurrentUser() user: JwtPayload, @Body() body: CreateBookingDto, @Res({ passthrough: true }) response: Response) {
-    const soc = { current: body.socCurrent, target: body.socTarget };
+    const soc = body.socCurrent === undefined || body.socTarget === undefined ? undefined : { current: body.socCurrent, target: body.socTarget };
     const { booking, replayed } = await this.bookingsService.place(user.userId, body.stationId, body.carId, body.startsAt, soc, body.chargerIndex, body.clientRequestId);
     if (replayed) response.status(HttpStatus.OK);
     // `replayed` is only reported to callers that sent a key.

@@ -20,6 +20,7 @@ import { OwnerBookingListDto, OwnerBookingWrapperDto } from "./dto/owner-booking
 import { CancellationDecisionDto, CompleteBookingDto, RejectBookingDto, ReportIssueDto } from "./dto/owner-decision.dto";
 import { toOwnerDetailDto, toOwnerRowDto } from "./mappers/owner-booking.mapper";
 import { OwnerBookingsService } from "./owner-bookings.service";
+import { StartBookingDto } from "./dto/start-booking.dto";
 
 const answer = (message: string, booking: IBooking): ApiResponseBody<OwnerBookingWrapperDto> => success(message, { booking: toOwnerDetailDto(booking) });
 
@@ -77,8 +78,9 @@ export class OwnerBookingsController {
   @ApiResult(HttpStatus.OK, OwnerBookingWrapperDto)
   @RateLimit(OWNER_BOOKING_WRITES)
   @Patch(":id/start")
-  async start(@CurrentUser() owner: JwtPayload, @Param("id") id: string) {
-    return answer(BOOKING_MESSAGES.SESSION_STARTED, await this.ownerBookingsService.start(owner.userId, id));
+  async start(@CurrentUser() owner: JwtPayload, @Param("id") id: string, @OptionalBody() { socCurrent, socTarget }: StartBookingDto) {
+    const levels = socCurrent === undefined || socTarget === undefined ? undefined : { current: socCurrent, target: socTarget };
+    return answer(BOOKING_MESSAGES.SESSION_STARTED, await this.ownerBookingsService.start(owner.userId, id, levels));
   }
 
   /** Charging is done: the energy delivered sets the price, which the driver is asked to pay. */

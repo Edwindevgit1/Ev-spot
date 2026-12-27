@@ -107,9 +107,9 @@ const isDuplicateKey = (e: unknown, field?: string): boolean => {
 };
 
 /** What makes two booking requests "the same request" for idempotency: every input that decides the booking. */
-const requestHashOf = (stationId: string, carId: string, startsAt: Date, soc: SocRange, chargerIndex?: number): string =>
+const requestHashOf = (stationId: string, carId: string, startsAt: Date, soc?: SocRange, chargerIndex?: number): string =>
   createHash("sha256")
-    .update(JSON.stringify([stationId, carId, startsAt.getTime(), soc.current, soc.target, chargerIndex ?? null]))
+    .update(JSON.stringify([stationId, carId, startsAt.getTime(), soc?.current ?? null, soc?.target ?? null, chargerIndex ?? null]))
     .digest("hex");
 
 /** How a refund that failed is retried: the delay doubles from `baseMs` up to `maxMs`, and a claim holds a refund for `leaseMs`. */
@@ -193,7 +193,7 @@ export class BookingsService {
     };
   }
 
-  async book(userId: string, stationId: string, carId: string, startsAtIso: string, soc: SocRange, chargerIndex?: number): Promise<IBooking> {
+  async book(userId: string, stationId: string, carId: string, startsAtIso: string, soc?: SocRange, chargerIndex?: number): Promise<IBooking> {
     return (await this.place(userId, stationId, carId, startsAtIso, soc, chargerIndex)).booking;
   }
 
@@ -334,8 +334,8 @@ export class BookingsService {
    * saved. With one the call is idempotent and crash-safe (see placeKeyed): repeating it, even after a failure part-way,
    * never takes the fee twice and never leaves it taken without a booking.
    */
-  async place(userId: string, stationId: string, carId: string, startsAtIso: string, soc: SocRange, chargerIndex?: number, clientRequestId?: string): Promise<PlacedBooking> {
-    assertSoc(soc);
+  async place(userId: string, stationId: string, carId: string, startsAtIso: string, soc?: SocRange, chargerIndex?: number, clientRequestId?: string): Promise<PlacedBooking> {
+    if (soc) assertSoc(soc);
     const startsAt = new Date(startsAtIso);
     if (clientRequestId) return await this.placeKeyed(userId, stationId, carId, startsAt, soc, chargerIndex, clientRequestId, true);
     // A request without a key gets one of the server's own, so its fee can be recovered after a crash like any other. It is
@@ -375,7 +375,7 @@ export class BookingsService {
     stationId: string,
     carId: string,
     startsAt: Date,
-    soc: SocRange,
+    soc: SocRange | undefined,
     chargerIndex: number | undefined,
     key: string,
     /** True when the key is the caller's: it is then stored on the booking. */
@@ -467,7 +467,7 @@ export class BookingsService {
     stationId: string,
     carId: string,
     startsAt: Date,
-    soc: SocRange,
+    soc: SocRange | undefined,
     chargerIndex?: number,
   ): Promise<PlacedBooking> {
     const p = await this.prepare(userId, stationId, carId, startsAt, soc, chargerIndex);
@@ -547,7 +547,7 @@ export class BookingsService {
   }
 
   /** Everything booking needs that does not touch money, checked in the order booking has always checked it. */
-  private async prepare(userId: string, stationId: string, carId: string, startsAt: Date, soc: SocRange, chargerIndex?: number) {
+  private async prepare(userId: string, stationId: string, carId: string, startsAt: Date, soc: SocRange | undefined, chargerIndex?: number) {
     const problem = slotStartProblem(startsAt, Date.now());
     if (problem) throw new AppError(problem, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
     const { station, car } = await this.loadPair(userId, stationId, carId);
@@ -558,7 +558,8 @@ export class BookingsService {
       index,
       connector,
       // The energy is an estimate from the battery levels. The booking is priced at the station's tariff as it is now.
-      energyKwh: energyFromSoc(car.batteryKwh!, soc.current, soc.target),
+      // Without the levels it is not known yet: the station enters them when charging starts.
+      energyKwh: soc ? energyFromSoc(car.batteryKwh!, soc.current, soc.target) : 0,
       endsAt: new Date(startsAt.getTime() + SLOT_MINUTES * 60_000),
       chargerId: chargerIdFor(station, index),
     };
@@ -569,7 +570,7 @@ export class BookingsService {
     bookingId: ObjectId,
     p: Awaited<ReturnType<BookingsService["prepare"]>>,
     startsAt: Date,
-    soc: SocRange,
+    soc: SocRange | undefined,
     paymentTransactionId: string,
     idempotency?: { key: string; requestHash: string; holdCycle: number },
   ): Partial<IBooking> {
@@ -596,8 +597,7 @@ export class BookingsService {
       ...(connector.powerKw !== undefined ? { chargerPowerKw: connector.powerKw } : {}),
       startsAt,
       endsAt: p.endsAt,
-      socCurrent: soc.current,
-      socTarget: soc.target,
+      ...(soc ? { socCurrent: soc.current, socTarget: soc.target } : {}),
       energyKwh: p.energyKwh,
       tariffPaisePerKwh: tariffOf(station),
       bookingFeePaise: BOOKING_FEE_PAISE,

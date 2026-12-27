@@ -114,7 +114,8 @@ export const cancelOwnerBooking = async (id: string, reason: string): Promise<Ow
   (await api.patch<Detail>(API_ROUTES.ownerBookingAction(id, "cancel"), { reason })).data.data!.booking;
 
 /** The car has arrived and charging begins. */
-export const startOwnerBooking = async (id: string): Promise<OwnerBookingDetail> => (await api.patch<Detail>(API_ROUTES.ownerBookingAction(id, "start"))).data.data!.booking;
+export const startOwnerBooking = async (id: string, levels?: { socCurrent: number; socTarget: number }): Promise<OwnerBookingDetail> =>
+  (await api.patch<Detail>(API_ROUTES.ownerBookingAction(id, "start"), levels)).data.data!.booking;
 
 /** Ends the charging. `consumedKwh` is the energy delivered. The driver is asked to pay for it; the session completes when they do. */
 export const completeOwnerBooking = async (id: string, consumedKwh: number): Promise<OwnerBookingDetail> =>
