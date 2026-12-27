@@ -1,4 +1,4 @@
-import { LoaderCircle, MapPin, Navigation, RefreshCw, Star, Zap } from "lucide-react";
+import { LoaderCircle, MapPin, Navigation, Star, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { WalkInRequestDialog } from "../../walkin/components/WalkInRequestDialog";
@@ -28,7 +28,7 @@ const AVAILABILITY: Record<ChargerStatus, string> = {
   offline: "Offline",
 };
 
-/** A driver's saved stations: availability and price now, details, Book now, directions, and remove. Drivers only. */
+/** A driver's saved stations: availability and price as of opening the page, details, Book now, directions, and remove. Drivers only. */
 export default function FavoriteStations() {
   const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
   const [stations, setStations] = useState<Station[]>([]);
@@ -41,14 +41,14 @@ export default function FavoriteStations() {
   const [cars, setCars] = useState<Car[]>([]);
   const navigate = useNavigate();
 
-  /** Reads the list: availability and prices are as of this read. Runs on open and on Refresh. */
+  /** Reads the list: availability and prices are as of this read. Runs when the page opens. */
   const load = useCallback(() => {
     listFavorites()
       .then((list) => {
         setStations(list.stations);
         setStatus("ready");
       })
-      .catch(() => setStatus((cur) => (cur === "ready" ? cur : "unavailable")));
+      .catch(() => setStatus("unavailable"));
   }, []);
 
   useEffect(() => {
@@ -83,17 +83,11 @@ export default function FavoriteStations() {
         ? "Your favorites could not be loaded. Try again shortly."
         : stations.length === 0
           ? "Stations you save from the map appear here."
-          : `${stations.length} saved ${stations.length === 1 ? "station" : "stations"}. Availability and prices are as of the last refresh.`;
+          : `${stations.length} saved ${stations.length === 1 ? "station" : "stations"}. Availability and prices are as of when you opened this page.`;
 
   return (
     <div className="grid max-w-3xl gap-6">
       <PageHeading eyebrow="Driver" title="Favorite stations" description={description} />
-      <div className="flex justify-end">
-        <Button variant="ghost" size="sm" onClick={load} leftIcon={<RefreshCw className="size-4" />}>
-          Refresh
-        </Button>
-      </div>
-
       {status === "loading" && (
         <p className="flex items-center gap-2 text-sm text-ink-secondary">
           <LoaderCircle className="size-4 animate-spin" aria-hidden /> Loading…
