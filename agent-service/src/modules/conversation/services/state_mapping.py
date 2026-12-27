@@ -74,6 +74,8 @@ def to_ref_state(s: dict[str, Any] | None) -> dict[str, Any]:
         out["lastSlots"] = _ref_slots(s["lastSlots"])
     if s.get("pendingSlots"):
         out["pendingSlots"] = _ref_pending(s["pendingSlots"])
+    if s.get("pendingBooking"):
+        out["pendingBooking"] = dict(s["pendingBooking"])
     return out
 
 
@@ -90,4 +92,6 @@ def to_db_state(s: dict[str, Any], previous: dict[str, Any] | None, now: datetim
         out["lastSlots"] = _db_slots(s["lastSlots"])
     if s.get("pendingSlots"):
         out["pendingSlots"] = _db_pending(s["pendingSlots"])
+    if s.get("pendingBooking"):
+        out["pendingBooking"] = dict(s["pendingBooking"])
     return out

@@ -14,6 +14,7 @@ from bson import ObjectId
 from src.app import AppDependencies, create_app
 from src.modules.action.repositories.pending_action_repository import PendingActionRepository
 from src.modules.action.services.approval_service import ApprovalService
+from src.modules.action.services.auto_booking_service import AutoBookingService
 from src.modules.action.services.proposal_service import ProposalService
 from src.modules.action.services.reconcile_service import ReconcileService
 from src.modules.action.services.walk_in_approval_service import WalkInApprovalService
@@ -259,6 +260,7 @@ class World:
         walk_ins: bool | WalkInSide = False,
         walk_in_timeout: bool = False,
         turns_per_minute: int = 10,
+        auto_booking: bool = True,
     ):
         self.database = database
         self.reads = reads or Api()
@@ -292,6 +294,7 @@ class World:
             if self.walk_in_approvals:
                 await self.walk_in_approvals.reconcile_conversation(*args)
 
+        auto = AutoBookingService(self.actions, self.conversations_repo, api, self.approvals, create_driver_tools(self.reads, Log()), 300, 30, Log(), now_ms)
         conversations = ConversationService(
             self.conversations_repo,
             MessageRepository(database),
@@ -305,6 +308,7 @@ class World:
             Log(),
             now_ms,
             type("Reconciliation", (), {"reconcile_conversation": staticmethod(reconcile_conversation)})(),
+            auto_booking=auto if auto_booking else None,
         )
         proposals = ProposalService(self.actions, self.conversations_repo, api, 300, 30, Log(), now_ms)
         walk_in_proposals = WalkInProposalService(self.actions, self.conversations_repo, api, 300, 30, Log(), now_ms) if walk_ins else None

@@ -66,29 +66,61 @@ async def run_proposal(
             raise _busy()
         raise not_found()
     try:
-        await actions.expire_due(driver.user_id, conversation_id, now)
-        await actions.recover_lost_claims(driver.user_id, conversation_id, now)
-        live = await actions.find_live(driver.user_id, conversation_id)
-        if live and live["status"] != "proposed":
-            raise in_progress()
-
-        display = await check(now)
-
-        await actions.supersede_proposed(driver.user_id, conversation_id, now)
-        when = {"expiresAt": action_expiry(now, ttl_seconds), "retainUntil": expiry_from(now, retention_days), "requestId": request_id}
-        created = await create(display, when, now)
-        # live_exists: an approval took the old proposal between the check and the supersede. It is not replaced.
-        if created["kind"] != "created":
-            raise in_progress()
-        # The conversation may have been deleted meanwhile (deletion does not wait for this lock). Then this proposal must
-        # not stay claimable: it is cancelled before anyone could learn its id.
-        if not await conversations.find_owned(driver.user_id, conversation_id):
-            await actions.cancel_for_conversation(driver.user_id, conversation_id)
-            raise not_found()
-        logger.info(label, {"requestId": request_id, "actionId": str(created["action"]["_id"]), "leaseMs": ACTION_CLAIM_LEASE_MS})
-        return created["action"]
+        return await propose_locked(
+            actions=actions,
+            conversations=conversations,
+            ttl_seconds=ttl_seconds,
+            retention_days=retention_days,
+            logger=logger,
+            driver=driver,
+            conversation_id=conversation_id,
+            request_id=request_id,
+            label=label,
+            check=check,
+            create=create,
+            now=now,
+        )
     finally:
         try:
             await conversations.release_turn_lock(driver.user_id, conversation_id, request_id)
         except Exception:
             pass
+
+
+async def propose_locked(
+    *,
+    actions: Any,
+    conversations: Any,
+    ttl_seconds: int,
+    retention_days: int,
+    logger: ILogger,
+    driver: Any,
+    conversation_id: str,
+    request_id: str,
+    label: str,
+    check: Callable[[datetime], Awaitable[dict[str, Any]]],
+    create: Callable[[dict[str, Any], dict[str, Any], datetime], Awaitable[dict[str, Any]]],
+    now: datetime,
+) -> dict[str, Any]:
+    """The same, for a caller that already holds the conversation's turn lock."""
+    await actions.expire_due(driver.user_id, conversation_id, now)
+    await actions.recover_lost_claims(driver.user_id, conversation_id, now)
+    live = await actions.find_live(driver.user_id, conversation_id)
+    if live and live["status"] != "proposed":
+        raise in_progress()
+
+    display = await check(now)
+
+    await actions.supersede_proposed(driver.user_id, conversation_id, now)
+    when = {"expiresAt": action_expiry(now, ttl_seconds), "retainUntil": expiry_from(now, retention_days), "requestId": request_id}
+    created = await create(display, when, now)
+    # live_exists: an approval took the old proposal between the check and the supersede. It is not replaced.
+    if created["kind"] != "created":
+        raise in_progress()
+    # The conversation may have been deleted meanwhile (deletion does not wait for this lock). Then this proposal must
+    # not stay claimable: it is cancelled before anyone could learn its id.
+    if not await conversations.find_owned(driver.user_id, conversation_id):
+        await actions.cancel_for_conversation(driver.user_id, conversation_id)
+        raise not_found()
+    logger.info(label, {"requestId": request_id, "actionId": str(created["action"]["_id"]), "leaseMs": ACTION_CLAIM_LEASE_MS})
+    return created["action"]

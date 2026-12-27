@@ -58,8 +58,7 @@ def to_action_dto(a: dict[str, Any]) -> dict[str, Any]:
         "startsAt": p["startsAt"],
         **({"endsAt": iso(d["endsAt"])} if d.get("endsAt") else {}),
         "slotDate": p["slotDate"],
-        "socCurrent": p["socCurrent"],
-        "socTarget": p["socTarget"],
+        **_pick(p, "socCurrent", "socTarget"),
         **_pick(d, "energyKwh", "tariffPaisePerKwh", "estimatedCostPaise", "bookingFeePaise"),
     }
     out: dict[str, Any] = {

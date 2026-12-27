@@ -51,7 +51,7 @@ def _changed(shown: dict[str, Any] | None, now: dict[str, Any]) -> bool:
 
 def _create_request(params: dict[str, Any], key: str) -> dict[str, Any]:
     fields = ("stationId", "carId", "startsAt", "socCurrent", "socTarget", "chargerIndex")
-    return {**{k: params[k] for k in fields}, "clientRequestId": key}
+    return {**{k: params[k] for k in fields if k in params}, "clientRequestId": key}
 
 
 class ApprovalService:

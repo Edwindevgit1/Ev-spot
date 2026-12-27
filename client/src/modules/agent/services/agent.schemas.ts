@@ -282,8 +282,9 @@ export const bookingActionSchema = z.object({
     startsAt: isoTime,
     endsAt: isoTime.optional(),
     slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    socCurrent: z.number().min(0).max(100),
-    socTarget: z.number().min(0).max(100),
+    // Absent on a booking made straight from a date and time: the station enters the levels when charging starts.
+    socCurrent: z.number().min(0).max(100).optional(),
+    socTarget: z.number().min(0).max(100).optional(),
     energyKwh: amount.optional(),
     tariffPaisePerKwh: amount.optional(),
     estimatedCostPaise: amount.optional(),

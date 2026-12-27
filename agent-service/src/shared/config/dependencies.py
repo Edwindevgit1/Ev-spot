@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from src.app import AppDependencies, create_app
 from src.modules.action.repositories.pending_action_repository import PendingActionRepository
 from src.modules.action.services.approval_service import ApprovalService
+from src.modules.action.services.auto_booking_service import AutoBookingService
 from src.modules.action.services.owner_decision_service import OwnerDecisionService
 from src.modules.action.services.proposal_service import ProposalService
 from src.modules.action.services.reconcile_service import ReconcileService
@@ -137,6 +138,9 @@ def build_dependencies(env: AgentEnv) -> Dependencies:
         await approvals.reconcile_conversation(driver, conversation_id, request_id)
         await walk_in_approvals.reconcile_conversation(driver, conversation_id, request_id)
 
+    ttl, retention = env.ACTION_TTL_SECONDS, env.CONVERSATION_RETENTION_DAYS
+    # Books as soon as a date and time are named. It reads like a proposal and sends through the approval service.
+    auto_booking = AutoBookingService(pending_actions, conversation_repository, proposal_api, approvals, create_driver_tools(read_api, Logger), ttl, retention, Logger, _clock)
     conversations = ConversationService(
         conversation_repository,
         MessageRepository(database),
@@ -151,8 +155,8 @@ def build_dependencies(env: AgentEnv) -> Dependencies:
         _clock,
         SimpleNamespace(reconcile_conversation=reconcile_conversation),
         owner_decisions,
+        auto_booking,
     )
-    ttl, retention = env.ACTION_TTL_SECONDS, env.CONVERSATION_RETENTION_DAYS
     app = create_app(
         AppDependencies(
             driver_auth=driver_auth,

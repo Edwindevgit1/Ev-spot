@@ -20,13 +20,14 @@ class BookingParams(Strict):
     chargerIndex: Int = Field(ge=0, le=20)  # which charger of the station: the slot list is per charger
     startsAt: IsoDateTime  # the slot start, exactly as EV Spot listed it
     slotDate: CalendarDate  # taken from the slots response; the agent does no time-zone arithmetic of its own
-    socCurrent: float = Field(ge=0, le=99)  # battery percent now and wanted, both from the driver
-    socTarget: float = Field(ge=0, le=100)
+    # Battery percent now and wanted, both from the driver, or neither: the station then enters them when charging starts.
+    socCurrent: float | None = Field(None, ge=0, le=99)
+    socTarget: float | None = Field(None, ge=0, le=100)
 
     @field_validator("socTarget")
     @classmethod
-    def _above(cls, v: float, info: ValidationInfo) -> float:
-        if "socCurrent" in info.data and v <= info.data["socCurrent"]:
+    def _above(cls, v: float | None, info: ValidationInfo) -> float | None:
+        if v is not None and info.data.get("socCurrent") is not None and v <= info.data["socCurrent"]:
             raise ValueError("socTarget must be above socCurrent")
         return v
 
@@ -43,8 +44,7 @@ def canonical_params(p: dict[str, Any]) -> dict[str, Any]:
         "chargerIndex": p["chargerIndex"],
         "startsAt": iso(parse_date(p["startsAt"])),  # type: ignore[arg-type]
         "slotDate": p["slotDate"],
-        "socCurrent": _number(p["socCurrent"]),
-        "socTarget": _number(p["socTarget"]),
+        **({"socCurrent": _number(p["socCurrent"]), "socTarget": _number(p["socTarget"])} if p.get("socCurrent") is not None else {}),
     }
 
 
@@ -54,7 +54,7 @@ _KEY_ORDER = ("carId", "chargerIndex", "slotDate", "socCurrent", "socTarget", "s
 def canonical_json(p: dict[str, Any]) -> str:
     """Sorted keys, no whitespace. Independent of the order the input's keys came in."""
     c = canonical_params(p)
-    return json.dumps({k: c[k] for k in _KEY_ORDER}, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps({k: c[k] for k in _KEY_ORDER if k in c}, separators=(",", ":"), ensure_ascii=False)
 
 
 def params_hash(p: dict[str, Any]) -> str:

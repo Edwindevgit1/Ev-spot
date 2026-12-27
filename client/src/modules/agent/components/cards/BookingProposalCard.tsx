@@ -43,9 +43,7 @@ function Details({ action }: { action: BookingAction }) {
       <Fact label="Station">{b.stationName ?? "Station"}</Fact>
       <Fact label="Charger">{[b.chargerId, b.connectorType, b.powerKw !== undefined ? formatPowerKw(b.powerKw) : null].filter(Boolean).join(" · ") || `Charger ${b.chargerIndex + 1}`}</Fact>
       <Fact label="Time">{time}</Fact>
-      <Fact label="Battery">
-        {b.socCurrent}% → {b.socTarget}%
-      </Fact>
+      <Fact label="Battery">{b.socCurrent !== undefined && b.socTarget !== undefined ? `${b.socCurrent}% → ${b.socTarget}%` : "The station enters it when charging starts"}</Fact>
       {b.energyKwh !== undefined && <Fact label="Energy (estimate)">{b.energyKwh} kWh</Fact>}
       {b.estimatedCostPaise !== undefined && (
         <Fact label="Charging cost (estimate)">
@@ -86,11 +84,15 @@ export function BookingProposalCard({ action, op, error, reviewing = false, onAp
   const secondsLeft = useSecondsLeft(action.expiresAt);
   const view = proposalView(action, { op, expired });
   const title = action.booking.stationName ? `Booking request: ${action.booking.stationName}` : "Booking request";
-  const reviewAgain = (
-    <Button size="sm" variant="secondary" isLoading={reviewing} loadingText="Checking…" onClick={() => onReviewAgain(action.id)}>
-      Review again
-    </Button>
-  );
+  // A request without battery levels cannot be prepared again from the card: the driver says the date and time again.
+  const reviewAgain =
+    action.booking.socCurrent === undefined ? (
+      <Note>To try again, tell me the date and time again.</Note>
+    ) : (
+      <Button size="sm" variant="secondary" isLoading={reviewing} loadingText="Checking…" onClick={() => onReviewAgain(action.id)}>
+        Review again
+      </Button>
+    );
   const bookingsLink = (
     <Link to={APP_ROUTES.USER.BOOKINGS} className={linkClass}>
       My bookings

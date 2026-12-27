@@ -1,7 +1,8 @@
 # EV Spot Agent Service
 
 An AI charging assistant for drivers, run as its own service. It finds and compares stations, and lets a driver turn a
-free slot into a booking request that **only the driver's own Approve** sends. It does not keep its own copy of EV Spot's
+free slot into a booking request that the driver's own Approve sends. A message naming a date and a time is
+booked at once, without Approve (see Automatic booking). It does not keep its own copy of EV Spot's
 business rules: every fact and every action goes through the existing EV Spot API.
 
 > Status: **built through Phase 7c** (booking and walk-in requests, and read-only payment and charging status). The service has a conversation loop over a local Ollama model with read-only tools
@@ -23,7 +24,7 @@ Conversation API, under `/api/agent` on the web app's origin:
 | `POST /conversations/:id/walk-in-proposals`                 | `{ stationId, selectedCarId }`: a walk-in request to review (Phase 6c). It only prepares the proposal: nothing is sent to EV Spot                                                                                                                                                                                                                                                                                                                                    |
 | `POST /conversations/:id/walk-in-actions/:actionId/approve` | `{ paramsHash }`: the driver's explicit approval (Phase 6d). Re-checks with current EV Spot data, then opens the walk-in once with a durable key. The result is only `requested`: the station owner accepts or declines later. An unclear outcome is `outcome_unknown` and is settled with the same key: a read sends it again only before the approval deadline; after it, a read only looks it up, and only this call (the driver tapping **Send again**) sends it |
 | `POST /conversations/:id/walk-in-actions/:actionId/reject`  | Rejects a proposed walk-in. Booking actions use `/actions/...` and are never reachable here                                                                                                                                                                                                                                                                                                                                                                          |
-| `POST /conversations/:id/actions/:actionId/approve`         | `{ paramsHash }`: the card's Approve; the only path that creates a booking                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /conversations/:id/actions/:actionId/approve`         | `{ paramsHash }`: the card's Approve; apart from automatic booking, the only way a booking is created                                                                                                                                                                                                                                                                                                                                                                |
 | `POST /conversations/:id/actions/:actionId/reject`          | the card's Reject                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `GET /conversations/:id` also returns `actions`: the conversation's booking requests (the open one and the latest finished ones).
@@ -215,6 +216,14 @@ the same origin as the web app, so the session cookies reach it.
 7. Rate limits: per address in front of authentication (`TRUST_PROXY` decides whose `X-Forwarded-For` is believed),
    then **per verified driver** after it. On the station and booking services, calls carrying the agent key are limited per verified
    driver too (see Phase 3).
+
+## Automatic booking
+
+A message that names one date and one exact time ("book tomorrow at 5 pm", and also "is 2026-12-30 at 17:00 free?") is
+booked at once: no Approve, and the booking fee leaves the driver's wallet. Fixed rules read the message, never the model.
+The station is the one named in the message or selected on the map; otherwise the agent asks. The first compatible charger
+free at that time is taken. No battery levels are sent: the station enters them when charging starts. Messages that say not
+to book, cancel, or ask about existing bookings, ranges such as "after 5", and times off the hour book nothing.
 
 ## Phase 3: what was added
 

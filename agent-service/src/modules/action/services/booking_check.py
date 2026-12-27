@@ -49,7 +49,10 @@ async def check_booking(evspot: Any, driver: Any, p: dict[str, Any], request_id:
     if not charger or not slot:
         raise slot_gone()
 
-    quote_query = {k: p[k] for k in ("stationId", "carId", "socCurrent", "socTarget", "chargerIndex")}
+    # The quote needs battery levels. Without the driver's, any pair gives the fee and the charger; the energy is left out.
+    with_levels = p.get("socCurrent") is not None
+    quote_query = {k: p[k] for k in ("stationId", "carId", "chargerIndex")}
+    quote_query.update({"socCurrent": p["socCurrent"], "socTarget": p["socTarget"]} if with_levels else {"socCurrent": 0, "socTarget": 100})
     quote = await evspot.booking_quote(creds, quote_query, request_id)
     # The quote must be for the same charger the slot is on; anything else is not what the driver picked.
     if quote["chargerIndex"] != p["chargerIndex"] or quote["chargerId"] != charger["chargerId"]:
@@ -63,9 +66,8 @@ async def check_booking(evspot: Any, driver: Any, p: dict[str, Any], request_id:
         "connectorType": charger["connectorType"],
         **({"powerKw": charger["powerKw"]} if charger.get("powerKw") is not None else {}),
         **({"endsAt": ends_at} if ends_at else {}),
-        "energyKwh": quote["energyKwh"],
+        **({"energyKwh": quote["energyKwh"], "estimatedCostPaise": quote["estimatedCostPaise"]} if with_levels else {}),
         "tariffPaisePerKwh": quote["tariffPaisePerKwh"],
-        "estimatedCostPaise": quote["estimatedCostPaise"],
         "bookingFeePaise": quote["amountPaise"],
         "walletBalancePaise": wallet["balancePaise"],
         "checkedAt": now,

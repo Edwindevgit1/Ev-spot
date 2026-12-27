@@ -15,7 +15,7 @@ from typing import Any
 
 from src.modules.action.dtos.any_action_dto import to_any_action_dto
 from src.modules.agent.orchestration.booking_rejection import owner_decision_notice
-from src.modules.agent.orchestration.orchestrator import TurnAbort, TurnInput
+from src.modules.agent.orchestration.orchestrator import TurnAbort, TurnInput, TurnResult
 from src.shared.constants.error_codes import ERROR_CODES
 from src.shared.constants.messages import ACTION_MESSAGES, AUTH_MESSAGES, CONVERSATION_MESSAGES
 from src.shared.constants.status_code import StatusCode
@@ -63,6 +63,7 @@ class ConversationService:
         clock: Callable[[], float],
         reconciler: Any = None,
         owner: Any = None,
+        auto_booking: Any = None,
     ):
         """
         `reconciler` checks an unknown booking outcome with EV Spot when the conversation is read; `owner` finds out whether
@@ -81,6 +82,7 @@ class ConversationService:
         self._clock = clock
         self._reconciler = reconciler
         self._owner = owner
+        self._auto_booking = auto_booking
 
     async def create(self, driver: Any) -> dict[str, Any]:
         now = from_ms(self._clock())
@@ -219,20 +221,32 @@ class ConversationService:
                 hints["selectedCarId"] = context.selectedCarId
             if context.location:
                 hints["location"] = {"lat": context.location.lat, "lng": context.location.lng}
-            result = await self._orchestrator.run(
-                TurnInput(
-                    driver=driver,
-                    request_id=request_id,
-                    user_text=body.text,
-                    context=hints,
+            booked = None
+            if self._auto_booking:
+                booked = await self._auto_booking.handle(driver, conversation_id, request_id, body.text, state, hints)
+            if booked:
+                result = TurnResult(
+                    outcome=booked.outcome,
+                    text=booked.text,
                     state=state,
-                    history=history,
-                    deadline=to_ms(now) + self._turn_timeout_ms,
-                    pending_action=pending_action,
-                    latest_action=latest_action,
-                    declined_station_ids=declined or None,
+                    cards=booked.cards,
+                    meta={"preRouted": "auto_booking", "llmCalls": 0, "toolCalls": [], "retryUsed": False, "latencyMs": self._clock() - to_ms(now)},
                 )
-            )
+            else:
+                result = await self._orchestrator.run(
+                    TurnInput(
+                        driver=driver,
+                        request_id=request_id,
+                        user_text=body.text,
+                        context=hints,
+                        state=state,
+                        history=history,
+                        deadline=to_ms(now) + self._turn_timeout_ms,
+                        pending_action=pending_action,
+                        latest_action=latest_action,
+                        declined_station_ids=declined or None,
+                    )
+                )
 
             meta = {**result.meta, "outcome": result.outcome}
             assistant = await self._messages.insert_assistant(

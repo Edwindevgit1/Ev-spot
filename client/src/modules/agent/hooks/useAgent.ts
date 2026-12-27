@@ -414,6 +414,7 @@ export function useAgent({ context, now = Date.now, onBookingCreated, onWalkInRe
       if (!a) return Promise.resolve({ ok: false, error: NO_CONVERSATION });
       if (a.kind === "walk_in") return proposeWalkIn(a.walkIn.stationId, a.walkIn.carId);
       const b = a.booking;
+      if (b.socCurrent === undefined || b.socTarget === undefined) return Promise.resolve({ ok: false, error: NO_CONVERSATION });
       return proposeBooking({ stationId: b.stationId, chargerIndex: b.chargerIndex, startsAt: b.startsAt, slotDate: b.slotDate, socCurrent: b.socCurrent, socTarget: b.socTarget }, b.carId);
     },
     [proposeBooking, proposeWalkIn],

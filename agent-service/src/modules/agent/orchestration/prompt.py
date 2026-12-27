@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from src.modules.llm.interfaces.llm_provider import LlmMessage
 from src.shared.utils.js import js_round, to_ms
@@ -31,7 +32,10 @@ Rules:
 
 def state_message(state: dict[str, Any], ctx: dict[str, Any], now: datetime) -> str:
     """What the model is told about the conversation's state: positions and names only, never ids."""
+    today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
     lines = [
+        # Without it the model guesses the year, and a date like "5 January" lands in the past.
+        f"Today is {today:%A} {today.isoformat()} (India time). A day and month without a year means the next one to come.",
         "The driver has a car selected." if ctx["hasCar"] else "The driver has not selected a car.",
         "The driver's location is shared." if ctx["hasLocation"] else "The driver's location is not shared.",
     ]
