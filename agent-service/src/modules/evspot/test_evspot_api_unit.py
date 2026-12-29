@@ -100,3 +100,9 @@ async def test_the_token_is_in_no_error_and_nothing_is_printed(answer, capsys, c
     assert TOKEN not in "\n".join([str(e), repr(e), "".join(traceback.format_exception(e)), json.dumps(vars(e), default=str)])
     printed = capsys.readouterr()
     assert TOKEN not in printed.out + printed.err + caplog.text
+
+
+async def test_every_station_on_the_map_is_read_by_name():
+    api, sent = api_returning([{"id": "a", "name": "Station 3", "address": "Kochi"}])
+    assert [s["name"] for s in await api.map_stations(CREDS)] == ["Station 3"]
+    assert str(sent[0].url) == "http://evspot.test/map/stations?bbox=-180%2C-90%2C180%2C90"

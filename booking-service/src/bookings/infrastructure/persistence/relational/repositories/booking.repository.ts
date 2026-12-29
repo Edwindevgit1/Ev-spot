@@ -160,6 +160,15 @@ export class BookingRelationalRepository implements BookingRepository {
     );
   }
 
+  async findOverrunning(now: Date): Promise<IBooking[]> {
+    return await this.bookings.find({ status: "ongoing", endsAt: { $lte: now }, stopNoticeAt: null }).limit(200);
+  }
+
+  async markStopNotice(bookingId: ObjectId | string, now: Date): Promise<boolean> {
+    const res = await this.bookings.updateOne({ _id: bookingId, status: "ongoing", stopNoticeAt: null }, { $set: { stopNoticeAt: now } });
+    return res.modifiedCount === 1;
+  }
+
   async findOngoingOnCharger(stationId: string, chargerIndex: number): Promise<IBooking | null> {
     return await this.bookings.findOne({ stationId, chargerIndex, status: "ongoing" }).sort({ startedAt: -1 });
   }

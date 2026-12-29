@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BarChart } from "../../../../components/ui/bar-chart";
 import { Card } from "../../../../components/ui/card";
 import { cn } from "../../../../lib/utils";
 import { formatRupees } from "../../../../utils/money";
@@ -11,63 +12,21 @@ const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-interface Part {
-  name: string;
-  value: number;
-  color: string;
-}
+const BOOKING_SERIES = [{ name: "Bookings", color: "var(--chart-1)" }];
+const REVENUE_SERIES = [
+  { name: "Subscription revenue", color: "var(--chart-1)" },
+  { name: "Commission revenue", color: "var(--chart-2)" },
+];
 
-/** Bars side by side, each split into its parts, with a label under every few bars so they stay readable. */
-function StackedBars({
-  points,
-  period,
-  legend,
-  format,
-  ariaLabel,
-}: {
-  points: { start: string; parts: Part[] }[];
-  period: DashboardPeriod;
-  legend: { name: string; color: string }[];
-  format: (n: number) => string;
-  ariaLabel: string;
-}) {
-  const totals = points.map((p) => p.parts.reduce((t, x) => t + x.value, 0));
-  const max = Math.max(1, ...totals);
-  const every = Math.ceil(points.length / 6);
-  return (
-    <div>
-      <svg viewBox={`0 0 ${points.length * 10} 100`} preserveAspectRatio="none" className="h-48 w-full" role="img" aria-label={ariaLabel}>
-        {points.map((p, i) => {
-          let y = 100;
-          return p.parts.map((part) => {
-            const h = (part.value / max) * 96;
-            y -= h;
-            return (
-              <rect key={`${p.start}-${part.name}`} x={i * 10 + 1.5} y={y} width={7} height={h} style={{ fill: part.color }}>
-                <title>{`${bucketLabel(p.start, period)}: ${part.name} ${format(part.value)}`}</title>
-              </rect>
-            );
-          });
-        })}
-      </svg>
-      <div className="mt-2 grid text-[10px] text-ink-muted" style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}>
-        {points.map((p, i) => (
-          <span key={p.start} className="truncate text-center">
-            {i % every === 0 ? bucketLabel(p.start, period) : ""}
-          </span>
-        ))}
-      </div>
-      <ul className="mt-3 flex flex-wrap gap-4 text-xs text-ink-secondary">
-        {legend.map((part) => (
-          <li key={part.name} className="flex items-center gap-2">
-            <span className="size-2.5 rounded-sm" style={{ background: part.color }} aria-hidden />
-            {part.name}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
+const rupeeTick = (paise: number) => `₹${compact.format(paise / 100)}`;
+
+const toPoint = (p: DashboardSeriesPoint, period: DashboardPeriod, values: number[]) => ({
+  key: p.start,
+  label: bucketLabel(p.start, period),
+  tick: bucketLabel(p.start, period).replace("Week of ", ""),
+  values,
+});
 
 function PeriodSwitch({ value, onChange }: { value: DashboardPeriod; onChange: (p: DashboardPeriod) => void }) {
   return (
@@ -108,11 +67,11 @@ function BookingActivityCard({ data }: { data: AdminDashboard }) {
       {bookingsTotal === 0 ? (
         <p className="py-16 text-center text-sm text-ink-secondary">No bookings in {PERIOD_NAME[period]} yet.</p>
       ) : (
-        <StackedBars
-          points={series.map((p) => ({ start: p.start, parts: [{ name: "Bookings", value: p.bookings, color: "var(--sage)" }] }))}
-          period={period}
-          legend={[{ name: "Bookings", color: "var(--sage)" }]}
-          format={formatCount}
+        <BarChart
+          data={series.map((p) => toPoint(p, period, [p.bookings]))}
+          series={BOOKING_SERIES}
+          formatValue={formatCount}
+          formatTick={formatCount}
           ariaLabel={`Bookings per ${period}, ${PERIOD_NAME[period]}`}
         />
       )}
@@ -141,20 +100,12 @@ function PlatformRevenueCard({ data }: { data: AdminDashboard }) {
       {total === 0 ? (
         <p className="py-16 text-center text-sm text-ink-secondary">No real platform revenue in {PERIOD_NAME[period]} yet.</p>
       ) : (
-        <StackedBars
-          points={series.map((p) => ({
-            start: p.start,
-            parts: [
-              { name: "Subscription revenue", value: p.subscriptionRevenuePaise, color: "var(--forest)" },
-              { name: "Commission revenue", value: p.commissionRevenuePaise, color: "var(--status-busy)" },
-            ],
-          }))}
-          period={period}
-          legend={[
-            { name: "Subscription revenue", color: "var(--forest)" },
-            { name: "Commission revenue", color: "var(--status-busy)" },
-          ]}
-          format={formatRupees}
+        <BarChart
+          data={series.map((p) => toPoint(p, period, [p.subscriptionRevenuePaise, p.commissionRevenuePaise]))}
+          series={REVENUE_SERIES}
+          formatValue={formatRupees}
+          formatTick={rupeeTick}
+          unit={100}
           ariaLabel={`Real platform revenue per ${period}, ${PERIOD_NAME[period]}`}
         />
       )}

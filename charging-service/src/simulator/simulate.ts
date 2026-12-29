@@ -66,6 +66,10 @@ export async function simulate(o: SimulationOptions): Promise<ChargingRecordDto>
     meterWh = startWh + Math.round(delivered * 1000);
     const record = await send("meter", { meterWh, ...(powerKw !== undefined ? { powerKw } : {}), ...soc(delivered) });
     log(`  ${record.consumedKwh} kWh delivered`);
+    if (record.status !== "charging") {
+      log("Stopped by the station: the next slot is booked.");
+      return record;
+    }
   }
 
   const stopped = await send("stop", { meterWh, ...soc(delivered) });

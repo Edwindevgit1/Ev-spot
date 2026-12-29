@@ -69,6 +69,17 @@ describe("a session, from start to stop", () => {
     expect((await recordOf(session.id))?.readings).toHaveLength(2);
   });
 
+  it("ends the session on the first reading after the next booked slot has begun", async () => {
+    const charger = await register();
+    const session = startedOn(charger, { kind: "booking" });
+    await charger.send("start", { meterWh: 0 });
+    session.stopBy = new Date(Date.now() + 60_000).toISOString();
+    expect((await charger.send("meter", { meterWh: 1000 })).body.data.record.status).toBe("charging");
+    session.stopBy = new Date(Date.now() - 1000).toISOString();
+    expect((await charger.send("meter", { meterWh: 2000 })).body.data.record).toMatchObject({ status: "stopped", consumedKwh: 2 });
+    expect(booking.reports).toContainEqual({ kind: "booking", id: session.id, consumedKwh: 2 });
+  });
+
   it("cannot start unless the station has started a session on that charger", async () => {
     const charger = await register();
     startedOn({ stationId: charger.stationId, chargerIndex: 1 });

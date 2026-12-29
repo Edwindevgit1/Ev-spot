@@ -6,7 +6,7 @@ import { BOOKING_MESSAGES, SUBSCRIPTION_MESSAGES, WALLET_MESSAGES } from "../con
 import { NotificationsService } from "../notifications/notifications.service";
 import { AppError } from "../utils/app-error";
 import type { ObjectId } from "bson";
-import { customerIdOf, isCancellationOpen } from "./booking.rules";
+import { answerDeadline, customerIdOf, isCancellationOpen } from "./booking.rules";
 import { BookingsService } from "./bookings.service";
 import type { IBooking, IssueKind } from "./domain/booking";
 import { BookingRepository } from "./infrastructure/persistence/booking.repository";
@@ -14,6 +14,7 @@ import { BookingRepository } from "./infrastructure/persistence/booking.reposito
 const conflict = (message: string) => new AppError(message, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
 
 /** What a station owner does with the bookings at their own stations. Every call is checked against the owner's stations. */
+import { istText } from "./booking-slots";
 import { energyFromSoc } from "./charging-estimate";
 @Injectable()
 export class OwnerBookingsService {
@@ -55,7 +56,7 @@ export class OwnerBookingsService {
     if (booking.status !== "pending") throw conflict(BOOKING_MESSAGES.NOT_PENDING);
     // A booking whose fee was already given back must not be accepted: it is voided instead.
     if (await this.bookingsService.voidIfUnfunded(booking)) throw conflict(BOOKING_MESSAGES.NOT_PENDING);
-    if (booking.startsAt.getTime() <= Date.now()) throw conflict(BOOKING_MESSAGES.SLOT_ENDED);
+    if (answerDeadline(booking).getTime() <= Date.now()) throw conflict(BOOKING_MESSAGES.SLOT_ENDED);
     const updated = await this.bookingRepository.transition(booking._id, ["pending"], { status: "confirmed", confirmedAt: new Date() });
     if (!updated) throw conflict(BOOKING_MESSAGES.NOT_PENDING);
     await this.notificationsService.notify(customerIdOf(booking), BOOKING_MESSAGES.NOTIFY_CONFIRMED_TITLE, `${booking.stationName} confirmed ${booking.chargerId ?? "your slot"}.`);
@@ -91,9 +92,10 @@ export class OwnerBookingsService {
     if (booking.chargerIndex !== undefined && (await this.bookingRepository.hasOngoingOnCharger(booking.stationId, booking.chargerIndex, booking._id))) {
       throw conflict(BOOKING_MESSAGES.CHARGER_BUSY);
     }
-    // A booking made without the battery levels gets them here, from the station. Levels given when booking are kept.
+    // The battery on arrival is often not what the driver gave when booking, so the levels the station enters here replace
+    // the booked ones. A booking made without any must get them now. Sending none keeps the booked levels.
     let battery = {};
-    if (booking.socCurrent === undefined) {
+    if (levels || booking.socCurrent === undefined) {
       const capacity = booking.car?.batteryKwh;
       if (!levels || !(levels.current >= 0 && levels.current < levels.target && levels.target <= 100) || capacity === undefined) {
         throw new AppError(BOOKING_MESSAGES.SOC_INVALID, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
@@ -102,7 +104,9 @@ export class OwnerBookingsService {
     }
     const updated = await this.bookingRepository.transition(booking._id, ["confirmed"], { status: "ongoing", startedAt: new Date(), ...battery });
     if (!updated) throw conflict(BOOKING_MESSAGES.NOT_CONFIRMED);
-    await this.notificationsService.notify(customerIdOf(booking), BOOKING_MESSAGES.NOTIFY_STARTED_TITLE, `Charging has started at ${booking.stationName} (${booking.chargerId ?? "charger"}).`);
+    const by = await this.bookingsService.stopBy(booking);
+    const limit = by && by.getTime() === booking.endsAt.getTime() ? ` The next slot is booked, so charging stops by ${istText(by)}.` : "";
+    await this.notificationsService.notify(customerIdOf(booking), BOOKING_MESSAGES.NOTIFY_STARTED_TITLE, `Charging has started at ${booking.stationName} (${booking.chargerId ?? "charger"}).${limit}`);
     return await this.get(ownerId, bookingId);
   }
 

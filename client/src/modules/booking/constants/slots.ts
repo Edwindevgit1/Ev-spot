@@ -3,6 +3,8 @@ export const SLOT_UTC_OFFSET_MINUTES = 330;
 export const FIRST_SLOT_HOUR = 6;
 export const LAST_SLOT_HOUR = 21;
 export const BOOKING_WINDOW_DAYS = 14;
+/** A running slot can be booked while this much of it is left. Must match the server. */
+export const MIN_LATE_SLOT_MINUTES = 15;
 export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
 

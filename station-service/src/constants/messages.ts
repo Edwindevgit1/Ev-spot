@@ -32,6 +32,7 @@ export const STATION_MESSAGES = {
   UNBLOCKED: "Station unblocked.",
   OWNER_ONLY: "Only station owners can list charging stations.",
   OWNER_NOT_APPROVED: "Your owner account must be approved by an admin before you can add stations.",
+  PLAN_REQUIRED: "Take a subscription plan first. You can add stations only with an active plan.",
   NAME_INVALID: "Enter a station name of 2 to 80 characters.",
   ADDRESS_INVALID: "Enter the station address (5 to 200 characters).",
   LOCATION_INVALID: "Pick a valid location on the map.",

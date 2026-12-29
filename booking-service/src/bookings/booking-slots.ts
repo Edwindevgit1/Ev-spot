@@ -1,5 +1,5 @@
 import { BOOKING_MESSAGES } from "../constants/messages";
-import { BOOKING_WINDOW_DAYS, FIRST_SLOT_HOUR, LAST_SLOT_HOUR, SLOT_UTC_OFFSET_MINUTES } from "./booking.constants";
+import { BOOKING_WINDOW_DAYS, FIRST_SLOT_HOUR, LAST_SLOT_HOUR, MIN_LATE_SLOT_MINUTES, SLOT_MINUTES, SLOT_UTC_OFFSET_MINUTES } from "./booking.constants";
 
 /* When a charger can be booked. All of it is India time, whatever the server's own time zone is. */
 
@@ -34,10 +34,10 @@ const isValidSlotStart = (start: Date): boolean => {
 
 /**
  * Why a slot cannot be booked at this moment, as the message booking gives; null when it can. The one rule for both
- * booking a slot and listing the free ones: in the future, within BOOKING_WINDOW_DAYS, on the hour, within opening hours.
+ * booking a slot and listing the free ones: with MIN_LATE_SLOT_MINUTES or more of it left, within BOOKING_WINDOW_DAYS, on the hour, within opening hours.
  */
 export const slotStartProblem = (startsAt: Date, now: number): string | null => {
-  if (startsAt.getTime() <= now) return BOOKING_MESSAGES.SLOT_PAST;
+  if (startsAt.getTime() + (SLOT_MINUTES - MIN_LATE_SLOT_MINUTES) * 60_000 <= now) return BOOKING_MESSAGES.SLOT_PAST;
   if (startsAt.getTime() > now + BOOKING_WINDOW_DAYS * DAY_MS) return BOOKING_MESSAGES.SLOT_WINDOW;
   if (!isValidSlotStart(startsAt)) {
     const onHour = (startsAt.getTime() + SLOT_UTC_OFFSET_MINUTES * 60_000) % HOUR_MS === 0;

@@ -5,7 +5,7 @@ import { Optional } from "../../utils/validators/optional.decorator";
 import { Satisfies } from "../../utils/validators/satisfies.validator";
 import { Strict } from "../../utils/validators/strict.decorator";
 
-/** The battery levels when charging starts, in percent. Needed only for a booking made without them. */
+/** The battery levels when charging starts, in percent. Required for a booking made without them; otherwise they replace the booked ones. */
 @Strict()
 export class StartBookingDto {
   @ApiPropertyOptional({ minimum: 0, maximum: 99 })

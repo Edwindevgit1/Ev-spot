@@ -148,7 +148,7 @@ export default function OwnerBookingDetail() {
   const [issueKind, setIssueKind] = useState<IssueKind>("charger_malfunction");
   const [issueNote, setIssueNote] = useState("");
   const [consumed, setConsumed] = useState("");
-  /** The battery levels typed in when starting a booking that was made without them. */
+  /** The battery levels on arrival, typed in when starting. */
   const [socNow, setSocNow] = useState("");
   const [socWanted, setSocWanted] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
@@ -208,7 +208,6 @@ export default function OwnerBookingDetail() {
   // The owner starts when the customer arrives, even before the slot begins. Only a slot that has ended is too late.
   const ended = now >= new Date(b.booking.endsAt).getTime();
   const canStart = !ended && !b.cancellationOpen;
-  const needsLevels = b.charging.socCurrent === undefined;
   const levels = { socCurrent: Number(socNow), socTarget: Number(socWanted) };
   const levelsValid = socNow.trim() !== "" && socWanted.trim() !== "" && levels.socCurrent >= 0 && levels.socCurrent < levels.socTarget && levels.socTarget <= 100;
 
@@ -221,6 +220,8 @@ export default function OwnerBookingDetail() {
   const usedPaise = usedValid ? Math.round(usedKwh * rate) : 0;
 
   const c = b.charging;
+  // What the session is expected to take, from the levels typed in. The server works it out again.
+  const startKwh = levelsValid && c.batteryKwh !== undefined ? Math.round(c.batteryKwh * (levels.socTarget - levels.socCurrent)) / 100 : undefined;
   const veh = b.vehicle;
   const chargerKind = b.booking.chargerType
     ? [b.booking.chargerType, b.booking.chargerConnector, b.booking.chargerPowerKw !== undefined ? `${b.booking.chargerPowerKw} kW` : undefined].filter(Boolean).join(" · ")
@@ -318,7 +319,15 @@ export default function OwnerBookingDetail() {
                 </p>
                 <div className="flex flex-wrap gap-3">
                   {access && !access.startSessions && <RestrictedBadge />}
-                  <Button disabled={!canStart || busy || access?.startSessions !== true} onClick={() => setDialog("start")}>
+                  <Button
+                    disabled={!canStart || busy || access?.startSessions !== true}
+                    onClick={() => {
+                      // The current level is left empty so it is read from the car, not carried over from the booking.
+                      setSocNow("");
+                      setSocWanted(b.charging.socTarget === undefined ? "" : String(b.charging.socTarget));
+                      setDialog("start");
+                    }}
+                  >
                     Start charging
                   </Button>
                   <Button
@@ -632,9 +641,9 @@ export default function OwnerBookingDetail() {
         confirmLabel="Start charging session"
         cancelLabel="Not yet"
         busy={busy}
-        confirmDisabled={needsLevels && !levelsValid}
+        confirmDisabled={!levelsValid}
         onConfirm={async () => {
-          if (await run(() => startOwnerBooking(b.id, needsLevels ? levels : undefined), "Charging started.")) setDialog(null);
+          if (await run(() => startOwnerBooking(b.id, levels), "Charging started.")) setDialog(null);
         }}
         onCancel={() => setDialog(null)}
       >
@@ -654,34 +663,32 @@ export default function OwnerBookingDetail() {
               {b.booking.chargerPowerKw !== undefined && <span className="text-ink-muted"> · {b.booking.chargerPowerKw} kW</span>}
             </Field>
           </dl>
-          {needsLevels ? (
-            <div className="grid gap-3 rounded-xl border border-line p-3">
-              <p className="font-semibold">Battery levels</p>
-              <p className="text-xs text-ink-muted">This booking was made without them. Ask the customer and enter both.</p>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1">
-                  Current battery %
-                  <Input inputMode="numeric" value={socNow} onChange={(e) => setSocNow(e.target.value)} placeholder="20" />
-                </label>
-                <label className="grid gap-1">
-                  Desired battery %
-                  <Input inputMode="numeric" value={socWanted} onChange={(e) => setSocWanted(e.target.value)} placeholder="80" />
-                </label>
-              </div>
-              {socNow.trim() !== "" && socWanted.trim() !== "" && !levelsValid && <p role="alert">The desired level must be above the current one, up to 100%.</p>}
+          <div className="grid gap-3 rounded-xl border border-line p-3">
+            <p className="font-semibold">Battery levels now</p>
+            <p className="text-xs text-ink-muted">
+              {c.socCurrent === undefined
+                ? "This booking was made without them. Ask the customer and enter both."
+                : `When booking, the customer gave ${c.socCurrent}% → ${c.socTarget}%. Enter the current level on arrival and confirm the required one.`}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="grid gap-1">
+                Current battery %
+                <Input id="booking-soc-now" inputMode="numeric" value={socNow} onChange={(e) => setSocNow(e.target.value)} />
+              </label>
+              <label className="grid gap-1">
+                Required battery %
+                <Input id="booking-soc-target" inputMode="numeric" value={socWanted} onChange={(e) => setSocWanted(e.target.value)} />
+              </label>
             </div>
-          ) : (
-            <div className="grid gap-2 rounded-xl border border-line p-3">
-              <p className="font-semibold">Charging requirements</p>
+            {socNow.trim() !== "" && socWanted.trim() !== "" && !levelsValid && <p role="alert">The required level must be above the current one, up to 100%.</p>}
+            {startKwh !== undefined && (
               <dl className="grid gap-2 sm:grid-cols-2">
-                <Field label="Current battery level">{b.charging.socCurrent !== undefined ? `${b.charging.socCurrent}%` : "Not given"}</Field>
-                <Field label="Desired battery level">{b.charging.socTarget !== undefined ? `${b.charging.socTarget}%` : "Not given"}</Field>
-                <Field label="Estimated energy">{b.charging.estimatedEnergyKwh} kWh</Field>
-                <Field label="Station tariff">{formatRupees(b.charging.tariffPaisePerKwh)}/kWh</Field>
-                <Field label="Estimated charging cost">{formatRupees(b.charging.estimatedCostPaise)}</Field>
+                <Field label="Estimated energy">{startKwh} kWh</Field>
+                <Field label="Estimated charging cost">{formatRupees(Math.round(startKwh * rate))}</Field>
               </dl>
-            </div>
-          )}
+            )}
+            <p className="text-xs text-ink-muted">Station tariff: {formatRupees(c.tariffPaisePerKwh)}/kWh</p>
+          </div>
           <p className="text-xs text-ink-muted">When charging is finished, you enter the energy actually delivered. The final cost is worked out from it.</p>
         </div>
       </ConfirmDialog>

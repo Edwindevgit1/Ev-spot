@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, it, vi } from "vitest";
 import { setupIntegration, subscribeOwner } from "./utils/integration";
 
 const { app } = await setupIntegration("evspot_booking_test");
@@ -556,5 +556,58 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const started = await callOwner()(`/owner/bookings/${id}/start`, "PATCH", SOC);
     assert.equal(started.json.data.booking.status, "ongoing");
     assert.deepEqual(started.json.data.booking.charging.estimatedEnergyKwh, 20.25);
+  });
+
+  it("replaces the booked battery levels with the ones the station reads on arrival", async () => {
+    await as(c.id, "user")("/wallet/topup", "POST", { amountRupees: 100 });
+    const made = await as(c.id, "user")("/bookings", "POST", { ...SOC, stationId, carId: carC, startsAt: slot(6, 15), chargerIndex: 1 });
+    assert.equal(made.status, 201);
+    const id = made.json.data.booking.id;
+    await confirm(id);
+    const started = await callOwner()(`/owner/bookings/${id}/start`, "PATCH", { socCurrent: 10, socTarget: 90 });
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    const { socCurrent, socTarget, estimatedEnergyKwh } = started.json.data.booking.charging;
+    assert.deepEqual([socCurrent, socTarget, estimatedEnergyKwh], [10, 90, 32.4]);
+  });
+
+  it("gives the rest of a slot back once a session finishes, and says when a session must end for the next booking", async () => {
+    const { ChargingLinkService } = await import("../src/charging-link/charging-link.service");
+    const { BookingsService } = await import("../src/bookings/bookings.service");
+    const { running } = await import("./utils/running");
+    for (const d of [a, b, c]) await as(d.id, "user")("/wallet/topup", "POST", { amountRupees: 500 });
+    await Booking.updateMany({ status: "ongoing" }, { status: "completed" });
+    const first = await bookC2(callA(), carA, slot(8, 13));
+    const next = await bookC2(callB(), carB, slot(8, 14));
+    await confirm(first);
+    assert.equal((await callOwner()(`/owner/bookings/${first}/start`, "PATCH")).status, 200);
+    const session = await running(ChargingLinkService).sessionOnCharger(stationId, 1);
+    assert.equal(session?.stopBy, slot(8, 14));
+
+    // Still charging when the next slot begins: both sides are told once.
+    await Booking.updateOne({ _id: first }, { startsAt: minutes(-61), endsAt: minutes(-1) });
+    await Booking.updateOne({ _id: next }, { startsAt: minutes(-1), endsAt: minutes(59) });
+    await running(BookingsService).noticeOverruns();
+    await running(BookingsService).noticeOverruns();
+    assert.equal(await Notification.countDocuments({ title: "Stop charging now" }), 2);
+  });
+
+  it("books a slot already running while the charger is idle, and lets the station still answer it", async () => {
+    // Half past one, eight days from now, by this service's clock.
+    const half = new Date(Date.parse(slot(9, 13)) + 30 * 60_000);
+    await Booking.updateMany({ status: "ongoing" }, { status: "completed" });
+    const earlier = await bookC2(callA(), carA, slot(9, 13));
+    await confirm(earlier);
+    await callOwner()(`/owner/bookings/${earlier}/start`, "PATCH");
+    const request = { ...SOC, stationId, carId: carC, startsAt: slot(9, 13), chargerIndex: 1 };
+    vi.useFakeTimers({ toFake: ["Date"], now: half });
+    try {
+      assert.equal((await as(c.id, "user")("/bookings", "POST", request)).status, 409, "still charging");
+      assert.equal((await callOwner()(`/owner/bookings/${earlier}/complete`, "PATCH", { consumedKwh: 5 })).status, 200);
+      const made = await as(c.id, "user")("/bookings", "POST", request);
+      assert.equal(made.status, 201, JSON.stringify(made.json));
+      await confirm(made.json.data.booking.id);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

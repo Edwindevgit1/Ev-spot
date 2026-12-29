@@ -126,3 +126,11 @@ async def test_with_no_station_it_lists_the_nearest_and_books_the_number_chosen(
 @pytest.mark.parametrize("text,minute", [("at 5 pm", 1020), ("tomorrow at 10 a.m.", 600), ("at 6 p.m", 1080)])
 def test_am_or_pm_may_be_written_apart_from_the_hour(text, minute):
     assert read_time(text) == minute
+
+
+async def test_a_station_named_before_any_list_is_the_one_booked(chat):
+    world = chat()
+    world.reads.map_stations.return_value = [{"id": S1, "name": "Station 3"}]
+    cid = await world.new_conversation()
+    assert "BKG-00000001" in await send(world, cid, f"{BOOK} in the station 3", selected=False)
+    assert world.bookings.create_booking.await_args.args[1]["stationId"] == S1

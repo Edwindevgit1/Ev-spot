@@ -83,6 +83,12 @@ export abstract class BookingRepository {
   /** True when another session is in progress on this charger. */
   abstract hasOngoingOnCharger(stationId: ObjectId | string, chargerIndex: number, exceptBookingId: ObjectId | string): Promise<boolean>;
 
+  /** Sessions still in progress after their slot ended, not yet told to stop. */
+  abstract findOverrunning(now: Date): Promise<IBooking[]>;
+
+  /** Marks the stop notice as sent. False when it already was, or the session is over. */
+  abstract markStopNotice(bookingId: ObjectId | string, now: Date): Promise<boolean>;
+
   abstract setRefundTransaction(bookingId: ObjectId | string, transactionId: string): Promise<void>;
 
   /** Records a driver's request to cancel a confirmed booking. Null when it is not confirmed or a request is already open or decided. */

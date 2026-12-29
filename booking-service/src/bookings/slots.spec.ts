@@ -13,8 +13,12 @@ describe("slotStartProblem (the one rule for booking and for listing free slots)
     expect(slotStartProblem(new Date(NOW + HOUR), NOW)).toBeNull();
   });
 
+  it("accepts a slot already running while 15 minutes or more are left", () => {
+    expect(slotStartProblem(new Date(NOW), NOW + 44 * 60_000)).toBeNull();
+  });
+
   it.each([
-    ["now or earlier", NOW, BOOKING_MESSAGES.SLOT_PAST],
+    ["with under 15 minutes left", NOW - 45 * 60_000, BOOKING_MESSAGES.SLOT_PAST],
     ["more than 14 days ahead", NOW + 14 * 24 * HOUR + HOUR, BOOKING_MESSAGES.SLOT_WINDOW],
     ["not on the hour", NOW + HOUR + 30 * 60_000, BOOKING_MESSAGES.SLOT_NOT_HOUR],
     ["before 06:00 IST", Date.parse("2026-12-24T23:30:00.000Z"), BOOKING_MESSAGES.SLOT_HOURS],

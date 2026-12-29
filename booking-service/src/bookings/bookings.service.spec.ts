@@ -334,6 +334,7 @@ describe("BookingsService.finishSession: the charging amount", () => {
 
     expect(bookings.transition).toHaveBeenCalledWith(b._id, ["ongoing"], {
       status: "awaiting_payment",
+      holdsSlot: false,
       consumedKwh: 18.5,
       consumedPaise: 18.5 * 1200,
       energyDuePaise: 18.5 * 1200,

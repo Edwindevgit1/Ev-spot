@@ -75,7 +75,7 @@ export const NOTICE_MESSAGES = {
   OWNER_UNBLOCKED_TITLE: "Your owner account is active again",
   OWNER_UNBLOCKED_BODY: "You can log in and use EV Spot again.",
   OWNER_APPROVED_TITLE: "Your owner account is approved",
-  OWNER_APPROVED_BODY: "You can now list your charging stations on EV Spot.",
+  OWNER_APPROVED_BODY: "Take a subscription plan to start listing your charging stations on EV Spot.",
   OWNER_REJECTED_TITLE: "Your owner account was not approved",
   OWNER_REJECTED_BODY: "You can still use EV Spot as a driver. Contact us if you think this is a mistake.",
   USER_BLOCKED_TITLE: "Your account has been blocked",

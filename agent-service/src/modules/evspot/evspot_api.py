@@ -45,6 +45,15 @@ class _Cars(Lenient):
     cars: list[_Vehicle]
 
 
+class _MapStation(Lenient):
+    id: str
+    name: str
+
+
+# Every station drivers can see: the whole world as one box.
+_EVERYWHERE = "-180,-90,180,90"
+
+
 class _NearbyStationInfo(Lenient):
     id: str
     code: str = None  # type: ignore[assignment]
@@ -306,6 +315,12 @@ class EvSpotApi:
 
     async def list_cars(self, creds: Any, request_id: str | None = None) -> list[dict[str, Any]]:
         return (await self._get(_Cars, EVSPOT_ROUTES.CARS, creds, {}, request_id))["cars"]
+
+    async def map_stations(self, creds: Any, request_id: str | None = None) -> list[dict[str, Any]]:
+        data = await self._client.request(EVSPOT_ROUTES.STATIONS, query={"bbox": _EVERYWHERE}, credentials=creds, request_id=request_id)
+        if not isinstance(data, list):
+            raise EvSpotUnavailableError("bad_response")
+        return [_parse(_MapStation, s) for s in data]
 
     async def nearby_stations(self, creds: Any, car_id: str, at: dict[str, float], request_id: str | None = None) -> dict[str, Any]:
         return await self._get(_NearbyResult, EVSPOT_ROUTES.nearby_stations(_assert_id(car_id)), creds, {"lat": at["lat"], "lng": at["lng"]}, request_id)

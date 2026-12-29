@@ -1,5 +1,7 @@
 /** Every slot is one hour and starts on the hour. */
 export const SLOT_MINUTES = 60;
+/** A slot already running can still be booked while at least this much of it is left. */
+export const MIN_LATE_SLOT_MINUTES = 15;
 /** Slots are fixed to India time (IST, UTC+05:30). Used to find the hour and the day. */
 export const SLOT_UTC_OFFSET_MINUTES = 330;
 /** First and last slot start hour (IST). The last slot runs until 22:00. */

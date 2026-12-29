@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
+import { SubscriptionClient } from "../clients/subscription/subscription.client";
 import { type Account, UserClient } from "../clients/user/user.client";
 import { ERROR_CODES } from "../constants/error-codes";
 import { ADMIN_MESSAGES, STATION_MESSAGES } from "../constants/messages";
@@ -49,6 +50,7 @@ export class StationsService {
     private readonly stationRepository: StationRepository,
     private readonly userClient: UserClient,
     private readonly stationNoticesService: StationNoticesService,
+    private readonly subscriptionClient: SubscriptionClient,
   ) {}
 
   async listMine(ownerId: string): Promise<Station[]> {
@@ -58,6 +60,7 @@ export class StationsService {
 
   async addStation(ownerId: string, data: CreateStationDto): Promise<Station> {
     await this.assertApprovedOwner(ownerId);
+    await this.assertSubscribed(ownerId);
     const station = await this.stationRepository.create({
       ...data,
       tariffPaisePerKwh: data.tariffPaisePerKwh ?? DEFAULT_TARIFF_PAISE_PER_KWH,
@@ -195,6 +198,11 @@ export class StationsService {
   private async assertApprovedOwner(ownerId: string): Promise<void> {
     const owner = await this.assertOwner(ownerId);
     if (owner.ownerStatus !== "approved") throw new AppError(STATION_MESSAGES.OWNER_NOT_APPROVED, HttpStatus.FORBIDDEN, ERROR_CODES.FORBIDDEN);
+  }
+
+  /** A new station needs a live plan. */
+  private async assertSubscribed(ownerId: string): Promise<void> {
+    if (!(await this.subscriptionClient.ownerHasLiveSubscription(ownerId))) throw new AppError(STATION_MESSAGES.PLAN_REQUIRED, HttpStatus.FORBIDDEN, ERROR_CODES.FORBIDDEN);
   }
 
   /** Only accounts with the owner role can have stations. Anyone else gets the same 403. */

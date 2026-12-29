@@ -28,9 +28,9 @@ export function useAdminAttentionCounts(refreshKey: string): AdminAttentionCount
       const [owners, stations, payments] = await Promise.allSettled([getStationOwners(), getStationsForReview("pending"), getPaymentsNeedingAttention()]);
       if (cancelled) return;
       setCounts({
-        owners: owners.status === "fulfilled" ? owners.value.filter((o) => o.ownerStatus === "pending").length : 0,
-        stations: stations.status === "fulfilled" ? stations.value.length : 0,
-        payments: payments.status === "fulfilled" ? payments.value.items.length : 0,
+        owners: owners.status === "fulfilled" ? (owners.value?.filter((o) => o.ownerStatus === "pending").length ?? 0) : 0,
+        stations: stations.status === "fulfilled" ? (stations.value?.length ?? 0) : 0,
+        payments: payments.status === "fulfilled" ? (payments.value?.items?.length ?? 0) : 0,
       });
     };
     void load();

@@ -8,7 +8,7 @@ export const AUTH_MESSAGES = {
   ACCOUNT_BLOCKED_CODE: "ACCOUNT_BLOCKED",
   /** Station owners get a status-specific welcome. {name} is their first name. */
   OWNER_WELCOME_PENDING: "Welcome, {name}. Your owner account is waiting for admin review.",
-  OWNER_WELCOME_APPROVED: "Welcome, {name}. You can now list your charging stations.",
+  OWNER_WELCOME_APPROVED: "Welcome, {name}. Take a subscription plan to list your charging stations.",
   OWNER_WELCOME_REJECTED: "Welcome, {name}. Your owner request was not approved, but you can still use EV Spot as a driver.",
   SIGNUP_FAILED: "Could not create your account. Try again.",
   EMAIL_VERIFIED: "Email verified. You can log in now.",

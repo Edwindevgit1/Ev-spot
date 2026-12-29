@@ -36,7 +36,7 @@ from .env import AgentEnv
 
 # What each part of the service may call on EV Spot. Only the booking approval receives the client whole.
 # The model's tools and the conversation service: reads only.
-READ_API = ("list_cars", "nearby_stations", "charger_availability", "booking_slots", "driving_route")
+READ_API = ("list_cars", "map_stations", "nearby_stations", "charger_availability", "booking_slots", "driving_route")
 # Proposals: the reads that check a booking.
 PROPOSAL_API = ("list_cars", "charger_availability", "booking_slots", "booking_quote", "wallet_balance")
 # Walk-in proposals: the reads that check a walk-in request. Never the write.

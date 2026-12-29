@@ -108,11 +108,11 @@ describe("GET /bookings/slots", () => {
     expect(await counts()).toEqual(before);
   });
 
-  it("today: leaves out the hours that have started, and accounts for every slot", async () => {
+  it("today: leaves out the hours with under 15 minutes left, and accounts for every slot", async () => {
     const d = await driverWithCar();
     const [c] = (await slots(d.agent, d.carId, istDate(0), "&chargerIndex=0")).body.data.chargers;
     expect(c.slots.length + c.excluded.past).toBe(16);
-    for (const s of c.slots) expect(Date.parse(s.startsAt)).toBeGreaterThan(Date.now());
+    for (const s of c.slots) expect(Date.parse(s.startsAt)).toBeGreaterThan(Date.now() - 45 * 60_000);
   });
 
   it("the last bookable day: nothing beyond 14 days from now", async () => {

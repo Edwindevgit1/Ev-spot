@@ -132,6 +132,10 @@ export interface IBooking extends IRecord {
   statusNote?: string;
   confirmedAt?: Date;
   startedAt?: Date;
+  /** When the station and driver were told to stop for the next booking. */
+  stopNoticeAt?: Date;
+  /** Booked when the slot was already running. */
+  bookedLate?: boolean;
   completedAt?: Date;
   /** An admin closed the unpaid energy without payment (status written_off). */
   writtenOffAt?: Date;

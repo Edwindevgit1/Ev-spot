@@ -3,6 +3,8 @@ import { Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { StatusBadge } from "../../../components/ui/status-badge";
+import { RestrictedNotice } from "../../subscription/components/OwnerAccess";
+import { useOwnerAccess } from "../../subscription/hooks/useOwnerAccess";
 import { useAppSelector } from "../../../hooks/reduxHooks";
 import { parseApiError } from "../../../utils/apiError";
 import { deleteMyStation, listMyStations, resubmitMyStation, type OwnerStation } from "../services/station.service";
@@ -12,13 +14,16 @@ import { PROVIDER_LABEL } from "../constants/labels";
 import { ReviewStatusBadge } from "./ReviewStatusBadge";
 import { StationForm } from "./StationForm";
 
-/** The owner's own stations, with a form to add one and to edit each. Only approved owners can add or edit. */
+/** The owner's own stations, with a form to add one and to edit each. Only approved owners can add or edit, and adding also needs a live plan. */
 export function MyStations() {
   const user = useAppSelector((s) => s.auth.user);
   const approved = user?.ownerStatus === "approved";
   const [stations, setStations] = useState<OwnerStation[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const access = useOwnerAccess();
+  /** Set when an owner without a plan tries to add a station. */
+  const [planNeeded, setPlanNeeded] = useState(false);
   /** Only one station is open for editing at a time. */
   const [editingId, setEditingId] = useState<string | null>(null);
   const [resubmittingId, setResubmittingId] = useState<string | null>(null);
@@ -74,11 +79,13 @@ export function MyStations() {
 
       {!adding && editingId === null && (
         <div>
-          <Button leftIcon={<Plus className="size-4" />} disabled={!approved} onClick={() => setAdding(true)}>
+          <Button leftIcon={<Plus className="size-4" />} disabled={!approved} onClick={() => (access && !access.showOnMap ? setPlanNeeded(true) : setAdding(true))}>
             Add station
           </Button>
         </div>
       )}
+
+      {planNeeded && <RestrictedNotice message="Take a subscription plan first. You can add stations only with an active plan." />}
 
       {adding && (
         <Card className="grid gap-4">

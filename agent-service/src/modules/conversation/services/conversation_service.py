@@ -14,8 +14,10 @@ from datetime import timedelta
 from typing import Any
 
 from src.modules.action.dtos.any_action_dto import to_any_action_dto
+from src.modules.action.services.auto_booking_service import AutoBookingReply
 from src.modules.agent.orchestration.booking_rejection import owner_decision_notice
 from src.modules.agent.orchestration.orchestrator import TurnAbort, TurnInput, TurnResult
+from src.modules.agent.orchestration.station_names import named_stations, refer_by_number
 from src.shared.constants.error_codes import ERROR_CODES
 from src.shared.constants.messages import ACTION_MESSAGES, AUTH_MESSAGES, CONVERSATION_MESSAGES
 from src.shared.constants.status_code import StatusCode
@@ -221,9 +223,12 @@ class ConversationService:
                 hints["selectedCarId"] = context.selectedCarId
             if context.location:
                 hints["location"] = {"lat": context.location.lat, "lng": context.location.lng}
+            said, unclear = await self._by_station_number(driver, body.text, state, now, request_id)
             booked = None
-            if self._auto_booking:
-                booked = await self._auto_booking.handle(driver, conversation_id, request_id, body.text, state, hints)
+            if unclear:
+                booked = AutoBookingReply(unclear, "clarification")
+            elif self._auto_booking:
+                booked = await self._auto_booking.handle(driver, conversation_id, request_id, said, state, hints)
             if booked:
                 result = TurnResult(
                     outcome=booked.outcome,
@@ -237,7 +242,7 @@ class ConversationService:
                     TurnInput(
                         driver=driver,
                         request_id=request_id,
-                        user_text=body.text,
+                        user_text=said,
                         context=hints,
                         state=state,
                         history=history,
@@ -375,6 +380,19 @@ class ConversationService:
             return None
         booking = await self._owner.record_new_decision(driver, conversation_id, request_id)
         return owner_decision_notice(booking) if booking else None
+
+    async def _by_station_number(self, driver: Any, text: str, state: dict[str, Any], now: Any, request_id: str | None) -> tuple[str, str | None]:
+        """The message with a station's name read as its list number, or else a question when two stations share the name."""
+        try:
+            stations = await with_turn_deadline(self._turn_timeout_ms, lambda: self._evspot.map_stations(driver.credentials, request_id))
+        except Exception as e:
+            self._logger.warn("Could not read station names", {"requestId": request_id, "err": str(e)})
+            return text, None
+        named = named_stations(text, stations)
+        twice = next((n for n in named if len(n["stations"]) > 1), None)
+        if twice:
+            return text, f"More than one station is called {twice['stations'][0]['name']}. Select the one you mean on the map."
+        return (refer_by_number(text, named, state, now) if named else text), None
 
     async def _usable_station(self, driver: Any, station_id: str, request_id: str | None = None) -> dict[str, str] | None:
         """The station's display name if the driver can use it right now, according to EV Spot."""

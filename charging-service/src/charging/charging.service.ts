@@ -88,6 +88,8 @@ export class ChargingService {
     if (!active) throw notCharging();
     this.check(active, reading.meterWh);
     await this.chargingRecordRepository.addReading(active._id, { at: new Date(), ...reading });
+    // The next driver's slot has begun: the session ends on this reading, and the answer tells the charger to stop.
+    if (await this.timeIsUp(charger, active)) return await this.stop(charger, reading);
     return (await this.chargingRecordRepository.byId(active._id))!;
   }
 
@@ -124,6 +126,12 @@ export class ChargingService {
 
   async listForOwner(ownerId: string): Promise<IChargingRecord[]> {
     return await this.chargingRecordRepository.listForOwner(ownerId);
+  }
+
+  /** A booking service that does not answer never ends a session. */
+  private async timeIsUp(charger: ChargerIdentity, record: IChargingRecord): Promise<boolean> {
+    const session = await this.bookingClient.sessionOnCharger(charger.stationId, charger.chargerIndex).catch(() => null);
+    return !!session?.stopBy && isSession(record, session) && Date.parse(session.stopBy) <= Date.now();
   }
 
   private check(record: IChargingRecord, meterWh: number): void {

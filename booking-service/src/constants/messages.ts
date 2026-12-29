@@ -205,6 +205,7 @@ export const BOOKING_MESSAGES = {
   NOTIFY_REJECTED_TITLE: "Your booking was rejected",
   NOTIFY_EXPIRED_TITLE: "Your booking was not confirmed",
   NOTIFY_STARTED_TITLE: "Your charging session has started",
+  NOTIFY_STOP_TITLE: "Stop charging now",
   NOTIFY_COMPLETED_TITLE: "Your charging session is complete",
   NOTIFY_ISSUE_TITLE: "An issue was reported on your booking",
 } as const;

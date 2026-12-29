@@ -66,6 +66,9 @@ export class ChargerSessionDto {
 
   @ApiPropertyOptional({ description: "The energy the session is expected to take, from the battery levels" })
   expectedKwh?: number;
+
+  @ApiPropertyOptional({ description: "When charging must end because the next slot on this charger is booked" })
+  stopBy?: string;
 }
 
 export class ChargerSessionWrapperDto {

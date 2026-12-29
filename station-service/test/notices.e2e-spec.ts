@@ -8,8 +8,10 @@ const { stationNotices, plans, told, noticesTo, signedIn, Station } = await setu
 const admin = signedIn({ role: "admin" });
 const body = { name: "Notice Charger", address: "Marine Drive, Ernakulam", latitude: 9.98, longitude: 76.28, connectors: [{ type: "CCS2" }], providerType: "station_owner" };
 const newStation = async (subscribed = true) => {
-  const owner = signedIn({ role: "owner", subscribed });
+  const owner = signedIn({ role: "owner" });
   const id = (await owner.agent.post("/stations").send(body)).body.data.station.id as string;
+  // Adding needs a plan, so an owner without one is an owner whose plan ended afterwards.
+  if (!subscribed) plans.live.delete(owner.account.id);
   return { owner, id, titles: () => noticesTo(owner.account.id).map((n) => n.title) };
 };
 const review = (id: string, decision: string, note?: string) => admin.agent.patch(`/admin/stations/${id}/review`).send({ decision, ...(note ? { note } : {}) });

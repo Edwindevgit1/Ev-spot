@@ -77,6 +77,7 @@ test("3. the owner starts charging when the car arrives, then completes the sess
   await ownerBookingDetail(page);
 
   await page.getByRole("button", { name: "Start charging", exact: true }).click();
+  await page.locator("#booking-soc-now").fill("20");
   await page.getByRole("alertdialog").getByRole("button", { name: "Start charging session" }).click();
   await expect(page.getByText("Charging started.")).toBeVisible();
 

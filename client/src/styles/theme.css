@@ -57,6 +57,10 @@
   --status-busy-bg: color-mix(in oklab, #92400e 10%, transparent);
   --status-offline-bg: color-mix(in oklab, #b91c1c 10%, transparent);
 
+  /* Chart series, in fixed order. Checked for contrast and colour-blind separation on the card surface. */
+  --chart-1: #1f7a54;
+  --chart-2: #b7791f;
+
   /* Shadows are tinted with the brand green, not neutral grey */
   --shadow-subtle: 0 1px 2px 0 rgb(1 71 46 / 0.06), 0 0 0 1px rgb(1 71 46 / 0.06);
   --shadow-elevated: 0 16px 34px -16px rgb(1 71 46 / 0.24), 0 0 0 1px rgb(1 71 46 / 0.06);
@@ -101,6 +105,9 @@
   --status-available-bg: #4ade8024;
   --status-busy-bg: #fbbf2424;
   --status-offline-bg: #f8717124;
+
+  --chart-1: #3f9b70;
+  --chart-2: #b57a35;
 
   --shadow-subtle: 0 1px 2px 0 #0000002e, 0 0 0 1px #fefae00a;
   --shadow-elevated: 0 16px 34px -16px #00000066, 0 0 0 1px #fefae00f;

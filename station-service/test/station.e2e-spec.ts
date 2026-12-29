@@ -79,6 +79,14 @@ describe("owners list and add their own", () => {
     expect(res.body.message).toMatch(/approved/);
   });
 
+  it("asks an approved owner without a plan to take one first", async () => {
+    const unpaid = signedIn({ role: "owner", subscribed: false });
+    const res = await unpaid.agent.post("/stations").send(station);
+    expect(res.status).toBe(403);
+    expect(res.body.message).toMatch(/subscription plan/);
+    expect((await unpaid.agent.get("/stations")).body.data.stations).toEqual([]);
+  });
+
   it("lets an approved owner add a station and see only their own", async () => {
     const res = await owner.agent.post("/stations").send(station);
     expect(res.status).toBe(201);

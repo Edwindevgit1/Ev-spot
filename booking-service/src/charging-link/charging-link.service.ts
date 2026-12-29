@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { BookingRepository } from "../bookings/infrastructure/persistence/booking.repository";
+import { BookingsService } from "../bookings/bookings.service";
 import { OwnerBookingsService } from "../bookings/owner-bookings.service";
 import { StationClient } from "../clients/station/station.client";
 import type { SessionKind } from "../energy-payments/domain/payable-session";
@@ -24,6 +25,7 @@ export class ChargingLinkService {
     private readonly stationClient: StationClient,
     private readonly ownerBookingsService: OwnerBookingsService,
     private readonly ownerWalkInsService: OwnerWalkInsService,
+    private readonly bookingsService: BookingsService,
   ) {}
 
   /** The session charging on this charger now, or null when nobody has started one. */
@@ -37,6 +39,7 @@ export class ChargingLinkService {
       // Bookings made before owners were recorded on them: the station says whose it is.
       const ownerId = latest.ownerId?.toString() ?? (await this.stationClient.findApprovedById(stationId))?.ownerId.toString();
       if (!ownerId) return null;
+      const stopBy = await this.bookingsService.stopBy(latest);
       return {
         kind: "booking",
         id: latest._id.toString(),
@@ -48,6 +51,7 @@ export class ChargingLinkService {
         stationName: latest.stationName,
         ...(latest.car?.batteryKwh ? { batteryKwh: latest.car.batteryKwh } : {}),
         expectedKwh: latest.energyKwh,
+        ...(stopBy ? { stopBy: stopBy.toISOString() } : {}),
       };
     }
     if (!walkIn) return null;

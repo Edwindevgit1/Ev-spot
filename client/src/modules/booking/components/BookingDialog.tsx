@@ -11,7 +11,7 @@ import { cn } from "../../../lib/utils";
 import { listCars, type Car } from "../../car/services/car.service";
 import { formatRupees } from "../../../utils/money";
 import { getWallet } from "../../wallet/services/wallet.service";
-import { addDaysIst, BOOKING_WINDOW_DAYS, DAY_MS, FIRST_SLOT_HOUR, istMs, LAST_SLOT_HOUR, todayIst } from "../constants/slots";
+import { addDaysIst, BOOKING_WINDOW_DAYS, DAY_MS, FIRST_SLOT_HOUR, istMs, LAST_SLOT_HOUR, todayIst, HOUR_MS, MIN_LATE_SLOT_MINUTES } from "../constants/slots";
 import { chargerLabel } from "../constants/chargers";
 import { createBooking, getQuote, getTakenStarts, type Quote } from "../services/booking.service";
 import { parseApiError } from "../../../utils/apiError";
@@ -133,7 +133,7 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
     () =>
       Array.from({ length: LAST_SLOT_HOUR - FIRST_SLOT_HOUR + 1 }, (_, i) => FIRST_SLOT_HOUR + i).map((h) => {
         const start = istMs(date, h);
-        return { hour: h, start, past: start <= now, booked: taken.has(start), tooFar: start > now + BOOKING_WINDOW_DAYS * DAY_MS };
+        return { hour: h, start, past: start + HOUR_MS - MIN_LATE_SLOT_MINUTES * 60_000 <= now, booked: taken.has(start), tooFar: start > now + BOOKING_WINDOW_DAYS * DAY_MS };
       }),
     [date, taken, now],
   );
@@ -283,7 +283,7 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
                   );
                 })}
               </div>
-              <p className="text-xs text-ink-muted">Times are India time (IST). Crossed-out slots are taken or have passed.</p>
+              <p className="text-xs text-ink-muted">Times are India time (IST). Crossed-out slots are taken or have passed. A slot already running can be booked for the time left in it.</p>
             </div>
 
             <div className="grid gap-2 rounded-2xl border border-line p-4 text-sm">

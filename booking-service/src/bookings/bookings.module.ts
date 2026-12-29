@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
+import { RelationalWalkInPersistenceModule } from "../walk-ins/infrastructure/persistence/relational/relational-persistence.module";
 import { ClientsModule } from "../clients/clients.module";
 import { EnergyPaymentsModule } from "../energy-payments/energy-payments.module";
 import { LegacyImportModule } from "../legacy-import/legacy-import.module";
@@ -14,7 +15,7 @@ import { OwnerBookingsController } from "./owner-bookings.controller";
 import { OwnerBookingsService } from "./owner-bookings.service";
 
 @Module({
-  imports: [AuthModule, ClientsModule, EnergyPaymentsModule, LegacyImportModule, NotificationsModule, RelationalBookingPersistenceModule],
+  imports: [AuthModule, ClientsModule, EnergyPaymentsModule, LegacyImportModule, NotificationsModule, RelationalBookingPersistenceModule, RelationalWalkInPersistenceModule],
   controllers: [BookingsController, OwnerBookingsController],
   providers: [BookingsService, OwnerBookingsService, ExpiryReconcilerService, HoldReconcilerService, OrphanReconcilerService],
   exports: [BookingsService, OwnerBookingsService, RelationalBookingPersistenceModule],

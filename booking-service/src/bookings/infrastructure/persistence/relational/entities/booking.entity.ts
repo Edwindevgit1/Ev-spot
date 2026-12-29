@@ -21,6 +21,7 @@ export const bookingEntity: CollectionSpec = {
     "expiryFailure.lastAttemptAt",
     "confirmedAt",
     "startedAt",
+    "stopNoticeAt",
     "completedAt",
     "writtenOffAt",
     "rejectedAt",

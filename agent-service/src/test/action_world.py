@@ -272,7 +272,7 @@ class World:
         self.conversations_repo = ConversationRepository(database)
 
         api = type("BookingApi", (), {})()
-        for name in ("list_cars", "nearby_stations", "charger_availability", "booking_slots", "driving_route"):
+        for name in ("list_cars", "map_stations", "nearby_stations", "charger_availability", "booking_slots", "driving_route"):
             setattr(api, name, getattr(self.reads, name))
         api.booking_quote, api.wallet_balance = self.quote, self.wallet
         api.list_bookings, api.create_booking = self.bookings.list_bookings, self.bookings.create_booking

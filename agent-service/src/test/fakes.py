@@ -213,6 +213,7 @@ class Api:
             return slots_for(q["stationId"], q["date"])
 
         self.list_cars = over.get("list_cars") or AsyncMock(side_effect=lambda *_: [dict(CAR)])
+        self.map_stations = over.get("map_stations") or AsyncMock(return_value=[])
         self.nearby_stations = over.get("nearby_stations") or AsyncMock(side_effect=nearby)
         self.charger_availability = over.get("charger_availability") or AsyncMock(side_effect=availability)
         self.booking_slots = over.get("booking_slots") or AsyncMock(side_effect=slots)

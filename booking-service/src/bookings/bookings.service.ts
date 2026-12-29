@@ -17,7 +17,9 @@ import { AppError } from "../utils/app-error";
 import { failureReason } from "../utils/failure-reason";
 import { isId } from "../utils/object-id";
 import { DAY_MS, HOUR_MS, istDateStart, istMidnight, istText, istYmd, slotStartProblem } from "./booking-slots";
+import { WalkInRepository } from "../walk-ins/infrastructure/persistence/walk-in.repository";
 import {
+  SLOT_UTC_OFFSET_MINUTES,
   BOOKING_FEE_PAISE,
   BOOKING_WINDOW_DAYS,
   chargerCurrent,
@@ -29,7 +31,7 @@ import {
   PAYMENT_METHOD,
   SLOT_MINUTES,
 } from "./booking.constants";
-import { customerIdOf, paidParts, paymentStatusFor } from "./booking.rules";
+import { answerDeadline, customerIdOf, paidParts, paymentStatusFor } from "./booking.rules";
 import { chargeMinutes, chargerIdFor, energyFromSoc, tariffOf } from "./charging-estimate";
 import type { BookingStatus, IBooking } from "./domain/booking";
 import { BookingRequestRepository } from "./infrastructure/persistence/booking-request.repository";
@@ -165,6 +167,8 @@ export class BookingsService {
      * unchanged, and is to be removed with them.
      */
     private readonly energyPaymentService?: EnergyPaymentService,
+    /** Tells whether a walk-in is on a charger, before a slot already running is given out. */
+    private readonly walkInRepository?: WalkInRepository,
   ) {}
 
   /**
@@ -552,6 +556,10 @@ export class BookingsService {
     if (problem) throw new AppError(problem, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
     const { station, car } = await this.loadPair(userId, stationId, carId);
     const { index, connector } = this.pickCharger(station, car, chargerIndex);
+    // A slot already running is free only while nobody is on the charger.
+    if (startsAt.getTime() <= Date.now() && (await this.chargerInUse(station._id, index))) {
+      throw new AppError(BOOKING_MESSAGES.SLOT_TAKEN, HttpStatus.CONFLICT, ERROR_CODES.SLOT_TAKEN);
+    }
     return {
       station,
       car,
@@ -597,6 +605,7 @@ export class BookingsService {
       ...(connector.powerKw !== undefined ? { chargerPowerKw: connector.powerKw } : {}),
       startsAt,
       endsAt: p.endsAt,
+      ...(startsAt.getTime() <= Date.now() ? { bookedLate: true } : {}),
       ...(soc ? { socCurrent: soc.current, socTarget: soc.target } : {}),
       energyKwh: p.energyKwh,
       tariffPaisePerKwh: tariffOf(station),
@@ -743,7 +752,7 @@ export class BookingsService {
     const duePaise = consumedPaise - prepaidPaise;
 
     if (duePaise > 0) {
-      return await this.bookingRepository.transition(booking._id, ["ongoing"], { status: "awaiting_payment", consumedKwh: consumed, consumedPaise, energyDuePaise: duePaise });
+      return await this.bookingRepository.transition(booking._id, ["ongoing"], { status: "awaiting_payment", holdsSlot: false, consumedKwh: consumed, consumedPaise, energyDuePaise: duePaise });
     }
     // Nothing to collect. An older booking that paid for energy up front gets the unused part back.
     const refundPaise = -duePaise;
@@ -755,6 +764,7 @@ export class BookingsService {
     const now = new Date();
     const done = await this.bookingRepository.transition(booking._id, ["ongoing"], {
       status: "completed",
+      holdsSlot: false,
       completedAt: now,
       consumedKwh: consumed,
       consumedPaise,
@@ -959,6 +969,7 @@ export class BookingsService {
       }
     };
     for (const b of await this.bookingRepository.findStalePending(now)) {
+      if (answerDeadline(b) > now) continue;
       await attempt(b, async () => {
         const closed = await this.close(b, { status: "rejected", note: EXPIRED_NOTE, from: ["pending"], refundPaise: b.amountPaise, refundNote: WALLET_MESSAGES.REFUND_REJECTED_NOTE });
         if (closed) {
@@ -1012,7 +1023,7 @@ export class BookingsService {
         else if (problem === BOOKING_MESSAGES.SLOT_WINDOW) excluded.beyondWindow++;
         else if (problem)
           continue; // never happens: every generated start is on the hour, within opening hours
-        else if (taken.has(start)) excluded.booked++;
+        else if (taken.has(start) || (start <= now && (await this.chargerInUse(station._id, index)))) excluded.booked++;
         else if (driverHeld.has(start)) excluded.driverBusy++;
         else slots.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(start + SLOT_MINUTES * 60_000).toISOString() });
       }
@@ -1035,7 +1046,41 @@ export class BookingsService {
       throw new AppError(BOOKING_MESSAGES.RANGE_INVALID, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
     }
     await this.expireStale();
-    return (await this.bookingRepository.takenStarts(stationId, chargerIndex, from, to)).map((d) => d.toISOString());
+    const starts = (await this.bookingRepository.takenStarts(stationId, chargerIndex, from, to)).map((d) => d.toISOString());
+    // Every slot begins on the hour in India time, which is on the half hour in UTC.
+    const offset = SLOT_UTC_OFFSET_MINUTES * 60_000;
+    const running = new Date(Math.floor((Date.now() + offset) / HOUR_MS) * HOUR_MS - offset);
+    if (running >= from && running < to && !starts.includes(running.toISOString()) && (await this.chargerInUse(new ObjectId(stationId), chargerIndex))) {
+      starts.push(running.toISOString());
+    }
+    return starts;
+  }
+
+  /** True while a booked session or a walk-in is on the charger. */
+  private async chargerInUse(stationId: ObjectId, chargerIndex: number): Promise<boolean> {
+    if (await this.bookingRepository.hasOngoingOnCharger(stationId, chargerIndex, new ObjectId())) return true;
+    const walkIns = (await this.walkInRepository?.occupyingAtStations([stationId])) ?? [];
+    return walkIns.some((w) => w.chargerIndex === chargerIndex);
+  }
+
+  /** When a session must end because somebody else has the charger next. Null while nobody has booked after its slot. */
+  async stopBy(booking: IBooking): Promise<Date | null> {
+    if (booking.chargerIndex === undefined) return null;
+    const next = await this.bookingRepository.takenStarts(booking.stationId.toString(), booking.chargerIndex, booking.endsAt, new Date(booking.endsAt.getTime() + DAY_MS));
+    return next.length ? new Date(Math.min(...next.map((d) => d.getTime()))) : null;
+  }
+
+  /** Tells the station and the driver, once, when a session runs into the next booking. */
+  async noticeOverruns(): Promise<void> {
+    const now = new Date();
+    for (const b of await this.bookingRepository.findOverrunning(now)) {
+      const by = await this.stopBy(b);
+      if (!by || by > now || !(await this.bookingRepository.markStopNotice(b._id, now))) continue;
+      const message = `${b.stationName}: ${b.chargerId ?? "the charger"} is booked from ${istText(by)}. Stop this charging session now.`;
+      for (const userId of [b.ownerId?.toString(), customerIdOf(b)]) {
+        if (userId) await this.notificationsService.notify(userId, BOOKING_MESSAGES.NOTIFY_STOP_TITLE, message);
+      }
+    }
   }
 
   /** The station's chargers whose connector fits the car, with their place in the station's list. */

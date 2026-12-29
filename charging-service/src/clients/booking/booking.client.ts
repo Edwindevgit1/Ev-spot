@@ -10,6 +10,8 @@ export interface ChargerSession {
   chargerLabel: string;
   batteryKwh?: number;
   expectedKwh?: number;
+  /** When charging must end because the next slot on this charger is booked (ISO). */
+  stopBy?: string;
 }
 
 export interface EnergyAnswer {
