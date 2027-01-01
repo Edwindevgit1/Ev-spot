@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { ArrowLeft, Car, CalendarDays, ChevronRight, KeyRound, LogOut, UserRound, Wallet, Zap, Footprints } from "lucide-react";
 import { PageHeading } from "../../../components/ui/page-heading";
@@ -37,6 +37,7 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
   const logout = useLogout();
   const [section, setSection] = useState<Section | null>(initialSection);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   if (!user) return null;
@@ -67,7 +68,7 @@ export default function Profile({ initialSection = null }: { initialSection?: Se
                 icon={<CalendarDays className="size-4" />}
                 title="Station bookings"
                 detail="Confirm, start and complete bookings at your stations"
-                onClick={() => navigate(APP_ROUTES.USER.OWNER_BOOKINGS)}
+                onClick={() => navigate(APP_ROUTES.USER.OWNER_BOOKINGS, { state: { profilePath: pathname } })}
               />
             )}
             {user.role === "owner" && (

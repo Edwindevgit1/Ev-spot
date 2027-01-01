@@ -33,6 +33,7 @@ import { useGeolocation } from "../../../lib/map/useGeolocation";
 import { useGoogleTiles } from "../hooks/useGoogleTiles";
 import { useResolvedTheme } from "../../../lib/map/useResolvedTheme";
 import { useStations } from "../hooks/useStations";
+import { useOwnStations } from "../hooks/useOwnStations";
 import { distanceMeters, formatDistance, formatDuration } from "../../../lib/map/geo";
 import { googleMapsDirectionsToUrl } from "../services/googleTiles.service";
 import type { Basemap, FocusRequest, LatLng, MapMode, Place, Station, TravelMode, Viewport } from "../../../lib/map/map.types";
@@ -76,9 +77,12 @@ export default function MapHome() {
   /** The point trips start from: the chosen start, otherwise the driver's current location. */
   const origin = useMemo<LatLng | null>(() => start?.position ?? current?.position ?? null, [start, current]);
   const { route, loading, error } = useRoute(origin, destination, travelMode);
-  const { stations, status: stationsStatus } = useStations(viewport);
-
   const isDriver = useAppSelector((s) => s.auth.user?.role === "user");
+  const isOwner = useAppSelector((s) => s.auth.user?.role === "owner");
+  // An owner's map shows only their own stations. Everyone else sees the stations in the area on screen.
+  const areaStations = useStations(isOwner ? null : viewport);
+  const ownStations = useOwnStations(isOwner);
+  const { stations, status: stationsStatus } = isOwner ? ownStations : areaStations;
   const [cars, setCars] = useState<Car[] | null>(null);
 
   /**
@@ -349,9 +353,11 @@ export default function MapHome() {
         ? "Charging stations could not be loaded."
         : stationsStatus === "ready" && activeCar && onlyMatching && stations.length > 0 && shownStations.length === 0
           ? `No ${activeCar.connectorType} chargers in this area.`
-          : stationsStatus === "ready" && stations.length === 0 && (viewport?.zoom ?? 0) >= EMPTY_NOTE_MIN_ZOOM
-            ? "No charging stations in this area yet."
-            : null;
+          : isOwner && stationsStatus === "ready" && stations.length === 0
+            ? "You have no stations yet. Add one from Profile, My stations."
+            : stationsStatus === "ready" && stations.length === 0 && (viewport?.zoom ?? 0) >= EMPTY_NOTE_MIN_ZOOM
+              ? "No charging stations in this area yet."
+              : null;
 
   return (
     <div className="relative h-dvh overflow-hidden bg-bg text-ink" data-agent-open={agentShift || undefined}>

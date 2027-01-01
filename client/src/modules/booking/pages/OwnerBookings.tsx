@@ -1,10 +1,11 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
 import { buttonVariants } from "../../../components/ui/button-variants";
 import { Card } from "../../../components/ui/card";
+import { DateRangePicker } from "../../../components/ui/date-range-picker";
 import { PageHeading } from "../../../components/ui/page-heading";
 import { cn } from "../../../lib/utils";
 import { parseApiError } from "../../../utils/apiError";
@@ -82,6 +83,9 @@ export function BookingStatusBadge({ status }: { status: BookingStatus }) {
 /** Every booking at the owner's stations, with filters. Open one to see its details and act on it. */
 export default function OwnerBookings() {
   const access = useOwnerAccess();
+  /** Set when the page was opened from the profile menu, and kept while a booking is opened and closed again. */
+  const location = useLocation();
+  const profilePath = (location.state as { profilePath?: string } | null)?.profilePath;
   const [bookings, setBookings] = useState<OwnerBookingRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -148,6 +152,11 @@ export default function OwnerBookings() {
 
   return (
     <div className="grid gap-8">
+      {profilePath && (
+        <Link to={profilePath} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "justify-self-start")}>
+          <ArrowLeft className="size-4" aria-hidden /> Back to profile
+        </Link>
+      )}
       <PageHeading
         eyebrow="Station owner"
         title="Bookings"
@@ -204,14 +213,16 @@ export default function OwnerBookings() {
                 </option>
               ))}
             </select>
-            <label className="grid gap-1 text-xs text-ink-muted">
-              Date from
-              <input type="date" className={selectClass} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <label className="grid gap-1 text-xs text-ink-muted">
-              Date to
-              <input type="date" className={selectClass} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-            </label>
+            <DateRangePicker
+              label="Booking dates"
+              from={from}
+              to={to}
+              onChange={(first, last) => {
+                setFrom(first);
+                setTo(last);
+              }}
+              className="sm:col-span-2"
+            />
           </div>
           <p className="text-sm text-ink-secondary">
             {filtered.length} {filtered.length === 1 ? "booking" : "bookings"}
@@ -283,6 +294,7 @@ export default function OwnerBookings() {
                 <p className={cn("text-sm", needsAction(b) ? "font-semibold text-ink" : "text-ink-muted")}>{nextHint(b)}</p>
                 <Link
                   to={APP_ROUTES.USER.OWNER_BOOKING_DETAIL.replace(":id", b.id)}
+                  state={location.state}
                   aria-label={`View details of booking ${b.reference}`}
                   className={cn(buttonVariants({ variant: needsAction(b) ? "primary" : "outline", size: "md" }), "w-full justify-center sm:w-auto")}
                 >

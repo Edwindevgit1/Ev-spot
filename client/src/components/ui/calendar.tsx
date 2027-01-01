@@ -1,0 +1,210 @@
+"use client";
+
+// Range calendar, adapted from EasyUI (https://github.com/Surajmaurya1/easyui, MIT).
+
+import * as React from "react";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "../../lib/utils";
+
+const LOCALE = "en-IN";
+const spring = { type: "spring", stiffness: 460, damping: 38, mass: 0.7 } as const;
+
+const slide: Variants = {
+  enter: (d: number) => ({ x: d * 24, opacity: 0 }),
+  center: { x: 0, opacity: 1 },
+  exit: (d: number) => ({ x: d * -24, opacity: 0 }),
+};
+
+export type DateRange = { from: Date | null; to: Date | null };
+
+export interface CalendarProps {
+  value: DateRange;
+  onChange: (range: DateRange) => void;
+}
+
+/* ── date helpers (no dependencies) ── */
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const addMonths = (d: Date, n: number) => {
+  const first = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last));
+};
+const isSameDay = (a?: Date | null, b?: Date | null) => !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const isSameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+
+export function Calendar({ value, onChange }: CalendarProps) {
+  const uid = React.useId();
+  const { from, to } = value;
+
+  const today = React.useMemo(() => startOfDay(new Date()), []);
+  const [view, setView] = React.useState(() => {
+    const base = from ?? today;
+    return new Date(base.getFullYear(), base.getMonth(), 1);
+  });
+  const [dir, setDir] = React.useState(1);
+  const [focus, setFocus] = React.useState<Date>(from ?? today);
+  const [hover, setHover] = React.useState<Date | null>(null);
+  const gridRef = React.useRef<HTMLDivElement>(null);
+  const shouldFocus = React.useRef(false);
+
+  const y = view.getFullYear();
+  const m = view.getMonth();
+  const go = (target: Date, direction?: number) => {
+    setDir(direction ?? (target > view ? 1 : -1));
+    setView(new Date(target.getFullYear(), target.getMonth(), 1));
+  };
+
+  const monthFmt = React.useMemo(() => new Intl.DateTimeFormat(LOCALE, { month: "long", year: "numeric" }), []);
+  const dayFmt = React.useMemo(() => new Intl.DateTimeFormat(LOCALE, { dateStyle: "full" }), []);
+  const weekdays = React.useMemo(() => {
+    const f = new Intl.DateTimeFormat(LOCALE, { weekday: "narrow" });
+    // 1 Aug 2021 is a Sunday
+    return Array.from({ length: 7 }, (_, i) => f.format(new Date(2021, 7, 1 + i)));
+  }, []);
+
+  const dim = new Date(y, m + 1, 0).getDate();
+  const offset = new Date(y, m, 1).getDay();
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const n = i - offset + 1;
+    return n < 1 || n > dim ? null : new Date(y, m, n);
+  });
+  const tabDate = isSameMonth(focus, view) ? focus : new Date(y, m, 1);
+
+  const pick = (d: Date) => {
+    setFocus(d);
+    if (!from || to || d < from) onChange({ from: d, to: null });
+    else onChange({ from, to: d });
+  };
+
+  const rangeEnd = from ? (to ?? (hover && hover > from ? hover : null)) : null;
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-date]");
+    if (!el) return;
+    const [yy, mm, dd] = el.dataset.date!.split("-").map(Number) as [number, number, number];
+    const cur = new Date(yy, mm - 1, dd);
+    const col = cur.getDay();
+    let next: Date | null = null;
+    if (e.key === "ArrowLeft") next = addDays(cur, -1);
+    else if (e.key === "ArrowRight") next = addDays(cur, 1);
+    else if (e.key === "ArrowUp") next = addDays(cur, -7);
+    else if (e.key === "ArrowDown") next = addDays(cur, 7);
+    else if (e.key === "Home") next = addDays(cur, -col);
+    else if (e.key === "End") next = addDays(cur, 6 - col);
+    else if (e.key === "PageUp") next = addMonths(cur, e.shiftKey ? -12 : -1);
+    else if (e.key === "PageDown") next = addMonths(cur, e.shiftKey ? 12 : 1);
+    if (!next) return;
+    e.preventDefault();
+    shouldFocus.current = true;
+    setFocus(next);
+    if (!isSameMonth(next, view)) go(next);
+  };
+
+  React.useEffect(() => {
+    if (!shouldFocus.current) return;
+    shouldFocus.current = false;
+    gridRef.current?.querySelector<HTMLElement>(`[data-date="${dayKey(focus)}"]`)?.focus();
+  }, [focus, view]);
+
+  return (
+    <div className="w-fit select-none p-3">
+      {/* header */}
+      <div className="mb-2 flex h-8 items-center gap-1">
+        <NavButton label="Previous month" onClick={() => go(addMonths(view, -1), -1)}>
+          <ChevronLeft className="size-4" />
+        </NavButton>
+        <div className="relative h-5 flex-1 overflow-hidden text-center text-sm font-semibold text-ink">
+          <AnimatePresence initial={false} custom={dir}>
+            <motion.span key={y * 12 + m} custom={dir} variants={slide} initial="enter" animate="center" exit="exit" transition={spring} aria-live="polite" className="absolute inset-0">
+              {monthFmt.format(view)}
+            </motion.span>
+          </AnimatePresence>
+        </div>
+        <NavButton label="Next month" onClick={() => go(addMonths(view, 1), 1)}>
+          <ChevronRight className="size-4" />
+        </NavButton>
+      </div>
+
+      {/* weekdays */}
+      <div className="flex" aria-hidden>
+        {weekdays.map((w, i) => (
+          <div key={i} className="grid h-8 w-9 place-items-center text-xs text-ink-muted">
+            {w}
+          </div>
+        ))}
+      </div>
+
+      {/* days */}
+      <div className="-m-1 overflow-hidden p-1">
+        <div ref={gridRef} role="grid" aria-label={monthFmt.format(view)} onKeyDown={onKeyDown} onMouseLeave={() => setHover(null)} className="relative h-[216px]">
+          <AnimatePresence initial={false} custom={dir}>
+            <motion.div key={y * 12 + m} custom={dir} variants={slide} initial="enter" animate="center" exit="exit" transition={spring} className="absolute inset-0">
+              {Array.from({ length: 6 }, (_, r) => (
+                <div key={r} role="row" className="flex">
+                  {cells.slice(r * 7, r * 7 + 7).map((d, col) => {
+                    if (!d) return <div key={col} role="gridcell" className="h-9 w-9" />;
+
+                    const isStart = isSameDay(d, from);
+                    const isEnd = !isStart && isSameDay(d, to);
+                    const picked = isStart || isEnd;
+                    const inBand = !!from && !!rangeEnd && !isSameDay(from, rangeEnd) && d >= from && d <= rangeEnd;
+                    const isToday = isSameDay(d, today);
+
+                    return (
+                      <div
+                        key={col}
+                        role="gridcell"
+                        aria-selected={picked || inBand}
+                        className={cn(
+                          "relative h-9 w-9",
+                          inBand && "bg-accent-tint",
+                          inBand && (isSameDay(d, from) || col === 0 || d.getDate() === 1) && "rounded-l-lg",
+                          inBand && (isSameDay(d, rangeEnd) || col === 6 || d.getDate() === dim) && "rounded-r-lg",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          data-date={dayKey(d)}
+                          tabIndex={isSameDay(d, tabDate) ? 0 : -1}
+                          aria-label={dayFmt.format(d)}
+                          aria-current={isToday ? "date" : undefined}
+                          onClick={() => pick(d)}
+                          onMouseEnter={() => setHover(d)}
+                          className={cn(
+                            "group relative grid size-9 place-items-center rounded-lg text-sm tabular-nums outline-none transition-colors focus-ring",
+                            picked ? "text-on-primary" : "text-ink",
+                            !picked && (inBand ? "hover:bg-accent-soft" : "hover:bg-surface-hover"),
+                          )}
+                        >
+                          {picked && <motion.span layoutId={`${uid}-${isStart ? "start" : "end"}`} transition={spring} className="absolute inset-0 rounded-lg bg-primary" />}
+                          <span className="relative transition-transform duration-150 group-active:scale-90">{d.getDate()}</span>
+                          {isToday && !picked && <span className="absolute bottom-1 size-1 rounded-full bg-active" />}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NavButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="focus-ring grid size-8 place-items-center rounded-lg text-ink-secondary transition hover:bg-surface-hover hover:text-ink active:scale-95"
+    >
+      {children}
+    </button>
+  );
+}

@@ -1,7 +1,8 @@
 import { ArrowLeft, Check, Flag, Mail, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
+import { BatteryPlan } from "../../../components/ui/battery-plan";
 import { Button } from "../../../components/ui/button";
 import { ChatLink } from "../../chat/components/ChatLink";
 import { RestrictedBadge } from "../../subscription/components/OwnerAccess";
@@ -113,32 +114,12 @@ function Progress({ b }: { b: Detail }) {
   );
 }
 
-/** Where the battery starts and where the driver wants it, as a bar. */
-function BatteryPlan({ from, to, energyKwh, batteryKwh }: { from?: number; to?: number; energyKwh: number; batteryKwh?: number }) {
-  if (from === undefined || to === undefined) return null;
-  return (
-    <div className="grid gap-2 py-3">
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="text-ink-muted">Battery</span>
-        <span className="font-semibold">
-          {from}% → {to}%
-        </span>
-      </div>
-      <div className="relative h-3 overflow-hidden rounded-full bg-surface-hover" role="img" aria-label={`Battery from ${from} to ${to} percent`}>
-        <div className="absolute inset-y-0 rounded-full bg-[var(--sage)]" style={{ left: `${from}%`, width: `${Math.max(0, to - from)}%` }} />
-      </div>
-      <p className="text-xs text-ink-muted">
-        About {energyKwh} kWh{batteryKwh !== undefined ? ` of a ${batteryKwh} kWh battery` : ""}
-      </p>
-    </div>
-  );
-}
-
 type Dialog = null | "reject" | "cancelBooking" | "issue" | "start" | "complete" | "approveCancel" | "rejectCancel";
 
 /** One booking in full: customer, vehicle, booking and payment details, plus what the owner can do next. */
 export default function OwnerBookingDetail() {
   const { id = "" } = useParams();
+  const location = useLocation();
   const [b, setB] = useState<Detail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -179,7 +160,7 @@ export default function OwnerBookingDetail() {
   };
 
   const back = (
-    <Link to={APP_ROUTES.USER.OWNER_BOOKINGS} className="inline-flex items-center gap-2 text-sm text-ink-secondary hover:text-ink">
+    <Link to={APP_ROUTES.USER.OWNER_BOOKINGS} state={location.state} className="inline-flex items-center gap-2 text-sm text-ink-secondary hover:text-ink">
       <ArrowLeft className="size-4" aria-hidden /> Back to bookings
     </Link>
   );

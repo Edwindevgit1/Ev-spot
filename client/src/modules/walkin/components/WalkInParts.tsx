@@ -76,26 +76,3 @@ export function Progress({ w }: { w: OwnerWalkInDetail }) {
     </Card>
   );
 }
-
-/** Where the battery starts and where the driver wants it, as a bar. */
-export function BatteryPlan({ from, to, energyKwh, batteryKwh }: { from?: number; to?: number; energyKwh?: number; batteryKwh?: number }) {
-  if (from === undefined || to === undefined) return null;
-  return (
-    <div className="grid gap-2 py-3">
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="text-ink-muted">Battery</span>
-        <span className="font-semibold">
-          {from}% → {to}%
-        </span>
-      </div>
-      <div className="relative h-3 overflow-hidden rounded-full bg-surface-hover" role="img" aria-label={`Battery from ${from} to ${to} percent`}>
-        <div className="absolute inset-y-0 rounded-full bg-[var(--sage)]" style={{ left: `${from}%`, width: `${Math.max(0, to - from)}%` }} />
-      </div>
-      {energyKwh !== undefined && (
-        <p className="text-xs text-ink-muted">
-          About {energyKwh} kWh{batteryKwh !== undefined ? ` of a ${batteryKwh} kWh battery` : ""}
-        </p>
-      )}
-    </div>
-  );
-}

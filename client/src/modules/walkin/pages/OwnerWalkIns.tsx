@@ -5,6 +5,7 @@ import { APP_ROUTES } from "../../../constants/appRoutes";
 import { Button } from "../../../components/ui/button";
 import { buttonVariants } from "../../../components/ui/button-variants";
 import { Card } from "../../../components/ui/card";
+import { DateRangePicker } from "../../../components/ui/date-range-picker";
 import { PageHeading } from "../../../components/ui/page-heading";
 import { cn } from "../../../lib/utils";
 import { parseApiError } from "../../../utils/apiError";
@@ -203,14 +204,16 @@ export default function OwnerWalkIns() {
                 </option>
               ))}
             </select>
-            <label className="grid gap-1 text-xs text-ink-muted">
-              Date from
-              <input type="date" className={selectClass} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <label className="grid gap-1 text-xs text-ink-muted">
-              Date to
-              <input type="date" className={selectClass} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-            </label>
+            <DateRangePicker
+              label="Walk-in dates"
+              from={from}
+              to={to}
+              onChange={(first, last) => {
+                setFrom(first);
+                setTo(last);
+              }}
+              className="sm:col-span-2"
+            />
           </div>
           <p className="text-sm text-ink-secondary">
             {filtered.length} {filtered.length === 1 ? "walk-in" : "walk-ins"}
