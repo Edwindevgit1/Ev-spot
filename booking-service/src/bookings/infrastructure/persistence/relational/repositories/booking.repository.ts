@@ -40,6 +40,26 @@ export class BookingRelationalRepository implements BookingRepository {
     return rows.map((r) => r.startsAt);
   }
 
+  async reschedule(bookingId: ObjectId | string, from: Date, set: Record<string, unknown>): Promise<IBooking | null> {
+    return await this.bookings.findOneAndUpdate(
+      { _id: bookingId, status: { $in: ["pending", "confirmed"] }, startsAt: from, rescheduledAt: null, "cancellationRequest.requestedAt": { $exists: false } },
+      { $set: set },
+      { returnDocument: "after" },
+    );
+  }
+
+  async nextHeldStartOnCharger(stationId: ObjectId | string, chargerIndex: number, now: Date): Promise<Date | null> {
+    const [next] = await this.bookings
+      .find({ stationId, chargerIndex, holdsSlot: true, status: { $in: ["pending", "confirmed", "ongoing"] }, endsAt: { $gt: now } }, { startsAt: 1 })
+      .sort({ startsAt: 1 })
+      .limit(1);
+    return next?.startsAt ?? null;
+  }
+
+  async findUpcoming(now: Date): Promise<IBooking[]> {
+    return await this.bookings.find({ status: { $in: ["pending", "confirmed"] }, holdsSlot: true, endsAt: { $gt: now } });
+  }
+
   async activeAtStations(stationIds: ObjectId[], now: Date): Promise<Pick<IBooking, "stationId" | "chargerIndex" | "status">[]> {
     if (stationIds.length === 0) return [];
     return await this.bookings
@@ -184,14 +204,6 @@ export class BookingRelationalRepository implements BookingRepository {
 
   async setRefundTransaction(bookingId: ObjectId | string, transactionId: string): Promise<void> {
     await this.bookings.updateOne({ _id: bookingId }, { $set: { refundTransactionId: transactionId } });
-  }
-
-  async requestCancellation(bookingId: ObjectId | string, reason: string): Promise<IBooking | null> {
-    return await this.bookings.findOneAndUpdate(
-      { _id: bookingId, status: "confirmed", "cancellationRequest.requestedAt": { $exists: false } },
-      { $set: { "cancellationRequest.reason": reason, "cancellationRequest.requestedAt": new Date() } },
-      { returnDocument: "after" },
-    );
   }
 
   /*

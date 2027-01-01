@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
-import { chargerCurrent } from "../bookings/booking.constants";
+import { chargerCurrent, MIN_WALK_IN_GAP_MINUTES } from "../bookings/booking.constants";
 import { chargerIdFor, energyFromSoc } from "../bookings/charging-estimate";
+import { istText } from "../bookings/booking-slots";
 import { BookingRepository } from "../bookings/infrastructure/persistence/booking.repository";
 import type { IStation } from "../clients/station/station";
 import { StationClient } from "../clients/station/station.client";
@@ -10,6 +11,7 @@ import { BOOKING_MESSAGES, SUBSCRIPTION_MESSAGES, WALKIN_MESSAGES } from "../con
 import { NotificationsService } from "../notifications/notifications.service";
 import { AppError } from "../utils/app-error";
 import type { IWalkIn } from "./domain/walk-in";
+import { queuePositions } from "./domain/walk-in-queue";
 import { WalkInRepository } from "./infrastructure/persistence/walk-in.repository";
 
 const conflict = (message: string) => new AppError(message, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
@@ -48,18 +50,35 @@ export class OwnerWalkInsService {
     return { walkIn, station };
   }
 
+  /** Puts each waiting request's place in line on it. */
+  private async placeInLine(walkIns: IWalkIn[]): Promise<void> {
+    const waiting = walkIns.filter((w) => w.status === "requested");
+    if (waiting.length === 0) return;
+    const positions = queuePositions(await this.walkInRepository.findRequestedAtStations(waiting.map((w) => w.stationId)));
+    for (const w of waiting) w.queuePosition = positions.get(w._id.toString());
+  }
+
   /** One walk-in at one of the owner's stations, with the station, the driver's account and the chargers. */
   async get(ownerId: string, id: string): Promise<{ walkIn: IWalkIn; station: IStation }> {
-    return await this.load(ownerId, id);
+    const found = await this.load(ownerId, id);
+    await this.placeInLine([found.walkIn]);
+    const { walkIn } = found;
+    if (walkIn.occupiesCharger && walkIn.chargerIndex !== undefined)
+      walkIn.stopBy = (await this.bookingRepository.nextHeldStartOnCharger(walkIn.stationId, walkIn.chargerIndex, new Date())) ?? undefined;
+    return found;
   }
 
   async list(ownerId: string): Promise<OwnerWalkInList> {
     const stations = await this.stationClient.findByOwner(ownerId);
     const walkIns = await this.walkInRepository.listForStations(stations.map((s) => s._id));
+    await this.placeInLine(walkIns);
     return { walkIns, stations };
   }
 
-  /** Reserves a charger for the driver. The charger must fit the car and must not be busy. */
+  /**
+   * Reserves a charger for the driver. The charger must fit the car and must not be busy, and nobody with the same
+   * connector may have asked earlier and still be waiting: the owner answers that request (or declines it) first.
+   */
   async accept(ownerId: string, id: string, chargerIndex: number): Promise<IWalkIn> {
     await this.assertLiveSubscription(ownerId);
     const { walkIn, station } = await this.load(ownerId, id);
@@ -67,7 +86,13 @@ export class OwnerWalkInsService {
     const connector = station.connectors[chargerIndex];
     if (!connector) throw new AppError(WALKIN_MESSAGES.CHARGER_INVALID, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
     if (connector.type !== walkIn.carConnectorType) throw new AppError(BOOKING_MESSAGES.CONNECTOR_MISMATCH, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    await this.placeInLine([walkIn]);
+    if ((walkIn.queuePosition ?? 1) > 1) throw conflict(WALKIN_MESSAGES.NOT_NEXT);
     if (await this.bookingRepository.hasOngoingOnCharger(station._id, chargerIndex, walkIn._id)) throw conflict(WALKIN_MESSAGES.CHARGER_BUSY);
+
+    // Booked slots come first: none may be running, and the next one must leave time to charge.
+    const stopBy = await this.bookingRepository.nextHeldStartOnCharger(station._id, chargerIndex, new Date());
+    if (stopBy && stopBy.getTime() - Date.now() < MIN_WALK_IN_GAP_MINUTES * 60_000) throw conflict(WALKIN_MESSAGES.CHARGER_BOOKED);
 
     let updated: IWalkIn | null;
     try {
@@ -89,7 +114,7 @@ export class OwnerWalkInsService {
     await this.notificationsService.notify(
       updated.userId.toString(),
       "Charger reserved",
-      `${station.name} reserved ${updated.chargerId} for you. Charging starts once the station sets your battery levels.`,
+      `${station.name} reserved ${updated.chargerId} for you. Charging starts once the station sets your battery levels.${stopBy ? ` It is booked from ${istText(stopBy)}, so you have to stop by then.` : ""}`,
     );
     return updated;
   }
@@ -128,6 +153,10 @@ export class OwnerWalkInsService {
     if (walkIn.status !== "accepted") throw conflict(WALKIN_MESSAGES.NOT_ACCEPTED);
     const valid = Number.isFinite(soc.current) && Number.isFinite(soc.target) && soc.current >= 0 && soc.current < soc.target && soc.target <= 100;
     if (!valid) throw new AppError(WALKIN_MESSAGES.SOC_INVALID, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    if (walkIn.chargerIndex !== undefined) {
+      const next = await this.bookingRepository.nextHeldStartOnCharger(walkIn.stationId, walkIn.chargerIndex, new Date());
+      if (next && next.getTime() <= Date.now()) throw conflict(WALKIN_MESSAGES.CHARGER_BOOKED);
+    }
     const updated = await this.walkInRepository.transition(walkIn._id, ["accepted"], {
       status: "charging",
       socCurrent: soc.current,
@@ -138,6 +167,14 @@ export class OwnerWalkInsService {
     if (!updated) throw conflict(WALKIN_MESSAGES.NOT_ACCEPTED);
     await this.notificationsService.notify(updated.userId.toString(), "Charging started", `Charging has started at ${updated.chargerId}. The exact cost shows when the station finishes.`);
     return updated;
+  }
+
+  /** The charger is free again: tells the owner who is next in line for it, if anyone. */
+  private async promptForNext(ownerId: string, done: IWalkIn): Promise<void> {
+    const waiting = await this.walkInRepository.findRequestedAtStations([done.stationId]);
+    const positions = queuePositions(waiting);
+    if (!waiting.some((w) => w.carConnectorType === done.carConnectorType && positions.get(w._id.toString()) === 1)) return;
+    await this.notificationsService.notify(ownerId, "Next driver is waiting", `${done.chargerId} at ${done.stationName} is free. Reserve it for the next driver in line, in Walk-ins.`);
   }
 
   /** Charging is done: the energy delivered sets the exact price, at the tariff the driver asked at. The driver then pays. */
@@ -162,6 +199,7 @@ export class OwnerWalkInsService {
       "Charging finished",
       `${consumed} kWh at ${updated.chargerId}: ₹${(consumedPaise / 100).toFixed(2)}. Pay from your wallet to complete the session.`,
     );
+    await this.promptForNext(ownerId, updated);
     return updated;
   }
 }

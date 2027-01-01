@@ -238,6 +238,7 @@ export default function OwnerBookingDetail() {
         <BookingStatusBadge status={b.status} />
         {b.cancellationOpen && <span className="rounded-full bg-[var(--status-busy-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-busy)]">Cancellation requested</span>}
         <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">{PAYMENT_STATUS_LABEL[p.status]}</span>
+        {b.rescheduledFrom && <span className="rounded-full bg-[var(--status-busy-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-busy)]">Rescheduled</span>}
         <ChatLink kind="booking" sessionId={b.id} status={b.status} label="Message driver" className="ml-auto" />
       </div>
 
@@ -275,7 +276,7 @@ export default function OwnerBookingDetail() {
             {b.status === "confirmed" && b.cancellationOpen && b.cancellation && (
               <>
                 <p className="text-sm text-ink-secondary">
-                  The driver asked to cancel within 3 hours of the slot: <span className="font-semibold text-ink">“{b.cancellation.reason}”</span>
+                  The driver asked to cancel within 2 hours of the slot: <span className="font-semibold text-ink">“{b.cancellation.reason}”</span>
                 </p>
                 <ul className="list-disc pl-5 text-sm text-ink-secondary">
                   <li>
@@ -551,6 +552,7 @@ export default function OwnerBookingDetail() {
             <Row label="Booking ID">
               <Mono>{b.reference}</Mono>
             </Row>
+            {b.rescheduledFrom && <Row label="Rescheduled from">{istDateTime(b.rescheduledFrom)}</Row>}
             <Row label="Booked on">{istDateTime(b.booking.bookedAt)}</Row>
           </InfoCard>
 

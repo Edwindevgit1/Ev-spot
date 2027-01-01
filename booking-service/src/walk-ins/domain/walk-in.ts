@@ -61,6 +61,12 @@ export interface IWalkIn extends IRecord {
   /** True while the walk-in holds a charger (accepted or charging). A unique index allows one per charger. */
   occupiesCharger: boolean;
   status: WalkInStatus;
+  /** Place in the line while waiting for a charger (1 is next). Worked out when the walk-in is read; never stored. */
+  queuePosition?: number;
+  /** While it holds a charger: when the next booked slot on it starts. Worked out when read; never stored. */
+  stopBy?: Date;
+  /** When the station and driver were told to stop for that booking. */
+  stopNoticeAt?: Date;
   /** The owner's reason for declining, or who cancelled. */
   statusNote?: string;
   requestedAt: Date;

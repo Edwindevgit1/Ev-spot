@@ -6,7 +6,7 @@ import { WALK_IN_STATUSES } from "../../../../domain/walk-in";
 export const walkInEntity: CollectionSpec = {
   table: "walk_in_sessions",
   ids: ["userId", "ownerId", "stationId", "carId", ...ENERGY_PAYMENT_IDS],
-  dates: ["requestedAt", "acceptedAt", "startedAt", "finishedAt", "completedAt", "writtenOffAt", "rejectedAt", "cancelledAt", "createdAt", "updatedAt", ...ENERGY_PAYMENT_DATES],
+  dates: ["requestedAt", "acceptedAt", "startedAt", "finishedAt", "completedAt", "writtenOffAt", "rejectedAt", "cancelledAt", "stopNoticeAt", "createdAt", "updatedAt", ...ENERGY_PAYMENT_DATES],
   uniques: [
     // One walk-in in progress per driver.
     { name: "walk_ins_active_key", fields: ["userId", "active"], where: "doc -> 'active' = 'true'" },

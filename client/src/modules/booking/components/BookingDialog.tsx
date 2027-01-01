@@ -353,7 +353,9 @@ export function BookingDialog({ station, onClose, onBooked }: Props) {
                         <span>{formatRupees(quote.amountPaise)}</span>
                       </div>
                       <p className="text-xs text-ink-muted">
-                        The booking fee is refunded if you cancel free up to 3 hours before the slot, or if the station rejects the booking. After that, the station owner must approve a cancellation.
+                        The booking fee is refunded if the station rejects the booking, or if you cancel at least 2 hours before the slot and before the station confirms it. Cancel later than that and
+                        it is not refunded. Once confirmed, only the station can cancel. You can reschedule once, at least 2 hours before the slot. You can reschedule once, at least 2 hours before the
+                        slot.
                       </p>
                     </>
                   )}

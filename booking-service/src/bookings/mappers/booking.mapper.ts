@@ -1,7 +1,7 @@
 import { DEFAULT_TARIFF_PAISE_PER_KWH } from "../../clients/station/station";
 import { toChargingInfo, toPaymentInfo } from "../../energy-payments/session-status.mapper";
-import { FREE_CANCEL_HOURS } from "../booking.constants";
-import { bookingReference, paidParts } from "../booking.rules";
+import { FREE_CANCEL_HOURS, RESCHEDULE_HOURS } from "../booking.constants";
+import { answerDeadline, bookingReference, paidParts } from "../booking.rules";
 import type { IBooking } from "../domain/booking";
 import type { BookingDto, CancellationDto } from "../dto/booking.dto";
 
@@ -52,6 +52,10 @@ export const toBookingDto = (b: IBooking): BookingDto => {
     ...(b.statusNote ? { statusNote: b.statusNote } : {}),
     freeCancelUntil: new Date(b.startsAt.getTime() - FREE_CANCEL_HOURS * 60 * 60 * 1000).toISOString(),
     ...(cancellation ? { cancellation } : {}),
+    ...(b.status === "pending" ? { cancellableUntil: answerDeadline(b).toISOString() } : {}),
+    ...(b.chargerIndex !== undefined ? { chargerIndex: b.chargerIndex } : {}),
+    rescheduleUntil: new Date(b.startsAt.getTime() - RESCHEDULE_HOURS * 60 * 60 * 1000).toISOString(),
+    ...(b.rescheduledFrom ? { rescheduledFrom: b.rescheduledFrom.toISOString() } : {}),
     payment: toPaymentInfo("booking", b),
     charging: toChargingInfo("booking", b),
   };

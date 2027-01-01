@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ChargingProgress } from "../../charging/components/ChargingProgress";
 import { Link, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
-import { BatteryPlan } from "../../../components/ui/battery-plan";
+import { BatteryStack, type BatteryStage } from "../../../components/ui/battery-stack";
 import { Button } from "../../../components/ui/button";
 import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
@@ -22,6 +22,7 @@ import { WalkInStatusBadge } from "./OwnerWalkIns";
 import { EnergyCorrection } from "../../payment/components/EnergyCorrection";
 import { previewCorrection, sendCorrection } from "../../payment/services/payment.service";
 import { acceptWalkIn, cancelRequest, cancelReservation, finishWalkIn, getOwnerWalkIn, startWalkIn } from "../services/ownerWalkIn.service";
+import { queueLabel } from "../utils/queue";
 
 const MIN_NOTE = 3;
 
@@ -40,6 +41,8 @@ export default function OwnerWalkInDetail() {
   const [socCurrent, setSocCurrent] = useState("");
   const [socTarget, setSocTarget] = useState("");
   const [consumed, setConsumed] = useState("");
+  /** The battery level the charger reports while charging, when a charger is connected. */
+  const [liveLevel, setLiveLevel] = useState<number>();
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +114,20 @@ export default function OwnerWalkInDetail() {
   const costPaise = w.charging.estimatedCostPaise;
   const paid = w.payment.paid;
 
+  // Cancelled and declined walk-ins never charge, so no battery is drawn for them.
+  const STAGE: Partial<Record<Detail["status"], BatteryStage>> = {
+    requested: "booked",
+    accepted: "booked",
+    charging: "charging",
+    awaiting_payment: "charged",
+    completed: "charged",
+    written_off: "charged",
+  };
+  const stage = STAGE[w.status];
+  const { socCurrent: arrival, socTarget: target } = w.charging;
+  // The level reached is worked out from the energy delivered. Without it, the target is shown.
+  const reached = arrival !== undefined && w.vehicle.batteryKwh && w.payment.consumedKwh !== undefined ? Math.min(100, arrival + (w.payment.consumedKwh / w.vehicle.batteryKwh) * 100) : undefined;
+
   return (
     <div className="grid gap-6">
       {back}
@@ -135,17 +152,23 @@ export default function OwnerWalkInDetail() {
         <aside className="grid gap-6 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-6">
           <Card className="grid gap-4">
             <p className="text-lg font-semibold">Next step</p>
+            {stage && <BatteryStack stage={stage} from={arrival} to={target} level={stage === "charging" ? liveLevel : stage === "charged" ? reached : undefined} />}
+
+            {w.stopBy && (w.status === "accepted" || w.status === "charging") && (
+              <p className="text-sm font-semibold">This charger is booked from {istDateTime(w.stopBy)}. The walk-in has to stop by then.</p>
+            )}
 
             {w.status === "requested" && (
               <>
                 <p className="text-sm text-ink-secondary">
                   Check a charger is free at {w.station.name} for {w.customer.name || "this driver"}. Reserve one that fits the car, or cancel the request with a reason.
                 </p>
+                {(w.queuePosition ?? 1) > 1 && <p className="text-sm font-semibold">This driver is {queueLabel(w.queuePosition!)}. Reserve for the earlier driver first, or cancel that request.</p>}
                 <div className="flex flex-wrap gap-3">
                   {access && !access.receiveBookings && <RestrictedBadge />}
                   <Button
                     isLoading={busy}
-                    disabled={access?.receiveBookings !== true || fitting.length === 0}
+                    disabled={access?.receiveBookings !== true || fitting.length === 0 || (w.queuePosition ?? 1) > 1}
                     onClick={() => {
                       setChargerIndex("");
                       setDialog("accept");
@@ -206,7 +229,7 @@ export default function OwnerWalkInDetail() {
 
             {w.status === "charging" && (
               <>
-                <ChargingProgress kind="walk_in" sessionId={w.id} audience="owner" onRecorded={() => void getOwnerWalkIn(w.id).then(setW, () => undefined)} />
+                <ChargingProgress kind="walk_in" sessionId={w.id} audience="owner" onLevel={setLiveLevel} onRecorded={() => void getOwnerWalkIn(w.id).then(setW, () => undefined)} />
                 <p className="text-sm text-ink-secondary">
                   Charging since {w.timeline.startedAt ? istTime(w.timeline.startedAt) : "—"}. When it is finished, enter the energy delivered. The driver then pays for it.
                 </p>
@@ -326,8 +349,6 @@ export default function OwnerWalkInDetail() {
               <Row label="Connector">{w.vehicle.connectorType}</Row>
               <Row label="Battery capacity">{`${w.vehicle.batteryKwh} kWh`}</Row>
             </dl>
-            <BatteryPlan from={w.charging.socCurrent} to={w.charging.socTarget} energyKwh={energyKwh} batteryKwh={w.vehicle.batteryKwh} />
-            {w.charging.socCurrent === undefined && <p className="pb-2 text-sm text-ink-muted">The battery levels are entered by the station when charging starts.</p>}
             <dl className="divide-y divide-line border-t border-line text-sm">
               <Row label="Estimated energy">{energyKwh !== undefined ? `${energyKwh} kWh` : "—"}</Row>
               <Row label="Station tariff">{formatRupees(rate)}/kWh</Row>

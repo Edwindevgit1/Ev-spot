@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ObjectId } from "bson";
 import { createHash } from "node:crypto";
+import { BookingRepository } from "../bookings/infrastructure/persistence/booking.repository";
 import { tariffOf } from "../bookings/charging-estimate";
 import { CarClient } from "../clients/car/car.client";
 import { StationClient } from "../clients/station/station.client";
@@ -11,6 +12,7 @@ import { EnergyPaymentService } from "../energy-payments/energy-payment.service"
 import { NotificationsService } from "../notifications/notifications.service";
 import { AppError } from "../utils/app-error";
 import type { IWalkIn } from "./domain/walk-in";
+import { queuePositions } from "./domain/walk-in-queue";
 import { WalkInRepository } from "./infrastructure/persistence/walk-in.repository";
 
 type DuplicateKeyError = { code?: number; keyPattern?: Record<string, unknown> };
@@ -36,6 +38,8 @@ export class WalkInsService {
     private readonly energyPaymentService: EnergyPaymentService,
     /** For the driver's name, which the owner sees. */
     private readonly customerDirectoryService: CustomerDirectoryService,
+    /** For the booked slot a walk-in has to stop for. */
+    private readonly bookingRepository: BookingRepository,
   ) {}
 
   /**
@@ -52,6 +56,9 @@ export class WalkInsService {
 
     const station = await this.stationClient.findApprovedById(stationId);
     if (!station) throw new AppError(WALKIN_MESSAGES.STATION_NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    if (station.status === "offline") throw new AppError(BOOKING_MESSAGES.STATION_OFFLINE, HttpStatus.CONFLICT, ERROR_CODES.STATION_OFFLINE);
+    // Busy is about right now: slots can still be booked, but nobody can ask to charge at once.
+    if (station.status === "busy") throw new AppError(BOOKING_MESSAGES.STATION_BUSY, HttpStatus.CONFLICT, ERROR_CODES.STATION_BUSY);
     const car = await this.carClient.findOwned(userId, carId);
     if (!car) throw new AppError(CAR_MESSAGES.NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     if (car.batteryKwh === undefined) throw new AppError(BOOKING_MESSAGES.CAR_INCOMPLETE, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
@@ -105,7 +112,16 @@ export class WalkInsService {
   }
 
   async list(userId: string): Promise<IWalkIn[]> {
-    return await this.walkInRepository.listByUser(userId);
+    const walkIns = await this.walkInRepository.listByUser(userId);
+    for (const w of walkIns) {
+      if (!w.occupiesCharger || w.chargerIndex === undefined) continue;
+      w.stopBy = (await this.bookingRepository.nextHeldStartOnCharger(w.stationId, w.chargerIndex, new Date())) ?? undefined;
+    }
+    const waiting = walkIns.filter((w) => w.status === "requested");
+    if (waiting.length === 0) return walkIns;
+    const positions = queuePositions(await this.walkInRepository.findRequestedAtStations(waiting.map((w) => w.stationId)));
+    for (const w of waiting) w.queuePosition = positions.get(w._id.toString());
+    return walkIns;
   }
 
   /** Only before charging has started. Nothing is charged, so nothing is refunded. */

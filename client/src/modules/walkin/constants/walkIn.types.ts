@@ -12,10 +12,14 @@ export type WalkInStatus = "requested" | "accepted" | "charging" | "awaiting_pay
 
 /** A walk-in as the driver sees it. Money is in paise. */
 export interface WalkIn {
+  /** The next booked slot on the reserved charger: the walk-in has to stop by then. */
+  stopBy?: string;
   id: string;
   /** True while the walk-in is in progress. */
   active: boolean;
   status: WalkInStatus;
+  /** Place in the line while waiting for a charger (1 is next). */
+  queuePosition?: number;
   stationId: string;
   stationName: string;
   stationCode?: string;
@@ -55,6 +59,8 @@ export interface OwnerWalkInRow {
   id: string;
   reference: string;
   status: WalkInStatus;
+  /** Place in the line while waiting for a charger (1 is next). */
+  queuePosition?: number;
   active: boolean;
   stationId: string;
   stationName: string;
@@ -67,12 +73,16 @@ export interface OwnerWalkInRow {
 
 /** One walk-in in full, for the owner's detail page. Same sections as a booking. */
 export interface OwnerWalkInDetail {
+  /** The next booked slot on the reserved charger: the walk-in has to stop by then. */
+  stopBy?: string;
   id: string;
   /** Whether the server would accept an energy correction now, and the corrections made so far. */
   energyCorrection?: EnergyCorrectionInfo;
   reference: string;
   active: boolean;
   status: WalkInStatus;
+  /** Place in the line while waiting for a charger (1 is next). */
+  queuePosition?: number;
   statusNote?: string;
   customer: { id: string; name: string; phone?: string; email?: string };
   carLabel: string;

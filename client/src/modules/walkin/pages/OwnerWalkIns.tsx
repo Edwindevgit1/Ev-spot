@@ -16,6 +16,7 @@ import { formatRupees } from "../../../utils/money";
 import { WALK_IN_STATUS_LABEL, type OwnerWalkInRow, type WalkInStatus } from "../constants/walkIn.types";
 import { onLiveNotification } from "../../../utils/liveEvents";
 import { listOwnerWalkIns } from "../services/ownerWalkIn.service";
+import { queueLabel } from "../utils/queue";
 
 const PAGE_SIZE = 10;
 
@@ -39,7 +40,7 @@ const needsAction = (w: OwnerWalkInRow): boolean => w.status === "requested" || 
 const nextHint = (w: OwnerWalkInRow): string => {
   switch (w.status) {
     case "requested":
-      return "Waiting for your answer: reserve a charger or cancel the request.";
+      return (w.queuePosition ?? 1) > 1 ? `${queueLabel(w.queuePosition!)}: answer the earlier request first.` : "Next in line. Waiting for your answer: reserve a charger or cancel the request.";
     case "accepted":
       return "Charger reserved. Enter the battery levels and start charging.";
     case "charging":
@@ -125,19 +126,19 @@ export default function OwnerWalkIns() {
     [walkIns, stationId],
   );
 
-  const filtered = useMemo(
-    () =>
-      (walkIns ?? []).filter((w) => {
-        if (status !== "all" && w.status !== status) return false;
-        if (stationId !== "all" && w.stationId !== stationId) return false;
-        if (chargerId !== "all" && w.chargerId !== chargerId) return false;
-        const day = istDay(w.requestedAt);
-        if (from && day < from) return false;
-        if (to && day > to) return false;
-        return true;
-      }),
-    [walkIns, status, stationId, chargerId, from, to],
-  );
+  const filtered = useMemo(() => {
+    const matching = (walkIns ?? []).filter((w) => {
+      if (status !== "all" && w.status !== status) return false;
+      if (stationId !== "all" && w.stationId !== stationId) return false;
+      if (chargerId !== "all" && w.chargerId !== chargerId) return false;
+      const day = istDay(w.requestedAt);
+      if (from && day < from) return false;
+      if (to && day > to) return false;
+      return true;
+    });
+    // Those waiting are served in the order they asked, so that tab reads oldest first.
+    return status === "requested" ? matching.sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)) : matching;
+  }, [walkIns, status, stationId, chargerId, from, to]);
 
   /** Walk-ins waiting for an answer from the owner. */
   const waiting = walkIns?.filter((w) => w.status === "requested").length ?? 0;

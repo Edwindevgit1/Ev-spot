@@ -74,12 +74,14 @@ export function StationCard({
         </p>
       )}
 
-      {onBook && (
+      {station.status === "offline" && (onBook || onWalk) && <p className="text-sm font-semibold text-offline">This station is offline.</p>}
+      {onBook && station.status !== "offline" && (
         <button type="button" onClick={onBook} className={buttonVariants({ variant: "primary", size: "sm" }) + " justify-self-start"}>
           Book a slot
         </button>
       )}
-      {onWalk && (
+      {station.status === "busy" && onWalk && <p className="text-sm text-ink-secondary">Walk-ins are closed while this station is busy.</p>}
+      {onWalk && station.status === "available" && (
         <button type="button" onClick={onWalk} className={buttonVariants({ variant: "outline", size: "sm" }) + " justify-self-start"}>
           <Footprints className="size-3.5" aria-hidden /> Walk here
         </button>

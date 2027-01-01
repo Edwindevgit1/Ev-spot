@@ -24,7 +24,7 @@ export interface IBookingCar {
   connectorType: ConnectorType;
 }
 
-/** A driver's request to cancel a confirmed booking within 3 hours of its slot. The owner decides. */
+/** A driver's request to cancel a confirmed booking within 2 hours of its slot. The owner decides. */
 export interface ICancellationRequest {
   reason?: string;
   requestedAt?: Date;
@@ -130,6 +130,9 @@ export interface IBooking extends IRecord {
   holdsSlot?: boolean;
   /** The rejection reason, or who cancelled. */
   statusNote?: string;
+  /** Set when the driver moved the booking to another slot (allowed once): when, and the slot it had before. */
+  rescheduledAt?: Date;
+  rescheduledFrom?: Date;
   confirmedAt?: Date;
   startedAt?: Date;
   /** When the station and driver were told to stop for the next booking. */

@@ -7,6 +7,8 @@ import { Card } from "../../../components/ui/card";
 import { formatRupees } from "../../../utils/money";
 import { istDate, istTime } from "../../../utils/dates";
 import { BOOKING_STATUS_LABEL, type Booking } from "../services/booking.service";
+import { BookingActions } from "./BookingActions";
+import { driverNote } from "../../../utils/statusNote";
 
 interface Props {
   booking: Booking;
@@ -63,6 +65,8 @@ export function BookingMapCard({ booking: b, onPay, onRefresh, onDismiss, balanc
 
       <ChargingInfoPanel charging={b.charging} />
       <DriverPayment sessionStatus={b.status} payment={b.payment} legacyDuePaise={b.energyDuePaise} balancePaise={balancePaise} paying={busy} locked={busy} onPay={pay} />
+      {b.cancellation && !b.cancellation.decision && <p className="text-sm text-ink-secondary">You asked to cancel. The station will decide.</p>}
+      <BookingActions booking={b} onChanged={onRefresh} />
       <ChatLink kind="booking" sessionId={b.id} status={b.status} label="Message station" />
     </Card>
   );
@@ -75,6 +79,6 @@ const STATUS_TEXT: Record<Booking["status"], (b: Booking) => string> = {
   awaiting_payment: () => "Charging is finished. Pay the energy from your wallet to complete the session.",
   completed: (b) => `Paid ${formatRupees(b.consumedPaise ?? 0)}. Session complete.`,
   rejected: (b) => `The station rejected this booking${b.statusNote ? `: ${b.statusNote}` : "."}`,
-  cancelled: (b) => `Cancelled${b.statusNote ? `: ${b.statusNote}` : "."}`,
+  cancelled: (b) => (b.statusNote ? driverNote(b.statusNote) : "Cancelled."),
   written_off: (b) => `${b.statusNote ?? "EV Spot support closed this payment."} You were not charged for the energy.`,
 };

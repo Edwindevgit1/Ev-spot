@@ -4,7 +4,7 @@ Used by the proposal (which turns the reason into an error) and by the approval 
 anything is sent). Reads only; EV Spot's own errors (an expired session, an outage) pass through. Every rule here is one
 EV Spot itself applies when a walk-in is requested:
  - the car is the driver's and has a battery size;
- - the station is one a driver can use now;
+ - the station is one a driver can use now, and its owner does not report it busy or offline;
  - the station has a charger with the car's connector;
  - the driver has no walk-in in progress.
 It does not decide whether a charger is free: that is the owner's call after the request is sent.
@@ -22,7 +22,7 @@ from src.shared.utils.js import parse_date
 
 
 async def inspect_walk_in(evspot: Any, driver: Any, p: dict[str, Any], request_id: str, now: datetime) -> dict[str, Any]:
-    """{"ok": True, "display"} or {"ok": False, "reason": "car" | "station" | "connector" | "active"}."""
+    """{"ok": True, "display"} or {"ok": False, "reason": "car" | "station" | "closed" | "connector" | "active"}."""
     creds = driver.credentials
     car = next((c for c in await evspot.list_cars(creds, request_id) if c["id"].lower() == p["carId"]), None)
     if not car or car.get("batteryKwh") is None:
@@ -32,6 +32,8 @@ async def inspect_walk_in(evspot: Any, driver: Any, p: dict[str, Any], request_i
     station = next((s for s in availability["stations"] if s["stationId"].lower() == p["stationId"]), None)
     if not station:
         return {"ok": False, "reason": "station"}
+    if station["ownerReportedStatus"] != "available":
+        return {"ok": False, "reason": "closed"}
 
     compatible = [c for c in station["chargers"] if c.get("compatibleWithCar") is True]
     if not compatible:
@@ -70,6 +72,7 @@ async def inspect_walk_in(evspot: Any, driver: Any, p: dict[str, Any], request_i
 _REFUSALS = {
     "car": (ACTION_MESSAGES.WALK_IN_CAR_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND),
     "station": (ACTION_MESSAGES.WALK_IN_STATION_NOT_FOUND, StatusCode.NOT_FOUND, ERROR_CODES.NOT_FOUND),
+    "closed": (ACTION_MESSAGES.WALK_IN_STATION_CLOSED, StatusCode.CONFLICT, ERROR_CODES.VALIDATION),
     "connector": (ACTION_MESSAGES.WALK_IN_CONNECTOR_MISMATCH, StatusCode.BAD_REQUEST, ERROR_CODES.VALIDATION),
     "active": (ACTION_MESSAGES.WALK_IN_ALREADY_ACTIVE, StatusCode.CONFLICT, ERROR_CODES.ALREADY_ACTIVE),
 }

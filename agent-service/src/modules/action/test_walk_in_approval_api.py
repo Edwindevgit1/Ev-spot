@@ -260,8 +260,6 @@ async def test_unreachable_while_checking_fails_before_create(w):
 @pytest.mark.parametrize(
     "availability",
     [
-        station_now(status="busy"),
-        station_now(status="offline"),
         station_now(chargers=((60, True, "in_use"),)),
         station_now(chargers=((60, True, "in_use"), (30, True, "reserved"))),
     ],
@@ -270,6 +268,14 @@ async def test_warnings_are_not_refusals(w, availability):
     c, a = await made(w)
     w.reads.charger_availability.side_effect = availability
     assert (await outcome(w, c, a["id"]))["status"] == "succeeded" and posts(w) == 1
+
+
+@pytest.mark.parametrize("status", ["busy", "offline"])
+async def test_a_station_that_turned_busy_or_offline_is_not_asked(w, status):
+    c, a = await made(w)
+    w.reads.charger_availability.side_effect = station_now(status=status)
+    out = await outcome(w, c, a["id"])
+    assert (out["status"], out["failure"]["code"]) == ("stale", "STATION_CLOSED") and posts(w) == 0
 
 
 # ---------- what EV Spot answers ----------

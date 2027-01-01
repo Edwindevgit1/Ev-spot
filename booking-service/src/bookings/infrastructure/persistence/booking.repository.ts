@@ -17,6 +17,18 @@ export abstract class BookingRepository {
   abstract heldStartsForUserOnCharger(userId: string, stationId: string, chargerIndex: number, from: Date, to: Date): Promise<Date[]>;
 
   /**
+   * Moves a pending or confirmed booking to another slot, once: only while it still starts at `from`, has not been moved
+   * before and has no cancellation request. The unique slot indexes refuse a slot somebody else holds. Null when it has changed.
+   */
+  abstract reschedule(bookingId: ObjectId | string, from: Date, set: Record<string, unknown>): Promise<IBooking | null>;
+
+  /** When the next booked slot on this charger that has not ended starts (it may be running now). Null when there is none. */
+  abstract nextHeldStartOnCharger(stationId: ObjectId | string, chargerIndex: number, now: Date): Promise<Date | null>;
+
+  /** Pending and confirmed bookings still holding a slot that has not ended. */
+  abstract findUpcoming(now: Date): Promise<IBooking[]>;
+
+  /**
    * Bookings that tie up a charger at these stations at this moment: a session in progress, or a confirmed booking whose
    * slot is running now (its driver may be on the way). A pending booking whose slot has started is left out: the owner
    * can no longer confirm it (SLOT_ENDED), and it is rejected and refunded the next time bookings are read. Read-only.
@@ -93,9 +105,6 @@ export abstract class BookingRepository {
   abstract markStopNotice(bookingId: ObjectId | string, now: Date): Promise<boolean>;
 
   abstract setRefundTransaction(bookingId: ObjectId | string, transactionId: string): Promise<void>;
-
-  /** Records a driver's request to cancel a confirmed booking. Null when it is not confirmed or a request is already open or decided. */
-  abstract requestCancellation(bookingId: ObjectId | string, reason: string): Promise<IBooking | null>;
 
   /** Cancellation requests nobody answered before the slot began. */
   abstract findStaleCancellationRequests(now: Date): Promise<IBooking[]>;

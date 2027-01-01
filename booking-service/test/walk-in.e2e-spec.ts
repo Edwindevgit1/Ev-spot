@@ -181,6 +181,29 @@ describe("walk-ins: the owner checks and accepts", () => {
   });
 });
 
+describe("walk-ins: first come, first served", () => {
+  it("reserves only for whoever asked first, and moves the next driver up", async () => {
+    const { account: owner, agent: ownerAgent } = await signedIn({ role: "owner" });
+    const station = await stationOf(owner.id);
+    const first = await driverAt(station.id);
+    const second = await driverAt(station.id);
+    const firstId = first.asked.body.data.walkIn.id;
+    const secondId = second.asked.body.data.walkIn.id;
+    const positionOf = async (driver: typeof first) => (await driver.agent.get("/walk-ins").expect(200)).body.data.walkIns[0].queuePosition;
+
+    expect(await positionOf(first)).toBe(1);
+    expect(await positionOf(second)).toBe(2);
+    expect((await ownerAgent.get(`/owner/walk-ins/${secondId}`).expect(200)).body.data.walkIn.queuePosition).toBe(2);
+    expect((await ownerAgent.patch(`/owner/walk-ins/${secondId}/accept`).send({ chargerIndex: 0 })).status).toBe(409);
+    expect((await WalkIn.findById(secondId))?.status).toBe("requested");
+
+    await ownerAgent.patch(`/owner/walk-ins/${firstId}/reject`).send({ reason: "Driver has left" }).expect(200);
+
+    expect(await positionOf(second)).toBe(1);
+    await ownerAgent.patch(`/owner/walk-ins/${secondId}/accept`).send({ chargerIndex: 0 }).expect(200);
+  });
+});
+
 describe("walk-ins: charging, the exact cost, and payment", () => {
   it("runs from the battery levels, to the energy delivered, to a paid session", async () => {
     const { account: owner, agent: ownerAgent } = await signedIn({ role: "owner" });

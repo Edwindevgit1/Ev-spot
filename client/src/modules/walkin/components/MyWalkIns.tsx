@@ -13,7 +13,9 @@ import { istDate, istDateTime, istTime } from "../../../utils/dates";
 import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { useEnergyPay } from "../../payment/hooks/useEnergyPay";
 import { WALK_IN_STATUS_LABEL, type WalkIn, type WalkInStatus } from "../constants/walkIn.types";
+import { queueLabel } from "../utils/queue";
 import { cancelWalkIn, listWalkIns, payWalkIn } from "../services/walkIn.service";
+import { driverNote } from "../../../utils/statusNote";
 
 /** Same reference the owner sees, e.g. WLK-1A2B3C4D. */
 const referenceOf = (id: string) => `WLK-${id.slice(-8).toUpperCase()}`;
@@ -167,13 +169,21 @@ export function MyWalkIns() {
                       : `The charging cost is worked out after charging, on the energy actually delivered, at ${formatRupees(w.tariffPaisePerKwh)}/kWh. Nothing is charged until then.`}
                 </p>
 
-                {w.status === "requested" && <p className="text-sm text-ink-secondary">Waiting for the station to check a charger. Nothing is paid until charging is finished.</p>}
+                {w.status === "requested" && (
+                  <p className="text-sm text-ink-secondary">
+                    {w.queuePosition !== undefined && <strong className="text-ink">You are {queueLabel(w.queuePosition)}. </strong>}
+                    Waiting for the station to check a charger. Drivers are served in the order they asked. Nothing is paid until charging is finished.
+                  </p>
+                )}
                 {w.status === "accepted" && <p className="text-sm text-ink-secondary">Your charger {w.chargerId} is reserved. The station starts charging once it has your battery levels.</p>}
                 {w.status === "charging" && (
                   <p className="text-sm text-ink-secondary">
                     Charging at {w.chargerId}
                     {w.startedAt ? ` since ${istTime(w.startedAt)}` : ""}. The exact cost appears when the station finishes.
                   </p>
+                )}
+                {w.stopBy && (w.status === "accepted" || w.status === "charging") && (
+                  <p className="text-sm font-semibold">This charger is booked from {istDateTime(w.stopBy)}, so you have to stop by then.</p>
                 )}
                 <ChatLink kind="walk_in" sessionId={w.id} status={w.status} label="Message station" />
 
@@ -201,7 +211,7 @@ export function MyWalkIns() {
                 {(w.status === "rejected" || w.status === "cancelled" || w.status === "written_off") && (
                   <p className="text-sm text-ink-secondary">
                     <span className="font-semibold text-ink">{w.status === "rejected" ? "Declined:" : w.status === "written_off" ? "Closed by support:" : "Cancelled:"}</span>{" "}
-                    {w.statusNote ?? (w.status === "cancelled" ? "Cancelled." : "No reason given.")}
+                    {w.statusNote ? driverNote(w.statusNote) : w.status === "cancelled" ? "Cancelled." : "No reason given."}
                   </p>
                 )}
 

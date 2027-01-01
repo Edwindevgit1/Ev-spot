@@ -125,7 +125,8 @@ export async function appWorld(database: string) {
     const id = await bookedId(d, o);
     await o.agent.patch(`/owner/bookings/${id}/confirm`).expect(200);
     await Booking.updateOne({ _id: id }, { startsAt: new Date(Date.now() + 3_600_000), endsAt: new Date(Date.now() + 7_200_000) });
-    await d.agent.patch(`/bookings/${id}/cancel`).send({ reason: "Plans changed" }).expect(200);
+    // A request opened before late cancellations took effect at once: the owner can still decide it.
+    await Booking.updateOne({ _id: id }, { cancellationRequest: { reason: "Plans changed", requestedAt: new Date() } });
     await o.agent.patch(`/owner/bookings/${id}/cancellation/${decision}`).send({}).expect(200);
     return id;
   }

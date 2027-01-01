@@ -14,6 +14,7 @@ from bson import ObjectId
 from src.modules.action.rules.booking_params import parse_booking_params
 from src.modules.action.rules.walk_in_params import parse_walk_in_params
 from src.modules.evspot.errors import EvSpotApiError, EvSpotUnavailableError
+from src.shared.constants.messages import ACTION_MESSAGES
 from src.test.action_fixtures import build, database, evspot, world  # noqa: F401
 from src.test.action_world import as_driver
 from src.test.fakes import CAR, CAR_ID, S1, S2, S3, availability_for
@@ -227,13 +228,11 @@ async def test_ev_spots_refusals_and_outages_pass_through(w, read, error, status
 # ---------- warnings ----------
 
 
-async def test_a_busy_owner_is_a_warning(w):
-    _, a = await made(w, S2)
-    facts = a["walkIn"]
-    assert (facts["ownerReportedStatus"], facts["stationName"]) == ("busy", "Kaloor Budget")
-    assert facts["chargers"] == {"total": 2, "recordedFree": 2, "compatible": 1, "recordedFreeCompatible": 1}
-    assert facts["compatibleChargers"] == [{"connectorType": "CCS2", "powerKw": 30, "current": "DC", "recordedOccupancy": "free"}]
-    assert a["warnings"] == ["The owner reports this station as busy. You can still ask: the owner decides."]
+async def test_a_busy_owner_takes_no_walk_in(w):
+    cid = await w.new_conversation()
+    res = await w.propose_walk_in(cid, S2)
+    assert (res.status_code, res.json()["message"]) == (409, ACTION_MESSAGES.WALK_IN_STATION_CLOSED)
+    assert await w.stored(cid) == []
 
 
 async def test_no_free_charger_is_a_warning(w):
@@ -243,15 +242,15 @@ async def test_no_free_charger_is_a_warning(w):
     assert not re.search(r"verified (free|available)|guarantee|definitely", json.dumps(a), re.I)
 
 
-async def test_both_warnings_together(w):
-    async def both(_c, ids, *_):
+async def test_no_free_charger_at_all_is_one_warning(w):
+    async def taken(_c, ids, *_):
         base = availability_for(ids)
-        stations = [{**s, "ownerReportedStatus": "offline", "chargers": [{**ch, "recordedOccupancy": "in_use"} for ch in s["chargers"]]} for s in base["stations"]]
+        stations = [{**s, "chargers": [{**ch, "recordedOccupancy": "in_use"} for ch in s["chargers"]]} for s in base["stations"]]
         return {**base, "stations": stations}
 
-    w.reads.charger_availability.side_effect = both
+    w.reads.charger_availability.side_effect = taken
     _, a = await made(w)
-    assert len(a["warnings"]) == 2 and "reports this station as offline" in a["warnings"][0]
+    assert len(a["warnings"]) == 1 and "no free charger" in a["warnings"][0]
 
 
 # ---------- one live action per conversation ----------
@@ -267,8 +266,8 @@ async def test_each_kind_supersedes_the_other(w):
 
 async def test_a_new_walk_in_supersedes_the_previous_and_leaves_its_params(w):
     c, first = await made(w)
-    _, second = await made(w, S2, c)
-    _, third = await made(w, S2, c)
+    _, second = await made(w, S1, c)
+    _, third = await made(w, S1, c)
     assert second["id"] != first["id"] and second["paramsHash"] != first["paramsHash"]
     assert third["id"] != second["id"] and third["paramsHash"] == second["paramsHash"]
     docs = await w.stored(c)
@@ -388,7 +387,7 @@ async def test_history_and_the_live_action_newest_first(w):
     b1 = await booking(w, c)
     await w.reject(c, b1["id"])
     _, w1 = await made(w, c=c)
-    _, w2 = await made(w, S2, c)
+    _, w2 = await made(w, S1, c)
     b2 = await booking(w, c)
     assert [(a["id"], a["kind"], a["status"]) for a in await listed(w, c)] == [
         (b2["id"], "booking", "proposed"),

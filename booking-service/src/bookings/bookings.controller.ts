@@ -18,9 +18,9 @@ import { SLOT_MINUTES } from "./booking.constants";
 import { BookingsService } from "./bookings.service";
 import { QuoteQueryDto, SlotsQueryDto, TakenQueryDto } from "./dto/booking-query.dto";
 import { BookingCreatedDto, BookingListDto, BookingRequestCloseDto, BookingWrapperDto, QuoteDto, SlotListDto, TakenStartsDto } from "./dto/booking.dto";
-import { CancelBookingDto } from "./dto/cancel-booking.dto";
 import { BookingRequestParamDto, CreateBookingDto } from "./dto/create-booking.dto";
 import { toBookingDto } from "./mappers/booking.mapper";
+import { RescheduleBookingDto } from "./dto/reschedule-booking.dto";
 
 /** A driver's own bookings. */
 @ApiCookieAuth()
@@ -86,15 +86,22 @@ export class BookingsController {
     return success<BookingRequestCloseDto>(BOOKING_MESSAGES.REQUEST_CLOSE_CHECKED, { outcome, ...(booking ? { booking: toBookingDto(booking) } : {}) });
   }
 
-  /** Cancels at once and refunds the fee, or, within 3 hours of a confirmed slot, asks the station owner to decide. */
+  /** Cancels at once. The booking fee is refunded only when it is cancelled early enough. */
   @ApiResult(HttpStatus.OK, BookingWrapperDto)
-  @ApiBody({ type: CancelBookingDto, required: false })
   @RateLimit(BOOKING_CANCELS)
   @Patch(":id/cancel")
-  async cancel(@CurrentUser() user: JwtPayload, @Param("id") id: string, @OptionalBody() { reason }: CancelBookingDto) {
-    const booking = await this.bookingsService.cancel(user.userId, id, reason);
-    // A late cancellation is only a request until the owner decides, so say which one happened.
-    return success<BookingWrapperDto>(booking.status === "cancelled" ? BOOKING_MESSAGES.CANCELLED : BOOKING_MESSAGES.CANCEL_REQUESTED, { booking: toBookingDto(booking) });
+  async cancel(@CurrentUser() user: JwtPayload, @Param("id") id: string) {
+    const booking = await this.bookingsService.cancel(user.userId, id);
+    const message = booking.refundedPaise ? BOOKING_MESSAGES.CANCELLED : BOOKING_MESSAGES.CANCELLED_NO_REFUND;
+    return success<BookingWrapperDto>(message, { booking: toBookingDto(booking) });
+  }
+
+  /** Moves the booking to another free slot on the same charger: once, and only well before it starts. */
+  @ApiResult(HttpStatus.OK, BookingWrapperDto)
+  @RateLimit(BOOKING_CANCELS)
+  @Patch(":id/reschedule")
+  async reschedule(@CurrentUser() user: JwtPayload, @Param("id") id: string, @Body() { startsAt }: RescheduleBookingDto) {
+    return success<BookingWrapperDto>(BOOKING_MESSAGES.RESCHEDULED, { booking: toBookingDto(await this.bookingsService.reschedule(user.userId, id, startsAt)) });
   }
 
   /** Pays for the energy used, from the driver's wallet, and completes the session. */

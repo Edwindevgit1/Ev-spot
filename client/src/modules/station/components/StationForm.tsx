@@ -1,11 +1,13 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { LocateFixed } from "lucide-react";
 import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Form, FormControl, FormDescription, FormItem, FormLabel, FormMessage, Input, Select } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { searchPlaces } from "../../../lib/map/geocode.service";
 import type { LatLng } from "../../../lib/map/map.types";
+import { getOwnerBookings } from "../../booking/services/ownerBooking.service";
 import { addMyStation, CONNECTOR_TYPES, updateMyStation, type ConnectorType, type NewStation, type OwnerStation, type ProviderType, type StationStatus } from "../services/station.service";
 
 /** The map is loaded only when the form is open. */
@@ -36,6 +38,18 @@ const STATUS_OPTIONS: { value: StationStatus; label: string }[] = [
   { value: "offline", label: "Offline" },
 ];
 
+/** What going offline will do to what drivers have booked, for the owner to read before saying yes. */
+async function whatOfflineCancels(stationId: string): Promise<string> {
+  const rest = "Waiting walk-ins are cancelled too, and drivers can't book until you change the status back.";
+  try {
+    const count = (await getOwnerBookings()).filter((b) => b.stationId === stationId && (b.status === "pending" || b.status === "confirmed") && Date.parse(b.endsAt) > Date.now()).length;
+    const booked = count === 0 ? "No upcoming bookings are affected." : `${count} upcoming ${count === 1 ? "booking" : "bookings"} will be cancelled and refunded.`;
+    return `${booked} ${rest}`;
+  } catch {
+    return `Upcoming bookings will be cancelled and refunded. ${rest}`;
+  }
+}
+
 /** Add or edit a station. The server checks everything again; these messages just save a round trip. */
 export function StationForm({ station: saved, onSaved, onCancel }: Props) {
   const editing = saved !== undefined;
@@ -55,6 +69,8 @@ export function StationForm({ station: saved, onSaved, onCancel }: Props) {
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
+  /** Set while the owner is asked to confirm going offline: what that will cancel, and what to save on yes. */
+  const [goingOffline, setGoingOffline] = useState<{ description: string; payload: NewStation } | null>(null);
 
   /** The position typed or picked, when both numbers are valid. */
   const pinnedPosition = (lat: string, lng: string): LatLng | null => {
@@ -129,6 +145,16 @@ export function StationForm({ station: saved, onSaved, onCancel }: Props) {
       providerType,
       tariffPaisePerKwh: Math.round(Number(tariff) * 100),
     };
+    if (saved && !saved.blocked && status === "offline" && saved.status !== "offline") {
+      setBusy(true);
+      setGoingOffline({ description: await whatOfflineCancels(saved.id), payload });
+      setBusy(false);
+      return;
+    }
+    await save(payload);
+  };
+
+  const save = async (payload: NewStation) => {
     setBusy(true);
     try {
       const result = station ? await updateMyStation(station.id, station.blocked ? payload : { ...payload, status }) : await addMyStation(payload);
@@ -147,140 +173,161 @@ export function StationForm({ station: saved, onSaved, onCancel }: Props) {
   const pinned = useMemo(() => pinnedPosition(latitude, longitude), [latitude, longitude]);
 
   return (
-    <Form onSubmit={submit} noValidate className="grid gap-4">
-      <FormItem>
-        <FormLabel htmlFor="station-name" required>
-          Station name
-        </FormLabel>
-        <FormControl>
-          <Input id="station-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Marine Drive Charger" error={errors.name} />
-        </FormControl>
-        <FormMessage error={errors.name} />
-      </FormItem>
+    <>
+      <Form onSubmit={submit} noValidate className="grid gap-4">
+        <FormItem>
+          <FormLabel htmlFor="station-name" required>
+            Station name
+          </FormLabel>
+          <FormControl>
+            <Input id="station-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Marine Drive Charger" error={errors.name} />
+          </FormControl>
+          <FormMessage error={errors.name} />
+        </FormItem>
 
-      <FormItem>
-        <FormLabel htmlFor="station-address" required>
-          Address
-        </FormLabel>
-        <FormControl>
-          <Input id="station-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town, state" error={errors.address} />
-        </FormControl>
-        <FormMessage error={errors.address} />
-        <div>
-          <Button type="button" variant="outline" size="sm" leftIcon={<LocateFixed className="size-4" />} isLoading={locating} onClick={findLocation}>
-            Find location from address
-          </Button>
-        </div>
-      </FormItem>
-
-      <FormItem>
-        <FormLabel htmlFor="station-provider" required>
-          Provider type
-        </FormLabel>
-        <FormControl>
-          <Select id="station-provider" value={providerType} onChange={(e) => setProviderType(e.target.value as ProviderType)} options={PROVIDER_OPTIONS} />
-        </FormControl>
-        <FormDescription>A house owner lists a charger at home. A commercial station owner runs a public site.</FormDescription>
-      </FormItem>
-
-      <FormItem>
-        <FormLabel htmlFor="station-tariff" required>
-          Price per kWh (₹)
-        </FormLabel>
-        <FormControl>
-          <Input id="station-tariff" inputMode="decimal" value={tariff} onChange={(e) => setTariff(e.target.value)} placeholder="12" error={errors.tariff} />
-        </FormControl>
-        <FormDescription>What drivers pay for the energy delivered. Changing it affects new bookings only, and does not need a new review.</FormDescription>
-        <FormMessage error={errors.tariff} />
-      </FormItem>
-
-      <fieldset className="grid gap-3">
-        <legend className="eyebrow mb-1">Location</legend>
-        <Suspense fallback={<div className="grid h-72 place-items-center rounded-2xl border border-line text-sm text-ink-secondary">Loading map…</div>}>
-          <LocationPicker value={pinned} onPick={pickLocation} />
-        </Suspense>
-        <div className="grid grid-cols-2 gap-3">
-          <FormItem>
-            <FormLabel htmlFor="station-lat" required>
-              Latitude
-            </FormLabel>
-            <FormControl>
-              <Input id="station-lat" inputMode="decimal" value={latitude} onChange={(e) => setLatitude(e.target.value)} placeholder="9.9816" error={errors.latitude} />
-            </FormControl>
-            <FormMessage error={errors.latitude} />
-          </FormItem>
-          <FormItem>
-            <FormLabel htmlFor="station-lng" required>
-              Longitude
-            </FormLabel>
-            <FormControl>
-              <Input id="station-lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} placeholder="76.2791" error={errors.longitude} />
-            </FormControl>
-            <FormMessage error={errors.longitude} />
-          </FormItem>
-        </div>
-      </fieldset>
-
-      <fieldset className="grid gap-3">
-        <legend className="eyebrow mb-1">Connectors (1 to 6)</legend>
-        {connectors.map((c, i) => (
-          <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-start gap-2">
-            <FormItem>
-              <FormLabel htmlFor={`connector-type-${i}`} className="sr-only">
-                Connector type
-              </FormLabel>
-              <FormControl>
-                <Select
-                  id={`connector-type-${i}`}
-                  value={c.type}
-                  onChange={(e) => setConnector(i, { type: e.target.value as ConnectorType })}
-                  options={CONNECTOR_TYPES.map((t) => ({ value: t, label: t }))}
-                />
-              </FormControl>
-            </FormItem>
-            <FormItem>
-              <FormLabel htmlFor={`connector-kw-${i}`} className="sr-only">
-                Power in kW
-              </FormLabel>
-              <FormControl>
-                <Input id={`connector-kw-${i}`} inputMode="decimal" placeholder="kW" value={c.powerKw} onChange={(e) => setConnector(i, { powerKw: e.target.value })} error={errors[`connector${i}`]} />
-              </FormControl>
-              <FormMessage error={errors[`connector${i}`]} />
-            </FormItem>
-            <Button type="button" variant="ghost" size="sm" disabled={connectors.length === 1} onClick={() => setConnectors((rows) => rows.filter((_, j) => j !== i))}>
-              Remove
+        <FormItem>
+          <FormLabel htmlFor="station-address" required>
+            Address
+          </FormLabel>
+          <FormControl>
+            <Input id="station-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town, state" error={errors.address} />
+          </FormControl>
+          <FormMessage error={errors.address} />
+          <div>
+            <Button type="button" variant="outline" size="sm" leftIcon={<LocateFixed className="size-4" />} isLoading={locating} onClick={findLocation}>
+              Find location from address
             </Button>
           </div>
-        ))}
-        <div>
-          <Button type="button" variant="outline" size="sm" disabled={connectors.length >= 6} onClick={() => setConnectors((rows) => [...rows, emptyRow()])}>
-            Add connector
+        </FormItem>
+
+        <FormItem>
+          <FormLabel htmlFor="station-provider" required>
+            Provider type
+          </FormLabel>
+          <FormControl>
+            <Select id="station-provider" value={providerType} onChange={(e) => setProviderType(e.target.value as ProviderType)} options={PROVIDER_OPTIONS} />
+          </FormControl>
+          <FormDescription>A house owner lists a charger at home. A commercial station owner runs a public site.</FormDescription>
+        </FormItem>
+
+        <FormItem>
+          <FormLabel htmlFor="station-tariff" required>
+            Price per kWh (₹)
+          </FormLabel>
+          <FormControl>
+            <Input id="station-tariff" inputMode="decimal" value={tariff} onChange={(e) => setTariff(e.target.value)} placeholder="12" error={errors.tariff} />
+          </FormControl>
+          <FormDescription>What drivers pay for the energy delivered. Changing it affects new bookings only, and does not need a new review.</FormDescription>
+          <FormMessage error={errors.tariff} />
+        </FormItem>
+
+        <fieldset className="grid gap-3">
+          <legend className="eyebrow mb-1">Location</legend>
+          <Suspense fallback={<div className="grid h-72 place-items-center rounded-2xl border border-line text-sm text-ink-secondary">Loading map…</div>}>
+            <LocationPicker value={pinned} onPick={pickLocation} />
+          </Suspense>
+          <div className="grid grid-cols-2 gap-3">
+            <FormItem>
+              <FormLabel htmlFor="station-lat" required>
+                Latitude
+              </FormLabel>
+              <FormControl>
+                <Input id="station-lat" inputMode="decimal" value={latitude} onChange={(e) => setLatitude(e.target.value)} placeholder="9.9816" error={errors.latitude} />
+              </FormControl>
+              <FormMessage error={errors.latitude} />
+            </FormItem>
+            <FormItem>
+              <FormLabel htmlFor="station-lng" required>
+                Longitude
+              </FormLabel>
+              <FormControl>
+                <Input id="station-lng" inputMode="decimal" value={longitude} onChange={(e) => setLongitude(e.target.value)} placeholder="76.2791" error={errors.longitude} />
+              </FormControl>
+              <FormMessage error={errors.longitude} />
+            </FormItem>
+          </div>
+        </fieldset>
+
+        <fieldset className="grid gap-3">
+          <legend className="eyebrow mb-1">Connectors (1 to 6)</legend>
+          {connectors.map((c, i) => (
+            <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-start gap-2">
+              <FormItem>
+                <FormLabel htmlFor={`connector-type-${i}`} className="sr-only">
+                  Connector type
+                </FormLabel>
+                <FormControl>
+                  <Select
+                    id={`connector-type-${i}`}
+                    value={c.type}
+                    onChange={(e) => setConnector(i, { type: e.target.value as ConnectorType })}
+                    options={CONNECTOR_TYPES.map((t) => ({ value: t, label: t }))}
+                  />
+                </FormControl>
+              </FormItem>
+              <FormItem>
+                <FormLabel htmlFor={`connector-kw-${i}`} className="sr-only">
+                  Power in kW
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    id={`connector-kw-${i}`}
+                    inputMode="decimal"
+                    placeholder="kW"
+                    value={c.powerKw}
+                    onChange={(e) => setConnector(i, { powerKw: e.target.value })}
+                    error={errors[`connector${i}`]}
+                  />
+                </FormControl>
+                <FormMessage error={errors[`connector${i}`]} />
+              </FormItem>
+              <Button type="button" variant="ghost" size="sm" disabled={connectors.length === 1} onClick={() => setConnectors((rows) => rows.filter((_, j) => j !== i))}>
+                Remove
+              </Button>
+            </div>
+          ))}
+          <div>
+            <Button type="button" variant="outline" size="sm" disabled={connectors.length >= 6} onClick={() => setConnectors((rows) => [...rows, emptyRow()])}>
+              Add connector
+            </Button>
+          </div>
+        </fieldset>
+
+        {editing && station?.blocked && (
+          <p role="status" className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
+            This station is suspended while an admin has it blocked. Your status is kept and applies again once it is unblocked.
+          </p>
+        )}
+        {editing && !station?.blocked && (
+          <FormItem>
+            <FormLabel htmlFor="station-status">Status</FormLabel>
+            <FormControl>
+              <Select id="station-status" value={status} onChange={(e) => setStatus(e.target.value as StationStatus)} options={STATUS_OPTIONS} />
+            </FormControl>
+          </FormItem>
+        )}
+
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" isLoading={busy} disabled={busy}>
+            {editing ? "Save changes" : "Add station"}
           </Button>
         </div>
-      </fieldset>
-
-      {editing && station?.blocked && (
-        <p role="status" className="rounded-xl border border-line bg-accent-tint p-3 text-sm text-ink-secondary">
-          This station is suspended while an admin has it blocked. Your status is kept and applies again once it is unblocked.
-        </p>
-      )}
-      {editing && !station?.blocked && (
-        <FormItem>
-          <FormLabel htmlFor="station-status">Status</FormLabel>
-          <FormControl>
-            <Select id="station-status" value={status} onChange={(e) => setStatus(e.target.value as StationStatus)} options={STATUS_OPTIONS} />
-          </FormControl>
-        </FormItem>
-      )}
-
-      <div className="flex justify-end gap-3">
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" isLoading={busy} disabled={busy}>
-          {editing ? "Save changes" : "Add station"}
-        </Button>
-      </div>
-    </Form>
+      </Form>
+      <ConfirmDialog
+        open={goingOffline !== null}
+        title="Set this station offline?"
+        description={goingOffline?.description}
+        confirmLabel="Go offline"
+        busy={busy}
+        onConfirm={() => {
+          const payload = goingOffline!.payload;
+          void save(payload).then(() => setGoingOffline(null));
+        }}
+        onCancel={() => setGoingOffline(null)}
+      />
+    </>
   );
 }

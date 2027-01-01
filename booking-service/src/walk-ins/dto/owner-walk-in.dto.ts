@@ -25,6 +25,9 @@ export class OwnerWalkInRowDto {
   @ApiProperty()
   active: boolean;
 
+  @ApiPropertyOptional({ type: "integer", description: "Place in the line while waiting for a charger (1 is next)" })
+  queuePosition?: number;
+
   @ApiProperty()
   stationId: string;
 
@@ -159,6 +162,9 @@ export class OwnerWalkInCustomerDto {
 
 /** One walk-in in full, as the owner's detail page shows it. Same sections as a booking. */
 export class OwnerWalkInDetailDto {
+  @ApiPropertyOptional({ format: "date-time", description: "The next booked slot on the reserved charger: the walk-in has to stop by then" })
+  stopBy?: string;
+
   @ApiProperty()
   id: string;
 
@@ -176,6 +182,9 @@ export class OwnerWalkInDetailDto {
 
   @ApiPropertyOptional()
   statusNote?: string;
+
+  @ApiPropertyOptional({ type: "integer", description: "Place in the line while waiting for a charger (1 is next)" })
+  queuePosition?: number;
 
   @ApiProperty({ type: OwnerWalkInCustomerDto })
   customer: OwnerWalkInCustomerDto;

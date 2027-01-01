@@ -59,7 +59,7 @@ function StationRow({ row, showAvailability, mapped, link, walkIn }: { row: Row;
           </p>
         </div>
       )}
-      {walkIn && showAvailability && (
+      {walkIn && showAvailability && row.ownerReportedStatus !== "busy" && row.ownerReportedStatus !== "offline" && (
         <div className="pl-7">
           <ReviewWalkInButton stationId={row.stationId} stationName={row.name} request={walkIn} />
         </div>

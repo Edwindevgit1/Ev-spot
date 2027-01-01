@@ -405,9 +405,9 @@ describe("a booking fee paid to the owner, for workers that are late", () => {
     const p = await party();
     const id = await bookSlot(p);
     await p.ownerAgent.patch(`/owner/bookings/${id}/confirm`).expect(200);
-    // Inside the free-cancellation window, so the owner decides.
+    // A late cancellation request that the owner has still to decide.
     await Booking.updateOne({ _id: id }, { startsAt: new Date(Date.now() + 3_600_000), endsAt: new Date(Date.now() + 7_200_000) });
-    await p.agent.patch(`/bookings/${id}/cancel`).send({ reason: "Plans changed" }).expect(200);
+    await Booking.updateOne({ _id: id }, { cancellationRequest: { reason: "Plans changed", requestedAt: new Date() } });
     const driverBefore = await balance(p.driverId);
     const ownerBefore = await balance(p.ownerId);
     beforeDecision();

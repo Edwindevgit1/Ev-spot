@@ -249,6 +249,11 @@ export default function OwnerBookings() {
                 <p className="font-mono text-sm font-semibold">{b.reference}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <BookingStatusBadge status={b.status} />
+                  {b.rescheduledFrom && (
+                    <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
+                      Rescheduled from {istDate(b.rescheduledFrom)}, {istTime(b.rescheduledFrom)}
+                    </span>
+                  )}
                   {b.cancellationRequested && <span className="rounded-full bg-[var(--status-busy-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-busy)]">Cancellation requested</span>}
                   <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">{PAYMENT_STATUS_LABEL[b.paymentStatus]}</span>
                 </div>

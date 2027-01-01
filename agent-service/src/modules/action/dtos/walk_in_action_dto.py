@@ -15,10 +15,10 @@ WALK_IN_AVAILABILITY_NOTICE = "Availability is the owner's status and EV Spot's 
 
 
 def walk_in_warnings(d: dict[str, Any]) -> list[str]:
-    """Weighed, not enforced: EV Spot still allows the request, and the owner decides."""
+    """A busy or offline station refuses new requests, so that line is seen only on one proposed before the owner changed it."""
     out = []
     if d["ownerReportedStatus"] != "available":
-        out.append(f"The owner reports this station as {d['ownerReportedStatus']}. You can still ask: the owner decides.")
+        out.append(f"The owner reports this station as {d['ownerReportedStatus']}. It is not taking walk-ins.")
     if d["chargers"]["recordedFreeCompatible"] == 0:
         out.append("EV Spot has no free charger that fits your car recorded right now. You can still ask: the owner decides.")
     return out

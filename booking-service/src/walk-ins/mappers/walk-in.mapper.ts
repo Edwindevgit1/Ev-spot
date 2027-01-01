@@ -10,6 +10,8 @@ export const toWalkInDto = (w: IWalkIn): WalkInDto => {
     ...(w.clientRequestId ? { clientRequestId: w.clientRequestId } : {}),
     active: w.active,
     status: w.status,
+    ...(w.stopBy ? { stopBy: w.stopBy.toISOString() } : {}),
+    ...(w.queuePosition !== undefined ? { queuePosition: w.queuePosition } : {}),
     stationId: w.stationId.toString(),
     stationName: w.stationName,
     ...(w.stationCode ? { stationCode: w.stationCode } : {}),

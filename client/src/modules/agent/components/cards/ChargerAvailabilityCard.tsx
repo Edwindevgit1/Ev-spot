@@ -63,7 +63,7 @@ export function ChargerAvailabilityCard({ card, staleness = "current", walkIn }:
               ))}
             </ul>
           )}
-          {walkIn && staleness === "current" && <ReviewWalkInButton stationId={station.stationId} stationName={station.name} request={walkIn} />}
+          {walkIn && staleness === "current" && station.ownerReportedStatus === "available" && <ReviewWalkInButton stationId={station.stationId} stationName={station.name} request={walkIn} />}
         </div>
       ))}
       {card.stations.length === 0 && <p className="text-xs text-ink-secondary">No station records to show.</p>}

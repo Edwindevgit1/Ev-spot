@@ -35,6 +35,42 @@ describe("booking on the map", () => {
     expect(screen.getByRole("link", { name: "Message station" })).toHaveAttribute("href", "/messages?kind=booking&session=b1");
   });
 
+  const upcoming = (status: string, startsIn: number) => {
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const b = {
+      id: "b1",
+      stationName: "City Hub",
+      status,
+      chargerIndex: 0,
+      startsAt: at(startsIn),
+      cancellableUntil: at(startsIn + 1),
+      freeCancelUntil: at(startsIn - 2),
+      rescheduleUntil: at(startsIn - 2),
+    } as Booking;
+    render(
+      <MemoryRouter>
+        <BookingMapCard booking={b} onPay={async () => {}} onRefresh={() => {}} onDismiss={() => {}} balancePaise={0} />
+      </MemoryRouter>,
+    );
+  };
+
+  it("lets the driver reschedule or cancel a booking the station has not confirmed", () => {
+    upcoming("pending", 24);
+    expect(screen.getByRole("button", { name: "Reschedule" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel booking" })).toBeTruthy();
+  });
+
+  it("still offers cancel when the slot booked is already running and unconfirmed", () => {
+    upcoming("pending", -0.5);
+    expect(screen.getByRole("button", { name: "Cancel booking" })).toBeTruthy();
+  });
+
+  it("offers no cancel once the station has confirmed", () => {
+    upcoming("confirmed", 24);
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
+    expect(screen.getByText(/only the station can cancel it/)).toBeTruthy();
+  });
+
   it.each(["completed", "rejected", "cancelled"])("offers no message once the booking is %s", (status) => {
     card(status);
     expect(screen.queryByRole("link", { name: "Message station" })).toBeNull();

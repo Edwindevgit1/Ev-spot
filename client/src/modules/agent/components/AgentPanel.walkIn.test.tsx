@@ -118,13 +118,13 @@ describe("from a suggested station to a sent request", () => {
     expect(onWalkInRequested).not.toHaveBeenCalled();
   });
 
-  it("the stations card offers it for every station; with no car selected it is off and says why, and nothing is asked", async () => {
+  it("the stations card offers it for every open station, not a busy one; with no car selected it is off and says why, and nothing is asked", async () => {
     context = { ...base, selectedCarId: null };
     await openPanel();
     const all = screen.getAllByRole("button", { name: /^Review a walk-in request for / }) as HTMLButtonElement[];
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength(2);
     expect(all.every((b) => b.disabled)).toBe(true);
-    expect(screen.getAllByText("Select the car you are charging on the map to ask for a walk-in.")).toHaveLength(3);
+    expect(screen.getAllByText("Select the car you are charging on the map to ask for a walk-in.")).toHaveLength(2);
     expect(api.createWalkInProposal).not.toHaveBeenCalled();
   });
 

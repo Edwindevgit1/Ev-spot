@@ -4,8 +4,6 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { ChatLink } from "../../chat/components/ChatLink";
 import { Card } from "../../../components/ui/card";
-import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
-import { Textarea } from "../../../components/ui/form";
 import { notify } from "../../../lib/notify";
 import { parseApiError } from "../../../utils/apiError";
 import { formatRupees } from "../../../utils/money";
@@ -13,17 +11,14 @@ import { getWallet } from "../../wallet/services/wallet.service";
 import { istDate, istDateTime, istTime } from "../../../utils/dates";
 import { ChargingInfoPanel, DriverPayment } from "../../payment/components/DriverPayment";
 import { useEnergyPay } from "../../payment/hooks/useEnergyPay";
-import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, cancelBooking, getBookings, isCancellationOpen, payBooking, type Booking } from "../services/booking.service";
-
-const MIN_REASON = 3;
+import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, getBookings, isCancellationOpen, payBooking, type Booking } from "../services/booking.service";
+import { BookingActions } from "./BookingActions";
+import { driverNote } from "../../../utils/statusNote";
 
 /** Every booking the driver has made, newest first. Pending and confirmed bookings can be cancelled before they start. */
 export function MyBookings() {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [toCancel, setToCancel] = useState<Booking | null>(null);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
   /** The wallet balance, loaded when a booking is waiting for payment. The booking being paid right now. */
   const [balancePaise, setBalancePaise] = useState<number | null>(null);
 
@@ -73,29 +68,6 @@ export function MyBookings() {
   });
   const payingId = energyPay.payingId;
 
-  /** Free until 3 hours before the slot (and always while the station has not accepted yet). After that the owner must approve. */
-  const isFree = (b: Booking) => b.status === "pending" || Date.now() < new Date(b.freeCancelUntil).getTime();
-
-  const runCancel = async () => {
-    if (!toCancel) return;
-    const late = !isFree(toCancel);
-    setBusy(true);
-    try {
-      const updated = await cancelBooking(toCancel.id, late ? reason.trim() : undefined);
-      setBookings((list) => list?.map((b) => (b.id === updated.id ? updated : b)) ?? null);
-      notify.success(
-        updated.status === "cancelled" ? "Booking cancelled. The money is back in your wallet." : "Cancellation requested. The station will decide, and you are refunded if they approve.",
-      );
-      setToCancel(null);
-    } catch (e) {
-      notify.error(parseApiError(e).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const late = toCancel ? !isFree(toCancel) : false;
-
   return (
     <div className="grid gap-4">
       <div className="flex justify-end">
@@ -116,9 +88,7 @@ export function MyBookings() {
 
       <ul className="grid gap-3">
         {orderedBookings?.map((b) => {
-          const upcoming = new Date(b.startsAt).getTime() > Date.now();
           const open = isCancellationOpen(b);
-          const canCancel = upcoming && !b.cancellation && (b.status === "pending" || b.status === "confirmed");
           return (
             <li key={b.id}>
               <Card className="grid gap-3 !p-4">
@@ -179,7 +149,9 @@ export function MyBookings() {
                 {b.status === "pending" && <p className="text-sm text-ink-secondary">Waiting for the station to confirm. Your booking fee is refunded if it is rejected.</p>}
                 {(b.status === "rejected" || b.status === "cancelled" || b.status === "written_off") && b.statusNote && (
                   <p className="text-sm text-ink-secondary">
-                    <span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : b.status === "written_off" ? "Closed by support:" : "Cancelled:"}</span> {b.statusNote}
+                    {/* A cancellation's note already says who cancelled, so it needs no heading of its own. */}
+                    {b.status !== "cancelled" && <span className="font-semibold text-ink">{b.status === "rejected" ? "Rejected:" : "Closed by support:"} </span>}
+                    {driverNote(b.statusNote)}
                   </p>
                 )}
                 {b.cancellation && (
@@ -201,61 +173,18 @@ export function MyBookings() {
 
                 <ChatLink kind="booking" sessionId={b.id} status={b.status} label="Message station" />
 
-                {canCancel && (
-                  <div className="grid gap-1">
-                    <div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setReason("");
-                          setToCancel(b);
-                        }}
-                      >
-                        {isFree(b) ? "Cancel booking" : "Request cancellation"}
-                      </Button>
-                    </div>
-                    {b.status === "confirmed" && (
-                      <p className="text-xs text-ink-muted">
-                        {isFree(b)
-                          ? `Free cancellation until ${istDateTime(b.freeCancelUntil)}. After that the station must approve.`
-                          : "This slot is within 3 hours, so the station must approve and you give a reason."}
-                      </p>
-                    )}
-                  </div>
+                {b.rescheduledFrom && (
+                  <p className="text-xs text-ink-muted">
+                    Rescheduled from {istDate(b.rescheduledFrom)}, {istTime(b.rescheduledFrom)}.
+                  </p>
                 )}
+
+                <BookingActions booking={b} onChanged={(updated) => setBookings((list) => list?.map((x) => (x.id === updated.id ? updated : x)) ?? null)} />
               </Card>
             </li>
           );
         })}
       </ul>
-
-      <ConfirmDialog
-        open={toCancel !== null}
-        title={late ? "Request a cancellation?" : "Cancel this booking?"}
-        description={
-          toCancel
-            ? late
-              ? "This slot starts within 3 hours. The station owner decides. Your booking fee is refunded only if they approve; if they do not, the fee is kept."
-              : `${formatRupees(toCancel.amountPaise)} goes back to your wallet.`
-            : undefined
-        }
-        confirmLabel={late ? "Send request" : "Cancel booking"}
-        cancelLabel="Keep booking"
-        busy={busy}
-        confirmDisabled={late && reason.trim().length < MIN_REASON}
-        onConfirm={runCancel}
-        onCancel={() => setToCancel(null)}
-      >
-        {late && (
-          <div>
-            <label htmlFor="cancel-reason" className="mb-1 block text-sm font-semibold">
-              Reason for the station owner (required)
-            </label>
-            <Textarea id="cancel-reason" rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </div>
-        )}
-      </ConfirmDialog>
     </div>
   );
 }

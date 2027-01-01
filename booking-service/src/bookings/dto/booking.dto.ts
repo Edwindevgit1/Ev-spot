@@ -137,11 +137,23 @@ export class BookingDto {
   @ApiPropertyOptional({ description: "The rejection reason, or who cancelled" })
   statusNote?: string;
 
-  @ApiProperty({ format: "date-time", description: "Until this moment a confirmed booking can be cancelled freely. After it, the owner must approve." })
+  @ApiProperty({ format: "date-time", description: "Cancelled by this moment, the booking is refunded. After it, the booking fee is not." })
   freeCancelUntil: string;
+
+  @ApiPropertyOptional({ format: "date-time", description: "While the station has not confirmed: the driver can cancel until this moment" })
+  cancellableUntil?: string;
 
   @ApiPropertyOptional({ type: CancellationDto })
   cancellation?: CancellationDto;
+
+  @ApiPropertyOptional({ type: "integer" })
+  chargerIndex?: number;
+
+  @ApiProperty({ format: "date-time", description: "Until this moment the booking can be rescheduled, if it has not been already" })
+  rescheduleUntil: string;
+
+  @ApiPropertyOptional({ format: "date-time", description: "The slot it had before it was rescheduled" })
+  rescheduledFrom?: string;
 
   @ApiProperty({ type: PaymentInfoDto, description: "The payment for the energy, worked out by the server (Phase 7b)" })
   payment: PaymentInfoDto;

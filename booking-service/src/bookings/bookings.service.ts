@@ -27,9 +27,12 @@ import {
   EXPIRED_NOTE,
   FIRST_SLOT_HOUR,
   FREE_CANCEL_HOURS,
+  LATE_CANCEL_NOTE,
   LAST_SLOT_HOUR,
   PAYMENT_METHOD,
+  RESCHEDULE_HOURS,
   SLOT_MINUTES,
+  STATION_OFFLINE_NOTE,
 } from "./booking.constants";
 import { answerDeadline, customerIdOf, paidParts, paymentStatusFor } from "./booking.rules";
 import { chargeMinutes, chargerIdFor, energyFromSoc, tariffOf } from "./charging-estimate";
@@ -636,6 +639,7 @@ export class BookingsService {
 
   /** Tells the owner. The booking is already saved, so a failure here must not undo it or its fee. */
   private async notifyNewBooking(p: Awaited<ReturnType<BookingsService["prepare"]>>, startsAt: Date): Promise<void> {
+    await this.warnWalkIn(p.station._id, p.index, startsAt);
     try {
       await this.notificationsService.notify(
         p.station.ownerId.toString(),
@@ -653,54 +657,105 @@ export class BookingsService {
   }
 
   /**
-   * The driver cancels before the slot starts.
-   * - Pending (the station has not accepted yet): cancelled, fully refunded.
-   * - Confirmed, more than 3 hours before the slot: cancelled, fully refunded.
-   * - Confirmed, within 3 hours: needs a reason. The station owner decides, and nothing is refunded until they approve.
+   * The driver moves a booking to another free slot on the same charger, once, more than RESCHEDULE_HOURS before it. It
+   * needs no approval: the fee, price and status stay, and the station is told.
    */
-  async cancel(userId: string, bookingId: string, reason?: string): Promise<IBooking> {
+  async reschedule(userId: string, bookingId: string, startsAtIso: string): Promise<IBooking> {
+    const refuse = (message: string) => new AppError(message, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
+    const booking = await this.bookingRepository.findOwned(userId, bookingId);
+    if (!booking) throw new AppError(BOOKING_MESSAGES.NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    if ((booking.status !== "pending" && booking.status !== "confirmed") || booking.chargerIndex === undefined) throw refuse(BOOKING_MESSAGES.CANNOT_RESCHEDULE);
+    if (booking.rescheduledAt) throw refuse(BOOKING_MESSAGES.ALREADY_RESCHEDULED);
+    if (booking.cancellationRequest?.requestedAt) throw refuse(BOOKING_MESSAGES.CANCEL_ALREADY_REQUESTED);
+    if (booking.startsAt.getTime() - Date.now() < RESCHEDULE_HOURS * HOUR_MS) throw refuse(BOOKING_MESSAGES.RESCHEDULE_TOO_LATE);
+
+    const startsAt = new Date(startsAtIso);
+    if (startsAt.getTime() === booking.startsAt.getTime()) throw refuse(BOOKING_MESSAGES.RESCHEDULE_SAME_SLOT);
+    const problem = slotStartProblem(startsAt, Date.now());
+    if (problem) throw new AppError(problem, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
+    const station = await this.stationClient.findApprovedById(booking.stationId.toString());
+    if (!station) throw new AppError(BOOKING_MESSAGES.STATION_NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    if (station.status === "offline") throw new AppError(BOOKING_MESSAGES.STATION_OFFLINE, HttpStatus.CONFLICT, ERROR_CODES.STATION_OFFLINE);
+    if (await this.voidIfUnfunded(booking)) throw refuse(BOOKING_MESSAGES.CANNOT_RESCHEDULE);
+    const running = startsAt.getTime() <= Date.now();
+    if (running && (await this.chargerInUse(booking.stationId, booking.chargerIndex))) throw new AppError(BOOKING_MESSAGES.SLOT_TAKEN, HttpStatus.CONFLICT, ERROR_CODES.SLOT_TAKEN);
+
+    let moved: IBooking | null;
+    try {
+      moved = await this.bookingRepository.reschedule(booking._id, booking.startsAt, {
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + SLOT_MINUTES * 60_000),
+        rescheduledAt: new Date(),
+        rescheduledFrom: booking.startsAt,
+        ...(running ? { bookedLate: true } : {}),
+      });
+    } catch (e) {
+      throw this.refusalFor(e);
+    }
+    if (!moved) throw refuse(BOOKING_MESSAGES.CANNOT_RESCHEDULE);
+    if (moved.ownerId) {
+      await this.notificationsService.notify(
+        moved.ownerId.toString(),
+        BOOKING_MESSAGES.NOTIFY_RESCHEDULED_TITLE,
+        `${moved.carLabel} moved ${moved.chargerId ?? "the slot"} at ${moved.stationName} from ${istText(booking.startsAt)} to ${istText(moved.startsAt)}.`,
+      );
+    }
+    await this.warnWalkIn(moved.stationId, moved.chargerIndex!, moved.startsAt);
+    return moved;
+  }
+
+  /** A slot was just taken on a charger a walk-in is using: tells both when the walk-in has to stop. Never fails the booking. */
+  private async warnWalkIn(stationId: ObjectId, chargerIndex: number, startsAt: Date): Promise<void> {
+    try {
+      const walkIn = await this.walkInRepository?.findOccupyingCharger(stationId, chargerIndex);
+      if (!walkIn) return;
+      const message = `${walkIn.stationName}: ${walkIn.chargerId ?? "the charger"} is booked from ${istText(startsAt)}. The walk-in has to stop by then.`;
+      for (const userId of [walkIn.ownerId.toString(), walkIn.userId.toString()]) await this.notificationsService.notify(userId, BOOKING_MESSAGES.NOTIFY_WALK_IN_STOP_BY_TITLE, message);
+    } catch (e) {
+      this.logger.warn(`Could not tell a walk-in about a new booking: ${failureReason(e)}`);
+    }
+  }
+
+  /** True while a walk-in holds this charger. */
+  async walkInOn(stationId: ObjectId, chargerIndex: number): Promise<boolean> {
+    return !!(await this.walkInRepository?.findOccupyingCharger(stationId, chargerIndex));
+  }
+
+  /**
+   * The driver cancels a booking the station has not confirmed yet, which takes effect at once. It is possible for as long
+   * as the station can still answer: until the slot starts, or for a slot booked while running, until it ends. A confirmed
+   * booking is the station's to cancel.
+   * - FREE_CANCEL_HOURS or more before the slot: everything paid is refunded.
+   * - Later than that: the booking fee is not refunded and goes to the station. Anything else paid up front comes back.
+   */
+  async cancel(userId: string, bookingId: string): Promise<IBooking> {
     const booking = await this.bookingRepository.findOwned(userId, bookingId);
     if (!booking) throw new AppError(BOOKING_MESSAGES.NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     if (booking.status === "cancelled") throw new AppError(BOOKING_MESSAGES.ALREADY_CANCELLED, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
     if (booking.status !== "pending" && booking.status !== "confirmed") throw new AppError(BOOKING_MESSAGES.CANNOT_CANCEL, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
-    if (booking.startsAt.getTime() <= Date.now()) throw new AppError(BOOKING_MESSAGES.STARTED, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
-    if (booking.cancellationRequest?.requestedAt) throw new AppError(BOOKING_MESSAGES.CANCEL_ALREADY_REQUESTED, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
+    if (booking.status === "confirmed") throw new AppError(BOOKING_MESSAGES.CONFIRMED_NOT_CANCELLABLE, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
+    if (answerDeadline(booking).getTime() <= Date.now()) throw new AppError(BOOKING_MESSAGES.STARTED, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
 
-    const free = booking.status === "pending" || booking.startsAt.getTime() - Date.now() >= FREE_CANCEL_HOURS * HOUR_MS;
-    if (!free) return await this.requestCancellation(booking, reason);
-
+    const late = booking.startsAt.getTime() - Date.now() < FREE_CANCEL_HOURS * HOUR_MS;
+    const { feePaise, energyPaise } = paidParts(booking);
     const closed = await this.close(booking, {
       status: "cancelled",
-      note: DRIVER_CANCEL_NOTE,
-      from: ["pending", "confirmed"],
-      refundPaise: booking.amountPaise,
-      refundNote: WALLET_MESSAGES.REFUND_CANCELLED_NOTE,
+      note: late ? LATE_CANCEL_NOTE : DRIVER_CANCEL_NOTE,
+      // Only while still unanswered: if the station confirms at the same moment, its confirmation stands.
+      from: ["pending"],
+      refundPaise: late ? energyPaise : booking.amountPaise,
+      keepPaise: late ? feePaise : 0,
+      refundNote: late ? WALLET_MESSAGES.REFUND_ENERGY_ONLY_NOTE : WALLET_MESSAGES.REFUND_CANCELLED_NOTE,
     });
     if (!closed) throw new AppError(BOOKING_MESSAGES.CANNOT_CANCEL, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
     if (closed.ownerId) {
       await this.notificationsService.notify(
         closed.ownerId.toString(),
         BOOKING_MESSAGES.NOTIFY_CANCELLED_TITLE,
-        `${closed.carLabel} cancelled ${closed.chargerId ?? "the slot"} at ${closed.stationName} on ${istText(closed.startsAt)}.`,
+        `${closed.carLabel} cancelled ${closed.chargerId ?? "the slot"} at ${closed.stationName} on ${istText(closed.startsAt)}.${late ? " It was a late cancellation, so you keep the booking fee." : ""}`,
       );
     }
     return closed;
-  }
-
-  /** A late cancellation: the reason goes to the owner, who approves or rejects it. */
-  private async requestCancellation(booking: IBooking, reason?: string): Promise<IBooking> {
-    const text = reason?.trim() ?? "";
-    if (text.length < 3) throw new AppError(BOOKING_MESSAGES.CANCEL_REASON_REQUIRED, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
-    const updated = await this.bookingRepository.requestCancellation(booking._id, text);
-    if (!updated) throw new AppError(BOOKING_MESSAGES.CANCEL_ALREADY_REQUESTED, HttpStatus.CONFLICT, ERROR_CODES.VALIDATION);
-    if (updated.ownerId) {
-      await this.notificationsService.notify(
-        updated.ownerId.toString(),
-        BOOKING_MESSAGES.NOTIFY_CANCEL_REQUEST_TITLE,
-        `${updated.carLabel} asks to cancel ${updated.chargerId ?? "the slot"} at ${updated.stationName} on ${istText(updated.startsAt)}: ${text}`,
-      );
-    }
-    return updated;
   }
 
   /**
@@ -989,6 +1044,63 @@ export class BookingsService {
   }
 
   /**
+   * Cancels, with a full refund, what is booked or waiting at a station its owner has set offline: pending and confirmed
+   * bookings whose slot has not ended, and walk-ins not yet charging. Sessions in progress or awaiting payment are left
+   * alone. Only a station that answers as "offline" is touched. Run on a timer; each closure is a conditional update, so
+   * running it twice closes nothing twice, and one that fails is logged and tried again on the next pass.
+   */
+  async cancelForOfflineStations(onFailure: OnSweepFailure = (f) => logSweepFailure(this.logger, f)): Promise<void> {
+    const bookings = await this.bookingRepository.findUpcoming(new Date());
+    const walkIns = (await this.walkInRepository?.findWaiting()) ?? [];
+    const ids = [...new Set([...bookings, ...walkIns].map((x) => x.stationId.toString()))];
+    if (ids.length === 0) return;
+    const offline = new Set((await this.stationClient.findApprovedByIds(ids)).filter((s) => s.status === "offline").map((s) => s._id.toString()));
+    const attempt = async (entity: "booking" | "walk_in", id: string, run: () => Promise<unknown>): Promise<void> => {
+      try {
+        await run();
+      } catch (e) {
+        onFailure({ entity, id, obligation: "offline_cancel", attempts: 1, reason: failureReason(e) });
+      }
+    };
+    for (const b of bookings.filter((x) => offline.has(x.stationId.toString()))) {
+      await attempt("booking", b._id.toString(), async () => {
+        const closed = await this.close(b, {
+          status: "cancelled",
+          note: STATION_OFFLINE_NOTE,
+          from: ["pending", "confirmed"],
+          refundPaise: b.amountPaise,
+          refundNote: WALLET_MESSAGES.REFUND_CANCELLED_NOTE,
+        });
+        if (closed) {
+          await this.notificationsService.notify(
+            closed.userId.toString(),
+            BOOKING_MESSAGES.NOTIFY_OFFLINE_TITLE,
+            `${closed.stationName} went offline, so your slot on ${istText(closed.startsAt)} is cancelled. The money is back in your wallet.`,
+          );
+        }
+      });
+    }
+    for (const w of walkIns.filter((x) => offline.has(x.stationId.toString()))) {
+      await attempt("walk_in", w._id.toString(), async () => {
+        const closed = await this.walkInRepository!.transition(w._id, ["requested", "accepted"], {
+          status: "cancelled",
+          active: false,
+          occupiesCharger: false,
+          statusNote: STATION_OFFLINE_NOTE,
+          cancelledAt: new Date(),
+        });
+        if (closed) {
+          await this.notificationsService.notify(
+            closed.userId.toString(),
+            BOOKING_MESSAGES.NOTIFY_OFFLINE_WALK_IN_TITLE,
+            `${closed.stationName} went offline, so your walk-in is cancelled. Nothing was charged.`,
+          );
+        }
+      });
+    }
+  }
+
+  /**
    * The slots a driver could book on one day (IST) at this station with this car. Per compatible charger (or only the one
    * asked for): every hourly slot that passes the same rules as booking (slotStartProblem), is not held by another
    * booking on that charger, and is not an hour this driver already holds anywhere (the per-driver index would refuse
@@ -1092,6 +1204,14 @@ export class BookingsService {
         if (userId) await this.notificationsService.notify(userId, BOOKING_MESSAGES.NOTIFY_STOP_TITLE, message);
       }
     }
+    // A walk-in gives way to a booked slot: when that slot begins, both are told once.
+    for (const w of (await this.walkInRepository?.findOccupying()) ?? []) {
+      if (w.chargerIndex === undefined) continue;
+      const by = await this.bookingRepository.nextHeldStartOnCharger(w.stationId, w.chargerIndex, now);
+      if (!by || by > now || !(await this.walkInRepository!.markStopNotice(w._id, now))) continue;
+      const message = `${w.stationName}: ${w.chargerId ?? "the charger"} is booked from ${istText(by)}. Stop this walk-in now.`;
+      for (const userId of [w.ownerId.toString(), w.userId.toString()]) await this.notificationsService.notify(userId, BOOKING_MESSAGES.NOTIFY_STOP_TITLE, message);
+    }
   }
 
   /** The station's chargers whose connector fits the car, with their place in the station's list. */
@@ -1115,6 +1235,7 @@ export class BookingsService {
   private async loadPair(userId: string, stationId: string, carId: string): Promise<{ station: IStation; car: ICar }> {
     const station = await this.stationClient.findApprovedById(stationId);
     if (!station) throw new AppError(BOOKING_MESSAGES.STATION_NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
+    if (station.status === "offline") throw new AppError(BOOKING_MESSAGES.STATION_OFFLINE, HttpStatus.CONFLICT, ERROR_CODES.STATION_OFFLINE);
     const car = await this.carClient.findOwned(userId, carId);
     if (!car) throw new AppError(CAR_MESSAGES.NOT_FOUND, HttpStatus.NOT_FOUND, ERROR_CODES.NOT_FOUND);
     if (car.batteryKwh === undefined) throw new AppError(BOOKING_MESSAGES.CAR_INCOMPLETE, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);

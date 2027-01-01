@@ -5,6 +5,9 @@ import { CancellationDto } from "./booking.dto";
 
 /** One line of the owner's bookings list. */
 export class OwnerBookingRowDto {
+  @ApiPropertyOptional({ format: "date-time", description: "The slot it had before the driver rescheduled it" })
+  rescheduledFrom?: string;
+
   @ApiProperty()
   id: string;
 
@@ -211,6 +214,9 @@ export class OwnerBookingCustomerDto {
 
 /** Everything the owner sees about one booking, in the four sections of the detail page. */
 export class OwnerBookingDetailDto {
+  @ApiPropertyOptional({ format: "date-time", description: "The slot it had before the driver rescheduled it" })
+  rescheduledFrom?: string;
+
   @ApiProperty()
   id: string;
 

@@ -19,6 +19,8 @@ export const bookingEntity: CollectionSpec = {
     "closureRefund.lastAttemptAt",
     "expiryFailure.nextAttemptAt",
     "expiryFailure.lastAttemptAt",
+    "rescheduledAt",
+    "rescheduledFrom",
     "confirmedAt",
     "startedAt",
     "stopNoticeAt",

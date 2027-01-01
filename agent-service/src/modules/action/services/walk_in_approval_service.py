@@ -30,7 +30,7 @@ from .approval_service import not_found, not_pending, session_expired
 from .walk_in_check import inspect_walk_in
 from .walk_in_errors import WALK_IN_FAILURE_TEXT, classify_walk_in_error
 
-_STALE_REASONS = {"car": "CAR_UNAVAILABLE", "station": "STATION_UNAVAILABLE", "connector": "CONNECTOR_MISMATCH"}
+_STALE_REASONS = {"car": "CAR_UNAVAILABLE", "station": "STATION_UNAVAILABLE", "closed": "STATION_CLOSED", "connector": "CONNECTOR_MISMATCH"}
 
 
 def _result_of(walk_in: dict[str, Any]) -> dict[str, Any]:
@@ -158,8 +158,8 @@ class WalkInApprovalService:
         async def give_back() -> None:
             await self._actions.release_claim(driver.user_id, action_id, request_id)
 
-        # 1. Revalidate with current EV Spot data (never the proposal's snapshot). Nothing has been sent yet. An owner who is
-        #    busy or offline, or no recorded free charger, are warnings the driver already saw: none of them stops it.
+        # 1. Revalidate with current EV Spot data (never the proposal's snapshot). Nothing has been sent yet. An owner who now
+        #    reports busy or offline stops it. No recorded free charger is only a warning the driver already saw.
         try:
             r = await inspect_walk_in(self._evspot, driver, a["params"], request_id, from_ms(self._clock()))
             if not r["ok"]:

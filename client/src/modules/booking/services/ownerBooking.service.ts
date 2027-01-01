@@ -6,6 +6,8 @@ import type { BookingStatus, Cancellation, PaymentStatus } from "./booking.servi
 
 /** One line of the owner's bookings list. */
 export interface OwnerBookingRow {
+  /** The slot it had before the driver rescheduled it. */
+  rescheduledFrom?: string;
   id: string;
   reference: string;
   customerName: string;
@@ -27,6 +29,8 @@ export type IssueKind = "charger_malfunction" | "other";
 
 /** Everything about one booking, in the four sections of the detail page. */
 export interface OwnerBookingDetail {
+  /** The slot it had before the driver rescheduled it. */
+  rescheduledFrom?: string;
   id: string;
   /** Whether the server would accept an energy correction now, and the corrections made so far. */
   energyCorrection?: EnergyCorrectionInfo;

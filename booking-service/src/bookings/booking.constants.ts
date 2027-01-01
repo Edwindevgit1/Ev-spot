@@ -19,7 +19,10 @@ export const MAX_ISSUE_LENGTH = 500;
 export const PAYMENT_METHOD = "wallet";
 /** Why a pending booking the owner never answered is closed. */
 export const EXPIRED_NOTE = "The station did not confirm before the slot started.";
+/** Why a booking or walk-in is closed when its station goes offline. */
+export const STATION_OFFLINE_NOTE = "The station went offline.";
 export const DRIVER_CANCEL_NOTE = "Cancelled by the driver.";
+export const LATE_CANCEL_NOTE = "Cancelled by the driver less than 2 hours before the slot. The booking fee is not refunded.";
 export type ChargerCurrent = "AC" | "DC";
 
 /**
@@ -33,5 +36,9 @@ export const chargerCurrent = (connectorType: string, powerKw?: number): Charger
 };
 /** The fixed fee for reserving one slot (one hour), ₹30, in paise. Charged on top of the energy used. */
 export const BOOKING_FEE_PAISE = 3000;
-/** A confirmed booking can be cancelled freely until this long before its slot. After that the owner must approve. */
-export const FREE_CANCEL_HOURS = 3;
+/** A booking cancelled at least this long before its slot is refunded. Later than that, the booking fee is not. */
+export const FREE_CANCEL_HOURS = 2;
+/** A booking can be moved to another slot, once, until this long before its slot. */
+export const RESCHEDULE_HOURS = 2;
+/** A walk-in is given a charger only when at least this long is left before its next booked slot. */
+export const MIN_WALK_IN_GAP_MINUTES = 30;

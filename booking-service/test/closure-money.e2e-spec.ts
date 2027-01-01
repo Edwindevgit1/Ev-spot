@@ -134,14 +134,15 @@ async function confirmed(o: { prepaid?: number; fee?: number; slot?: "soon" | "l
     await Booking.collection.updateOne({ _id: (await Booking.findById(id))!._id }, { $set: { bookingFeePaise: fee, energyPaise: prepaid, amountPaise: fee + prepaid } });
     await Wallet.updateOne({ userId: driver.id }, { $inc: { balancePaise: FEE - fee - prepaid } });
   }
-  // Within 3 hours of the slot, a cancellation needs the owner's decision.
+  // Less than 2 hours before the slot.
   if (o.slot === "soon") await Booking.updateOne({ _id: id }, { $set: { startsAt: new Date(Date.now() + HOUR), endsAt: new Date(Date.now() + 2 * HOUR) } });
   return { id, ownerId: owner.id, driverId: driver.id, ownerAgent, driverAgent, driverBefore: await balance(driver.id), ownerBefore: await balance(owner.id) };
 }
 
 async function lateRequest(o: { prepaid?: number; fee?: number; keyed?: boolean } = {}): Promise<World> {
   const w = await confirmed({ ...o, slot: "soon" });
-  await w.driverAgent.patch(`/bookings/${w.id}/cancel`).send({ reason: "Plans changed" }).expect(200);
+  // A request opened before late cancellations took effect at once: the owner can still decide it.
+  await Booking.updateOne({ _id: w.id }, { $set: { cancellationRequest: { reason: "Plans changed", requestedAt: new Date() } } });
   return w;
 }
 
@@ -232,7 +233,7 @@ const FLOWS: Flow[] = [
   { name: "rejected late cancellation: the fee goes to the station", setup: () => lateRequest(), act: (w) => decide(w, "reject"), driver: 0, owner: FEE },
   { name: "agent booking, late cancellation rejected", setup: () => lateRequest({ keyed: true }), act: (w) => decide(w, "reject"), driver: 0, owner: FEE },
   { name: "approved late cancellation: the fee goes back", setup: () => lateRequest(), act: (w) => decide(w, "approve"), driver: FEE, owner: 0 },
-  { name: "free cancellation", setup: () => confirmed(), act: (w) => w.driverAgent.patch(`/bookings/${w.id}/cancel`).send({}), driver: FEE, owner: 0 },
+  { name: "free cancellation", setup: () => confirmed({ pending: true }), act: (w) => w.driverAgent.patch(`/bookings/${w.id}/cancel`).send({}), driver: FEE, owner: 0 },
   {
     name: "owner cancels a confirmed booking",
     setup: () => confirmed(),

@@ -92,6 +92,10 @@ export class OwnerBookingsService {
     if (booking.chargerIndex !== undefined && (await this.bookingRepository.hasOngoingOnCharger(booking.stationId, booking.chargerIndex, booking._id))) {
       throw conflict(BOOKING_MESSAGES.CHARGER_BUSY);
     }
+    // A walk-in on the charger has to be finished or cancelled before the booked session can start.
+    if (booking.chargerIndex !== undefined && (await this.bookingsService.walkInOn(booking.stationId, booking.chargerIndex))) {
+      throw conflict(BOOKING_MESSAGES.WALK_IN_ON_CHARGER);
+    }
     // The battery on arrival is often not what the driver gave when booking, so the levels the station enters here replace
     // the booked ones. A booking made without any must get them now. Sending none keeps the booked levels.
     let battery = {};

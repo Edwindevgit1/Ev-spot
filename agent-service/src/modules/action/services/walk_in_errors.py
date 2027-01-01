@@ -28,6 +28,7 @@ def classify_walk_in_error(e: Exception) -> dict[str, Any] | None:
 WALK_IN_FAILURE_TEXT = {
     "CAR_UNAVAILABLE": "That car can't be used for a walk-in any more.",
     "STATION_UNAVAILABLE": "That station can't take walk-in requests any more.",
+    "STATION_CLOSED": "That station is not taking walk-ins right now: its owner reports it busy or offline.",
     "CONNECTOR_MISMATCH": "That station has no charger that fits your car's connector any more.",
     "DETAILS_CHANGED": "The station's price changed since you reviewed it. Please review the new request.",
     "ALREADY_ACTIVE": "You already have a walk-in in progress. Finish or cancel it first: it is on the map.",

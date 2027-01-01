@@ -13,6 +13,7 @@ export const toOwnerWalkInRow = (w: IWalkIn): OwnerWalkInRowDto => ({
   id: w._id.toString(),
   reference: walkInReference(w._id.toString()),
   status: w.status,
+  ...(w.queuePosition !== undefined ? { queuePosition: w.queuePosition } : {}),
   active: w.active,
   stationId: w.stationId.toString(),
   stationName: w.stationName,
@@ -33,6 +34,8 @@ export const toOwnerWalkInDetail = (w: IWalkIn, station: IStation): OwnerWalkInD
     reference: walkInReference(id),
     active: w.active,
     status: w.status,
+    ...(w.stopBy ? { stopBy: w.stopBy.toISOString() } : {}),
+    ...(w.queuePosition !== undefined ? { queuePosition: w.queuePosition } : {}),
     ...(w.statusNote ? { statusNote: w.statusNote } : {}),
     customer: {
       id: w.userId.toString(),

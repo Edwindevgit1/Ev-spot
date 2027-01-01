@@ -4,7 +4,7 @@ import type { Logger } from "@nestjs/common";
 export interface SweepFailure {
   entity: "booking" | "walk_in";
   id: string;
-  obligation: "payment_claim" | "owner_payout" | "wallet_marker" | "driver_refund" | "booking_fee_refund" | "orphan_booking" | "expiry" | "booking_fee_hold";
+  obligation: "payment_claim" | "owner_payout" | "wallet_marker" | "driver_refund" | "booking_fee_refund" | "orphan_booking" | "expiry" | "booking_fee_hold" | "offline_cancel";
   /** How many attempts have been made, this one included. 0 where attempts are not counted. */
   attempts: number;
   reason: string;

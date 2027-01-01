@@ -153,7 +153,7 @@ export default function FavoriteStations() {
                 </dl>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" size="sm" onClick={() => setBookingStation(s)} disabled={s.status !== "available"}>
+                  <Button variant="primary" size="sm" onClick={() => setBookingStation(s)} disabled={s.status === "offline"}>
                     Book now
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => setWalkInStation(s)} disabled={s.status !== "available"}>
@@ -166,7 +166,8 @@ export default function FavoriteStations() {
                     <Star className="size-3.5 fill-current" aria-hidden /> Remove from favorites
                   </button>
                 </div>
-                {s.status !== "available" && <p className="text-xs text-ink-muted">Booking and walk-in open when the station is available.</p>}
+                {s.status === "busy" && <p className="text-xs text-ink-muted">You can book a later slot. Walk-in opens when the station is available.</p>}
+                {s.status === "offline" && <p className="text-xs text-ink-muted">Booking and walk-in open when the station is back online.</p>}
               </Card>
             </li>
           );

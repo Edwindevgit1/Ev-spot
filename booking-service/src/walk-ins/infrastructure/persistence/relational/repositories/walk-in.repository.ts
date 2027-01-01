@@ -38,6 +38,28 @@ export class WalkInRelationalRepository implements WalkInRepository {
     return await this.walkIns.find({ stationId: { $in: stationIds }, occupiesCharger: true }, { stationId: 1, chargerIndex: 1, status: 1 }).lean();
   }
 
+  async findOccupying(): Promise<IWalkIn[]> {
+    return await this.walkIns.find({ occupiesCharger: true });
+  }
+
+  async findOccupyingCharger(stationId: ObjectId, chargerIndex: number): Promise<IWalkIn | null> {
+    return await this.walkIns.findOne({ stationId, chargerIndex, occupiesCharger: true });
+  }
+
+  async markStopNotice(id: ObjectId | string, now: Date): Promise<boolean> {
+    const res = await this.walkIns.updateOne({ _id: id, occupiesCharger: true, stopNoticeAt: null }, { $set: { stopNoticeAt: now } });
+    return res.modifiedCount === 1;
+  }
+
+  async findWaiting(): Promise<IWalkIn[]> {
+    return await this.walkIns.find({ status: { $in: ["requested", "accepted"] } });
+  }
+
+  async findRequestedAtStations(stationIds: ObjectId[]): Promise<Pick<IWalkIn, "_id" | "stationId" | "carConnectorType" | "requestedAt">[]> {
+    if (stationIds.length === 0) return [];
+    return await this.walkIns.find({ stationId: { $in: stationIds }, status: "requested" }, { stationId: 1, carConnectorType: 1, requestedAt: 1 }).lean();
+  }
+
   async listForStations(stationIds: ObjectId[]): Promise<IWalkIn[]> {
     if (stationIds.length === 0) return [];
     return await this.walkIns

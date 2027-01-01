@@ -16,6 +16,21 @@ export abstract class WalkInRepository {
   /** Walk-ins holding a charger (accepted or charging) at these stations. Read-only; used for charger availability. */
   abstract occupyingAtStations(stationIds: ObjectId[]): Promise<Pick<IWalkIn, "stationId" | "chargerIndex" | "status">[]>;
 
+  /** The walk-ins holding a charger (accepted or charging), at any station. */
+  abstract findOccupying(): Promise<IWalkIn[]>;
+
+  /** The walk-in holding this charger, if any. */
+  abstract findOccupyingCharger(stationId: ObjectId, chargerIndex: number): Promise<IWalkIn | null>;
+
+  /** Marks the stop notice as sent. False when it already was, or the walk-in no longer holds a charger. */
+  abstract markStopNotice(id: ObjectId | string, now: Date): Promise<boolean>;
+
+  /** Walk-ins at any station that are not charging yet: requested or accepted. */
+  abstract findWaiting(): Promise<IWalkIn[]>;
+
+  /** Requests at these stations that are still waiting for a charger. Read-only; used for the line. */
+  abstract findRequestedAtStations(stationIds: ObjectId[]): Promise<Pick<IWalkIn, "_id" | "stationId" | "carConnectorType" | "requestedAt">[]>;
+
   /** Walk-ins at the given stations, newest first. */
   abstract listForStations(stationIds: ObjectId[]): Promise<IWalkIn[]>;
 

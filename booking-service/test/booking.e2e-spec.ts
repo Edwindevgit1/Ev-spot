@@ -57,6 +57,8 @@ const bookC2 = async (call: ReturnType<typeof as>, carId: string, startsAt: stri
   assert.equal(r.status, 201, JSON.stringify(r.json));
   return r.json.data.booking.id as string;
 };
+/** A request opened before late cancellations took effect at once: the owner can still decide it. */
+const askedToCancel = (id: string, reason: string) => Booking.updateOne({ _id: id }, { cancellationRequest: { reason, requestedAt: new Date() } });
 const confirm = async (id: string) => assert.equal((await callOwner()(`/owner/bookings/${id}/confirm`, "PATCH")).json.data.booking.status, "confirmed");
 /** Moves a booking's slot so that it starts `startIn` minutes from now. */
 const moveSlot = (id: string, startIn: number) => Booking.updateOne({ _id: id }, { startsAt: minutes(startIn), endsAt: minutes(startIn + 60) });
@@ -128,7 +130,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.deepEqual([bk.status, bk.chargerId, bk.chargerType, bk.bookingFeePaise, bk.estimatedCostPaise, bk.amountPaise], ["pending", "EVS-000900-C1", "DC", 3000, 24300, 3000]);
     assert.deepEqual([bk.socCurrent, bk.socTarget, bk.energyKwh, bk.tariffPaisePerKwh], [30, 80, 20.25, 1200]);
     assert.equal(await balance(callA()), 100000 - 3000);
-    assert.equal(bk.freeCancelUntil, new Date(Date.parse(start) - 3 * 3600_000).toISOString());
+    assert.equal(bk.freeCancelUntil, new Date(Date.parse(start) - 2 * 3600_000).toISOString());
 
     // Same charger, same hour: refused, and nothing is taken from the second driver.
     const clash = await callB()("/bookings", "POST", { ...SOC, stationId, carId: carB, startsAt: start, chargerIndex: 0 });
@@ -338,31 +340,29 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.equal((await callB()(`/bookings/${id}/cancel`, "PATCH")).status, 404, "another driver cannot cancel it");
   });
 
-  it("lets a driver cancel a confirmed booking freely when it is more than 3 hours away", async () => {
+  it("lets a driver cancel an unconfirmed booking with a full refund, and only the station cancel a confirmed one", async () => {
     const before = await balance(callA());
     const id = await bookC2(callA(), carA, slot(3, 9));
-    await confirm(id);
+    const confirmed = await bookC2(callA(), carA, slot(3, 11));
+    await confirm(confirmed);
+    assert.equal((await callA()(`/bookings/${confirmed}/cancel`, "PATCH")).status, 409);
     const r = await callA()(`/bookings/${id}/cancel`, "PATCH");
     assert.equal(r.status, 200);
     assert.deepEqual([r.json.data.booking.status, r.json.data.booking.paymentStatus, r.json.data.booking.cancellation], ["cancelled", "refunded", undefined]);
-    assert.equal(await balance(callA()), before, "fully refunded with no owner approval");
+    assert.equal(await balance(callA()), before - FEE, "the unconfirmed one is refunded; the confirmed one keeps its fee");
+    assert.equal((await callOwner()(`/owner/bookings/${confirmed}/cancel`, "PATCH", { reason: "Driver asked." })).status, 200);
+    assert.equal(await balance(callA()), before);
   });
 
-  it("within 3 hours, needs a reason and the owner's approval, and refunds everything only once approved", async () => {
+  it("an open cancellation request is refunded only once the owner approves", async () => {
     const before = await balance(callA());
     const earned = await ownerBalance();
     const id = await bookC2(callA(), carA, slot(4, 10));
     await confirm(id);
     await moveSlot(id, 20);
-
-    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH")).status, 400, "a reason is required");
-    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH", { reason: "no" })).status, 400);
-    const asked = await callA()(`/bookings/${id}/cancel`, "PATCH", { reason: "My car broke down." });
-    assert.equal(asked.status, 200);
-    assert.deepEqual([asked.json.data.booking.status, asked.json.data.booking.cancellation.reason, asked.json.data.booking.cancellation.decision], ["confirmed", "My car broke down.", undefined]);
+    await askedToCancel(id, "My car broke down.");
     assert.equal(await balance(callA()), before - 3000, "nothing is refunded until the owner approves");
-    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH", { reason: "again please" })).status, 409, "only one request");
-    assert.equal(await Notification.countDocuments({ userId: owner._id, title: "Cancellation request" }), 1);
+    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH")).status, 409, "the owner answers the open request");
 
     const row = (await callOwner()("/owner/bookings")).json.data.bookings.find((x: any) => x.id === id);
     assert.equal(row.cancellationRequested, true);
@@ -390,7 +390,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const id = await bookC2(callA(), carA, slot(5, 10));
     await confirm(id);
     await moveSlot(id, 90);
-    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH", { reason: "Change of plans." })).status, 200);
+    await askedToCancel(id, "Change of plans.");
 
     const rejected = await callOwner()(`/owner/bookings/${id}/cancellation/reject`, "PATCH", { note: "Too late to resell the slot." });
     assert.equal(rejected.status, 200);
@@ -429,7 +429,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     assert.ok(d.timeline.cancelledAt);
     assert.equal(await balance(callA()), before, "the driver gets the booking fee back");
     assert.equal(await ownerBalance(), earned, "the station earns nothing from a booking it cancels");
-    assert.equal(await Notification.countDocuments({ userId: a._id, title: "Your booking was cancelled by the station" }), 1);
+    assert.equal(await Notification.countDocuments({ userId: a._id, title: "Your booking was cancelled by the station" }), 2, "this one, and the one in the test before");
     // The driver sees why, and a second cancel neither errors silently nor refunds twice.
     const mine = (await callA()("/bookings")).json.data.bookings.find((x: any) => x.id === id);
     assert.deepEqual([mine.status, mine.statusNote], ["cancelled", "Cancelled by the station: The charger is being repaired."]);
@@ -444,7 +444,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const id = await bookC2(callA(), carA, slot(13, 10));
     await confirm(id);
     await moveSlot(id, 90);
-    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH", { reason: "Change of plans." })).status, 200);
+    await askedToCancel(id, "Change of plans.");
     assert.equal((await callOwner()("/owner/bookings")).json.data.bookings.find((x: any) => x.id === id).cancellationRequested, true);
 
     const r = await callOwner()(`/owner/bookings/${id}/cancel`, "PATCH", { reason: "No problem, cancelled." });
@@ -462,7 +462,7 @@ describe("bookings: fee when booking, energy after charging, owner actions, canc
     const id = await bookC2(callA(), carA, slot(6, 10));
     await confirm(id);
     await moveSlot(id, 60);
-    assert.equal((await callA()(`/bookings/${id}/cancel`, "PATCH", { reason: "Stuck in traffic." })).status, 200);
+    await askedToCancel(id, "Stuck in traffic.");
     await Booking.updateOne({ _id: id }, { startsAt: minutes(-1), endsAt: minutes(59) });
     const mine = (await callA()("/bookings")).json.data.bookings.find((x: any) => x.id === id);
     assert.deepEqual([mine.status, mine.cancellation.decision, mine.cancellation.auto, mine.paymentStatus], ["cancelled", "approved", true, "refunded"]);

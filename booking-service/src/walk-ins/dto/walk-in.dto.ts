@@ -5,6 +5,9 @@ import { WALK_IN_STATUSES, type WalkInStatus } from "../domain/walk-in";
 
 /** One walk-in as the driver sees it. */
 export class WalkInDto {
+  @ApiPropertyOptional({ format: "date-time", description: "The next booked slot on the reserved charger: the walk-in has to stop by then" })
+  stopBy?: string;
+
   @ApiProperty()
   id: string;
 
@@ -16,6 +19,9 @@ export class WalkInDto {
 
   @ApiProperty({ enum: WALK_IN_STATUSES })
   status: WalkInStatus;
+
+  @ApiPropertyOptional({ type: "integer", description: "Place in the line while waiting for a charger (1 is next)" })
+  queuePosition?: number;
 
   @ApiProperty()
   stationId: string;

@@ -22,5 +22,6 @@ export class ExpiryReconcilerService extends SweepTimer {
   protected async pass(): Promise<void> {
     await this.bookingsService.expireStale((f) => logSweepFailure(this.logger, f));
     await this.bookingsService.noticeOverruns();
+    await this.bookingsService.cancelForOfflineStations((f) => logSweepFailure(this.logger, f));
   }
 }

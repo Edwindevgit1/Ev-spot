@@ -44,8 +44,19 @@ async def test_returns_only_what_ev_spot_said():
     assert all(set(c) <= {"connectorType", "powerKw", "current", "recordedOccupancy"} for c in d["compatibleChargers"])
 
 
+def reported(status):
+    return Reads(charger_availability=AsyncMock(side_effect=lambda _c, ids, *_: {**availability_for(ids), "stations": [{**s, "ownerReportedStatus": status} for s in availability_for(ids)["stations"]]}))
+
+
+@pytest.mark.parametrize("status", ["busy", "offline"])
+async def test_a_station_reported_busy_or_offline_is_refused(status):
+    with pytest.raises(AppError) as e:
+        await check(reported(status))
+    assert e.value.status_code == 409
+
+
 async def test_counts_only_chargers_that_fit():
-    d = await check(station_id=S2)
+    d = await check(reported("available"), station_id=S2)
     assert d["chargers"] == {"total": 2, "recordedFree": 2, "compatible": 1, "recordedFreeCompatible": 1}
     assert len(d["compatibleChargers"]) == 1
 

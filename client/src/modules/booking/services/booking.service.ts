@@ -25,7 +25,7 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
 export type PaymentStatus = "paid" | "partially_refunded" | "refunded";
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partially_refunded: "Partly refunded", refunded: "Refunded" };
 
-/** A driver's request to cancel within 3 hours of the slot, and the owner's decision. */
+/** A driver's request to cancel within 2 hours of the slot, and the owner's decision. */
 export interface Cancellation {
   reason: string;
   requestedAt: string;
@@ -72,9 +72,17 @@ export interface Booking {
   status: BookingStatus;
   /** The rejection reason, or who cancelled. */
   statusNote?: string;
-  /** Until this moment a confirmed booking can be cancelled freely. After it, the owner must approve. */
+  /** Cancelled by this moment, the booking is refunded. After it, the booking fee is not. */
   freeCancelUntil: string;
   cancellation?: Cancellation;
+  /** While the station has not confirmed: the driver can cancel until this moment. */
+  cancellableUntil?: string;
+  /** Which charger of the station, for choosing another slot on it. */
+  chargerIndex?: number;
+  /** Until this moment the booking can be rescheduled, if it has not been already. */
+  rescheduleUntil?: string;
+  /** The slot it had before it was rescheduled. */
+  rescheduledFrom?: string;
   /** The payment for the energy, worked out by the server. Always sent by this server; optional so an older one still parses. */
   payment?: PaymentInfo;
   /** What the station has recorded about the charging (not live data). */
@@ -187,12 +195,15 @@ export const createBooking = async (stationId: string, carId: string, startsAt: 
   return answer.booking;
 };
 
-/**
- * Cancels a booking. Within 3 hours of a confirmed slot this only sends a request (with the reason) to the owner,
- * and the returned booking is still confirmed, with `cancellation` set.
- */
-export const cancelBooking = async (id: string, reason?: string): Promise<Booking> => {
-  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingCancel(id), reason ? { reason } : {});
+/** Cancels a booking at once. The booking fee is refunded only when it is cancelled by `freeCancelUntil`. */
+export const cancelBooking = async (id: string): Promise<Booking> => {
+  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingCancel(id), {});
+  return res.data.data!.booking;
+};
+
+/** Moves a booking to another free slot on the same charger. Allowed once, well before the slot. */
+export const rescheduleBooking = async (id: string, startsAt: string): Promise<Booking> => {
+  const res = await api.patch<ApiEnvelope<{ booking: Booking }>>(API_ROUTES.bookingReschedule(id), { startsAt });
   return res.data.data!.booking;
 };
 

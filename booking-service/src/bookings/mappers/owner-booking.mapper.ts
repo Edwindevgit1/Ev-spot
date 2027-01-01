@@ -24,6 +24,7 @@ export const toOwnerRowDto = (b: IBooking): OwnerBookingRowDto => ({
   amountPaise: b.amountPaise,
   paymentStatus: b.paymentStatus,
   status: b.status,
+  ...(b.rescheduledFrom ? { rescheduledFrom: b.rescheduledFrom.toISOString() } : {}),
   cancellationRequested: isCancellationOpen(b),
 });
 
@@ -91,6 +92,7 @@ export const toOwnerDetailDto = (b: IBooking): OwnerBookingDetailDto => {
     },
     ...(cancellation ? { cancellation } : {}),
     cancellationOpen: isCancellationOpen(b),
+    ...(b.rescheduledFrom ? { rescheduledFrom: b.rescheduledFrom.toISOString() } : {}),
     timeline: {
       ...(b.confirmedAt ? { confirmedAt: iso(b.confirmedAt) } : {}),
       ...(b.startedAt ? { startedAt: iso(b.startedAt) } : {}),

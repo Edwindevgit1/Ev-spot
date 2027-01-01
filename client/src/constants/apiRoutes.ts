@@ -51,6 +51,7 @@ export const API_ROUTES = {
   /** Booked start times at a station: ?stationId=&from=&to= (ISO) */
   BOOKING_TAKEN: "/bookings/taken",
   bookingCancel: (id: string) => `/bookings/${id}/cancel`,
+  bookingReschedule: (id: string) => `/bookings/${id}/reschedule`,
   /** The driver pays for the energy used from their wallet. */
   bookingPay: (id: string) => `/bookings/${id}/pay`,
   carById: (id: string) => `/cars/${id}`,
