@@ -18,6 +18,7 @@ import { MapSearch } from "../components/MapSearch";
 import { TripStart } from "../components/TripStart";
 import { NearestChargers } from "../components/NearestChargers";
 import { nearestChargers } from "../lib/nearest";
+import { readSavedStart, saveStart } from "../utils/savedStart";
 import { StationCard } from "../components/StationCard";
 import { WalkInCard } from "../../walkin/components/WalkInCard";
 import { WalkInRequestDialog } from "../../walkin/components/WalkInRequestDialog";
@@ -51,7 +52,9 @@ export default function MapHome() {
   const [basemap, setBasemap] = useState<Basemap>("default");
   const [destination, setDestination] = useState<LatLng | null>(null);
   /** Where the trip starts when the driver typed one in; null means their current location. */
-  const [start, setStart] = useState<Place | null>(null);
+  const userId = useAppSelector((s) => s.auth.user?.id ?? "");
+  const [start, setStart] = useState<Place | null>(() => readSavedStart(userId));
+  useEffect(() => saveStart(userId, start), [userId, start]);
   /** The charger whose distance the driver asked for ("Get distance"), so its card shows the trip length. */
   const [distanceFor, setDistanceFor] = useState<string | null>(null);
   /** The next tap on the map sets the trip's start instead of a destination. */
@@ -230,16 +233,16 @@ export default function MapHome() {
   );
 
   /**
-   * What the charging assistant is told with each new message: the car in use, where the driver is, and the selected station
+   * What the charging assistant is told with each new message: the car in use, where the driver is (the start they picked, otherwise the device's position), and the selected station
    * (null when none: the assistant forgets an earlier one). It is read when a message is written and kept with that message.
    */
   const agentContext = useMemo(
     () => ({
       selectedCarId: activeCar?.id ?? null,
-      location: current ? { lat: current.position[0], lng: current.position[1], accuracyM: current.accuracy } : null,
+      location: start ? { lat: start.position[0], lng: start.position[1] } : current ? { lat: current.position[0], lng: current.position[1], accuracyM: current.accuracy } : null,
       selectedStationId: selected?.id ?? null,
     }),
-    [activeCar?.id, current, selected?.id],
+    [activeCar?.id, start, current, selected?.id],
   );
   // A booking request the driver approved in the chat was made, or a walk-in request was sent: show it on the map's card.
   const agent = useAgent({ context: agentContext, onBookingCreated: refreshBooking, onWalkInRequested: showRequestedWalkIn });
@@ -255,14 +258,14 @@ export default function MapHome() {
   const mapStations = useMemo(() => withRecommendations(shownStations, recommendations.items), [shownStations, recommendations.items]);
 
   const stationsById = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
-  /** The chargers closest to the driver's current location (not the start), from the chargers loaded on the map. */
-  const nearest = useMemo(() => (current ? nearestChargers(stations, current.position, distanceMeters) : []), [stations, current]);
-  /** Opens the list and centres the map on the driver, so the chargers around them are loaded. */
+  /** The chargers closest to where the trip starts (the picked start, otherwise the driver), from the chargers loaded on the map. */
+  const nearest = useMemo(() => (origin ? nearestChargers(stations, origin, distanceMeters) : []), [stations, origin]);
+  /** Opens the list and centres the map on that point, so the chargers around them are loaded. */
   const openNearest = useCallback(() => {
     setNearestOpen(true);
-    if (current) setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: current.position, zoom: 13 }));
+    if (origin) setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: origin, zoom: 13 }));
     else locate();
-  }, [current, locate]);
+  }, [origin, locate]);
   /** A tapped pin: the loaded station (full details) first, then a suggested one the map has not loaded. */
   /** A charger picked from the search: shown selected, with the trip to it drawn and its distance on the card. */
   const chooseStation = useCallback(
@@ -319,18 +322,22 @@ export default function MapHome() {
     [selected?.id, recommendations, stationsById, makeRoomForMap],
   );
 
-  /** A tap on empty map first dismisses an open station; only then does it pick a destination. */
+  /** A tap on empty map first dismisses an open station. Otherwise it picks a destination, but not once the driver has picked a start. */
   const onMapClick = useCallback(
     (p: LatLng) => {
-      if (pickingStart) {
+      // With no position from the device there is no trip to draw until there is a start, so a plain tap sets it.
+      const needsStart = isDriver && !selected && !start && !current;
+      if (pickingStart || needsStart) {
         setStart({ id: `map-${p[0]},${p[1]}`, label: `Point on map (${p[0].toFixed(5)}, ${p[1].toFixed(5)})`, position: p });
+        // A destination tapped earlier would otherwise be routed to from the new start.
+        if (!selected) setDestination(null);
         setPickingStart(false);
         return;
       }
       if (selected) setSelected(null);
-      else setDestination(p);
+      else if (!start) setDestination(p);
     },
-    [selected, pickingStart],
+    [selected, pickingStart, isDriver, start, current],
   );
 
   const goTo = useCallback((place: Place) => setFocus((f) => ({ tick: (f?.tick ?? 0) + 1, position: place.position, bounds: place.bounds, zoom: place.zoom })), []);
@@ -365,6 +372,8 @@ export default function MapHome() {
           focus={focus}
           onMapReady={setMap}
           onMapClick={onMapClick}
+          picking={pickingStart}
+          start={start?.position ?? null}
           onSelectStation={selectStation}
           onViewportChange={setViewport}
         />
@@ -471,7 +480,7 @@ export default function MapHome() {
             {isDriver && nearestOpen && (
               <NearestChargers
                 list={nearest}
-                origin={current?.position ?? null}
+                origin={origin}
                 geoStatus={status}
                 loading={stationsStatus === "loading"}
                 onPick={(station) => {

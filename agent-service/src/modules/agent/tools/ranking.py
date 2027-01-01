@@ -38,7 +38,7 @@ def _scoped(scope: dict[str, Any] | None, sentence: str) -> str:
 def _reason_text(d: dict[str, Any], scope: dict[str, Any] | None) -> str:
     if d["kind"] == "max_distance":
         # True of the whole network: the searched stations are the nearest ones.
-        return f"No compatible station is within {num(d['requestedKm'])} km. The nearest is {num(d['nearestKm'])} km away in a straight line."
+        return f"No compatible station is within {num(d['requestedKm'])} km."
     if d["kind"] == "min_power":
         if d["fastestKw"] is not None:
             return _scoped(scope, f"there is no compatible charger of {num(d['requestedKw'])} kW or more. The fastest stated is {num(d['fastestKw'])} kW.")
@@ -53,14 +53,6 @@ def _reason_text(d: dict[str, Any], scope: dict[str, Any] | None) -> str:
 def _filters_for(p: dict[str, Any]) -> list[tuple[Any, Any]]:
     """(test, detail) pairs."""
     filters: list[tuple[Any, Any]] = []
-    max_km = p.get("maxDistanceKm")
-    if max_km is not None:
-        filters.append(
-            (
-                lambda c: c["straightLineKm"] <= max_km,
-                lambda every: {"kind": "max_distance", "requestedKm": max_km, "nearestKm": min(c["straightLineKm"] for c in every)},
-            )
-        )
     min_kw = p.get("minPowerKw")
     if min_kw is not None:
 
@@ -78,14 +70,28 @@ def _ranked(rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     return [{**c, "rank": i + 1, "likelyAvailable": is_likely_available(c)} for i, c in enumerate(rows[:limit])]
 
 
-def rank_stations(candidates: list[dict[str, Any]], prefs: dict[str, Any], scope: dict[str, Any] | None = None) -> dict[str, Any]:
+def rank_stations(candidates: list[dict[str, Any]], prefs: dict[str, Any], scope: dict[str, Any] | None = None, too_far_by_road: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """
+    The distance limit is absolute: a station outside it (in a straight line, or by road when its id is in
+    ``too_far_by_road``) is neither a match nor an alternative. The other preferences are applied to what is left.
+    """
     ordered = sorted(candidates, key=_SORT[prefs["sortBy"]])
+    base = {"sortBy": prefs["sortBy"], "considered": len(candidates)}
+    everywhere = ordered
+    max_km = prefs.get("maxDistanceKm")
+    if max_km is not None:
+        in_range = [c for c in ordered if c["straightLineKm"] <= max_km and c["stationId"] not in too_far_by_road]
+        if ordered and not in_range:
+            detail = {"kind": "max_distance", "requestedKm": max_km}
+            return {**base, "matched": 0, "stations": [], "unmet": {"reasons": [_reason_text(detail, scope)], "details": [detail], "alternatives": []}}
+        ordered = in_range
     filters = _filters_for(prefs)
     matching = [c for c in ordered if all(test(c) for test, _ in filters)]
-    base = {"sortBy": prefs["sortBy"], "considered": len(candidates), "matched": len(matching)}
-    if matching or not candidates:
+    base["matched"] = len(matching)
+    if matching or not ordered:
         return {**base, "stations": _ranked(matching, prefs["limit"]), "unmet": None}
-    failing = [detail for test, detail in filters if not any(map(test, ordered))]
-    details = [detail(ordered) for detail in failing] if failing else [{"kind": "combination"}]
+    # Judged over every station searched, so that "there is none" is never said of one that is only outside the radius.
+    failing = [detail for test, detail in filters if not any(map(test, everywhere))]
+    details = [detail(everywhere) for detail in failing] if failing else [{"kind": "combination"}]
     unmet = {"reasons": [_reason_text(d, scope) for d in details], "details": details, "alternatives": _ranked(ordered, prefs["limit"])}
     return {**base, "stations": [], "unmet": unmet}

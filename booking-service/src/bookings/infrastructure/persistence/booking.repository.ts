@@ -13,6 +13,9 @@ export abstract class BookingRepository {
   /** Start times of the slots this driver already holds (any station or charger) between two moments. */
   abstract heldStartsForUser(userId: string, from: Date, to: Date): Promise<Date[]>;
 
+  /** Start times of the slots this driver holds on one charger between two moments. */
+  abstract heldStartsForUserOnCharger(userId: string, stationId: string, chargerIndex: number, from: Date, to: Date): Promise<Date[]>;
+
   /**
    * Bookings that tie up a charger at these stations at this moment: a session in progress, or a confirmed booking whose
    * slot is running now (its driver may be on the way). A pending booking whose slot has started is left out: the owner

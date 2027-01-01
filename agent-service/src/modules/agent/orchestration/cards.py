@@ -36,6 +36,7 @@ def cards_for(executed: list[ExecutedTool]) -> list[dict[str, Any]]:
             cards.append(
                 {
                     "type": "stations",
+                    **({"favoritesOnly": True} if basis.get("favoritesOnly") else {}),
                     "sortBy": basis.get("sortBy", "nearest"),
                     "onlyLikelyAvailable": basis.get("onlyLikelyAvailable", False),
                     "stations": shown_stations(d),

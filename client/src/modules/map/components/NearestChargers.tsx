@@ -8,7 +8,7 @@ import { NEAREST_RADIUS_METERS } from "../lib/nearest";
 
 interface Props {
   list: NearestCharger[];
-  /** The driver's position, or null while it is not known. */
+  /** The picked start, otherwise the driver's position; null while neither is known. */
   origin: LatLng | null;
   geoStatus: GeoStatus;
   /** True while the chargers around the driver are still being loaded. */
@@ -17,7 +17,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** The chargers nearest the driver's current location, as a list to pick from. */
+/** The chargers nearest the trip's start, as a list to pick from. */
 export function NearestChargers({ list, origin, geoStatus, loading, onPick, onClose }: Props) {
   return (
     <Card className="pointer-events-auto grid w-full gap-3 !p-4 backdrop-blur" role="region" aria-label="Nearest chargers">

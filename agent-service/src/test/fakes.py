@@ -217,6 +217,7 @@ class Api:
         self.nearby_stations = over.get("nearby_stations") or AsyncMock(side_effect=nearby)
         self.charger_availability = over.get("charger_availability") or AsyncMock(side_effect=availability)
         self.booking_slots = over.get("booking_slots") or AsyncMock(side_effect=slots)
+        self.favorite_stations = over.get("favorite_stations") or AsyncMock(return_value={"stationIds": [], "stations": []})
         self.driving_route = over.get("driving_route") or AsyncMock(return_value={"distanceMeters": 2345, "durationSeconds": 421})
 
     def mocks(self) -> list[AsyncMock]:

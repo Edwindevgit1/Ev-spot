@@ -92,24 +92,25 @@ export function StationRecommendationCard({ card, staleness = "current", mapLink
   const current = staleness === "current";
   const link = current ? mapLink : undefined; // an earlier or expired list has no pins to point at
   const mappedIds = new Set(recommendationsFromCard(card).items.map((r) => r.station.id));
+  const title = card.favoritesOnly ? "Your favorite stations" : "Suggested stations";
   return (
     <CardShell
       icon={Zap}
-      title="Suggested stations"
+      title={title}
       subtitle={`Suggestions only, nothing is booked · sorted by ${card.sortBy}${link ? " · numbered pins on the map" : ""}`}
       staleness={staleness}
       staleDetail="Availability may have changed."
     >
       {card.unmet && (
         <Note tone="question">
-          Nothing matched everything you asked for, so these are the closest alternatives.
-          {card.unmet.reasons.length > 0 && ` ${card.unmet.reasons.join(" ")}`}
+          {card.stations.length > 0 && "Nothing matched everything you asked for, so these are the closest alternatives. "}
+          {card.unmet.reasons.join(" ")}
         </Note>
       )}
       {card.stations.length === 0 ? (
         <p className="text-xs text-ink-secondary">No stations to show.</p>
       ) : (
-        <ol aria-label="Suggested stations" className="grid gap-2">
+        <ol aria-label={title} className="grid gap-2">
           {card.stations.map((row) => (
             <StationRow key={row.stationId} row={row} showAvailability={current} mapped={mappedIds.has(row.stationId)} link={link} walkIn={current ? walkIn : undefined} />
           ))}

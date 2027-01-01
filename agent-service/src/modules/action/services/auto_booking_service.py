@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from src.modules.agent.orchestration.booking_time import asks_something_else, points_at_selection, read_date, read_time, without_when
 from src.modules.agent.orchestration.cards import cards_for, shown_stations
 from src.modules.agent.orchestration.format import minute_of_day, time_text
-from src.modules.agent.orchestration.intent import detect_list_references, plan_references
+from src.modules.agent.orchestration.intent import asks_for_favorites, detect_list_references, plan_references
 from src.modules.agent.orchestration.references import RESULTS_MAX_AGE_MS
 from src.modules.agent.orchestration.results import ExecutedTool
 from src.modules.agent.tools.types import ToolContext
@@ -64,11 +64,13 @@ class AutoBookingService:
             pending = None
         day = read_date(text, now.astimezone(_IST).date())
         minute = read_time(text)
-        named = self._named(text, state, now)
+        # "My favorite station" is never the nearest or map-selected one, nor a number in some other list.
+        favorites = asks_for_favorites(text)
+        named = self._named(text, state, now, by_number=not favorites)
         # A bare number answers "which station?".
         if not named and pending and (number := _NUMBER.match(text)):
             named = next(({"stationId": r["stationId"], "name": r["name"]} for r in state["lastResults"] if r["position"] == int(number[1])), None)
-        selected = state.get("selectedStation")
+        selected = None if favorites else state.get("selectedStation")
         station = named or ({"stationId": selected["stationId"], "name": selected["name"]} if selected else None)
 
         if day is None or minute is None:
@@ -84,7 +86,7 @@ class AutoBookingService:
             return AutoBookingReply("Slots start on the hour. Which hour would you like?", "clarification")
         if station is None:
             state["pendingBooking"] = {"date": day, "minute": minute, "at": now}
-            return await self._ask_station(driver, request_id, state, context, f"{day} at {time_text(minute)}", now)
+            return await self._ask_station(driver, request_id, state, context, f"{day} at {time_text(minute)}", now, favorites)
         if not car_id:
             state["pendingBooking"] = {"date": day, "minute": minute, "at": now}
             return AutoBookingReply('Select your car first, then say "book it".', "clarification")
@@ -98,29 +100,34 @@ class AutoBookingService:
             self._logger.warn("Automatic booking failed", {"requestId": request_id, "err": str(e)})
             return AutoBookingReply("I could not finish that booking. Check My bookings before trying again.", "fallback")
 
-    async def _ask_station(self, driver: Any, request_id: str, state: dict[str, Any], context: dict[str, Any], when: str, now: datetime) -> AutoBookingReply:
-        """Lists the nearest stations that fit the car, so the driver can pick one by number. Nothing is booked yet."""
-        ctx = ToolContext(driver=driver, request_id=request_id, selected_car_id=context.get("selectedCarId"), location=context.get("location"))
+    async def _ask_station(self, driver: Any, request_id: str, state: dict[str, Any], context: dict[str, Any], when: str, now: datetime, favorites: bool) -> AutoBookingReply:
+        """Lists the nearest stations that fit the car, or the driver's favorites if that is what they asked for, so the driver can pick one by number. Nothing is booked yet."""
+        ctx = ToolContext(driver=driver, request_id=request_id, selected_car_id=context.get("selectedCarId"), location=context.get("location"), favorites_only=favorites)
         found = await self._tools.execute("find_compatible_stations", {}, ctx)
         rows = shown_stations(found["data"]) if found["ok"] else []
         if not rows:
             why = "" if found["ok"] else f"{found['error']['message']} "
+            if found["ok"] and favorites:
+                why = f"{' '.join(found['data']['unmet']['reasons'])} "
             return AutoBookingReply(f"{why}Which station should I book on {when}? Select it on the map.", "clarification")
         state["lastResults"] = [{"position": r["position"], "stationId": r["stationId"], "name": r["name"]} for r in rows]
         state["lastResultsAt"] = now
         state.pop("lastSlots", None)
         listed = "\n".join(f"{r['position']}. {r['name']}" for r in rows)
+        which = "your favorites" if favorites else "the nearest"
         return AutoBookingReply(
-            f"Which station should I book on {when}? These are the nearest that fit your car:\n{listed}\nReply with the number. Nothing is booked yet.",
+            f"Which station should I book on {when}? These are {which} that fit your car:\n{listed}\nReply with the number. Nothing is booked yet.",
             "clarification",
             cards_for([ExecutedTool("find_compatible_stations", {}, True, data=found["data"], station_names={})]),
         )
 
-    def _named(self, text: str, state: dict[str, Any], now: datetime) -> dict[str, str] | None:
+    def _named(self, text: str, state: dict[str, Any], now: datetime, by_number: bool = True) -> dict[str, str] | None:
         """The station the message itself names, by name or by its number in the list."""
         lowered = text.lower()
         hits = [r for r in state["lastResults"] if r["name"].lower() in lowered]
         if len(hits) != 1:
+            if not by_number:
+                return None
             plan = plan_references(detect_list_references(without_when(text)), state, now, RESULTS_MAX_AGE_MS)
             if not plan or plan.get("problem") or len(plan["positions"]) != 1:
                 return None

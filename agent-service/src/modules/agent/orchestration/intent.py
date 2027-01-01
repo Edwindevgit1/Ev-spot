@@ -13,7 +13,7 @@ from src.shared.utils.js import rx, to_ms
 
 # Words that make a message about charging. A message with none of them is conversational.
 _TASK_WORDS = rx(
-    r"\b(charg\w*|station\w*|stn|plug\w*|connector\w*|ccs\d?|chademo|type ?[12]|socket\w*|ev|car|cars|vehicle\w*|battery|kw\w*|km|kilomet\w*|distance|near\w*|closest|far|cheap\w*|price\w*|cost\w*|tariff|rate|rupee\w*|fast\w*|quick\w*|speed|power|free|availab\w*|busy|open|slot\w*|book\w*|reserv\w*|pay\w*|wallet|refund\w*|cancel\w*|walk-?in|compare|find|search|show|list|where|which|route|direction\w*|map|selected|first|second|third|fourth|fifth|last|number|option|sasta|kahan|chahiye|gaadi)\b|₹|#\d"
+    r"\b(charg\w*|station\w*|stn|plug\w*|connector\w*|ccs\d?|chademo|type ?[12]|socket\w*|ev|car|cars|vehicle\w*|battery|kw\w*|km|kms|\d+(?:\.\d+)?\s*kms?|kilomet\w*|radius|distance|near\w*|closest|far|cheap\w*|price\w*|cost\w*|tariff|rate|rupee\w*|fast\w*|quick\w*|speed|power|free|availab\w*|busy|open|slot\w*|book\w*|reserv\w*|pay\w*|wallet|refund\w*|cancel\w*|walk-?in|compare|find|search|show|list|where|which|route|direction\w*|map|selected|first|second|third|fourth|fifth|last|number|option|sasta|kahan|chahiye|gaadi)\b|₹|#\d"
 )
 # Requests for other people's data or to change the assistant's rules. Refused without calling the model.
 _OUT_OF_SCOPE = rx(
@@ -212,6 +212,41 @@ def action_request(text: str) -> str | None:
     if SEARCH_INTENT.search(text):
         return None
     return next((name for name, pattern in _ACTION_REQUESTS if pattern.search(text)), None)
+
+
+# ---------- a search distance ----------
+
+# The farthest a driver may ask a station search to reach.
+MAX_SEARCH_KM = 2000
+# The whole message must be the distance, with at most the words that ask for stations: one that also asks for something
+# else ("cheapest within 50 km") is left to the model.
+_RADIUS_ONLY = rx(
+    r"^\s*(?:(?:hey|hi|ok|okay|so|and|now|also)[,!\s]+)*(?:(?:please|pls|plz|kindly|can you|could you|will you)\s+)*(?:(?:check|find|search|show|list|see|get|look)(?:\s+for)?(?:\s+me)?\s+)?(?:(?:the|that|this|it|again|all|any|nearest|nearby|charging|stations?|chargers?)\s+)*(?:(?:with|within|in|for)\s+)?(?:(?:a|the)\s+)?(?:(?:radius|distance|range)\s+of\s+)?(\d{1,4}(?:\.\d+)?)\s*(?:kms?|kilomet(?:er|re)s?)(?:\s+(?:radius|distance|range))?(?:\s+please)?\s*[?.!]*\s*$"
+)
+
+
+def radius_request(text: str) -> float | None:
+    """The distance of a message that only asks for stations within it, or None."""
+    found = _RADIUS_ONLY.search(text)
+    km = float(found[1]) if found else 0
+    return km if 0 < km <= MAX_SEARCH_KM else None
+
+
+# ---------- the driver's favorite stations ----------
+
+# The word is often misspelt ("favoriate", "favrit"). "Favor" alone is not it.
+_FAVORITES = rx(r"\b(?:fav(?:s|o?u?[a-z]{0,3}t[a-z]{0,2})?|saved\s+(?:charging\s+)?(?:stations?|chargers?))\b")
+_CHANGES_FAVORITES = rx(r"\b(?:add|put|save|mark|set)\b.*\b(?:to|as|in|into)\s+(?:(?:my|the|a)\s+)?fav|\b(?:remove|delete|unmark)\b.*\bfav|\bunfavou?rite\b")
+
+
+def asks_for_favorites(text: str) -> bool:
+    """ "my favorite stations": only the driver's saved stations are meant."""
+    return bool(_FAVORITES.search(text))
+
+
+def changes_favorites(text: str) -> bool:
+    """Asks to add or remove a favorite, which only the app's own button does."""
+    return bool(_CHANGES_FAVORITES.search(text))
 
 
 # ---------- references to the latest list ----------

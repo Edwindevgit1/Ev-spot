@@ -78,6 +78,11 @@ class _NearbyResult(Lenient):
     stations: list[_Nearby]
 
 
+class _Favorites(Lenient):
+    stationIds: list[str]
+    stations: list[_NearbyStationInfo]
+
+
 class _Charger(Lenient):
     chargerIndex: Int
     chargerId: str
@@ -133,6 +138,7 @@ class _SlotCharger(Lenient):
     powerKw: float = None  # type: ignore[assignment]
     current: Literal["AC", "DC"]
     slots: list[_Slot]
+    bookedSlots: list[_Slot] = None  # type: ignore[assignment]
     excluded: _Excluded
 
 
@@ -324,6 +330,10 @@ class EvSpotApi:
 
     async def nearby_stations(self, creds: Any, car_id: str, at: dict[str, float], request_id: str | None = None) -> dict[str, Any]:
         return await self._get(_NearbyResult, EVSPOT_ROUTES.nearby_stations(_assert_id(car_id)), creds, {"lat": at["lat"], "lng": at["lng"]}, request_id)
+
+    async def favorite_stations(self, creds: Any, request_id: str | None = None) -> dict[str, Any]:
+        """The driver's saved stations: every saved id, and those that can be booked now, newest first."""
+        return await self._get(_Favorites, EVSPOT_ROUTES.FAVORITES, creds, {}, request_id)
 
     async def charger_availability(self, creds: Any, station_ids: list[str], car_id: str | None = None, request_id: str | None = None) -> dict[str, Any]:
         query = {"ids": ",".join(map(_assert_id, station_ids)), "carId": _assert_id(car_id) if car_id else None}

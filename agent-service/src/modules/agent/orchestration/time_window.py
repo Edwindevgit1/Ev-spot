@@ -173,5 +173,5 @@ def within_window(data: dict[str, Any], w: dict[str, int]) -> dict[str, Any]:
         length = (ends - starts).total_seconds() / 60 if ends and starts else 0
         return ("from" not in w or start >= w["from"]) and ("to" not in w or start < w["to"]) and ("covers" not in w or start <= w["covers"] < start + length)
 
-    chargers = [{**c, "slots": [s for s in c["slots"] if keep(s)]} for c in data["chargers"]]
+    chargers = [{**c, **{k: [s for s in c[k] if keep(s)] for k in ("slots", "bookedSlots") if k in c}} for c in data["chargers"]]
     return {**data, "timeFilter": window_label(w), "chargers": chargers}

@@ -35,6 +35,11 @@ export class BookingRelationalRepository implements BookingRepository {
     return rows.map((r) => r.startsAt);
   }
 
+  async heldStartsForUserOnCharger(userId: string, stationId: string, chargerIndex: number, from: Date, to: Date): Promise<Date[]> {
+    const rows = await this.bookings.find({ userId, stationId, chargerIndex, holdsSlot: true, startsAt: { $gte: from, $lt: to } }, { startsAt: 1 });
+    return rows.map((r) => r.startsAt);
+  }
+
   async activeAtStations(stationIds: ObjectId[], now: Date): Promise<Pick<IBooking, "stationId" | "chargerIndex" | "status">[]> {
     if (stationIds.length === 0) return [];
     return await this.bookings

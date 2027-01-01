@@ -333,6 +333,16 @@
   box-shadow: 0 0 0 0 color-mix(in oklab, var(--forest) 45%, transparent);
   animation: evmap-pulse 2s ease-out infinite;
 }
+/* The picked start: the same round dot as the driver's own position, without the pulse. */
+.evmap-start {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--forest);
+  border: 3px solid var(--cream);
+  box-shadow: var(--shadow-subtle);
+}
 .evmap-dest {
   display: block;
   width: 28px;

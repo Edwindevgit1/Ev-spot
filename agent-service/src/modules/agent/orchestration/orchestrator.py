@@ -39,6 +39,8 @@ from .intent import (
     ALL_CHARGERS,
     action_request,
     ambiguous_charger,
+    asks_for_favorites,
+    changes_favorites,
     classify_message,
     detect_list_references,
     is_book_reply,
@@ -48,6 +50,7 @@ from .intent import (
     named_charger,
     named_only_by_about,
     plan_references,
+    radius_request,
     session_status_question,
 )
 from .normalize_args import normalize_args
@@ -111,11 +114,12 @@ class _Turn:
     meta: dict[str, Any]
     result: TurnResult | None = None
     next: str = ""
-    # route -> session_status / slots_lookup / plan
+    # route -> session_status / slots_lookup / favorites / plan
     kind: str = ""
     status_kind: str | None = None
     lookup: dict[str, Any] | None = None
     said: dict[str, Any] | None = None
+    radius_km: float | None = None
     keep_question: Callable[[], None] = lambda: None
     # the model loop
     plan: dict[str, Any] | None = None
@@ -221,6 +225,7 @@ class Orchestrator:
             ("route", self._route),
             ("session_status", self._session_status),
             ("slots_lookup", self._slots_lookup),
+            ("favorites", self._favorites),
             ("conversational", self._conversational),
             ("plan", self._plan),
             ("agent", self._agent),
@@ -233,11 +238,11 @@ class Orchestrator:
             return state["turn"].next or END
 
         graph.add_edge(START, "route")
-        graph.add_conditional_edges("route", onward, ["session_status", "slots_lookup", "conversational", "plan", END])
+        graph.add_conditional_edges("route", onward, ["session_status", "slots_lookup", "favorites", "conversational", "plan", END])
         graph.add_conditional_edges("plan", onward, ["agent", END])
         graph.add_conditional_edges("agent", onward, ["tools", "compose", END])
         graph.add_conditional_edges("tools", onward, ["agent", "compose"])
-        for terminal in ("session_status", "slots_lookup", "conversational", "compose"):
+        for terminal in ("session_status", "slots_lookup", "favorites", "conversational", "compose"):
             graph.add_edge(terminal, END)
         return graph.compile()
 
@@ -348,6 +353,22 @@ class Orchestrator:
         asked = action_request(text)
         if asked:
             return fixed("action_request", _ACTION_REQUEST_REPLIES[asked])
+
+        # "My favorite stations" is read straight from the saved list: the model cannot turn it into a nearest search. A
+        # message that also points at a listed station ("slots at the second one") goes on as usual.
+        if asks_for_favorites(text) and detect_list_references(text)["kind"] == "none":
+            if changes_favorites(text):
+                return fixed("favorites_edit", TEMPLATES["HOW_TO_EDIT_FAVORITES"])
+            meta["preRouted"] = "favorites"
+            turn.next = "favorites"
+            return
+
+        # "Within 700 km" is searched as asked, with no model call: the distance cannot be lost or changed on the way.
+        turn.radius_km = radius_request(text)
+        if turn.radius_km is not None:
+            meta["preRouted"] = "radius"
+            turn.next = "favorites"  # the same direct station list
+            return
 
         # A day, time or station change to the slots last asked about has one meaning: looked up with no model call.
         follow = slot_follow_up(text)
@@ -580,6 +601,42 @@ class Orchestrator:
         }
         self._finish_direct(turn, exec_, record, error_code)
 
+    async def _favorites(self, turn: _Turn) -> None:
+        """
+        Lists stations without the model: the driver's favorites, or those within the distance they named. They become the
+        list that "1", "2", ... refer to.
+        """
+        inp, state = turn.input, turn.state
+        text = inp.user_text.lower()
+        sort_by = "cheapest" if "cheap" in text else "fastest" if "fast" in text else "nearest"
+        args: dict[str, Any] = {"sortBy": sort_by}
+        if turn.radius_km is not None:
+            args.update(maxDistanceKm=turn.radius_km, limit=5)
+        t0 = self._clock()
+        result = await self._run_tool("find_compatible_stations", args, self._tool_context(inp))
+        duration = self._clock() - t0
+        if not result["ok"] and result["error"]["code"] == "SESSION_EXPIRED":
+            raise TurnAbort("session_expired", result["error"]["message"])
+        exec_ = ExecutedTool("find_compatible_stations", args, True, data=result["data"]) if result["ok"] else ExecutedTool("find_compatible_stations", args, False, error=result["error"])
+        if result["ok"]:
+            previous = _list_key(state)
+            state.pop("lastSlots", None)
+            state["lastResults"] = [{"position": s["position"], "stationId": s["stationId"], "name": s["name"]} for s in shown_stations(result["data"])]
+            state["lastResultsAt"] = from_ms(self._clock())
+            exec_.replaced_earlier_list = bool(previous) and previous != _list_key(state)
+        error_code = None if result["ok"] else result["error"]["code"]
+        record = {
+            "iteration": 0,
+            "tool": "find_compatible_stations",
+            "args": args,
+            "normalizations": [],
+            "ok": result["ok"],
+            **({} if result["ok"] else {"errorCode": error_code}),
+            "durationMs": duration,
+            "resultDigest": digest_for(exec_),
+        }
+        self._finish_direct(turn, exec_, record, error_code)
+
     async def _run_tool(self, name: str, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         """A tool is not started, or waited for, past the turn's deadline."""
         return await before_deadline(lambda: self._tools.execute(name, args, ctx), lambda: fail("TURN_TIMEOUT", TEMPLATES["TIMED_OUT"]))
@@ -680,6 +737,7 @@ class Orchestrator:
             selected_car_id=inp.context.get("selectedCarId") or None,
             location=inp.context.get("location") or None,
             declined_station_ids=inp.declined_station_ids or None,
+            favorites_only=asks_for_favorites(inp.user_text),
         )
 
     # ---------- one tool call ----------

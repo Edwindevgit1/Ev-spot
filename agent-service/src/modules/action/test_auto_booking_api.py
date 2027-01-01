@@ -1,5 +1,6 @@
 """A message that names a date and a time books the slot, with no Approve step. Everything else must book nothing."""
 
+import copy
 from datetime import UTC, date, datetime
 
 import pytest
@@ -8,7 +9,7 @@ from src.modules.agent.orchestration.booking_time import asks_something_else, re
 from src.modules.agent.orchestration.prompt import state_message
 from src.test.action_fixtures import build, database, evspot, world  # noqa: F401
 from src.test.action_world import say
-from src.test.fakes import S1, ScriptedLlm, says
+from src.test.fakes import S1, S2, STATIONS, ScriptedLlm, says
 
 DATABASE = "evspot_agent_auto_booking_test"
 TODAY = date(2026, 12, 10)
@@ -134,3 +135,16 @@ async def test_a_station_named_before_any_list_is_the_one_booked(chat):
     cid = await world.new_conversation()
     assert "BKG-00000001" in await send(world, cid, f"{BOOK} in the station 3", selected=False)
     assert world.bookings.create_booking.await_args.args[1]["stationId"] == S1
+
+
+async def test_a_favorite_is_asked_for_from_the_saved_list_not_the_nearest_or_selected_one(chat):
+    world = chat()
+    station = copy.deepcopy(STATIONS[S2][0]["station"])
+    world.reads.favorite_stations.return_value = {"stationIds": [S2], "stations": [station]}
+    cid = await world.new_conversation()
+    res = await say(world, cid, f"{BOOK} at my favorite station", selectedStationId=S1, location={"lat": 9.97, "lng": 76.28})
+    reply = res.json()["data"]["assistantMessage"]
+    assert f"your favorites that fit your car:\n1. {station['name']}\nReply" in reply["text"]
+    assert world.bookings.create_booking.await_count == 0
+    await send(world, cid, "1", selected=False)
+    assert world.bookings.create_booking.await_args.args[1]["stationId"] == S2

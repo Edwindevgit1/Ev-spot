@@ -21,6 +21,8 @@ class ToolContext:
     selected_car_id: str | None = None
     location: dict[str, float] | None = None
     declined_station_ids: list[str] | None = None
+    # The driver asked about their favorite stations: a station search looks at those and no others.
+    favorites_only: bool = False
 
 
 @dataclass

@@ -31,6 +31,10 @@ interface Props {
   focus: FocusRequest | null;
   onMapReady: (map: MapLibreMap | null) => void;
   onMapClick: (p: LatLng) => void;
+  /** True while the next tap picks a point: a tap on a charger or cluster picks it too, instead of opening it. */
+  picking?: boolean;
+  /** The start the driver picked or typed in, marked on the map; null or absent while the trip starts where they are. */
+  start?: LatLng | null;
   onSelectStation: (id: string) => void;
   onViewportChange: (v: Viewport) => void;
 }
@@ -48,7 +52,7 @@ const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 
 /** Full-bleed MapLibre map. Sizing and stacking are the parent's job; this just fills it. */
 export function MapCanvas(props: Props) {
-  const { mode, theme, basemap, googleTileUrl, user, locateTick, destination, route, stations, suggested, selectedStationId, focus } = props;
+  const { mode, theme, basemap, googleTileUrl, user, locateTick, destination, route, stations, suggested, selectedStationId, focus, start = null } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -69,6 +73,11 @@ export function MapCanvas(props: Props) {
    * styleVersion does not tell: an effect can run for the last style when the next one has already been set.
    */
   const styleReady = useRef(false);
+
+  // The DOM markers, only ever one of each. Declared here because they go when their map does.
+  const userMarker = useRef<Marker | null>(null);
+  const destMarker = useRef<Marker | null>(null);
+  const startMarker = useRef<Marker | null>(null);
 
   // Create the map once.
   useEffect(() => {
@@ -107,7 +116,7 @@ export function MapCanvas(props: Props) {
     map.on("click", (e) => {
       const layers = CLICKABLE_LAYERS.filter((id) => map.getLayer(id));
       const hit = layers.length ? map.queryRenderedFeatures(e.point, { layers })[0] : undefined;
-      if (!hit) {
+      if (!hit || latest.current.picking) {
         latest.current.onMapClick([e.lngLat.lat, e.lngLat.lng]);
         return;
       }
@@ -125,6 +134,11 @@ export function MapCanvas(props: Props) {
       latest.current.onMapReady(null);
       map.remove();
       mapRef.current = null;
+      // A marker stays attached to the map it was added to, so the next map needs new ones (React's development mode builds the map twice).
+      for (const marker of [userMarker, destMarker, startMarker]) {
+        marker.current?.remove();
+        marker.current = null;
+      }
       styleReady.current = false;
       setStyleVersion(0);
     };
@@ -232,7 +246,6 @@ export function MapCanvas(props: Props) {
   }, [user, styleVersion]);
 
   // The user's dot and the chosen destination are DOM markers: only ever one of each.
-  const userMarker = useRef<Marker | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -250,7 +263,6 @@ export function MapCanvas(props: Props) {
     }
   }, [user, styleVersion]);
 
-  const destMarker = useRef<Marker | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -270,6 +282,24 @@ export function MapCanvas(props: Props) {
       destMarker.current.setLngLat(toLngLat(destination));
     }
   }, [destination, styleVersion]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!start) {
+      startMarker.current?.remove();
+      startMarker.current = null;
+      return;
+    }
+    if (!startMarker.current) {
+      const el = document.createElement("span");
+      el.className = "evmap-start";
+      el.title = "Start";
+      startMarker.current = new Marker({ element: el }).setLngLat(toLngLat(start)).addTo(map);
+    } else {
+      startMarker.current.setLngLat(toLngLat(start));
+    }
+  }, [start, styleVersion]);
 
   // Camera: first position fix and the locate button.
   const flewOnce = useRef(false);

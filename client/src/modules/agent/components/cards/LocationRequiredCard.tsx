@@ -6,7 +6,7 @@ import { CardShell, type Staleness } from "./CardShell";
 export function LocationRequiredCard({ staleness = "current" }: { card: LocationRequiredData; staleness?: Staleness }) {
   return (
     <CardShell icon={LocateFixed} title="Your location is needed" subtitle="To find stations near you" staleness={staleness}>
-      <p className="text-xs text-ink-secondary">Allow location access for EV Spot in your browser, or use the locate button on the map, then ask again.</p>
+      <p className="text-xs text-ink-secondary">Allow location access for EV Spot in your browser, or pick a start point on the map (Start, Change, Pick on map), then ask again.</p>
     </CardShell>
   );
 }

@@ -72,10 +72,10 @@ def test_passes_an_unmet_preference_with_typed_reasons():
         basis={"sortBy": "fastest", "onlyLikelyAvailable": True, "maxDistanceKm": 1, "minPowerKw": 200},
         unmet={
             "reasons": [
-                "No compatible station is within 1 km. The nearest is 1.3 km away in a straight line.",
+                "No compatible station is within 1 km.",
                 "Among the 20 nearest compatible stations searched (all within about 21.1 km), there is no compatible charger of 200 kW or more. The fastest stated is 120 kW.",
             ],
-            "details": [{"kind": "max_distance", "requestedKm": 1, "nearestKm": 1.3}, {"kind": "min_power", "requestedKw": 200, "fastestKw": 120}],
+            "details": [{"kind": "max_distance", "requestedKm": 1}, {"kind": "min_power", "requestedKw": 200, "fastestKw": 120}],
             "alternatives": [row(S1, 0), row(S3, 2)],
         },
     )

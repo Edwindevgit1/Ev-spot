@@ -82,11 +82,6 @@ def test_says_which_station_was_left_out_after_a_declined_booking():
     assert text.split("\n")[0] == "Left out Marine Drive Hub: its owner declined a booking you made in this chat."
 
 
-def test_says_a_station_beyond_the_radius_is_not_shown():
-    data = {**FIND, "beyondRadius": {"capKm": 150, "stations": [{"name": "Owner Seed City Hub", "distanceKm": 313.9}]}}
-    assert "Not shown, more than 150 km away: Owner Seed City Hub (313.9 km straight line). Searches reach up to 200 km." in reply_for(ran("find_compatible_stations", data))
-
-
 def test_an_error_reply_is_the_errors_message():
     e = ExecutedTool("find_compatible_stations", {}, False, error={"code": "LOCATION_REQUIRED", "message": "Your current location is needed."})
     assert reply_for(e) == "Your current location is needed."

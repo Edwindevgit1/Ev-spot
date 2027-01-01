@@ -73,8 +73,8 @@ export class BookingsController {
   @ApiResult(HttpStatus.OK, TakenStartsDto)
   @ApiQuery({ type: TakenQueryDto })
   @Get("taken")
-  async taken(@QueryFields() q: TakenQueryDto) {
-    return success<TakenStartsDto>(BOOKING_MESSAGES.FETCHED, { starts: await this.bookingsService.takenStarts(q.stationId, q.chargerIndex, new Date(q.from), new Date(q.to)) });
+  async taken(@CurrentUser() user: JwtPayload, @QueryFields() q: TakenQueryDto) {
+    return success<TakenStartsDto>(BOOKING_MESSAGES.FETCHED, await this.bookingsService.takenStarts(user.userId, q.stationId, q.chargerIndex, new Date(q.from), new Date(q.to)));
   }
 
   /** For a client that lost the answer to a request with a key. Only `closed` proves no booking exists, or can be made, under it. */

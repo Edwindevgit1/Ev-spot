@@ -16,7 +16,12 @@ export function useGeolocation() {
         setCurrent({ position: [p.coords.latitude, p.coords.longitude], accuracy: p.coords.accuracy });
         setStatus("ready");
       },
-      (err) => setStatus(err.code === err.PERMISSION_DENIED ? "denied" : "unavailable"),
+      (err) => {
+        const denied = err.code === err.PERMISSION_DENIED;
+        // Access was turned off: the last position must not go on being used or shown.
+        if (denied) setCurrent(null);
+        setStatus(denied ? "denied" : "unavailable");
+      },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
     );
     return () => navigator.geolocation.clearWatch(id);

@@ -28,6 +28,7 @@ TEMPLATES = {
     "GREETING": "Hello! I can find charging stations for your car, check their chargers and show free booking slots. What would you like to do?",
     "THANKS": "You're welcome! Let me know if you need anything else for your charging.",
     # Requests for something the assistant cannot do: where the driver does it in the app.
+    "HOW_TO_EDIT_FAVORITES": "I can't change your favorites from chat. Open the station on the map, then choose Add to favorites or Remove from favorites.",
     "HOW_TO_PAY": "I can't make payments from chat. For energy you owe for, use the Pay button on that booking in Profile, under My bookings, or on that walk-in. This message doesn't make a payment.",
     "HOW_TO_REFUND": "I can't issue refunds from chat. When a booking is cancelled free of charge, the booking fee goes back to your wallet by itself; a late cancellation is decided by the station. Your wallet in Profile shows what has come back.",
     "HOW_TO_CANCEL_BOOKING": "I can't cancel a booking from chat. Open Profile, then My bookings: press Cancel booking, or Request cancellation when the slot is close and the station has to approve. Your booking stays as it is until you do.",
@@ -88,6 +89,8 @@ def _find_heading(d: dict[str, Any]) -> str:
         filters.append(f"with {kw(basis['minPowerKw'])} or more")
     car = f" for your {clean(d['vehicle']['nickname'], 40)}" if d.get("vehicle") else ""
     narrowed = f" ({', '.join(filters)})" if filters else ""
+    if basis.get("favoritesOnly"):
+        return f"Your favorite stations{car}{narrowed}:"
     return f"{what} compatible stations{car}{narrowed}:"
 
 
@@ -101,13 +104,9 @@ def _find_reply(d: dict[str, Any]) -> str:
         if shown:
             lines += ["Closest alternatives:", *map(_station_line, shown)]
     if shown:
-        if d["searchScope"].get("truncated"):
+        if d["searchScope"].get("truncated") or (d.get("basis") or {}).get("favoritesOnly"):
             lines.append(clean(d["searchScope"]["note"], 400))
         lines.append(TEMPLATES["AVAILABILITY_BASIS"])
-    beyond = d.get("beyondRadius")
-    if beyond and beyond["stations"]:
-        far = ", ".join(f"{clean(s['name'], 60)} ({km(s['distanceKm'])} straight line)" for s in beyond["stations"])
-        lines.append(f"Not shown, more than {num(beyond['capKm'])} km away: {far}. Searches reach up to 200 km.")
     return "\n".join(lines)
 
 

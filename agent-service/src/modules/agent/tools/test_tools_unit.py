@@ -125,22 +125,23 @@ async def test_when_every_station_was_declined():
     assert d["stations"] == [] and ids(d["declined"]) == [S1, S2, S3] and api.charger_availability.await_count == 0
 
 
-async def test_names_a_station_beyond_the_radius_only_without_a_requested_distance():
-
-    def far():
-        return fake_api(nearby_stations=AsyncMock(return_value=nearby([near(S1, 1.5), near(S4, 160)])))
-
-    d = await find(far(), {"limit": 5})
-    assert ids(d["stations"]) == [S1] and d["beyondRadius"] == {"capKm": 150, "stations": [{"name": "Hub d4", "distanceKm": 160}]}
-    assert (await find(far(), {"maxDistanceKm": 200, "limit": 5}))["beyondRadius"] is None
+async def test_a_station_beyond_the_radius_is_left_out():
+    api = fake_api(nearby_stations=AsyncMock(return_value=nearby([near(S1, 1.5), near(S4, 160)])))
+    d = await find(api, {"limit": 5})
+    assert ids(d["stations"]) == [S1] and "beyondRadius" not in d
 
 
-async def test_an_unmet_preference_shows_alternatives_with_travel_times():
+async def test_no_station_within_the_radius_shows_none():
     d = await find(args={"maxDistanceKm": 1, "limit": 2})
-    assert d["stations"] == []
-    assert d["unmet"]["reasons"] == ["No compatible station is within 1 km. The nearest is 1.5 km away in a straight line."]
-    assert ids(d["unmet"]["alternatives"]) == [S1, S2]
-    assert d["unmet"]["alternatives"][0]["drivingRoute"] == {"distanceKm": 2.3, "durationMinutes": 8}
+    assert d["stations"] == [] and d["unmet"]["alternatives"] == []
+    assert d["unmet"]["reasons"] == ["No compatible station is within 1 km."]
+
+
+async def test_a_station_past_the_limit_by_road_is_left_out():
+    # Every fake route is 2.3 km by road: each station is inside 2 km in a straight line but not by road.
+    d = await find(args={"maxDistanceKm": 2, "limit": 2})
+    assert d["stations"] == [] and d["unmet"]["alternatives"] == []
+    assert d["unmet"]["reasons"] == ["No compatible station is within 2 km."]
 
 
 async def test_a_failed_route_is_left_empty():

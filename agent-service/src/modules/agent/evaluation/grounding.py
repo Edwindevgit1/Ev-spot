@@ -403,10 +403,9 @@ class _Check:
             self.station_line(line, m[1], m[2])
             return True
         # Typed reasons for an empty result.
-        if m := shape(r"^No compatible station is within (\d+(?:\.\d+)?) km\. The nearest is (\d+(?:\.\d+)?) km away in a straight line\.$"):
+        if m := shape(r"^No compatible station is within (\d+(?:\.\d+)?) km\.$"):
             d = next(iter(details("max_distance")), None)
             self.figure(line, "distance filter km", m[1], _text_num(d and d["requestedKm"]))
-            self.figure(line, "nearest km", m[2], _text_num(d and d["nearestKm"]))
             return True
         scoped = shape(r"^(?:Among the (\d+) nearest compatible stations searched \(all within about (\d+(?:\.\d+)?) km\), )?(.*)$")
         assert scoped is not None

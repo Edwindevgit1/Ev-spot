@@ -33,6 +33,7 @@ class EVSPOT_ROUTES:
     WALLET = "/wallet"
     ROUTE = "/map/route"
     STATIONS = "/map/stations"
+    FAVORITES = "/favorites"
 
     @staticmethod
     def nearby_stations(car_id: str) -> str:
@@ -52,7 +53,7 @@ WALLET_SERVICE_PATHS = (EVSPOT_ROUTES.WALLET,)
 
 def is_station_path(path: str) -> bool:
     """Directions, and a car's nearby chargers (the rest of /cars is the user service's)."""
-    return path in (EVSPOT_ROUTES.ROUTE, EVSPOT_ROUTES.STATIONS) or (path.startswith(f"{EVSPOT_ROUTES.CARS}/") and path.endswith("/nearby-stations"))
+    return path in (EVSPOT_ROUTES.ROUTE, EVSPOT_ROUTES.STATIONS, EVSPOT_ROUTES.FAVORITES) or (path.startswith(f"{EVSPOT_ROUTES.CARS}/") and path.endswith("/nearby-stations"))
 
 
 # Header carrying the agent key to the EV Spot services.

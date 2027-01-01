@@ -35,6 +35,14 @@ def to_candidate(n: dict[str, Any], a: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def straight_line_km(start: dict[str, float], station: dict[str, Any]) -> float:
+    """The distance the station service gives for nearby stations, for a station that did not come from that search."""
+    d_lat = math.radians(station["latitude"] - start["lat"])
+    d_lng = math.radians(station["longitude"] - start["lng"])
+    a = math.sin(d_lat / 2) ** 2 + math.cos(math.radians(start["lat"])) * math.cos(math.radians(station["latitude"])) * math.sin(d_lng / 2) ** 2
+    return js_round(6371 * 2 * math.asin(min(1.0, math.sqrt(a))) * 10) / 10
+
+
 def availability_basis(a: dict[str, Any]) -> dict[str, Any]:
     """The availability notice travels with every answer that mentions availability."""
     return {"physicalAvailability": a["physicalAvailability"], "notice": a["notice"], "checkedAt": a["checkedAt"]}

@@ -100,6 +100,8 @@ const vehicleRef = z.object({ id, nickname: z.string(), registrationNumber: z.st
 
 export const stationsCardSchema = z.object({
   type: z.literal("stations"),
+  /** Set when the list holds only the driver's favorite stations. */
+  favoritesOnly: z.boolean().optional(),
   sortBy: z.string(),
   onlyLikelyAvailable: z.boolean(),
   /** The matches; when `unmet` is set nothing matched every preference and these are the closest alternatives. */
@@ -147,6 +149,8 @@ export const slotsCardSchema = z.object({
       powerKw: amount.optional(),
       current: z.enum(["AC", "DC"]),
       slots: z.array(slot),
+      /** Slots another driver has: shown as taken. Lists saved before this was sent do not have it. */
+      bookedSlots: z.array(slot).optional(),
       /** How many of the day's slots were left out, by reason (past, beyondWindow, booked, driverBusy). */
       excluded: z.record(z.string(), count),
     }),

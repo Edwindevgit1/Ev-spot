@@ -76,6 +76,8 @@ export interface ISlotList {
     current: "AC" | "DC";
     /** Bookable one-hour slots, in order. */
     slots: { startsAt: string; endsAt: string }[];
+    /** Slots another driver has, or is using now: shown as taken, not offered. */
+    bookedSlots: { startsAt: string; endsAt: string }[];
     /** How many of the day's slots were left out, and why. */
     excluded: { past: number; beyondWindow: number; booked: number; driverBusy: number };
   }[];
@@ -1014,18 +1016,25 @@ export class BookingsService {
     const result: ISlotList = { stationId: station._id.toString(), date, chargers: [] };
     for (const { index, connector } of chargers) {
       const taken = new Set((await this.bookingRepository.takenStarts(station._id.toString(), index, from, to)).map((d) => d.getTime()));
+      const own = new Set((await this.bookingRepository.heldStartsForUserOnCharger(userId, station._id.toString(), index, from, to)).map((d) => d.getTime()));
       const excluded = { past: 0, beyondWindow: 0, booked: 0, driverBusy: 0 };
       const slots: { startsAt: string; endsAt: string }[] = [];
+      const bookedSlots: { startsAt: string; endsAt: string }[] = [];
       for (let hour = FIRST_SLOT_HOUR; hour <= LAST_SLOT_HOUR; hour++) {
         const start = day + hour * HOUR_MS;
+        const slot = { startsAt: new Date(start).toISOString(), endsAt: new Date(start + SLOT_MINUTES * 60_000).toISOString() };
         const problem = slotStartProblem(new Date(start), now);
-        if (problem === BOOKING_MESSAGES.SLOT_PAST) excluded.past++;
+        // A booked slot stays listed until its hour ends, though it can no longer be booked from MIN_LATE_SLOT_MINUTES before then.
+        const heldByOther = taken.has(start) && !own.has(start) && start + SLOT_MINUTES * 60_000 > now;
+        if (problem === BOOKING_MESSAGES.SLOT_PAST && !heldByOther) excluded.past++;
         else if (problem === BOOKING_MESSAGES.SLOT_WINDOW) excluded.beyondWindow++;
-        else if (problem)
+        else if (problem && !heldByOther)
           continue; // never happens: every generated start is on the hour, within opening hours
-        else if (taken.has(start) || (start <= now && (await this.chargerInUse(station._id, index)))) excluded.booked++;
-        else if (driverHeld.has(start)) excluded.driverBusy++;
-        else slots.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(start + SLOT_MINUTES * 60_000).toISOString() });
+        else if (heldByOther || taken.has(start) || (start <= now && (await this.chargerInUse(station._id, index)))) {
+          excluded.booked++;
+          if (!own.has(start)) bookedSlots.push(slot);
+        } else if (driverHeld.has(start)) excluded.driverBusy++;
+        else slots.push(slot);
       }
       result.chargers.push({
         chargerIndex: index,
@@ -1034,14 +1043,15 @@ export class BookingsService {
         ...(connector.powerKw !== undefined ? { powerKw: connector.powerKw } : {}),
         current: chargerCurrent(connector.type, connector.powerKw),
         slots,
+        bookedSlots,
         excluded,
       });
     }
     return result;
   }
 
-  /** Start times (ISO) already booked on one charger between two moments. */
-  async takenStarts(stationId: string, chargerIndex: number, from: Date, to: Date): Promise<string[]> {
+  /** Start times (ISO) already booked on one charger between two moments, and which of them are this driver's own. */
+  async takenStarts(userId: string, stationId: string, chargerIndex: number, from: Date, to: Date): Promise<{ starts: string[]; ownStarts: string[] }> {
     if (!isId(stationId) || !(from < to) || to.getTime() - from.getTime() > 2 * 24 * HOUR_MS) {
       throw new AppError(BOOKING_MESSAGES.RANGE_INVALID, HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION);
     }
@@ -1053,7 +1063,8 @@ export class BookingsService {
     if (running >= from && running < to && !starts.includes(running.toISOString()) && (await this.chargerInUse(new ObjectId(stationId), chargerIndex))) {
       starts.push(running.toISOString());
     }
-    return starts;
+    const ownStarts = (await this.bookingRepository.heldStartsForUserOnCharger(userId, stationId, chargerIndex, from, to)).map((d) => d.toISOString());
+    return { starts, ownStarts };
   }
 
   /** True while a booked session or a walk-in is on the charger. */

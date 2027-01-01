@@ -122,10 +122,10 @@ export const getQuote = async (stationId: string, carId: string, soc: Soc, charg
   return res.data.data!;
 };
 
-/** ISO start times already booked on one charger between two instants. */
-export const getTakenStarts = async (stationId: string, chargerIndex: number, from: string, to: string): Promise<string[]> => {
-  const res = await api.get<ApiEnvelope<{ starts: string[] }>>(API_ROUTES.BOOKING_TAKEN, { params: { stationId, chargerIndex, from, to } });
-  return res.data.data!.starts;
+/** ISO start times already booked on one charger between two instants, and which of them are the driver's own. */
+export const getTakenStarts = async (stationId: string, chargerIndex: number, from: string, to: string): Promise<{ starts: string[]; ownStarts?: string[] }> => {
+  const res = await api.get<ApiEnvelope<{ starts: string[]; ownStarts?: string[] }>>(API_ROUTES.BOOKING_TAKEN, { params: { stationId, chargerIndex, from, to } });
+  return res.data.data!;
 };
 
 /*

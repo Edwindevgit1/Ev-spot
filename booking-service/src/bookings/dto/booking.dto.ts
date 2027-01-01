@@ -215,6 +215,9 @@ export class ChargerSlotsDto {
   @ApiProperty({ type: [SlotDto] })
   slots: SlotDto[];
 
+  @ApiProperty({ type: [SlotDto], description: "Slots another driver has, or is using now" })
+  bookedSlots: SlotDto[];
+
   @ApiProperty({ type: ExcludedSlotsDto })
   excluded: ExcludedSlotsDto;
 }
@@ -243,4 +246,7 @@ export class SlotListDto {
 export class TakenStartsDto {
   @ApiProperty({ type: [String], description: "Start times already booked on the charger" })
   starts: string[];
+
+  @ApiProperty({ type: [String], description: "Those of `starts` that the signed-in driver booked" })
+  ownStarts: string[];
 }

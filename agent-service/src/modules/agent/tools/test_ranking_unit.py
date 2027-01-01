@@ -65,8 +65,8 @@ def test_filters_by_distance_and_power():
 def test_an_unmet_preference_says_why_and_offers_alternatives():
     r = rank(ALL, limit=2, maxDistanceKm=1)
     assert r["stations"] == []
-    assert r["unmet"]["reasons"] == ["No compatible station is within 1 km. The nearest is 1.2 km away in a straight line."]
-    assert ids(r["unmet"]["alternatives"]) == ["a", "c"]
+    assert r["unmet"]["reasons"] == ["No compatible station is within 1 km."]
+    assert r["unmet"]["alternatives"] == []
 
 
 def test_explains_each_preference_nobody_meets():
@@ -94,7 +94,7 @@ def test_a_cut_short_search_says_so():
         '"available" and a fitting charger with no session or booking recorded in EV Spot.',
     ]
     # The distance reason holds for the whole network either way.
-    assert rank(ALL, scope=scope, maxDistanceKm=1)["unmet"]["reasons"] == ["No compatible station is within 1 km. The nearest is 1.2 km away in a straight line."]
+    assert rank(ALL, scope=scope, maxDistanceKm=1)["unmet"]["reasons"] == ["No compatible station is within 1 km."]
 
 
 def test_no_candidates_is_an_empty_answer():
