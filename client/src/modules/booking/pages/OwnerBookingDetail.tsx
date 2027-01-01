@@ -2,7 +2,7 @@ import { ArrowLeft, Check, Flag, Mail, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { APP_ROUTES } from "../../../constants/appRoutes";
-import { BatteryPlan } from "../../../components/ui/battery-plan";
+import { BatteryStack, type BatteryStage } from "../../../components/ui/battery-stack";
 import { Button } from "../../../components/ui/button";
 import { ChatLink } from "../../chat/components/ChatLink";
 import { RestrictedBadge } from "../../subscription/components/OwnerAccess";
@@ -129,6 +129,8 @@ export default function OwnerBookingDetail() {
   const [issueKind, setIssueKind] = useState<IssueKind>("charger_malfunction");
   const [issueNote, setIssueNote] = useState("");
   const [consumed, setConsumed] = useState("");
+  /** The battery level the charger reports while charging, when a charger is connected. */
+  const [liveLevel, setLiveLevel] = useState<number>();
   /** The battery levels on arrival, typed in when starting. */
   const [socNow, setSocNow] = useState("");
   const [socWanted, setSocWanted] = useState("");
@@ -201,6 +203,19 @@ export default function OwnerBookingDetail() {
   const usedPaise = usedValid ? Math.round(usedKwh * rate) : 0;
 
   const c = b.charging;
+  // Cancelled and rejected bookings never charge, so no battery is drawn for them.
+  const STAGE: Partial<Record<BookingStatus, BatteryStage>> = {
+    pending: "booked",
+    confirmed: "booked",
+    ongoing: "charging",
+    awaiting_payment: "charged",
+    completed: "charged",
+    written_off: "charged",
+  };
+  const stage = STAGE[b.status];
+  // The level reached is worked out from the energy delivered. Without it, or the battery size, the target is shown.
+  const reached = c.socCurrent !== undefined && c.batteryKwh && b.payment.consumedKwh !== undefined ? Math.min(100, c.socCurrent + (b.payment.consumedKwh / c.batteryKwh) * 100) : undefined;
+
   // What the session is expected to take, from the levels typed in. The server works it out again.
   const startKwh = levelsValid && c.batteryKwh !== undefined ? Math.round(c.batteryKwh * (levels.socTarget - levels.socCurrent)) / 100 : undefined;
   const veh = b.vehicle;
@@ -233,6 +248,7 @@ export default function OwnerBookingDetail() {
         <aside className="grid gap-6 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-6">
           <Card className="grid gap-4">
             <p className="text-lg font-semibold">Next step</p>
+            {stage && <BatteryStack stage={stage} from={c.socCurrent} to={c.socTarget} level={stage === "charging" ? liveLevel : stage === "charged" ? reached : undefined} />}
             {b.status === "pending" && (
               <>
                 <p className="text-sm text-ink-secondary">
@@ -327,7 +343,7 @@ export default function OwnerBookingDetail() {
             )}
             {b.status === "ongoing" && (
               <>
-                <ChargingProgress kind="booking" sessionId={b.id} audience="owner" onRecorded={() => void getOwnerBooking(b.id).then(setB, () => undefined)} />
+                <ChargingProgress kind="booking" sessionId={b.id} audience="owner" onLevel={setLiveLevel} onRecorded={() => void getOwnerBooking(b.id).then(setB, () => undefined)} />
                 <p className="text-sm text-ink-secondary">
                   Charging since {b.timeline.startedAt ? istTime(b.timeline.startedAt) : "—"}. When it is finished, enter the energy delivered. The driver then pays for it.
                 </p>
@@ -510,7 +526,6 @@ export default function OwnerBookingDetail() {
                 <Row label="Car">{b.carLabel}</Row>
               )}
             </dl>
-            <BatteryPlan from={c.socCurrent} to={c.socTarget} energyKwh={c.estimatedEnergyKwh} batteryKwh={c.batteryKwh} />
             <dl className="divide-y divide-line border-t border-line text-sm">
               <Row label="Estimated energy">{c.socCurrent === undefined ? "Set when charging starts" : `${c.estimatedEnergyKwh} kWh`}</Row>
               <Row label="Station tariff">{formatRupees(c.tariffPaisePerKwh)}/kWh</Row>

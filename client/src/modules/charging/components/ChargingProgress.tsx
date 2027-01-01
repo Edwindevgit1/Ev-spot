@@ -14,7 +14,20 @@ const booked = (r: ChargingRecord) => r.billing.state === "recorded" || r.billin
  * until one is connected: the station then enters the energy by hand, as before.
  * `onRecorded` is called when the reading reaches the bill while this is on screen, so the page can reload the session.
  */
-export function ChargingProgress({ kind, sessionId, audience, onRecorded }: { kind: SessionKind; sessionId: string; audience: "driver" | "owner"; onRecorded?: () => void }) {
+export function ChargingProgress({
+  kind,
+  sessionId,
+  audience,
+  onRecorded,
+  onLevel,
+}: {
+  kind: SessionKind;
+  sessionId: string;
+  audience: "driver" | "owner";
+  onRecorded?: () => void;
+  /** Called with the battery level the charger reports, for a page that draws it. */
+  onLevel?: (percent: number) => void;
+}) {
   const [record, setRecord] = useState<ChargingRecord | null>(null);
   const callback = useRef(onRecorded);
   useEffect(() => {
@@ -47,6 +60,15 @@ export function ChargingProgress({ kind, sessionId, audience, onRecorded }: { ki
       clearTimeout(timer);
     };
   }, [kind, sessionId]);
+
+  const socPercent = record?.socPercent;
+  const levelCallback = useRef(onLevel);
+  useEffect(() => {
+    levelCallback.current = onLevel;
+  });
+  useEffect(() => {
+    if (socPercent !== undefined) levelCallback.current?.(socPercent);
+  }, [socPercent]);
 
   if (!record) return null;
 
